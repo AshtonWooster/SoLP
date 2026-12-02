@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, NavLink } from "react-router-dom";
 import { useAuth } from "../api.ts";
 import { logOut } from "../firebase.ts";
 
@@ -8,13 +8,18 @@ export function TopBar() {
     <header className="topbar">
       <Link to="/" className="brand" title={`Build ${__APP_VERSION__}`}>SoLP</Link>
       {user && (
-        <Link to="/workshop" className="topbar-link">
-          Workshop
-        </Link>
+        <nav className="topbar-links" aria-label="Main">
+          <NavLink to="/workshop" className="topbar-link">
+            Workshop
+          </NavLink>
+          <NavLink to="/library" className="topbar-link">
+            Library
+          </NavLink>
+        </nav>
       )}
       {user && (
         <span className="topbar-user">
-          {user.displayName}
+          <span className="topbar-name">{user.displayName}</span>
           <Link to="/settings" className="topbar-settings" aria-label="Account settings" title="Account settings">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="12" cy="12" r="3" />

@@ -35,7 +35,7 @@ export function GmLibraryMenu({
   const [search, setSearch] = useState("");
   const [to, setTo] = useState<string[]>([]);
   const [sent, setSent] = useState("");
-  const pageHref = (entryId?: string) => `/games/${gameId}/library${entryId ? `?entry=${encodeURIComponent(entryId)}` : ""}`;
+  const pageHref = (entryId?: string) => `/library/${gameId}${entryId ? `?entry=${encodeURIComponent(entryId)}` : ""}`;
 
   if (!entries) return <p className="muted">Loading the library…</p>;
   if (!Object.keys(entries).length) {

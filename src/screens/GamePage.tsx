@@ -63,7 +63,7 @@ export function GamePage() {
                   Map editor
                   <small>Build maps in layers: background, images, tokens, pins and notes. Hide anything from players.</small>
                 </Link>
-                <Link className="big-button secondary" to={`/games/${id}/library`}>
+                <Link className="big-button secondary" to={`/library/${id}`}>
                   Campaign library
                   <small>Lore, handouts and notes in folders, plus every map, character, item and effect you've made, in one place</small>
                 </Link>
@@ -112,7 +112,7 @@ export function GamePage() {
                 </small>
               </Link>
               {playersCanReadLibrary(game.data) && (
-                <Link className="big-button secondary" to={`/games/${id}/library`}>
+                <Link className="big-button secondary" to={`/library/${id}`}>
                   Library
                   <small>Lore, handouts and notes your GM has shared</small>
                 </Link>

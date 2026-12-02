@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import type { Character } from "../../shared/character.ts";
 import { backlinks, folderPath, LIBRARY_KINDS, type LibraryKind, PARTY_KINDS, parentOf, partyCanEdit, searchLibrary, STARTER_FOLDERS } from "../../shared/library.ts";
@@ -24,6 +24,7 @@ import { AssetList, AssetPreview, useAssetRows } from "../components/library/Ass
 import { PeopleBoard } from "../components/library/PeopleParts.tsx";
 import { createQuest, QuestEditor, QuestList, QuestLog, useGmQuests, usePlayerQuests } from "../components/quests/QuestParts.tsx";
 import { TopBar } from "../components/TopBar.tsx";
+import { forgetLibrary, LibrarySwitcher, rememberLibrary } from "../components/library/LibrarySwitcher.tsx";
 import { friendlyError } from "../firebase.ts";
 
 /**
@@ -36,15 +37,22 @@ export function Library() {
   const { user } = useAuth();
   const game = useDoc<GameDoc>(`games/${id}`);
   const isGm = !!user && game.data?.gmId === user.id;
+  const member = !!user && !!game.data?.memberIds?.includes(user.id);
+  // The top bar's Library comes back here next time (shared/libraryHub.ts); a game you left doesn't.
+  useEffect(() => {
+    if (game.loading) return;
+    if (member) rememberLibrary(id);
+    else forgetLibrary();
+  }, [id, member, game.loading]);
 
   if (game.loading) return <main className="center muted">Loading…</main>;
-  if (game.error || !game.data || !user || !game.data.memberIds?.includes(user.id)) {
+  if (game.error || !game.data || !user || !member) {
     return (
       <>
         <TopBar />
         <main className="center">
           <p className="error">Only people in this game can open its library.</p>
-          <Link to="/">Back to your games</Link>
+          <Link to="/library?pick">Open another library</Link>
         </main>
       </>
     );
@@ -58,11 +66,10 @@ function memberNames(game: GameDoc): Record<string, string> {
 }
 
 function Header({ gameId, game, children }: { gameId: string; game: GameDoc; children?: React.ReactNode }) {
+  const { user } = useAuth();
   return (
     <header className="sheet-header lib-header">
-      <Link to={`/games/${gameId}`} className="muted">
-        ← {game.name}
-      </Link>
+      {user && <LibrarySwitcher uid={user.id} gameId={gameId} gameName={game.name} />}
       <h1>Campaign library</h1>
       {children}
     </header>
