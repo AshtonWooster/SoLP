@@ -27,6 +27,7 @@ const Play = lazy(() => import("./screens/Play.tsx").then((m) => ({ default: m.P
 const CharacterSheet = lazy(() => import("./screens/CharacterSheet.tsx").then((m) => ({ default: m.CharacterSheet })));
 const Npcs = lazy(() => import("./screens/Npcs.tsx").then((m) => ({ default: m.Npcs })));
 const Settings = lazy(() => import("./screens/Settings.tsx").then((m) => ({ default: m.Settings })));
+const Packages = lazy(() => import("./screens/Packages.tsx").then((m) => ({ default: m.Packages })));
 const Items = lazy(() => import("./screens/Items.tsx").then((m) => ({ default: m.Items })));
 const Effects = lazy(() => import("./screens/Effects.tsx").then((m) => ({ default: m.Effects })));
 const Library = lazy(() => import("./screens/Library.tsx").then((m) => ({ default: m.Library })));
@@ -100,6 +101,7 @@ function App() {
             <Route path="/games/:id/items" element={authed(<Items />)} />
             <Route path="/games/:id/effects" element={authed(<Effects />)} />
             <Route path="/games/:id/vfx" element={authed(<Vfx />)} />
+            <Route path="/games/:id/packages" element={authed(<Packages />)} />
             <Route path="/games/:id/library" element={authed(<Library />)} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

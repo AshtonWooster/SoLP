@@ -1170,3 +1170,24 @@ test("Players can message the GM is a Game setting only the GM changes", async (
   await assertFails(updateDoc(doc(as("p1"), "games", GAME), { "settings.playersMessageGm": true }));
   await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { "settings.playersMessageGm": true }));
 });
+
+// ---- Package imports (shared/packages.ts) ----
+
+test("package imports: only the GM leaves maps, scenes and playlists in the inbox for the GM screen", async () => {
+  const inbox = (who: string) => doc(as(who), "games", GAME, "inbox", "i1");
+  const parts = { parts: { maps: [{ id: "m9", name: "Imported", width: 8, height: 6, tokens: {}, positions: {} }] }, from: "Warehouse pack", createdAt: 1 };
+  await assertFails(setDoc(inbox("p1"), parts));
+  await assertSucceeds(setDoc(inbox("gm"), parts));
+  await assertFails(getDoc(inbox("p1")));
+  await assertSucceeds(getDoc(inbox("gm")));
+  await assertFails(setDoc(doc(as("gm"), "games", GAME, "inbox", "i2"), { ...parts, extra: true }));
+  await assertSucceeds(deleteDoc(inbox("gm")));
+});
+
+test("storage: imported images and audio land in the GM's folders only", async () => {
+  const st = (uid: string) => env.authenticatedContext(uid).storage();
+  const png = new Uint8Array([137, 80, 78, 71]);
+  await assertSucceeds(uploadBytes(ref(st("gm"), `games/${GAME}/assets/imports/a.png`), png, { contentType: "image/png" }));
+  await assertSucceeds(uploadBytes(ref(st("gm"), `games/${GAME}/library/imports/a.mp3`), png, { contentType: "audio/mpeg" }));
+  await assertFails(uploadBytes(ref(st("p1"), `games/${GAME}/assets/imports/b.png`), png, { contentType: "image/png" }));
+});

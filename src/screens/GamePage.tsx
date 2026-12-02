@@ -83,6 +83,10 @@ export function GamePage() {
                   VFX editor
                   <small>Build glows, flames and other looks, and play them on status effects on the map</small>
                 </Link>
+                <Link className="big-button secondary" to={`/games/${id}/packages`}>
+                  Export and import
+                  <small>Move maps, characters, encounters and more between your games, or share them as a .solp file</small>
+                </Link>
                 <Link className="big-button secondary" to={`/games/${id}/settings`}>
                   Game settings
                   <small>Rename the game, set its image, invite players, kick them, and choose what players can edit</small>

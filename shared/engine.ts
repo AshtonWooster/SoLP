@@ -52,6 +52,7 @@ import { newId } from "./id.ts";
 import { clearPopups, closePopup, popupBuy, popupRoll, removePopup, sendPopup } from "./popups.ts";
 import { payQuest } from "./quests.ts";
 import { postTableRoll } from "./randomTables.ts";
+import { importTableParts } from "./packageTable.ts";
 import { moveScene, removeScene, saveScene, takeSnapshot, undoScene } from "./scenes.ts";
 import { dropFaded, playEffect, playSound, saveSoundboard, setSoundVolume, soundControl } from "./sound.ts";
 import { afterAction as encounterAfterAction, MAX_SPAWNS, placedRecord, startingEffects, type EncounterSpawn } from "./encounters.ts";
@@ -706,6 +707,9 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       gmOnly();
       saveSoundboard(table, action);
       return true;
+    case "importTableParts":
+      gmOnly();
+      return importTableParts(table, action.parts, action.from);
     case "saveScene":
       gmOnly();
       saveScene(table, action.scene);

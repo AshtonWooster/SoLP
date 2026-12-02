@@ -36,6 +36,7 @@ import { playersCanRollTables, playersCanSeeCalendar, playersCanSeeDifficulty, p
 import { gameStatFormulas } from "../../shared/formulas.ts";
 import { clearLog, logClearedAt, logClearRequested } from "../../shared/clearLog.ts";
 import { sessionLog, startNewLog } from "../../shared/core.ts";
+import type { TableParts } from "../../shared/packages.ts";
 import { autosaveWrites, loadedNotes, type LastSaved } from "../../shared/autosave.ts";
 import { proficiencyPages } from "../../shared/proficiencies.ts";
 import { auxiliaryDeck, cleanDeck, equipmentPages, linkedEffects, linkInventory, maxResources, useItemIn, withWeaponRanges } from "../../shared/ruleset.ts";
@@ -93,6 +94,8 @@ export class Host {
   private listeners = new Set<(s: HostSnapshot) => void>();
   /** The last Clear log stamp this host acted on (the saved table it loads is already cleared). */
   private logClearSeen: number;
+  /** Imports already merged (their inbox documents are being deleted). */
+  private handledImports = new Set<string>();
   /** Players who opened their table view since the session started (in this tab), for the recap. */
   private seen = new Set<string>();
   /** Random tables read for players' rolls, briefly, so a run of rolls reads each table once. */
@@ -197,6 +200,26 @@ export class Host {
           query(collection(db, "games", this.gameId, "signals"), where("sessionId", "==", this.sessionId)),
           (snap) => snap.docChanges().forEach((c) => this.onSignal(c)),
           (err) => this.update({ status: "error", error: err.message }),
+        ),
+      );
+      // Maps, scenes and playlists from an imported package (shared/packages.ts), merged in once each.
+      this.unsubs.push(
+        onSnapshot(
+          collection(db, "games", this.gameId, "inbox"),
+          (snap) =>
+            snap.docChanges().forEach((c) => {
+              if (c.type !== "added" || this.handledImports.has(c.doc.id)) return;
+              this.handledImports.add(c.doc.id);
+              const d = c.doc.data() as { parts?: TableParts; from?: string };
+              try {
+                this.apply({ type: "importTableParts", parts: d.parts ?? {}, from: d.from }, this.me);
+              } catch (err) {
+                console.error("Couldn't merge an import", err);
+              }
+              // Saved into the table first, so closing the tab now can't lose it.
+              void this.flush().then(() => deleteDoc(c.doc.ref)).catch(() => {});
+            }),
+          () => {},
         ),
       );
       this.update({ status: "hosting" });

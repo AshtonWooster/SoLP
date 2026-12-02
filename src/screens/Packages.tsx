@@ -1,0 +1,345 @@
+// Export and import packages (.solp files, shared/packages.ts): the GM ticks what to take from this
+// game, or opens a package and picks what to do about each clash. Reads the game's libraries once
+// when the page opens; nothing here listens live.
+import { useEffect, useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { collection, doc, getDoc, getDocs, setDoc, writeBatch } from "firebase/firestore";
+import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
+import { newId } from "../../shared/id.ts";
+import {
+  assetName,
+  buildPackage,
+  findClashes,
+  FILE_REF,
+  importPath,
+  PACKAGE_KINDS,
+  packageFiles,
+  packageSummary,
+  planImport,
+  swapStrings,
+  type ClashChoice,
+  type GameAssets,
+  type PackageKind,
+  type Pick,
+  type SolpPackage,
+} from "../../shared/packages.ts";
+import { packZip, unpackZip, type PackedFile } from "../../shared/packageZip.ts";
+import type { GameDoc, SavedMap, TableState } from "../../shared/types.ts";
+import { useAuth, useDoc } from "../api.ts";
+import { IMAGE_CACHE_CONTROL } from "../components/ImageUpload.tsx";
+import { TopBar } from "../components/TopBar.tsx";
+import { db, friendlyError, storage } from "../firebase.ts";
+
+/** Where each kind lives in the game (maps, scenes and playlists are in the table). */
+const COLLECTION: Partial<Record<PackageKind | "libraryGm", string>> = { npcs: "enemies", items: "items", effects: "effects", vfx: "vfx", library: "library", libraryGm: "libraryGm" };
+
+/** Everything in a game that can go in a package: one read of each library and the table. */
+async function loadAssets(gameId: string): Promise<GameAssets> {
+  const col = async <T,>(name: string) => Object.fromEntries((await getDocs(collection(db, "games", gameId, name))).docs.map((d) => [d.id, d.data() as T]));
+  const [npcs, items, effects, vfx, library, libraryGm, tableSnap] = await Promise.all([
+    col("enemies"),
+    col("items"),
+    col("effects"),
+    col("vfx"),
+    col("library"),
+    col("libraryGm"),
+    getDoc(doc(db, "games", gameId, "table", "state")),
+  ]);
+  const table = tableSnap.data() as TableState | undefined;
+  const maps: Record<string, SavedMap> = { ...(table?.maps ?? {}) };
+  if (table?.map) {
+    const id = table.map.id ?? "main";
+    maps[id] = { ...table.map, id, tokens: {}, positions: {} };
+  }
+  return {
+    npcs,
+    // Players' items and effects waiting for approval stay behind.
+    items: Object.fromEntries(Object.entries(items).filter(([, i]) => !(i as { pending?: boolean }).pending)),
+    effects: Object.fromEntries(Object.entries(effects).filter(([, e]) => (e as { approved?: boolean; createdBy?: string }).approved !== false || !(e as { createdBy?: string }).createdBy)),
+    vfx,
+    library,
+    libraryGm,
+    maps,
+    scenes: Object.fromEntries((table?.scenes ?? []).map((s) => [s.id, s])),
+    playlists: Object.fromEntries((table?.sound?.playlists ?? []).map((p) => [p.id, p])),
+  } as GameAssets;
+}
+
+function download(name: string, bytes: Uint8Array) {
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/zip" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: `${name.replace(/[^\w-]+/g, "_") || "package"}.solp` });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function Packages() {
+  const { id = "" } = useParams();
+  const { user } = useAuth();
+  const game = useDoc<GameDoc>(`games/${id}`);
+  const isGm = !!user && game.data?.gmId === user.id;
+  const [assets, setAssets] = useState<GameAssets | null>(null);
+  const [error, setError] = useState("");
+  const [tab, setTab] = useState<"export" | "import">("export");
+  const reload = () => loadAssets(id).then(setAssets, (err) => setError(friendlyError(err)));
+  useEffect(() => {
+    if (isGm) void reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isGm, id]);
+
+  if (game.loading) return <main className="center muted">Loading…</main>;
+  if (!isGm) {
+    return (
+      <>
+        <TopBar />
+        <main className="center">
+          <p className="error">Only the GM can export or import packages.</p>
+          <Link to={`/games/${id}`}>Back to the game</Link>
+        </main>
+      </>
+    );
+  }
+  return (
+    <>
+      <TopBar />
+      <main className="packages-page">
+        <Link to={`/games/${id}`} className="muted">
+          ← {game.data!.name}
+        </Link>
+        <h1>Export and import</h1>
+        <p className="muted">Move maps, characters, encounters and more between your games, or share them as a .solp file. Players' characters, invite codes and the table log never go in a package.</p>
+        <div className="row tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={tab === "export"} className={tab === "export" ? "on" : ""} onClick={() => setTab("export")}>
+            Export
+          </button>
+          <button type="button" role="tab" aria-selected={tab === "import"} className={tab === "import" ? "on" : ""} onClick={() => setTab("import")}>
+            Import
+          </button>
+        </div>
+        {error && <p className="error">{error}</p>}
+        {!assets && !error && <p className="muted">Loading your game…</p>}
+        {assets && tab === "export" && <ExportPanel game={game.data!} assets={assets} />}
+        {assets && tab === "import" && <ImportPanel gameId={id} uid={user!.id} assets={assets} onDone={reload} />}
+      </main>
+    </>
+  );
+}
+
+function ExportPanel({ game, assets }: { game: GameDoc; assets: GameAssets }) {
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [open, setOpen] = useState<Set<PackageKind>>(new Set(["maps", "npcs"]));
+  const [name, setName] = useState(game.name);
+  const [withFiles, setWithFiles] = useState(true);
+  const [busy, setBusy] = useState("");
+  const [note, setNote] = useState("");
+  const picks: Pick[] = useMemo(() => [...picked].map((k) => ({ kind: k.split(":")[0] as PackageKind, id: k.slice(k.indexOf(":") + 1) })), [picked]);
+  const { pkg, added } = useMemo(() => buildPackage(assets, picks, { name, now: Date.now(), game: game.name }), [assets, picks, name, game.name]);
+  const files = useMemo(() => (withFiles ? packageFiles(pkg) : []), [pkg, withFiles]);
+  const toggle = (k: string, on: boolean) => {
+    const next = new Set(picked);
+    if (on) next.add(k);
+    else next.delete(k);
+    setPicked(next);
+  };
+  const exportNow = async () => {
+    setNote("");
+    try {
+      const got = new Map<string, PackedFile>();
+      let missing = 0;
+      for (const [i, url] of files.entries()) {
+        setBusy(`Packing files (${i + 1} of ${files.length})…`);
+        try {
+          const r = await fetch(url);
+          if (!r.ok) throw new Error(String(r.status));
+          got.set(url, { bytes: new Uint8Array(await r.arrayBuffer()), contentType: r.headers.get("content-type") ?? "" });
+        } catch {
+          missing++;
+        }
+      }
+      setBusy("Zipping…");
+      download(pkg.name, packZip(pkg, got));
+      setNote(`Exported ${packageSummary(pkg)}${missing ? `. ${missing} file${missing === 1 ? "" : "s"} couldn't be read and stay as links` : ""}.`);
+    } catch (err) {
+      setNote(friendlyError(err));
+    }
+    setBusy("");
+  };
+  return (
+    <section className="panel stack packages-panel">
+      <label>
+        Package name
+        <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <div className="package-tree">
+        {PACKAGE_KINDS.map(({ key, label }) => {
+          const list = Object.entries((assets[key] ?? {}) as Record<string, unknown>)
+            .filter(([, d]) => !(key === "library" && (d as { kind?: string }).kind === "folder"))
+            .sort(([, a], [, b]) => assetName(key, a).localeCompare(assetName(key, b)));
+          if (!list.length) return null;
+          const all = list.every(([i]) => picked.has(`${key}:${i}`));
+          const some = list.filter(([i]) => picked.has(`${key}:${i}`) || pkg.contents[key]?.[i]).length;
+          return (
+            <div key={key} className="package-group">
+              <div className="row package-group-head">
+                <input type="checkbox" aria-label={`All ${label.toLowerCase()}`} checked={all} onChange={(e) => setPicked(new Set([...[...picked].filter((k) => !k.startsWith(`${key}:`)), ...(e.target.checked ? list.map(([i]) => `${key}:${i}`) : [])]))} />
+                <button type="button" className="link" aria-expanded={open.has(key)} onClick={() => setOpen(new Set(open.has(key) ? [...open].filter((k) => k !== key) : [...open, key]))}>
+                  {open.has(key) ? "▾" : "▸"} {label}
+                </button>
+                <span className="muted small">
+                  {some ? `${some} of ${list.length}` : list.length}
+                </span>
+              </div>
+              {open.has(key) && (
+                <ul className="plain package-items">
+                  {list.map(([i, d]) => {
+                    const k = `${key}:${i}`;
+                    const auto = !picked.has(k) && !!pkg.contents[key]?.[i];
+                    return (
+                      <li key={i}>
+                        <label className="row">
+                          <input type="checkbox" checked={picked.has(k) || auto} onChange={(e) => toggle(k, e.target.checked)} />
+                          <span>{assetName(key, d)}</span>
+                          {auto && <span className="chip static">Needed</span>}
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {added.length > 0 && <p className="muted small">Also included because something you picked uses it: {added.map((p) => assetName(p.kind, assets[p.kind]?.[p.id])).join(", ")}.</p>}
+      <label className="row">
+        <input type="checkbox" checked={withFiles} onChange={(e) => setWithFiles(e.target.checked)} />
+        Put images and audio in the file ({files.length}), so it works on its own
+      </label>
+      <div className="row wrap">
+        <span className="muted">{picks.length ? packageSummary(pkg) : "Tick what to export."}</span>
+        <span className="grow" />
+        <button type="button" className="go" disabled={!picks.length || !!busy} onClick={exportNow}>
+          {busy || "Export .solp"}
+        </button>
+      </div>
+      {note && <p className="muted" role="status">{note}</p>}
+    </section>
+  );
+}
+
+const CHOICES: { key: ClashChoice; label: string }[] = [
+  { key: "both", label: "Keep both" },
+  { key: "replace", label: "Replace" },
+  { key: "skip", label: "Skip" },
+];
+
+function ImportPanel({ gameId, uid, assets, onDone }: { gameId: string; uid: string; assets: GameAssets; onDone: () => void }) {
+  const [opened, setOpened] = useState<{ pkg: SolpPackage; files: Record<string, PackedFile>; fileName: string } | null>(null);
+  const [choices, setChoices] = useState<Record<string, ClashChoice>>({});
+  const [busy, setBusy] = useState("");
+  const [note, setNote] = useState("");
+  const clashes = useMemo(() => (opened ? findClashes(opened.pkg, assets) : []), [opened, assets]);
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setNote("");
+    try {
+      const got = unpackZip(new Uint8Array(await file.arrayBuffer()));
+      setOpened({ ...got, fileName: file.name });
+      setChoices({});
+    } catch (err) {
+      setOpened(null);
+      setNote(err instanceof Error ? err.message : friendlyError(err));
+    }
+  };
+  const importNow = async () => {
+    if (!opened) return;
+    setNote("");
+    try {
+      // Files first: each lands in this game's Storage, and the package points at the copy.
+      const names = Object.keys(opened.files);
+      const to: Record<string, string> = {};
+      for (const [i, name] of names.entries()) {
+        setBusy(`Uploading files (${i + 1} of ${names.length})…`);
+        const path = importPath(gameId, name, newId());
+        const f = opened.files[name];
+        if (!path) continue;
+        const r = ref(storage, path);
+        await uploadBytes(r, f.bytes, { contentType: f.contentType, cacheControl: IMAGE_CACHE_CONTROL });
+        to[FILE_REF + name] = await getDownloadURL(r);
+      }
+      // A file that didn't come along leaves nothing behind.
+      const refs = JSON.stringify(opened.pkg.contents).match(new RegExp(`${FILE_REF}files/[\\w.]+`, "g")) ?? [];
+      for (const r of refs) to[r] ??= "";
+      const pkg = { ...opened.pkg, contents: swapStrings(opened.pkg.contents, to) };
+      setBusy("Saving…");
+      const plan = planImport(pkg, assets, choices, { newId, now: Date.now(), by: uid });
+      for (let i = 0; i < plan.writes.length; i += 400) {
+        const batch = writeBatch(db);
+        for (const w of plan.writes.slice(i, i + 400)) batch.set(doc(db, "games", gameId, COLLECTION[w.kind]!, w.id), w.doc);
+        await batch.commit();
+      }
+      const t = plan.table;
+      if (t.maps?.length || t.scenes?.length || t.playlists?.length) {
+        await setDoc(doc(db, "games", gameId, "inbox", newId()), { parts: t, from: pkg.name.slice(0, 80), createdAt: Date.now() });
+      }
+      const parts = [plan.counts.added && `added ${plan.counts.added}`, plan.counts.replaced && `replaced ${plan.counts.replaced}`, plan.counts.skipped && `skipped ${plan.counts.skipped}`].filter(Boolean);
+      setNote(`Imported ${pkg.name}: ${parts.join(", ")}.${t.maps?.length || t.scenes?.length || t.playlists?.length ? " Maps, scenes and playlists join the table when the GM screen is open." : ""}`);
+      setOpened(null);
+      onDone();
+    } catch (err) {
+      setNote(friendlyError(err));
+    }
+    setBusy("");
+  };
+  return (
+    <section className="panel stack packages-panel">
+      <label className="button-like file-pick">
+        Open a .solp file…
+        <input type="file" accept=".solp,.json,application/zip,application/json" hidden onChange={(e) => (void pick(e.target.files?.[0]), (e.target.value = ""))} />
+      </label>
+      <p className="muted small">The item library's and Characters page's older export files open here too.</p>
+      {opened && (
+        <>
+          <h2>{opened.pkg.name}</h2>
+          <p className="muted">
+            {packageSummary(opened.pkg) || "It's empty."}
+            {opened.pkg.game ? ` · from ${opened.pkg.game}` : ""}
+            {Object.keys(opened.files).length ? ` · ${Object.keys(opened.files).length} images and audio files` : ""}
+          </p>
+          {opened.pkg.credit && <p className="muted small">{opened.pkg.credit}</p>}
+          {clashes.length > 0 && (
+            <div className="stack">
+              <h3>Already in this game</h3>
+              <p className="muted small">These have the same name as something you have. Keep both adds the new one alongside; Replace writes over yours; Skip uses yours.</p>
+              <ul className="plain clash-list">
+                {clashes.map((c) => (
+                  <li key={c.id} className="clash-row">
+                    <span>
+                      <strong>{c.name}</strong> <span className="muted small">{PACKAGE_KINDS.find((k) => k.key === c.kind)?.one}</span>
+                    </span>
+                    <span className="clash-seg" role="group" aria-label={`What to do with ${c.name}`}>
+                      {CHOICES.map((ch) => (
+                        <button key={ch.key} type="button" className={(choices[c.id] ?? "both") === ch.key ? "on" : ""} aria-pressed={(choices[c.id] ?? "both") === ch.key} onClick={() => setChoices({ ...choices, [c.id]: ch.key })}>
+                          {ch.label}
+                        </button>
+                      ))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div className="row">
+            <button type="button" onClick={() => setOpened(null)} disabled={!!busy}>
+              Cancel
+            </button>
+            <span className="grow" />
+            <button type="button" className="go" onClick={importNow} disabled={!!busy}>
+              {busy || "Import"}
+            </button>
+          </div>
+        </>
+      )}
+      {note && <p className="muted" role="status">{note}</p>}
+    </section>
+  );
+}

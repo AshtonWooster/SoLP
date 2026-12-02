@@ -27,6 +27,7 @@ import type { Fog } from "./fog.ts";
 import type { TableRoll } from "./randomTables.ts";
 import type { Scene, SceneLast } from "./scenes.ts";
 import type { NextSession } from "./sessions.ts";
+import type { TableParts } from "./packages.ts";
 import type { Playlist, SoundLayer, SoundOp, SoundState, Track } from "./sound.ts";
 import type { Difficulty, EncounterReward, EncounterSpawn, PlacedEncounter, RewardTables } from "./encounters.ts";
 import type { StatFormulas } from "./formulas.ts";
@@ -1033,6 +1034,8 @@ export type TableAction =
   | { type: "soundEffect"; track: Track }
   // Scenes (shared/scenes.ts).
   | { type: "saveScene"; scene: Scene }
+  /** GM: maps, scenes and playlists from an imported package (shared/packages.ts), merged in by the host. */
+  | { type: "importTableParts"; parts: TableParts; from?: string }
   | { type: "removeScene"; sceneId: string }
   | { type: "moveScene"; sceneId: string; to: number }
   /**

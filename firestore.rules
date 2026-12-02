@@ -512,6 +512,17 @@ service cloud.firestore {
         }
       }
 
+      // Maps, scenes and playlists from an imported package (shared/packages.ts), waiting for the GM
+      // screen to merge them into the table it hosts. Only the GM writes or reads them.
+      match /inbox/{importId} {
+        allow read, delete: if isGm(gameId);
+        allow create: if isGm(gameId)
+          && request.resource.data.keys().hasOnly(["parts", "from", "createdAt"])
+          && request.resource.data.parts is map
+          && request.resource.data.get("from", "") is string && request.resource.data.get("from", "").size() <= 80
+          && request.resource.data.createdAt is number;
+      }
+
       // The next session while players can't see the schedule, for the GM's front page.
       match /gm/schedule {
         allow read: if isGm(gameId);
