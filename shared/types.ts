@@ -25,6 +25,7 @@ import type { DeckEntry, Dice, NpcSide, Page, ResistanceSet } from "./character.
 import type { Calendar, Clock, Timer, TimerOp } from "./clocks.ts";
 import type { Fog } from "./fog.ts";
 import type { TableRoll } from "./randomTables.ts";
+import type { Playlist, SoundLayer, SoundOp, SoundState, Track } from "./sound.ts";
 import type { Difficulty, EncounterReward, EncounterSpawn, PlacedEncounter, RewardTables } from "./encounters.ts";
 import type { StatFormulas } from "./formulas.ts";
 import type { SheetSecrets } from "./secrets.ts";
@@ -112,6 +113,11 @@ export interface GameSettings {
    * placed (shared/encounters.ts). Off unless the GM turns it on: then the guide is the GM's alone.
    */
   playersSeeDifficulty?: boolean;
+  /**
+   * Music, ambience and sound effects the GM plays also play on players' phones, for remote players
+   * (shared/sound.ts). Off unless the GM turns it on: then only the board plays them.
+   */
+  playersHearMusic?: boolean;
   /**
    * Players' new and changed items in the item library go straight into use. Off unless the GM turns
    * it on: then each waits for the GM's approval.
@@ -207,6 +213,10 @@ export function playersCanOpenRules(game: GameDoc | undefined): boolean {
 
 export function playersCanSeeCalendar(game: GameDoc | undefined): boolean {
   return game?.settings?.playersSeeCalendar === true;
+}
+
+export function playersCanHearMusic(game: GameDoc | undefined): boolean {
+  return game?.settings?.playersHearMusic === true;
 }
 
 export function playersCanSeeDifficulty(game: GameDoc | undefined): boolean {
@@ -719,6 +729,8 @@ export interface TableState {
   tableRoll?: TableRoll;
   /** The prepared encounter placed last, while its reinforcements or reward wait (shared/encounters.ts). GM only, but for its difficulty when shown. */
   encounter?: PlacedEncounter;
+  /** Music, ambience and the latest sound effect, plus the GM's playlists and pads (shared/sound.ts). */
+  sound?: SoundState;
 }
 
 /** A Story Roll: 1d20 (the roll) + a Stat (the bonus). Players' copy leaves out a hidden bonus. */
@@ -971,6 +983,16 @@ export type TableAction =
     }
   /** GM: drop the placed encounter's waiting reinforcements and reward. */
   | { type: "clearEncounter" }
+  // Music and the soundboard (shared/sound.ts).
+  /** GM: play tracks on a layer from the start (or from track `start`). */
+  | { type: "playSound"; layer: SoundLayer; tracks: Track[]; start?: number; loop?: boolean; shuffle?: boolean; playlistId?: string; name?: string }
+  /** GM: pause, resume, stop, fade out, skip or seek a layer. */
+  | { type: "soundControl"; layer: SoundLayer; op: SoundOp; ms?: number }
+  | { type: "soundVolume"; layer: SoundLayer | "effects"; volume: number }
+  /** GM: a one-shot effect from the soundboard. */
+  | { type: "soundEffect"; track: Track }
+  /** GM: save their playlists and soundboard pads. */
+  | { type: "saveSoundboard"; playlists?: Playlist[]; pads?: Track[] }
   /** The GM marks the target of a slotted Ranged Page as in Partial or Full Cover, or out of it. */
   | { type: "setCover"; slotId: string; cover: Cover | null }
   /** A Ranged Page whose target is in Full Cover: fire it now, or hold fire (it's Negated). */

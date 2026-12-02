@@ -20,6 +20,7 @@ import { Waiting } from "../components/Waiting.tsx";
 import { useClient } from "../net/hooks.ts";
 import { useStatusVfx } from "../components/vfx/useVfx.ts";
 import { TrackerStrip } from "../components/clocks/Clocks.tsx";
+import { SoundPlayer } from "../components/sound/SoundParts.tsx";
 import { TableRollCard } from "../components/library/RollTableParts.tsx";
 
 /**
@@ -94,6 +95,7 @@ export function Board() {
         {!combat && <span className="muted small">{carrying ? "Tap a tile to move there." : "Tap your token, then a tile, to move."}</span>}
       </header>
       <TrackerStrip table={table} offset={snapshot.hostOffset} className="board-trackers" />
+      <SoundPlayer sound={snapshot.table?.sound} offset={snapshot.hostOffset} />
       <div className={combat ? "board-layout" : ""}>
         <div className="board-map">
           <MapView key={table.map.id ?? ""}>

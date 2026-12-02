@@ -8,6 +8,7 @@
 import type { ClashFx, CombatState, FxState, Resources, TableState, Token } from "./types.ts";
 import { trackersForPlayers } from "./clocks.ts";
 import { encounterForPlayers } from "./encounters.ts";
+import { soundForPlayers } from "./sound.ts";
 
 export type SheetPart = "hp" | "stagger" | "light" | "sanity" | "justice" | "effects" | "resistances" | "deck" | "gear";
 
@@ -185,7 +186,7 @@ function concealCombat(c: CombatState, tokens: Record<string, Token>): CombatSta
  * out what the GM hid on the map): the GM's other maps and map folders aren't sent, and nothing the GM keeps secret
  * about their characters is either.
  */
-export function tableForPlayers(full: TableState, opts: { calendar?: boolean; difficulty?: boolean } = {}): TableState {
+export function tableForPlayers(full: TableState, opts: { calendar?: boolean; difficulty?: boolean; sound?: boolean } = {}): TableState {
   // Popups go only to the players they're for (shared/popups.ts), not in the shared table.
   const { maps: _maps, mapFolders: _folders, popups: _popups, questsPaid: _paid, ...table } = full;
   const tokens = table.tokens;
@@ -204,6 +205,8 @@ export function tableForPlayers(full: TableState, opts: { calendar?: boolean; di
   trackersForPlayers(out, opts.calendar === true);
   // A placed encounter's plans are the GM's; its difficulty only with "Show encounter difficulty to players".
   encounterForPlayers(out, opts.difficulty === true);
+  // What's playing goes to the board, and to phones with "Play music on players' phones" on; never the GM's playlists.
+  soundForPlayers(out, opts.sound === true);
   // A Story Roll's bonus is the character's Justice: hidden when the log hides it.
   const story = table.storyRoll;
   if (story && hidden(story.tokenId, "justice")) {
