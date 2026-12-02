@@ -5,6 +5,7 @@ import { POPUP_TEXT_MAX } from "../../../shared/popups.ts";
 import type { TableAction } from "../../../shared/types.ts";
 import { EntryList, EntryView, KIND_ICON, LibraryTree, useGmLibrary } from "./LibraryParts.tsx";
 import { usePersonNpc } from "./PeopleParts.tsx";
+import { GmTableRoller } from "./RollTableParts.tsx";
 
 /**
  * The Campaign library on the GM screen, while the game runs: find an entry, read it, and show it
@@ -80,7 +81,15 @@ export function GmLibraryMenu({
             Place {entry.name} on the map
           </button>
         )}
-        {canPopup(entry) ? (
+        {entry.kind === "table" ? (
+          <GmTableRoller
+            id={selected}
+            entries={entries}
+            players={players.map((p) => ({ uid: p.uid, name: p.character?.name || p.username }))}
+            act={act}
+            onOpen={(i) => (setSelected(i), setSent(""))}
+          />
+        ) : canPopup(entry) ? (
           <div className="lib-show">
             <div className="row wrap">
               <span className="muted small">Show to</span>

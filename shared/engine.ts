@@ -51,6 +51,7 @@ import {
 import { newId } from "./id.ts";
 import { clearPopups, closePopup, popupBuy, popupRoll, removePopup, sendPopup } from "./popups.ts";
 import { payQuest } from "./quests.ts";
+import { postTableRoll } from "./randomTables.ts";
 import { moveCalendar, removeClock, removeTimer, saveClock, saveTimer, setCalendar, tickClock, timerControl } from "./clocks.ts";
 import { setAhn } from "./rewards.ts";
 import { createMapFolder, deleteMapFolder, renameMapFolder, setMapFolder } from "./mapFolders.ts";
@@ -606,6 +607,14 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
     case "advanceCalendar":
       gmOnly();
       return moveCalendar(table, action.minutes);
+    // Random tables (shared/randomTables.ts). The GM's tab rolls and sends the lines; a player's roll
+    // is made by the host (src/net/host.ts), which reads the table and posts it the same way.
+    case "tableRoll":
+      gmOnly();
+      postTableRoll(table, { lines: action.lines, by: ctx?.rollBy ?? "The GM", uid: ctx?.rollBy ? ctx.rollUid : undefined }, now(ctx));
+      return true;
+    case "rollTable":
+      throw new ActionError("Your GM's screen rolls for you: try again.");
     default:
       throw new ActionError("Unknown action.");
   }

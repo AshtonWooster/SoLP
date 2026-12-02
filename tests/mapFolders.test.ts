@@ -129,7 +129,7 @@ test("the saved table may hold the folders", () => {
   const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
   const keys = rules.match(/doc == "state" && isGm\(gameId\)\s*&& request\.resource\.data\.keys\(\)\.hasOnly\(\[([^\]]*)\]\)/)?.[1] ?? "";
   // Every part of the table the host saves must be allowed, or autosave stops working.
-  for (const key of ["map", "maps", "mapFolders", "tokens", "log", "combat", "popups", "questsPaid", "storyRoll", "clocks", "timers", "calendar"]) {
+  for (const key of ["map", "maps", "mapFolders", "tokens", "log", "combat", "popups", "questsPaid", "storyRoll", "clocks", "timers", "calendar", "tableRoll"]) {
     assert.ok(keys.includes(`"${key}"`), `firestore.rules lets autosave write ${key}`);
   }
 });

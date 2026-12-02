@@ -271,6 +271,7 @@ test("only the GM's hosting tab can save the table", async () => {
       ...table,
       clocks: [{ id: "c", name: "The Index finds you", segments: 6, filled: 2 }],
       timers: [{ id: "t", name: "Train", durationMs: 60000, leftMs: 60000 }],
+      tableRoll: { id: "r", by: "The GM", lines: ["Loot (d6): 3 → Coins"], at: 1 },
       calendar: { year: 1, month: 0, day: 1, minute: 480, months: [{ name: "January", days: 31 }] },
     }),
   );
@@ -687,6 +688,25 @@ test("library: the GM's entries are checked for shape and size", async () => {
   await assertFails(setDoc(libDoc("gm", "b"), libEntry({ kind: "folder", visibility: "all" })), "folders stay the GM's");
   await assertFails(setDoc(libDoc("gm", "b"), libEntry({ visibility: "all", sharedWith: ["p1"] })), "only a 'some' entry names players");
   await assertSucceeds(deleteDoc(libDoc("gm", "a")));
+});
+
+test("library: random tables are entries with a die and rows (shared/randomTables.ts)", async () => {
+  const rolls = { die: 20, rows: [{ id: "r", from: 1, to: 20, weight: 1, text: "Coins", ahn: 20 }] };
+  await assertSucceeds(setDoc(libDoc("gm", "t"), libEntry({ kind: "table", body: "", rolls })));
+  await assertSucceeds(setDoc(libDoc("gm", "w"), libEntry({ kind: "table", body: "", rolls: { die: "weighted", rows: [], playersRoll: true } })));
+  await assertFails(setDoc(libDoc("gm", "b"), libEntry({ kind: "table", rolls: { die: 7, rows: [] } })), "no such die");
+  await assertFails(setDoc(libDoc("gm", "b"), libEntry({ kind: "table", rolls: { ...rolls, extra: 1 } })));
+  await assertFails(setDoc(libDoc("gm", "b"), libEntry({ kind: "table", rolls: { die: 6, rows: Array.from({ length: 101 }, () => ({})) } })), "at most 100 rows");
+  await assertFails(setDoc(libDoc("gm", "b"), libEntry({ kind: "doc", rolls })), "only tables have rows");
+  // Players never write tables, even with shared notes on.
+  await libraryOn();
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "games", GAME), { "settings.playersEditLibrary": true }));
+  await assertFails(setDoc(libDoc("p1", "mine"), libEntry({ kind: "table", visibility: "all", createdBy: "p1", editedBy: "p1", rolls })));
+});
+
+test("Players can roll on shared tables is a Game setting only the GM changes", async () => {
+  await assertFails(updateDoc(doc(as("p1"), "games", GAME), { "settings.playersRollTables": true }));
+  await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { "settings.playersRollTables": true }));
 });
 
 test("Players can read shared library entries is a Game setting only the GM changes", async () => {

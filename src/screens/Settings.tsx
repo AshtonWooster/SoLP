@@ -35,6 +35,7 @@ import {
   playersCanSeeQuests,
   playersCanOpenRules,
   playersCanSeeCalendar,
+  playersCanRollTables,
   playersCanSeeReputation,
   playersCanStoryRoll,
 } from "../../shared/types.ts";
@@ -693,6 +694,18 @@ export function Settings() {
             onChange={async (on) => {
               try {
                 await updateDoc(ref, { "settings.playersSeeCalendar": on });
+              } catch (err) {
+                setMessage({ at: "table", text: friendlyError(err) });
+              }
+            }}
+          />
+          <Toggle
+            label="Players can roll on shared tables"
+            hint={'Players get a Tables button on their phone to roll on the random tables you share with them and mark "Players can roll on it". Your screen rolls for them and the result goes in the log. Needs the library open to players. Off: only you roll.'}
+            on={playersCanRollTables(g)}
+            onChange={async (on) => {
+              try {
+                await updateDoc(ref, { "settings.playersRollTables": on });
               } catch (err) {
                 setMessage({ at: "table", text: friendlyError(err) });
               }

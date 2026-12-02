@@ -24,6 +24,7 @@ import type { ThemeId } from "./account.ts";
 import type { DeckEntry, Dice, NpcSide, Page, ResistanceSet } from "./character.ts";
 import type { Calendar, Clock, Timer, TimerOp } from "./clocks.ts";
 import type { Fog } from "./fog.ts";
+import type { TableRoll } from "./randomTables.ts";
 import type { StatFormulas } from "./formulas.ts";
 import type { SheetSecrets } from "./secrets.ts";
 
@@ -99,6 +100,12 @@ export interface GameSettings {
    * (shared/clocks.ts). Off unless the GM turns it on: then the calendar is the GM's alone.
    */
   playersSeeCalendar?: boolean;
+  /**
+   * Players roll on the random tables the GM shares with them and marks "Players can roll", from a
+   * Tables button on their phone (shared/randomTables.ts). Needs the library open to players. Off
+   * unless the GM turns it on: then only the GM rolls.
+   */
+  playersRollTables?: boolean;
   /**
    * Players' new and changed items in the item library go straight into use. Off unless the GM turns
    * it on: then each waits for the GM's approval.
@@ -194,6 +201,11 @@ export function playersCanOpenRules(game: GameDoc | undefined): boolean {
 
 export function playersCanSeeCalendar(game: GameDoc | undefined): boolean {
   return game?.settings?.playersSeeCalendar === true;
+}
+
+/** Players roll on shared random tables: needs the library open to players too. */
+export function playersCanRollTables(game: GameDoc | undefined): boolean {
+  return playersCanReadLibrary(game) && game?.settings?.playersRollTables === true;
 }
 
 /** Players can add and edit shared notes: needs the library open to players too. */
@@ -693,6 +705,8 @@ export interface TableState {
   timers?: Timer[];
   /** The in-world date and time of day (shared/clocks.ts). Players get it only with "Show the calendar to players" on. */
   calendar?: Calendar;
+  /** The latest roll on a random table made for everyone, for the board to show (shared/randomTables.ts). */
+  tableRoll?: TableRoll;
 }
 
 /** A Story Roll: 1d20 (the roll) + a Stat (the bonus). Players' copy leaves out a hidden bonus. */
@@ -921,6 +935,11 @@ export type TableAction =
   | { type: "setCalendar"; calendar: Partial<Calendar> }
   /** Move the date and time on (or back, negative) by minutes. */
   | { type: "advanceCalendar"; minutes: number }
+  // Random tables (shared/randomTables.ts).
+  /** GM: post a roll made in their tab to the log and the board. */
+  | { type: "tableRoll"; lines: string[] }
+  /** A player rolls on a shared table (Game setting "Players can roll on shared tables"); the host rolls. */
+  | { type: "rollTable"; entryId: string }
   /** The GM marks the target of a slotted Ranged Page as in Partial or Full Cover, or out of it. */
   | { type: "setCover"; slotId: string; cover: Cover | null }
   /** A Ranged Page whose target is in Full Cover: fire it now, or hold fire (it's Negated). */

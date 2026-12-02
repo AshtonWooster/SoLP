@@ -112,8 +112,8 @@ function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
       setBusy("");
     }
   };
-  const add = (k: "folder" | "doc" | "person" | "faction") =>
-    run(`Adding a ${k === "doc" ? "document" : k}…`, async () => {
+  const add = (k: "folder" | "doc" | "person" | "faction" | "table") =>
+    run(`Adding a ${k === "doc" ? "document" : k === "table" ? "random table" : k}…`, async () => {
       const newId = await createEntry(gameId, k, { parent: here, now: Date.now() });
       if (here) setOpen(new Set(open).add(here));
       select(newId);
@@ -171,6 +171,9 @@ function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
               </button>
               <button type="button" onClick={() => add("faction")} disabled={!!busy}>
                 + Faction
+              </button>
+              <button type="button" onClick={() => add("table")} disabled={!!busy}>
+                + Table
               </button>
               <button type="button" onClick={() => add("folder")} disabled={!!busy}>
                 + Folder
