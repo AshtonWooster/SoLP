@@ -30,7 +30,7 @@ import { cleanEffect, type EffectDef } from "../../shared/effects.ts";
 import { currentMapId, playerView } from "../../shared/maps.ts";
 import { popupsFor } from "../../shared/popups.ts";
 import { tableForGm, tableForPlayers } from "../../shared/secrets.ts";
-import { effectsClearAfterCombat, endOfCombatRecoveryOn, knockOutRulesOn, playersCanStoryRoll, rangedPagesUseAmmo, weaponPropertiesOn } from "../../shared/types.ts";
+import { effectsClearAfterCombat, endOfCombatRecoveryOn, knockOutRulesOn, playersCanStoryRoll, rangedPagesUseAmmo, weaponPropertiesOn, ammoSwitchedFromInventory } from "../../shared/types.ts";
 import { gameStatFormulas } from "../../shared/formulas.ts";
 import { clearLog, logClearedAt, logClearRequested } from "../../shared/clearLog.ts";
 import { autosaveWrites, loadedNotes, type LastSaved } from "../../shared/autosave.ts";
@@ -368,6 +368,7 @@ export class Host {
     effectDef: (id: string) => this.effects[id],
     clearEffectsAfterCombat: () => effectsClearAfterCombat(this.game),
     rangedAmmo: () => rangedPagesUseAmmo(this.game),
+    ammoFromInventory: () => ammoSwitchedFromInventory(this.game),
     knockOutRules: () => knockOutRulesOn(this.game),
     endOfCombatRecovery: () => endOfCombatRecoveryOn(this.game),
     playersStoryRoll: () => playersCanStoryRoll(this.game),
@@ -376,7 +377,7 @@ export class Host {
       players: () => Object.entries(this.game.members).filter(([, m]) => m.role === "player").map(([uid]) => uid),
       sheet: (uid) => {
         const c = this.characters.get(uid);
-        return c ? { ahn: c.ahn ?? 0, inventory: c.inventory } : undefined;
+        return c ? { ahn: c.ahn ?? 0, inventory: c.inventory, loadedAmmo: c.loadedAmmo } : undefined;
       },
       item: (templateId) => {
         const t = this.library?.[templateId];

@@ -97,6 +97,13 @@ export interface GameSettings {
    */
   rangedAmmo?: boolean;
   /**
+   * With "Ranged Pages use Ammo" on: each player switches which Ammo they fire by clicking it in their
+   * inventory, and their Ranged Pages fire it without asking (the first Ammo they hold if they never
+   * switched, or the one they picked runs out). Off unless the GM turns it on: then players pick Ammo
+   * each time they fire a Ranged Page.
+   */
+  ammoFromInventory?: boolean;
+  /**
    * Status Effects play the VFX the GM built for them in the VFX editor (shared/vfx.ts) on the map.
    * Off unless the GM turns it on: then the map looks as it always did and loads no VFX.
    */
@@ -152,6 +159,11 @@ export function playersCanStoryRoll(game: GameDoc | undefined): boolean {
 
 export function rangedPagesUseAmmo(game: GameDoc | undefined): boolean {
   return game?.settings?.rangedAmmo === true;
+}
+
+/** Players switch Ammo from their inventory instead of picking it on every shot (needs "Ranged Pages use Ammo"). */
+export function ammoSwitchedFromInventory(game: GameDoc | undefined): boolean {
+  return rangedPagesUseAmmo(game) && game?.settings?.ammoFromInventory === true;
 }
 
 export function effectsClearAfterCombat(game: GameDoc | undefined): boolean {

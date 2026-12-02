@@ -104,6 +104,8 @@ export interface EngineContext {
   clearEffectsAfterCombat?(): boolean;
   /** The Game setting "Ranged Pages use Ammo" (shared/types.ts). */
   rangedAmmo?(): boolean;
+  /** The Game setting "Switch Ammo from the inventory": a Ranged Page fired with no Ammo picked uses the player's loaded Ammo. */
+  ammoFromInventory?(): boolean;
   /** The Game setting "Knocked Out rules" (shared/types.ts), read when combat starts. */
   knockOutRules?(): boolean;
   /** The Game setting "Recover when combat ends" (shared/types.ts). */
@@ -1749,7 +1751,10 @@ export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?
 
 // ---- Ranged Pages: Ammo and Cover (ruleset, "Cover") ----
 
-/** The Ammo a player fires with: the stack they picked, or their first. Undefined if they have none. */
+/**
+ * The Ammo a player fires with: the stack they picked, else the one they switched to in their
+ * inventory ("Switch Ammo from the inventory"), else their first. Undefined if they have none.
+ */
 function findAmmo(token: Token, itemId: string | undefined, ctx: EngineContext) {
   const sheets = ctx.sheets;
   const uid = token.ownerId;
@@ -1759,7 +1764,8 @@ function findAmmo(token: Token, itemId: string | undefined, ctx: EngineContext) 
   const linked = (i: InventoryItem) => (i.templateId ? linkItem(i, { [i.templateId]: sheets.item(i.templateId)! }) : i);
   const ammo = sheet.inventory.items.filter((i) => isAmmo(linked(i)));
   if (!ammo.length) return undefined;
-  const item = itemId ? ammo.find((i) => i.id === itemId) : ammo[0];
+  const loaded = !itemId && ctx.ammoFromInventory?.() ? ammo.find((i) => i.id === sheet.loadedAmmo) : undefined;
+  const item = itemId ? ammo.find((i) => i.id === itemId) : (loaded ?? ammo[0]);
   if (!item) throw new ActionError("That Ammo isn't in the inventory.");
   return { uid, items: sheet.inventory.items, item: linked(item) };
 }

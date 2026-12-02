@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import type { Character, InventoryItem, ItemTemplate } from "../../../shared/character.ts";
-import { addFromLibrary, isUsable, ITEM_KINDS, linkInventory, useItemIn } from "../../../shared/ruleset.ts";
+import { addFromLibrary, isAmmo, isUsable, ITEM_KINDS, linkInventory, loadedAmmo, useItemIn } from "../../../shared/ruleset.ts";
+import { AmmoSwitch } from "./AmmoSwitch.tsx";
 import { NumberInput, Stepper } from "../Fields.tsx";
 import { PEEK_WIDTH, peekPosition } from "../peek.ts";
 import { ItemCard, ItemKindIcon } from "./ItemCard.tsx";
@@ -22,10 +23,16 @@ function InventoryRow({
   onRemove,
   onEquip,
   onUse,
+  loaded,
+  onPickAmmo,
 }: {
   item: InventoryItem;
   canEdit: boolean;
   equipped?: boolean;
+  /** The Ammo the character's Ranged Pages fire next ("Switch Ammo from the inventory"). */
+  loaded?: boolean;
+  /** Clicking the item's name asks to switch to this Ammo. */
+  onPickAmmo?: () => void;
   onPeek: (p: Peek) => void;
   onCount?: (n: number) => void;
   onRemove?: () => void;
@@ -39,7 +46,14 @@ function InventoryRow({
         {item.stacking ? item.count : 1}
       </span>
       <ItemKindIcon kind={item.kind} size={20} />
-      <button type="button" className="inv-name" onClick={show} onFocus={show} onBlur={() => onPeek(null)}>
+      <button
+        type="button"
+        className="inv-name"
+        title={onPickAmmo ? (loaded ? "Your Ranged Pages fire this Ammo" : "Switch to this Ammo") : undefined}
+        onClick={onPickAmmo ?? show}
+        onFocus={show}
+        onBlur={() => onPeek(null)}
+      >
         {item.name || "Unnamed"}
         {item.consumable && (
           <span className="muted small">
@@ -48,6 +62,7 @@ function InventoryRow({
           </span>
         )}
       </button>
+      {loaded && <span className="badge-soft ammo-loaded">Loaded</span>}
       {canEdit && (
         <span className="inv-actions">
           {item.stacking && onCount && <Stepper label={`${item.name || "item"} count`} value={item.count} min={1} max={item.maxStack} onChange={onCount} />}
@@ -85,7 +100,10 @@ export function InventoryTab({
   canEdit,
   update,
   canMakeItems,
+  ammoSwitch,
 }: {
+  /** With "Switch Ammo from the inventory" on, on the player's own sheet: clicking Ammo asks to switch to it. */
+  ammoSwitch?: boolean;
   /** The sheet's player, who can make items in the item library: link to it. */
   canMakeItems?: boolean;
   c: Character;
@@ -100,6 +118,8 @@ export function InventoryTab({
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState<InventoryItem["kind"] | "all">("all");
   const [message, setMessage] = useState("");
+  const [switching, setSwitching] = useState<InventoryItem | null>(null);
+  const loaded = ammoSwitch ? loadedAmmo(inv.items, c.loadedAmmo) : undefined;
   const held = (templateId: string) => inv.items.filter((i) => i.templateId === templateId).reduce((n, i) => n + i.count, 0) + (inv.trinket?.templateId === templateId ? 1 : 0);
   const entries = useMemo(
     () =>
@@ -184,6 +204,8 @@ export function InventoryTab({
                 : undefined
             }
             onUse={item.consumable && isUsable(item) ? () => update((d) => void (d.inventory.items = useItemIn(inv.items, item.id))) : undefined}
+            loaded={!!loaded && loaded.id === item.id}
+            onPickAmmo={ammoSwitch && canEdit && isAmmo(item) ? () => setSwitching(item) : undefined}
           />
         ))}
         {Array.from({ length: empty }, (_, i) => (
@@ -230,6 +252,17 @@ export function InventoryTab({
         {canEdit && Object.keys(library ?? {}).length > 0 && <p className="muted small">Click an item to add one to your inventory.</p>}
       </section>
 
+      {switching && (
+        <AmmoSwitch
+          item={switching}
+          current={loaded}
+          onSwitch={() => update((d) => void (d.loadedAmmo = switching.id))}
+          onClose={() => {
+            setSwitching(null);
+            setPeek(null);
+          }}
+        />
+      )}
       {peek &&
         createPortal(
           <div className="inv-peek" style={{ top: peek.top, left: peek.left, width: PEEK_WIDTH }} aria-hidden="true">

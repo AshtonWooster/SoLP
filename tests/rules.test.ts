@@ -193,6 +193,8 @@ test("on sheet parts needing approval, players only propose changes; the GM appl
   await assertSucceeds(updateDoc(ref("p1"), { "pendingEdits.stats": { primary: { justice: 3 } }, "pendingEdits.inventory": { ahn: 500 } }));
   await assertSucceeds(setDoc(ref("p1"), { ...sheet, name: "Roland again", pendingEdits: { stats: { primary: { justice: 3 } } } }));
   await assertSucceeds(updateDoc(ref("p1"), { name: "Roland the Black Silence" }));
+  // Switching Ammo from the inventory never waits for approval, even with the inventory locked.
+  await assertSucceeds(updateDoc(ref("p1"), { loadedAmmo: "bullets" }));
   // The GM approves: the change takes effect and the proposal goes.
   await assertSucceeds(updateDoc(ref("gm"), { "primary.justice": 3, pendingEdits: deleteField() }));
   // On (the default), players change those parts directly.
