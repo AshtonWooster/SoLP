@@ -34,6 +34,7 @@ import {
   playersCanReadLibrary,
   playersCanSeeQuests,
   playersCanOpenRules,
+  playersCanSeeCalendar,
   playersCanSeeReputation,
   playersCanStoryRoll,
 } from "../../shared/types.ts";
@@ -404,7 +405,7 @@ function DeleteGameSection({ gameId, name }: { gameId: string; name: string }) {
   );
 }
 
-type Area = "combat" | "invite" | "players" | "permissions" | "story" | "ranged" | "library" | "items" | "effects" | "formulas" | "rules";
+type Area = "combat" | "invite" | "players" | "permissions" | "story" | "ranged" | "library" | "items" | "effects" | "formulas" | "rules" | "table";
 
 /** The GM's game settings: the game's name and image, inviting players, the players (open their sheets, kick them) and what players may edit. */
 export function Settings() {
@@ -681,6 +682,23 @@ export function Settings() {
             }}
           />
           {message?.at === "rules" && <p className="muted settings-note" role="status">{message.text}</p>}
+        </section>
+
+        <section className="panel settings-section" aria-label="At the table">
+          <h2>At the table</h2>
+          <Toggle
+            label="Show the calendar to players"
+            hint="The in-world date and time of day you keep in the GM screen's Clocks menu shows on the board and on players' phones. Off: the calendar is yours alone. Clocks and timers don't need this: each stays hidden until you show it."
+            on={playersCanSeeCalendar(g)}
+            onChange={async (on) => {
+              try {
+                await updateDoc(ref, { "settings.playersSeeCalendar": on });
+              } catch (err) {
+                setMessage({ at: "table", text: friendlyError(err) });
+              }
+            }}
+          />
+          {message?.at === "table" && <p className="muted settings-note" role="status">{message.text}</p>}
         </section>
 
         <section className="panel settings-section" aria-label="Item library">

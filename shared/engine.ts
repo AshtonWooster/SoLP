@@ -51,6 +51,7 @@ import {
 import { newId } from "./id.ts";
 import { clearPopups, closePopup, popupBuy, popupRoll, removePopup, sendPopup } from "./popups.ts";
 import { payQuest } from "./quests.ts";
+import { moveCalendar, removeClock, removeTimer, saveClock, saveTimer, setCalendar, tickClock, timerControl } from "./clocks.ts";
 import { setAhn } from "./rewards.ts";
 import { createMapFolder, deleteMapFolder, renameMapFolder, setMapFolder } from "./mapFolders.ts";
 import { moveCost } from "./ruleset.ts";
@@ -577,9 +578,42 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       inCombat();
       coverChoice(table, actor, String(action.slotId), action.fire === true);
       return true;
+    // Clocks and calendar (shared/clocks.ts). Hidden ones never reach players, so nothing about them
+    // goes in the shared log here; a shown clock filling up logs itself.
+    case "saveClock":
+      gmOnly();
+      saveClock(table, action.clock && typeof action.clock === "object" ? action.clock : {});
+      return true;
+    case "tickClock":
+      gmOnly();
+      return tickClock(table, String(action.clockId), action.by);
+    case "removeClock":
+      gmOnly();
+      return removeClock(table, String(action.clockId));
+    case "saveTimer":
+      gmOnly();
+      saveTimer(table, action.timer && typeof action.timer === "object" ? action.timer : {}, now(ctx));
+      return true;
+    case "timerControl":
+      gmOnly();
+      return timerControl(table, String(action.timerId), action.op, now(ctx), action.ms);
+    case "removeTimer":
+      gmOnly();
+      return removeTimer(table, String(action.timerId));
+    case "setCalendar":
+      gmOnly();
+      return setCalendar(table, action.calendar && typeof action.calendar === "object" ? action.calendar : {});
+    case "advanceCalendar":
+      gmOnly();
+      return moveCalendar(table, action.minutes);
     default:
       throw new ActionError("Unknown action.");
   }
+}
+
+/** The host's clock (tests pass their own through the context). */
+function now(ctx?: EngineContext): number {
+  return ctx?.now?.() ?? Date.now();
 }
 
 /** Joining combat shows a hidden token to everyone. */

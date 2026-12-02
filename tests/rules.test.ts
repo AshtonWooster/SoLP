@@ -263,6 +263,17 @@ test("only the GM's hosting tab can save the table", async () => {
   await assertFails(setDoc(doc(as("gm"), "games", GAME, "table", "state"), { ...table, extra: 1 }));
   // The GM's map folders are saved with the table.
   await assertSucceeds(setDoc(doc(as("gm"), "games", GAME, "table", "state"), { ...table, mapFolders: { a: { name: "District 23" } } }));
+  // The latest Story Roll stays on the table, so autosave keeps working after one.
+  await assertSucceeds(setDoc(doc(as("gm"), "games", GAME, "table", "state"), { ...table, storyRoll: { id: "r", tokenId: "t", stat: "justice", roll: 12, bonus: 2 } }));
+  // Clocks, timers and the calendar (shared/clocks.ts) are saved with the table.
+  await assertSucceeds(
+    setDoc(doc(as("gm"), "games", GAME, "table", "state"), {
+      ...table,
+      clocks: [{ id: "c", name: "The Index finds you", segments: 6, filled: 2 }],
+      timers: [{ id: "t", name: "Train", durationMs: 60000, leftMs: 60000 }],
+      calendar: { year: 1, month: 0, day: 1, minute: 480, months: [{ name: "January", days: 31 }] },
+    }),
+  );
   // So are the popups the GM sent players.
   await assertSucceeds(setDoc(doc(as("gm"), "games", GAME, "table", "state"), { ...table, popups: [{ id: "p", text: "A letter", sentAt: 1 }] }));
   // Autosave while combat is running.
@@ -945,4 +956,6 @@ test("Players can see the quest log is a Game setting only the GM changes", asyn
 test("Players can open the rules reference is a Game setting only the GM changes", async () => {
   await assertFails(updateDoc(doc(as("p1"), "games", GAME), { "settings.playersOpenRules": true }));
   await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { "settings.playersOpenRules": true }));
+  await assertFails(updateDoc(doc(as("p1"), "games", GAME), { "settings.playersSeeCalendar": true }));
+  await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { "settings.playersSeeCalendar": true }));
 });

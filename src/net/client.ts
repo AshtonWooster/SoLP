@@ -17,6 +17,8 @@ export interface ClientSnapshot {
   notes?: Record<string, string>;
   /** The GM's popups for this player that they haven't closed (phones only). */
   popups?: PlayerPopup[];
+  /** The host's clock minus this device's, in ms, so timers count down alike everywhere (shared/clocks.ts). */
+  hostOffset?: number;
 }
 
 const CONNECT_TIMEOUT_MS = 15_000;
@@ -159,7 +161,15 @@ export class Client {
 
   private onMessage(msg: HostMessage) {
     if (msg.t === "state") {
-      this.update({ status: "connected", message: undefined, table: msg.table, online: msg.online, notes: msg.notes, popups: msg.popups });
+      this.update({
+        status: "connected",
+        message: undefined,
+        table: msg.table,
+        online: msg.online,
+        notes: msg.notes,
+        popups: msg.popups,
+        ...(typeof msg.now === "number" ? { hostOffset: msg.now - Date.now() } : {}),
+      });
     } else if (msg.t === "ack") {
       const p = this.pending.get(msg.id);
       this.pending.delete(msg.id);

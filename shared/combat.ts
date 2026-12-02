@@ -114,6 +114,8 @@ export interface EngineContext {
   playersStoryRoll?(): boolean;
   /** Players' Ahn and inventories, for popups that hand out or take away items and Ahn (shared/rewards.ts). */
   sheets?: SheetAccess;
+  /** The host's clock, for timers (shared/clocks.ts). Missing: Date.now(). */
+  now?(): number;
 }
 
 /**
