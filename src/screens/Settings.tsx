@@ -39,6 +39,7 @@ import {
   playersCanSeeDifficulty,
   playersCanHearMusic,
   playersCanReadRecaps,
+  playersCanMessageGm,
   playersCanSeeSchedule,
   playersCanSeeReputation,
   playersCanStoryRoll,
@@ -764,6 +765,18 @@ export function Settings() {
             onChange={async (on) => {
               try {
                 await updateDoc(ref, { "settings.playersReadRecaps": on });
+              } catch (err) {
+                setMessage({ at: "sessions", text: friendlyError(err) });
+              }
+            }}
+          />
+          <Toggle
+            label="Players can message the GM"
+            hint="Players start private messages with you from their phone and reply to yours. You can always message one player or a group from the GM screen's Messages menu. Off: players read your messages but can't write back. Players never message each other."
+            on={playersCanMessageGm(g)}
+            onChange={async (on) => {
+              try {
+                await updateDoc(ref, { "settings.playersMessageGm": on });
               } catch (err) {
                 setMessage({ at: "sessions", text: friendlyError(err) });
               }

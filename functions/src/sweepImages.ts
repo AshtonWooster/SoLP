@@ -44,6 +44,8 @@ export async function usedImagePaths(db: Firestore): Promise<Set<string>> {
         // A map asset taken out of the library keeps a marker; its image counts only where a map still uses it.
         if (col.id === "mapAssets" && d.get("removed") === true) continue;
         collectStoragePaths(d.data(), used);
+        // Private messages keep their pictures in each thread's posts.
+        if (col.id === "messages") for (const p of (await d.ref.collection("posts").get()).docs) collectStoragePaths(p.data(), used);
       }
     }
   }
