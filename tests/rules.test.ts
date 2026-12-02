@@ -272,6 +272,7 @@ test("only the GM's hosting tab can save the table", async () => {
       clocks: [{ id: "c", name: "The Index finds you", segments: 6, filled: 2 }],
       timers: [{ id: "t", name: "Train", durationMs: 60000, leftMs: 60000 }],
       tableRoll: { id: "r", by: "The GM", lines: ["Loot (d6): 3 → Coins"], at: 1 },
+      sound: { volume: { music: 0.7, ambience: 0.5, effects: 0.8 }, music: { tracks: [{ id: "t", name: "Theme", url: "https://example.com/a.mp3" }], order: [0], startedAt: 1 } },
       encounter: { id: "e", name: "Alley ambush", mapId: "m", placedAt: 1, waiting: [], difficulty: "hard" },
       calendar: { year: 1, month: 0, day: 1, minute: 480, months: [{ name: "January", days: 31 }] },
     }),
@@ -718,6 +719,11 @@ test("library: prepared encounters are entries that stay the GM's (shared/encoun
   await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "games", GAME), { "settings.playersEditLibrary": true }));
   await assertFails(getDoc(libDoc("p1", "e")));
   await assertFails(setDoc(libDoc("p1", "mine"), libEntry({ kind: "encounter", visibility: "all", createdBy: "p1", editedBy: "p1", encounter })));
+});
+
+test("Play music on players' phones is a Game setting only the GM changes", async () => {
+  await assertFails(updateDoc(doc(as("p1"), "games", GAME), { "settings.playersHearMusic": true }));
+  await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { "settings.playersHearMusic": true }));
 });
 
 test("Show encounter difficulty to players is a Game setting only the GM changes", async () => {

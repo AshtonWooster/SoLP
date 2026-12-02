@@ -30,6 +30,7 @@ import { FullCoverChoice } from "../components/SlotPages.tsx";
 import { db, friendlyError } from "../firebase.ts";
 import { useClient } from "../net/hooks.ts";
 import { TrackerStrip } from "../components/clocks/Clocks.tsx";
+import { PhoneSoundControls, SoundPlayer, useLocalVolume } from "../components/sound/SoundParts.tsx";
 import { PlayerTables } from "../components/library/PlayerTables.tsx";
 
 type Category = "combat" | "ego" | "aux";
@@ -79,6 +80,7 @@ export function Play() {
   // "Players can see the quest log" (Game settings): a Quests button with what the GM shares.
   const questsOn = playersCanSeeQuests(gameDoc.data);
   const tablesOn = playersCanRollTables(gameDoc.data);
+  const localSound = useLocalVolume();
   const playerQuests = usePlayerQuests(id, user?.id, questsOn);
   // "Players can open the rules reference" (Game settings): a Rules button, and keyword links on Pages and Effects.
   const rulesOn = playersCanOpenRules(gameDoc.data);
@@ -336,6 +338,8 @@ export function Play() {
         <ConnectionBadge status={snapshot.status} />
       </div>
       <TrackerStrip table={table} offset={snapshot.hostOffset} className="player-trackers" />
+      <PhoneSoundControls sound={snapshot.table?.sound} local={localSound} />
+      <SoundPlayer sound={snapshot.table?.sound} offset={snapshot.hostOffset} volume={localSound.volume} muted={localSound.muted} />
       {speed && combat && <SpeedRollCard step={speed} tokenId={mine?.id} order={combat.order} />}
       {myStory && <StoryRollCard step={myStory} />}
       {mine?.status?.staggered && (

@@ -2092,3 +2092,36 @@ button.lib-entry-link { color: var(--accent); }
 .enc-hard { color: #e0a34f; }
 .enc-deadly { color: #e05a4f; }
 .tracker-encounter { display: inline-flex; align-items: center; gap: 0.3rem; }
+
+/* Music and the soundboard (src/components/sound/SoundParts.tsx) */
+.sound-menu { display: grid; gap: 0.8rem; }
+.sound-layer, .sound-section { display: grid; gap: 0.35rem; }
+.sound-layer h4, .sound-section h4 { margin: 0; }
+.sound-layer { padding: 0.5rem 0.6rem; border: 1px solid var(--line); border-radius: 8px; }
+.sound-layer.on { border-color: var(--accent); }
+.sound-now { text-align: right; overflow-wrap: anywhere; }
+.sound-controls { align-items: center; gap: 0.35rem; }
+.sound-controls .range { flex: 1; min-width: 6rem; }
+.sound-playlists { display: grid; gap: 0.3rem; margin: 0; }
+.sound-playlist { display: flex; align-items: center; gap: 0.5rem; }
+.sound-playlist.on .sound-playlist-name { color: var(--accent); }
+.sound-playlist-name { flex: 1; min-width: 0; }
+.sound-play { width: 2.2rem; padding-inline: 0; }
+.sound-editor { display: grid; gap: 0.45rem; padding: 0.5rem 0.6rem; border: 1px dashed var(--line); border-radius: 8px; }
+.sound-editor .row { gap: 0.4rem 0.8rem; align-items: center; }
+.sound-tracks { margin: 0; padding-left: 1.3rem; display: grid; gap: 0.2rem; }
+.sound-tracks li { display: flex; align-items: center; gap: 0.5rem; }
+.sound-track-name { flex: 1; min-width: 0; }
+.sound-editor .row > input { flex: 1 1 10rem; min-width: 0; }
+.sound-picker { display: grid; gap: 0.35rem; }
+.sound-picker form input { flex: 1; min-width: 0; }
+.sound-pads { display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: 0.4rem; }
+.sound-pad-wrap { display: flex; gap: 0.2rem; }
+.sound-pad { flex: 1; min-height: 3rem; font-weight: 600; }
+.sound-effects-volume .range { flex: 1; }
+.sound-effects-volume { display: flex; }
+.sound-embed { position: fixed; width: 1px; height: 1px; left: -10px; bottom: 0; border: 0; opacity: 0; pointer-events: none; }
+.sound-unlock { position: fixed; left: 50%; transform: translateX(-50%); bottom: 1rem; z-index: 60; padding: 0.7rem 1rem; font-weight: 600; border-color: var(--accent); box-shadow: 0 4px 18px #0006; }
+.phone-sound { display: grid; gap: 0.4rem; }
+.phone-sound-toggle { justify-self: start; }
+.phone-sound-panel { display: grid; gap: 0.4rem; padding: 0.5rem 0.7rem; border: 1px solid var(--line); border-radius: 8px; }

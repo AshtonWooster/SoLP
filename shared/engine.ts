@@ -52,6 +52,7 @@ import { newId } from "./id.ts";
 import { clearPopups, closePopup, popupBuy, popupRoll, removePopup, sendPopup } from "./popups.ts";
 import { payQuest } from "./quests.ts";
 import { postTableRoll } from "./randomTables.ts";
+import { dropFaded, playEffect, playSound, saveSoundboard, setSoundVolume, soundControl } from "./sound.ts";
 import { afterAction as encounterAfterAction, MAX_SPAWNS, placedRecord, startingEffects, type EncounterSpawn } from "./encounters.ts";
 import { moveCalendar, removeClock, removeTimer, saveClock, saveTimer, setCalendar, tickClock, timerControl } from "./clocks.ts";
 import { setAhn } from "./rewards.ts";
@@ -684,6 +685,26 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       }
       return true;
     }
+    case "playSound":
+      gmOnly();
+      playSound(table, action, now(ctx));
+      return true;
+    case "soundControl":
+      gmOnly();
+      dropFaded(table, now(ctx));
+      return soundControl(table, action, now(ctx));
+    case "soundVolume":
+      gmOnly();
+      return setSoundVolume(table, action.layer, action.volume);
+    case "soundEffect":
+      gmOnly();
+      dropFaded(table, now(ctx));
+      playEffect(table, action.track, now(ctx));
+      return true;
+    case "saveSoundboard":
+      gmOnly();
+      saveSoundboard(table, action);
+      return true;
     case "clearEncounter":
       gmOnly();
       if (!table.encounter) return false;

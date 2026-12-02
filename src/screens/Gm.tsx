@@ -39,7 +39,8 @@ import { StableLabel } from "../components/StableLabel.tsx";
 import { RulesButton, RulesProvider, RulesText } from "../components/rules/RulesRef.tsx";
 import { useEffectLibrary } from "../components/effects/library.tsx";
 import { GmClocksMenu } from "../components/clocks/Clocks.tsx";
-import { playersCanSeeCalendar } from "../../shared/types.ts";
+import { playersCanHearMusic, playersCanSeeCalendar } from "../../shared/types.ts";
+import { GmSoundMenu, SoundPlayer } from "../components/sound/SoundParts.tsx";
 
 /** The GM's laptop: runs the table and can override anything. */
 export function Gm() {
@@ -77,6 +78,22 @@ export function Gm() {
   const characters = useCollection<Character>(isGm ? `games/${id}/characters` : null);
   const templates = useCollection<NpcTemplate>(isGm ? `games/${id}/enemies` : null);
   const formulas = useStatFormulas(id);
+  // The table's sound plays on the board; the GM can hear it here too (remembered on this device).
+  const [hearHere, setHearHere] = useState(() => {
+    try {
+      return localStorage.getItem("solp.gmHearSound") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const setHear = (on: boolean) => {
+    setHearHere(on);
+    try {
+      localStorage.setItem("solp.gmHearSound", on ? "1" : "0");
+    } catch {
+      // Not remembered in a private window.
+    }
+  };
   // A GM character picked from the Characters menu, waiting for the GM to click a tile for it.
   const [placing, setPlacing] = useState<{ templateId: string; template: NpcTemplate } | null>(null);
   // A popup to players being written in the Popups menu, kept while the menu is closed.
@@ -216,6 +233,7 @@ export function Gm() {
     <RulesProvider enabled={isGm} effects={rulesEffects} shell="float">
     <main className="gm gm-table">
       {header}
+      {hearHere && <SoundPlayer sound={table?.sound} />}
 
       <section className="gm-main">
         {table && (
@@ -305,6 +323,26 @@ export function Gm() {
               wide
             >
               {() => <GmClocksMenu table={table} act={act} calendarShown={playersCanSeeCalendar(game.data)} settingsHref={`/games/${id}/settings`} />}
+            </ToolbarMenu>
+            <ToolbarMenu
+              title="Music and soundboard"
+              label={
+                <>
+                  Sound{table.sound?.music || table.sound?.ambience ? <span className="count-badge" aria-label="Playing">♪</span> : null}
+                </>
+              }
+              wide
+            >
+              {() => (
+                <GmSoundMenu
+                  gameId={id}
+                  table={table}
+                  act={act}
+                  phonesOn={playersCanHearMusic(game.data)}
+                  settingsHref={`/games/${id}/settings`}
+                  here={{ on: hearHere, set: setHear }}
+                />
+              )}
             </ToolbarMenu>
             <ToolbarMenu title="Campaign library" label="Library" wide>
               {(close) => (

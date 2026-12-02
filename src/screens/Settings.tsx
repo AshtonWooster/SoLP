@@ -37,6 +37,7 @@ import {
   playersCanSeeCalendar,
   playersCanRollTables,
   playersCanSeeDifficulty,
+  playersCanHearMusic,
   playersCanSeeReputation,
   playersCanStoryRoll,
 } from "../../shared/types.ts";
@@ -707,6 +708,18 @@ export function Settings() {
             onChange={async (on) => {
               try {
                 await updateDoc(ref, { "settings.playersRollTables": on });
+              } catch (err) {
+                setMessage({ at: "table", text: friendlyError(err) });
+              }
+            }}
+          />
+          <Toggle
+            label="Play music on players' phones"
+            hint="Music, ambience and sound effects you play from the Sound menu also play on players' phones, for remote players. Each phone sets its own volume and can mute. Off: they play on the board only. Each screen downloads the audio file once, from your Storage."
+            on={playersCanHearMusic(g)}
+            onChange={async (on) => {
+              try {
+                await updateDoc(ref, { "settings.playersHearMusic": on });
               } catch (err) {
                 setMessage({ at: "table", text: friendlyError(err) });
               }
