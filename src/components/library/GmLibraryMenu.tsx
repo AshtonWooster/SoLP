@@ -4,14 +4,27 @@ import type { PlayerListEntry } from "../../../shared/players.ts";
 import { POPUP_TEXT_MAX } from "../../../shared/popups.ts";
 import type { TableAction } from "../../../shared/types.ts";
 import { EntryList, EntryView, KIND_ICON, LibraryTree, useGmLibrary } from "./LibraryParts.tsx";
+import { usePersonNpc } from "./PeopleParts.tsx";
 
 /**
  * The Campaign library on the GM screen, while the game runs: find an entry, read it, and show it
  * to players as a popup. Editing happens on the library page, which opens in a new tab.
  */
-export function GmLibraryMenu({ gameId, players, act }: { gameId: string; players: PlayerListEntry[]; act: (a: TableAction) => boolean }) {
+export function GmLibraryMenu({
+  gameId,
+  players,
+  act,
+  onPlace,
+}: {
+  gameId: string;
+  players: PlayerListEntry[];
+  act: (a: TableAction) => boolean;
+  /** Places a character on the map, as the Characters menu does; false if it's gone. */
+  onPlace?: (templateId: string) => boolean;
+}) {
   const entries = useGmLibrary(gameId);
   const [selected, setSelected] = useState<string>();
+  const npc = usePersonNpc(gameId, selected, !!selected && entries?.[selected]?.kind === "person");
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
   const [to, setTo] = useState<string[]>([]);
@@ -54,8 +67,19 @@ export function GmLibraryMenu({ gameId, players, act }: { gameId: string; player
           <span aria-hidden>{KIND_ICON[entry.kind]}</span> {entry.name}
         </h3>
         <div className="lib-menu-view">
-          <EntryView entry={entry} entries={entries} onOpen={(i) => (setSelected(i), setSent(""))} gm />
+          <EntryView entry={entry} entries={entries} onOpen={(i) => (setSelected(i), setSent(""))} gm gameId={gameId} id={selected} />
         </div>
+        {npc && onPlace && (
+          <button
+            type="button"
+            className="big-button"
+            onClick={() => {
+              if (!onPlace(npc)) setSent("Their character was deleted. Pick another on the library page.");
+            }}
+          >
+            Place {entry.name} on the map
+          </button>
+        )}
         {canPopup(entry) ? (
           <div className="lib-show">
             <div className="row wrap">

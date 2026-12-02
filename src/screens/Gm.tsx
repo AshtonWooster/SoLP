@@ -31,6 +31,7 @@ import { useDrag } from "../components/drag.ts";
 import { gmTurnToken } from "../../shared/combat.ts";
 import { BLANK_DRAFT, GmPopups, type PopupDraft } from "../components/GmPopups.tsx";
 import { GmLibraryMenu } from "../components/library/GmLibraryMenu.tsx";
+import { personNpc } from "../../shared/people.ts";
 import { upPopups } from "../../shared/popups.ts";
 import { useStatusVfx } from "../components/vfx/useVfx.ts";
 import { StableLabel } from "../components/StableLabel.tsx";
@@ -278,7 +279,22 @@ export function Gm() {
               )}
             </ToolbarMenu>
             <ToolbarMenu title="Campaign library" label="Library" wide>
-              {() => <GmLibraryMenu gameId={id} players={players} act={act} />}
+              {(close) => (
+                <GmLibraryMenu
+                  gameId={id}
+                  players={players}
+                  act={act}
+                  onPlace={(templateId) => {
+                    const template = personNpc({ npc: templateId }, templates) ? templates?.[templateId] : undefined;
+                    if (!template) return false;
+                    setPlacing({ templateId, template });
+                    setLayer("tokens");
+                    setSelectedId(null);
+                    close();
+                    return true;
+                  }}
+                />
+              )}
             </ToolbarMenu>
             {/* Stays put during combat (greyed out), so the fog tools beside it don't jump. */}
             <ToolbarMenu

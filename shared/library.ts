@@ -12,7 +12,9 @@
 // images and [[links]] to other entries), parsed here into blocks the screens draw as React
 // elements. Nothing is ever put on the page as HTML, so a document can't carry a script.
 
-export type LibraryKind = "folder" | "doc" | "image" | "pdf" | "audio";
+import type { PublicCard } from "./people.ts";
+
+export type LibraryKind = "folder" | "doc" | "image" | "pdf" | "audio" | "person" | "faction";
 /** Who can read an entry: the GM only, every player, or the players in `sharedWith`. */
 export type LibraryVisibility = "gm" | "all" | "some";
 
@@ -24,8 +26,10 @@ export interface LibraryEntry {
   visibility: LibraryVisibility;
   /** The players it's shared with when `visibility` is "some" (uids). */
   sharedWith: string[];
-  /** A document's text, in the library's Markdown. */
+  /** A document's text, in the library's Markdown (also a person's or faction's description). */
   body?: string;
+  /** What players may read about a person or faction beyond its description (shared/people.ts). */
+  card?: PublicCard;
   /** An uploaded file's download URL (images, PDFs, audio). */
   url?: string;
   /** The uploaded file's type, e.g. "application/pdf". */
@@ -41,7 +45,14 @@ export const LIBRARY_KINDS: { key: Exclude<LibraryKind, "folder">; label: string
   { key: "image", label: "Image", plural: "Images" },
   { key: "pdf", label: "PDF", plural: "PDFs" },
   { key: "audio", label: "Audio", plural: "Audio" },
+  { key: "person", label: "Person", plural: "People" },
+  { key: "faction", label: "Faction", plural: "Factions" },
 ];
+
+/** Entries written in the library's Markdown: documents, and people's and factions' descriptions. */
+export function hasBody(kind: LibraryKind): boolean {
+  return kind === "doc" || kind === "person" || kind === "faction";
+}
 
 export const LIBRARY_NAME_MAX = 80;
 /** A document's longest text. Firestore holds 1 MiB per document; this keeps well under it. */
@@ -93,14 +104,15 @@ export function cleanName(name: unknown, fallback: string): string {
 
 /** A new entry, ready to save. */
 export function newEntry(kind: LibraryKind, a: { name?: string; parent?: string; now: number } & Partial<Pick<LibraryEntry, "url" | "contentType" | "size" | "body">>): LibraryEntry {
-  const fallback = kind === "folder" ? "New folder" : kind === "doc" ? "Untitled document" : "Untitled";
+  const fallback = kind === "folder" ? "New folder" : kind === "doc" ? "Untitled document" : kind === "person" ? "New person" : kind === "faction" ? "New faction" : "Untitled";
   return {
     kind,
     name: cleanName(a.name, fallback),
     ...(a.parent ? { parent: a.parent } : {}),
     visibility: "gm",
     sharedWith: [],
-    ...(kind === "doc" ? { body: String(a.body ?? "").slice(0, LIBRARY_BODY_MAX) } : {}),
+    ...(hasBody(kind) ? { body: String(a.body ?? "").slice(0, LIBRARY_BODY_MAX) } : {}),
+    ...(kind === "person" || kind === "faction" ? { card: {} } : {}),
     ...(a.url ? { url: a.url } : {}),
     ...(a.contentType ? { contentType: a.contentType } : {}),
     ...(a.size !== undefined ? { size: a.size } : {}),
@@ -219,7 +231,8 @@ export function searchLibrary(entries: Record<string, LibraryEntry>, query: stri
   for (const [id, e] of Object.entries(entries)) {
     if (e.kind === "folder" || (kind && e.kind !== kind)) continue;
     const name = e.name.toLowerCase();
-    const body = (e.body ?? "").toLowerCase();
+    const c = e.card;
+    const body = `${e.body ?? ""} ${c ? [c.role, c.location, c.met].filter(Boolean).join(" ") : ""}`.toLowerCase();
     if (!words.every((w) => name.includes(w) || body.includes(w))) continue;
     hits.push({ id, e, score: words.filter((w) => name.includes(w)).length });
   }
@@ -403,13 +416,14 @@ export function firstImage(body: string): string | undefined {
 /** What a popup shows for an entry: its name, its text (cut to fit) and its picture. */
 export function entryPopup(e: LibraryEntry, maxText: number): { title: string; text: string; image?: string } {
   if (e.kind === "image") return { title: e.name, text: "", image: e.url };
-  const plain = markdownToPlain(e.body ?? "", e.name);
+  const role = e.kind === "person" && e.card?.role ? `${e.card.role}\n\n` : "";
+  const plain = role + markdownToPlain(e.body ?? "", e.name);
   const text = plain.length > maxText ? `${plain.slice(0, maxText - 1).trimEnd()}…` : plain;
-  const image = firstImage(e.body ?? "");
+  const image = e.card?.portrait ?? e.card?.emblem ?? firstImage(e.body ?? "");
   return { title: e.name, text, ...(image ? { image } : {}) };
 }
 
-/** Whether "Show to players" can send this entry as a popup: documents and images can. */
+/** Whether "Show to players" can send this entry as a popup: documents, images, people and factions can. */
 export function canPopup(e: Pick<LibraryEntry, "kind">): boolean {
-  return e.kind === "doc" || e.kind === "image";
+  return hasBody(e.kind) || e.kind === "image";
 }
