@@ -104,7 +104,8 @@ export function Items() {
   const items = useCollection<ItemTemplate>(canOpen ? `games/${id}/items` : null);
   // The effect library, so a Usable item's dice can slot Dice effects like any Combat Page's.
   const effects = useLibraryValue(canOpen ? id : "", user?.id, isGm, playersCanCreateEffects(game.data), proficienciesNeedApproval(game.data));
-  const [selected, setSelected] = useState<string | null>(null);
+  // ?open=<id> (from the Campaign library) opens that one straight away.
+  const [selected, setSelected] = useState<string | null>(() => new URLSearchParams(location.search).get("open"));
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState<InventoryItem["kind"] | "all">("all");
   const [message, setMessage] = useState("");

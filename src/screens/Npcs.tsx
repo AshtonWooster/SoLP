@@ -234,7 +234,8 @@ export function Npcs() {
   const items = useCollection<ItemTemplate>(isGm ? `games/${id}/items` : null);
   const folderDoc = useDoc<{ folders?: unknown }>(isGm ? `games/${id}/gm/npcFolders` : null);
   const folders = useMemo(() => cleanNpcFolders(folderDoc.data), [folderDoc.data]);
-  const [selected, setSelected] = useState<string | null>(null);
+  // ?open=<id> (from the Campaign library) opens that one straight away.
+  const [selected, setSelected] = useState<string | null>(() => new URLSearchParams(location.search).get("open"));
   const [search, setSearch] = useState("");
   const [message, setMessage] = useState("");
   const [otherGames, setOtherGames] = useState<{ id: string; name: string }[]>([]);

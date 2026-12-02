@@ -142,7 +142,8 @@ export function Effects() {
   // The GM picks status effects' VFX here too (src/screens/Vfx.tsx).
   const vfx = useVfxLibrary(isGm ? id : null);
   const hasVfx = useMemo(() => new Set(Object.values(vfx ?? {}).flatMap((v) => v.statuses ?? [])), [vfx]);
-  const [selected, setSelected] = useState<string | null>(null);
+  // ?open=<id> (from the Campaign library) opens that one straight away.
+  const [selected, setSelected] = useState<string | null>(() => new URLSearchParams(location.search).get("open"));
   const [search, setSearch] = useState("");
   const [onlyWaiting, setOnlyWaiting] = useState(false);
   const [message, setMessage] = useState("");
