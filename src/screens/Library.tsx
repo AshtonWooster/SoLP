@@ -4,7 +4,7 @@ import type { Character } from "../../shared/character.ts";
 import { backlinks, folderPath, LIBRARY_KINDS, type LibraryKind, PARTY_KINDS, parentOf, partyCanEdit, searchLibrary, STARTER_FOLDERS } from "../../shared/library.ts";
 import { ASSET_TYPES, type AssetType } from "../../shared/libraryAssets.ts";
 import { playerList } from "../../shared/players.ts";
-import { type GameDoc, playersCanEditLibrary, playersCanReadLibrary, playersCanSeeReputation } from "../../shared/types.ts";
+import { type GameDoc, playersCanEditLibrary, playersCanReadLibrary, playersCanSeeQuests, playersCanSeeReputation } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import {
   createEntry,
@@ -22,6 +22,7 @@ import {
 } from "../components/library/LibraryParts.tsx";
 import { AssetList, AssetPreview, useAssetRows } from "../components/library/AssetParts.tsx";
 import { PeopleBoard } from "../components/library/PeopleParts.tsx";
+import { createQuest, QuestEditor, QuestList, QuestLog, useGmQuests, usePlayerQuests } from "../components/quests/QuestParts.tsx";
 import { TopBar } from "../components/TopBar.tsx";
 import { friendlyError } from "../firebase.ts";
 
@@ -152,7 +153,9 @@ function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
         </Header>
 
         <SectionTabs section={section} onPick={setSection} />
-        {section === "people" ? (
+        {section === "quests" ? (
+          <QuestStudio gameId={gameId} entries={entries} players={players} />
+        ) : section === "people" ? (
           <PeopleBoard gameId={gameId} entries={entries} gm onOpen={(i) => reveal(i)} />
         ) : section !== "files" ? (
           <AssetStudio gameId={gameId} type={section} />
@@ -290,8 +293,9 @@ function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
   );
 }
 
-type LibrarySection = "files" | "people" | AssetType;
-const sectionOf = (v: string | null): LibrarySection => (v === "people" ? "people" : ASSET_TYPES.some((t) => t.key === v) ? (v as AssetType) : "files");
+type LibrarySection = "files" | "people" | "quests" | AssetType;
+const sectionOf = (v: string | null): LibrarySection =>
+  v === "people" || v === "quests" ? v : ASSET_TYPES.some((t) => t.key === v) ? (v as AssetType) : "files";
 
 /** Library files first, then each kind of asset the GM has made for the game. */
 function SectionTabs({ section, onPick }: { section: LibrarySection; onPick: (s: LibrarySection) => void }) {
@@ -303,12 +307,57 @@ function SectionTabs({ section, onPick }: { section: LibrarySection; onPick: (s:
       <button type="button" className={"chip" + (section === "people" ? " active" : "")} aria-current={section === "people" ? "page" : undefined} onClick={() => onPick("people")}>
         🏛 People & factions
       </button>
+      <button type="button" className={"chip" + (section === "quests" ? " active" : "")} aria-current={section === "quests" ? "page" : undefined} onClick={() => onPick("quests")}>
+        📜 Quests
+      </button>
       {ASSET_TYPES.map((t) => (
         <button key={t.key} type="button" className={"chip" + (section === t.key ? " active" : "")} aria-current={section === t.key ? "page" : undefined} onClick={() => onPick(t.key)}>
           {t.icon} {t.plural}
         </button>
       ))}
     </nav>
+  );
+}
+
+/** The GM's quests: a list on the left, the quest being written on the right. */
+function QuestStudio({ gameId, entries, players }: { gameId: string; entries: Entries; players: PlayerName[] }) {
+  const quests = useGmQuests(gameId);
+  const [params, setParams] = useSearchParams();
+  const picked = params.get("quest") ?? undefined;
+  const pick = (id?: string) => setParams(id ? { section: "quests", quest: id } : { section: "quests" }, { replace: true });
+  const [error, setError] = useState("");
+  const quest = picked ? quests?.[picked] : undefined;
+  return (
+    <div className="lib-studio">
+      <aside className="lib-side panel">
+        <div className="row wrap lib-actions">
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                pick(await createQuest(gameId));
+              } catch (err) {
+                setError(friendlyError(err));
+              }
+            }}
+          >
+            + Quest
+          </button>
+        </div>
+        {error && <p className="error small">{error}</p>}
+        {quests ? <QuestList quests={quests} selected={picked} onSelect={pick} /> : <p className="muted small">Loading…</p>}
+      </aside>
+      <section className="lib-main panel">
+        {quest && picked ? (
+          <QuestEditor key={picked} gameId={gameId} id={picked} saved={quest} entries={entries} players={players} onDeleted={() => pick(undefined)} onOpenEntry={(i) => setParams({ entry: i }, { replace: true })} />
+        ) : (
+          <div className="lib-welcome muted">
+            <p>Pick a quest on the left, or start a new one.</p>
+            <p className="small">Objectives can be hidden from players, clues stay hidden until you reveal them, and a reward pays out once from the Quests menu on the GM screen.</p>
+          </div>
+        )}
+      </section>
+    </div>
   );
 }
 
@@ -343,6 +392,9 @@ function PlayerLibrary({ gameId, game, uid }: { gameId: string; game: GameDoc; u
   const selected = params.get("entry") ?? undefined;
   const select = (entryId: string | undefined) => setParams(entryId ? { entry: entryId } : {}, { replace: true });
   const board = params.get("section") === "people";
+  const questTab = params.get("section") === "quests";
+  const questsOn = playersCanSeeQuests(game);
+  const playerQuests = usePlayerQuests(gameId, uid, questsOn);
   const [search, setSearch] = useState("");
   const showRep = playersCanSeeReputation(game);
   const canEdit = playersCanEditLibrary(game);
@@ -370,16 +422,36 @@ function PlayerLibrary({ gameId, game, uid }: { gameId: string; game: GameDoc; u
       const list = searchLibrary(entries, search);
       const entry = selected ? entries[selected] : undefined;
       const hasPeople = Object.values(entries).some((e) => e.kind === "person" || e.kind === "faction");
-      const tabs = hasPeople && (
+      const tabs = (hasPeople || questsOn) && (
         <nav className="row wrap lib-sections" aria-label="Library sections">
-          <button type="button" className={"chip" + (!board ? " active" : "")} onClick={() => setParams({}, { replace: true })}>
+          <button type="button" className={"chip" + (!board && !questTab ? " active" : "")} onClick={() => setParams({}, { replace: true })}>
             📚 Everything
           </button>
-          <button type="button" className={"chip" + (board ? " active" : "")} onClick={() => setParams({ section: "people" }, { replace: true })}>
-            🏛 People & factions
-          </button>
+          {hasPeople && (
+            <button type="button" className={"chip" + (board ? " active" : "")} onClick={() => setParams({ section: "people" }, { replace: true })}>
+              🏛 People & factions
+            </button>
+          )}
+          {questsOn && (
+            <button type="button" className={"chip" + (questTab ? " active" : "")} onClick={() => setParams({ section: "quests" }, { replace: true })}>
+              📜 Quests
+            </button>
+          )}
         </nav>
       );
+      if (questTab && questsOn)
+        return (
+          <>
+            {tabs}
+            {playerQuests.error ? (
+              <p className="error">{playerQuests.error}</p>
+            ) : playerQuests.quests ? (
+              <QuestLog quests={playerQuests.quests} entries={entries} onOpenEntry={select} />
+            ) : (
+              <p className="muted">Loading…</p>
+            )}
+          </>
+        );
       if (board)
         return (
           <>

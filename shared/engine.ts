@@ -50,6 +50,7 @@ import {
 } from "./maps.ts";
 import { newId } from "./id.ts";
 import { clearPopups, closePopup, popupBuy, popupRoll, removePopup, sendPopup } from "./popups.ts";
+import { payQuest } from "./quests.ts";
 import { setAhn } from "./rewards.ts";
 import { createMapFolder, deleteMapFolder, renameMapFolder, setMapFolder } from "./mapFolders.ts";
 import { moveCost } from "./ruleset.ts";
@@ -509,6 +510,10 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
     case "sendPopup":
       gmOnly();
       sendPopup(table, action, ctx);
+      return true;
+    case "payQuest":
+      gmOnly();
+      payQuest(table, action, ctx);
       return true;
     case "removePopup":
       gmOnly();

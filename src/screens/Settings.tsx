@@ -32,6 +32,7 @@ import {
   proficienciesNeedApproval,
   playersCanCreateItems,
   playersCanReadLibrary,
+  playersCanSeeQuests,
   playersCanSeeReputation,
   playersCanStoryRoll,
 } from "../../shared/types.ts";
@@ -644,6 +645,18 @@ export function Settings() {
             onChange={async (on) => {
               try {
                 await updateDoc(ref, { "settings.playersSeeReputation": on });
+              } catch (err) {
+                setMessage({ at: "library", text: friendlyError(err) });
+              }
+            }}
+          />
+          <Toggle
+            label="Players can see the quest log"
+            hint="Players get a Quests button on their phone, and a Quests tab in their Library, with the quests you share: the objectives you don't hide and the clues you reveal. Off: quests are yours alone, and rewards still pay out."
+            on={playersCanSeeQuests(g)}
+            onChange={async (on) => {
+              try {
+                await updateDoc(ref, { "settings.playersSeeQuests": on });
               } catch (err) {
                 setMessage({ at: "library", text: friendlyError(err) });
               }

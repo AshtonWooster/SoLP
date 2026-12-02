@@ -31,6 +31,7 @@ import { useDrag } from "../components/drag.ts";
 import { gmTurnToken } from "../../shared/combat.ts";
 import { BLANK_DRAFT, GmPopups, type PopupDraft } from "../components/GmPopups.tsx";
 import { GmLibraryMenu } from "../components/library/GmLibraryMenu.tsx";
+import { GmQuestsMenu } from "../components/quests/QuestParts.tsx";
 import { personNpc } from "../../shared/people.ts";
 import { upPopups } from "../../shared/popups.ts";
 import { useStatusVfx } from "../components/vfx/useVfx.ts";
@@ -277,6 +278,9 @@ export function Gm() {
                   characters={characters}
                 />
               )}
+            </ToolbarMenu>
+            <ToolbarMenu title="Quests" label="Quests" wide>
+              {() => <GmQuestsMenu gameId={id} act={act} />}
             </ToolbarMenu>
             <ToolbarMenu title="Campaign library" label="Library" wide>
               {(close) => (

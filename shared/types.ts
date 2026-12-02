@@ -84,6 +84,11 @@ export interface GameSettings {
    */
   playersEditLibrary?: boolean;
   /**
+   * Players read the quests the GM shares with them, with the objectives and clues the GM shows
+   * (shared/quests.ts). Off unless the GM turns it on: then the quest log is the GM's alone.
+   */
+  playersSeeQuests?: boolean;
+  /**
    * Players' new and changed items in the item library go straight into use. Off unless the GM turns
    * it on: then each waits for the GM's approval.
    */
@@ -166,6 +171,10 @@ export function playersCanReadLibrary(game: GameDoc | undefined): boolean {
 
 export function playersCanSeeReputation(game: GameDoc | undefined): boolean {
   return game?.settings?.playersSeeReputation === true;
+}
+
+export function playersCanSeeQuests(game: GameDoc | undefined): boolean {
+  return game?.settings?.playersSeeQuests === true;
 }
 
 /** Players can add and edit shared notes: needs the library open to players too. */
@@ -655,6 +664,8 @@ export interface TableState {
   combat?: CombatState;
   /** Popups the GM sent to players: text, an image, a Story Roll prompt (shared/popups.ts). Newest last. Finished ones stay for the GM's record. */
   popups?: GmPopup[];
+  /** Quests whose reward the host paid, by quest id, with when (shared/quests.ts): none pays twice. */
+  questsPaid?: Record<string, number>;
   /** The latest Story Roll, for screens to play its dice (shared/combat.ts). */
   storyRoll?: StoryRoll;
 }
@@ -853,6 +864,7 @@ export type TableAction =
   | { type: "popupRoll"; popupId: string; stat?: string }
   /** A player pays the Ahn a popup asks for its reward. */
   | { type: "popupBuy"; popupId: string }
+  | { type: "payQuest"; questId: string; title: string; reward: { itemId?: string; itemName?: string; count?: number; ahn?: number }; to?: string[] }
   /** GM: set a player's Ahn (Game setting "Rewards and costs in popups"). */
   | { type: "setAhn"; uid: string; ahn: number }
   | { type: "setEffects"; tokenId: string; effects: Effect[] }

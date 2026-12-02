@@ -1909,3 +1909,43 @@ button.lib-entry-link { color: var(--accent); }
 }
 .people-panel button.link, .people-card button.link { padding: 0; }
 .lib-edited { white-space: nowrap; }
+
+/* Quests and clues (shared/quests.ts) */
+.quest-row { display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; }
+.quest-row-meta { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.quest-status { font-size: 0.75rem; border: 1px solid var(--line); border-radius: 999px; padding: 0 0.5rem; white-space: nowrap; }
+.quest-status.active { border-color: var(--accent); color: var(--accent); }
+.quest-status.done { border-color: #5f9c6a; color: #8fc79a; }
+.quest-status.failed { border-color: #b5524c; color: #e08a84; }
+.quest-status.rumored { color: var(--muted); }
+.quest-section { margin-top: 1.1rem; display: grid; gap: 0.5rem; }
+.quest-section h3 { margin: 0; font-size: 1rem; }
+.quest-section .lib-doc-tabs { align-items: center; }
+.quest-section .lib-doc-tabs h3 { margin-right: 0.5rem; }
+.quest-body { min-height: 8rem; }
+.quest-objectives { display: grid; gap: 0.35rem; margin: 0; }
+.quest-objective { align-items: center; gap: 0.5rem; }
+.quest-objective input[type="checkbox"] { width: 1.1rem; height: 1.1rem; }
+.hidden-part { opacity: 0.7; border-left: 3px dashed var(--line); padding-left: 0.5rem; }
+.quest-clues, .quest-clues-view { display: grid; gap: 0.6rem; margin: 0; }
+.quest-clue, .quest-clue-card { display: grid; gap: 0.4rem; border: 1px solid var(--line); border-radius: 10px; padding: 0.6rem; }
+.quest-clue img, .quest-clue-card img { max-width: 100%; max-height: 240px; border-radius: 8px; justify-self: start; }
+.quest-clue textarea, .quest-add-clue textarea { width: 100%; resize: vertical; }
+.quest-add-clue { display: grid; gap: 0.4rem; }
+.quest-reward input[type="number"] { width: 6.5rem; }
+.quest-history { margin-top: 1rem; }
+.quest-history ol { display: grid; gap: 0.2rem; margin-top: 0.4rem; }
+.quest-view { display: grid; gap: 0.6rem; }
+.quest-view-head { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.quest-view-head h3 { margin: 0; }
+.quest-checklist { display: grid; gap: 0.25rem; margin: 0; }
+.quest-checklist li.done { color: var(--muted); text-decoration: line-through; }
+.quest-log { display: grid; gap: 0.6rem; margin: 0; }
+.quest-log > li { padding: 0.8rem; }
+.quest-log-row { display: grid; gap: 0.3rem; width: 100%; text-align: left; background: none; border: none; padding: 0; }
+.quest-menu h3 { margin: 0.4rem 0; }
+.quest-menu .quest-objectives label { gap: 0.5rem; align-items: center; }
+.quest-pay { display: grid; gap: 0.4rem; margin-top: 0.6rem; }
+.quest-objective input[type="checkbox"] { flex: none; }
+.quest-objective input.grow { flex: 1 1 auto; min-width: 0; width: auto; }
+.quest-objective .chip, .quest-objective .icon { flex: none; }

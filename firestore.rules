@@ -39,6 +39,10 @@ service cloud.firestore {
       return isMember(gameId) && playersReadLibrary(gameId)
         && game(gameId).get("settings", {}).get("playersEditLibrary", false) == true;
     }
+    // "Players can see the quest log" (shared/quests.ts): off unless the GM turns it on.
+    function playersSeeQuests(gameId) {
+      return game(gameId).get("settings", {}).get("playersSeeQuests", false) == true;
+    }
     // "Players can see faction reputation" (shared/people.ts): off unless the GM turns it on.
     function playersSeeReputation(gameId) {
       return game(gameId).get("settings", {}).get("playersSeeReputation", false) == true;
@@ -156,7 +160,7 @@ service cloud.firestore {
         allow read: if isGm(gameId) || (doc == "status" && isMember(gameId));
         // Autosave from the GM's hosting tab.
         allow write: if doc == "state" && isGm(gameId)
-          && request.resource.data.keys().hasOnly(["map", "maps", "mapFolders", "tokens", "log", "combat", "popups"]);
+          && request.resource.data.keys().hasOnly(["map", "maps", "mapFolders", "tokens", "log", "combat", "popups", "questsPaid"]);
         allow write: if doc == "status" && isGm(gameId)
           && request.resource.data.keys().hasOnly(["combat"])
           && request.resource.data.combat is bool;
@@ -344,6 +348,36 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(["value", "labels"])
           && request.resource.data.value is int && request.resource.data.value >= -3 && request.resource.data.value <= 3
           && request.resource.data.labels is list && request.resource.data.labels.size() == 7;
+      }
+
+      // Quests (shared/quests.ts). Players read only `publicQuest`: shown objectives, revealed
+      // clues and the reward in words, for quests shared with everyone or with them, while "Players
+      // can see the quest log" is on. A query on visibility or sharedWith proves the rule, as for the
+      // library. The whole quest, with what's hidden and the GM's notes, is in questsGm.
+      match /quests/{questId} {
+        allow read: if isGm(gameId)
+          || (isMember(gameId) && playersSeeQuests(gameId)
+              && (resource.data.visibility == "all" || request.auth.uid in resource.data.sharedWith));
+        allow delete: if isGm(gameId);
+        allow create, update: if isGm(gameId)
+          && request.resource.data.keys().hasOnly(["title", "status", "giver", "body", "visibility", "sharedWith", "objectives", "clues", "reward", "paid", "log", "createdAt", "updatedAt"])
+          && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 80
+          && request.resource.data.status in ["rumored", "active", "done", "failed"]
+          && request.resource.data.body is string && request.resource.data.body.size() <= 20000
+          && request.resource.data.visibility in ["gm", "all", "some"]
+          && request.resource.data.sharedWith is list && request.resource.data.sharedWith.size() <= 50
+          && (request.resource.data.visibility == "some" || request.resource.data.sharedWith.size() == 0)
+          && request.resource.data.objectives is list && request.resource.data.objectives.size() <= 30
+          && request.resource.data.clues is list && request.resource.data.clues.size() <= 40
+          && request.resource.data.log is list && request.resource.data.log.size() <= 50;
+      }
+      match /questsGm/{questId} {
+        allow read, delete: if isGm(gameId);
+        allow create, update: if isGm(gameId)
+          && request.resource.data.keys().hasOnly(["title", "status", "giver", "body", "visibility", "sharedWith", "objectives", "clues", "reward", "paidAt", "notes", "log", "createdAt", "updatedAt"])
+          && request.resource.data.objectives is list && request.resource.data.objectives.size() <= 30
+          && request.resource.data.clues is list && request.resource.data.clues.size() <= 40
+          && request.resource.data.get("notes", "") is string && request.resource.data.get("notes", "").size() <= 20000;
       }
 
       match /gm/meta {

@@ -64,6 +64,8 @@ function inline(parts: Inline[], entries: Record<string, LibraryEntry> | undefin
           <button key={i} type="button" className="link lib-entry-link" onClick={() => onOpen(id)}>
             {p.name}
           </button>
+        ) : id ? (
+          p.name
         ) : mark ? (
           <span key={i} className="lib-entry-link missing" title="No entry with this name">
             {p.name}

@@ -5,7 +5,8 @@ import type { Character, InventoryItem, ItemTemplate, Page } from "../../shared/
 import { activeToken, canRecoverFromPanic, canRevive, revivable, validTargets } from "../../shared/engine.ts";
 import { blankCharacter, linkInventory, loadedAmmo, moveCost, pageRange, PANIC_TYPES, PANIC_UPKEEPS, STAGGER_UPKEEPS, STAGGERED_RESISTANCE, asMeleeWithoutAmmo, isAmmo, isMassAttack, PRIMARY_STATS, SECONDARY_STATS, STORY_DIE, useItemIn } from "../../shared/ruleset.ts";
 import { partsNeedingApproval, proposeEdits, withProposals } from "../../shared/permissions.ts";
-import { ammoSwitchedFromInventory, playersCanStoryRoll, rangedPagesUseAmmo, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
+import { ammoSwitchedFromInventory, playersCanSeeQuests, playersCanStoryRoll, rangedPagesUseAmmo, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
+import { QuestLog, usePlayerQuests } from "../components/quests/QuestParts.tsx";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { PHASE_LABELS } from "../components/ActionPanel.tsx";
 import { ConnectionBadge } from "../components/Status.tsx";
@@ -48,7 +49,7 @@ const INFO_BUTTONS: { key: PanelKey; label: string }[] = [
   { key: "P", label: "Proficiencies" },
 ];
 
-type OverlayKey = "cycle" | "info" | "story" | "targets";
+type OverlayKey = "cycle" | "info" | "story" | "targets" | "quests";
 
 /** A single-target Page about to be slotted, waiting on Clash or Unopposed (and which Speed Die). */
 /** How a Page is slotted: on which of the target's Speed Dice, Unopposed, and with which Ammo. */
@@ -72,6 +73,9 @@ export function Play() {
   const characterDoc = useDoc<Character>(user ? `games/${id}/characters/${user.id}` : null);
   // What the GM lets players change from their phone (game settings).
   const gameDoc = useDoc<GameDoc>(`games/${id}`);
+  // "Players can see the quest log" (Game settings): a Quests button with what the GM shares.
+  const questsOn = playersCanSeeQuests(gameDoc.data);
+  const playerQuests = usePlayerQuests(id, user?.id, questsOn);
 
   // UI state lives here, so opening panels and popups never resets it.
   const [panel, setPanel] = useState<PanelKey | null>(null);
@@ -296,6 +300,11 @@ export function Play() {
           <button type="button" onClick={() => setOverlay("cycle")}>
             Cycle characters
           </button>
+          {questsOn && (
+            <button type="button" onClick={() => setOverlay("quests")}>
+              Quests
+            </button>
+          )}
         </div>
       </section>
       {/* Effects on you: tap an icon for what it does. Always one row tall, so nothing under it moves. */}
@@ -440,6 +449,17 @@ export function Play() {
             onUse: (t) => void act({ type: "koRecovery", tokenId: t.id }).then((ok) => ok && setOverlay(null)),
           }}
         />
+      )}
+      {overlay === "quests" && (
+        <Overlay title="Quests" onClose={() => setOverlay(null)}>
+          {playerQuests.error ? (
+            <p className="error">{playerQuests.error}</p>
+          ) : playerQuests.quests ? (
+            <QuestLog quests={playerQuests.quests} />
+          ) : (
+            <p className="muted">Loading…</p>
+          )}
+        </Overlay>
       )}
       {overlay === "info" && (
         <Overlay title="Character information" onClose={() => setOverlay(null)}>

@@ -865,3 +865,79 @@ test("storage: with shared notes on, players upload pictures to their own party 
   await assertSucceeds(getBytes(ref(st("p2"), `games/${GAME}/party/p1/a.png`)), "everyone in the game sees it");
   await assertFails(getBytes(ref(st("stranger"), `games/${GAME}/party/p1/a.png`)));
 });
+
+// ---- Quests and clues (shared/quests.ts) ----
+
+const pubQuest = (over: Record<string, unknown> = {}) => ({
+  title: "The stolen prototype",
+  status: "active",
+  body: "",
+  visibility: "all",
+  sharedWith: [],
+  objectives: [{ id: "o1", text: "Find the buyer", done: false }],
+  clues: [],
+  log: [],
+  createdAt: 1,
+  updatedAt: 1,
+  ...over,
+});
+const questDoc = (who: string, id: string) => doc(as(who), "games", GAME, "quests", id);
+const questGmDoc = (who: string, id: string) => doc(as(who), "games", GAME, "questsGm", id);
+const questsOn = () => env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "games", GAME), { "settings.playersSeeQuests": true }));
+
+async function seedQuests() {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "games", GAME, "quests", "open"), pubQuest());
+    await setDoc(doc(db, "games", GAME, "quests", "secret"), pubQuest({ title: "The GM's plan", visibility: "gm" }));
+    await setDoc(doc(db, "games", GAME, "quests", "p1only"), pubQuest({ title: "Ann's errand", visibility: "some", sharedWith: ["p1"] }));
+    await setDoc(doc(db, "games", GAME, "questsGm", "open"), { ...pubQuest(), objectives: [{ id: "o2", text: "Hidden goal", done: false, hidden: true }], notes: "Secret" });
+  });
+}
+
+test("quests: players read none while Players can see the quest log is off (the default)", async () => {
+  await seedQuests();
+  await assertSucceeds(getDocs(collection(as("gm"), "games", GAME, "quests")));
+  await assertFails(getDoc(questDoc("p1", "open")));
+  await assertFails(getDocs(query(collection(as("p1"), "games", GAME, "quests"), where("visibility", "==", "all"))));
+});
+
+test("quests: with it on, players read the quests shared with them, never the GM's half", async () => {
+  await seedQuests();
+  await questsOn();
+  await assertSucceeds(getDoc(questDoc("p1", "open")));
+  await assertSucceeds(getDoc(questDoc("p1", "p1only")));
+  await assertFails(getDoc(questDoc("p1", "secret")));
+  const all = await assertSucceeds(getDocs(query(collection(as("p1"), "games", GAME, "quests"), where("visibility", "==", "all"))));
+  assert.deepEqual(all.docs.map((d) => d.id), ["open"]);
+  const mine = await assertSucceeds(getDocs(query(collection(as("p1"), "games", GAME, "quests"), where("sharedWith", "array-contains", "p1"))));
+  assert.deepEqual(mine.docs.map((d) => d.id), ["p1only"]);
+  await assertFails(getDocs(collection(as("p1"), "games", GAME, "quests")), "no asking for everything");
+  await assertFails(getDoc(questGmDoc("p1", "open")), "hidden objectives, clues and notes are the GM's");
+  await assertFails(getDocs(collection(as("p1"), "games", GAME, "questsGm")));
+  await assertFails(getDoc(questDoc("stranger", "open")));
+  await assertFails(setDoc(questDoc("p1", "open"), pubQuest({ status: "done" })), "players can't change quests");
+  await assertFails(setDoc(questGmDoc("p1", "open"), pubQuest()));
+});
+
+test("quests: the GM's quests are checked for shape and size", async () => {
+  await assertSucceeds(setDoc(questDoc("gm", "q"), pubQuest()));
+  await assertSucceeds(setDoc(questGmDoc("gm", "q"), { ...pubQuest(), notes: "x", paidAt: 5, reward: { ahn: 5 } }));
+  await assertFails(setDoc(questDoc("gm", "q"), pubQuest({ status: "won" })));
+  await assertFails(setDoc(questDoc("gm", "q"), pubQuest({ title: "" })));
+  await assertFails(setDoc(questDoc("gm", "q"), pubQuest({ notes: "leak" })), "notes don't belong where players read");
+  await assertFails(setDoc(questDoc("gm", "q"), pubQuest({ visibility: "all", sharedWith: ["p1"] })));
+  await assertFails(setDoc(questDoc("gm", "q"), pubQuest({ objectives: Array.from({ length: 31 }, (_, i) => ({ id: `o${i}`, text: "x", done: false })) })));
+  await assertFails(setDoc(questGmDoc("gm", "q"), { ...pubQuest(), notes: "x".repeat(20_001) }));
+  await assertSucceeds(deleteDoc(questDoc("gm", "q")));
+  await assertSucceeds(deleteDoc(questGmDoc("gm", "q")));
+});
+
+test("the host's table save can record which quests it paid", async () => {
+  await assertSucceeds(setDoc(doc(as("gm"), "games", GAME, "table", "state"), { map: { name: "m", width: 4, height: 4 }, tokens: {}, log: [], questsPaid: { q1: 5 } }));
+});
+
+test("Players can see the quest log is a Game setting only the GM changes", async () => {
+  await assertFails(updateDoc(doc(as("p1"), "games", GAME), { "settings.playersSeeQuests": true }));
+  await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { "settings.playersSeeQuests": true }));
+});
