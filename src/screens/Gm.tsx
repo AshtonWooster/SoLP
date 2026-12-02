@@ -36,6 +36,8 @@ import { personNpc } from "../../shared/people.ts";
 import { upPopups } from "../../shared/popups.ts";
 import { useStatusVfx } from "../components/vfx/useVfx.ts";
 import { StableLabel } from "../components/StableLabel.tsx";
+import { RulesButton, RulesProvider, RulesText } from "../components/rules/RulesRef.tsx";
+import { useEffectLibrary } from "../components/effects/library.tsx";
 
 /** The GM's laptop: runs the table and can override anything. */
 export function Gm() {
@@ -52,6 +54,8 @@ export function Gm() {
   const story = useStoryRollPlayback(snapshot.table);
   // Status effect VFX, when they're on in Game settings.
   const vfx = useStatusVfx(isGm ? id : "", game.data);
+  // The Rules quick reference, with this game's status effects in it.
+  const rulesEffects = useEffectLibrary(isGm ? id : null);
   const online = new Set(snapshot.online);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
@@ -207,6 +211,7 @@ export function Gm() {
         : undefined;
 
   return (
+    <RulesProvider enabled={isGm} effects={rulesEffects} shell="float">
     <main className="gm gm-table">
       {header}
 
@@ -279,6 +284,7 @@ export function Gm() {
                 />
               )}
             </ToolbarMenu>
+            <RulesButton />
             <ToolbarMenu title="Quests" label="Quests" wide>
               {() => <GmQuestsMenu gameId={id} act={act} />}
             </ToolbarMenu>
@@ -411,7 +417,7 @@ export function Gm() {
               .reverse()
               .map((line, i) => (
                 <li key={`${table.log.length}-${i}`} className={line.startsWith(" ") ? "detail" : ""}>
-                  {line.trim()}
+                  <RulesText text={line.trim()} />
                 </li>
               ))}
           </ol>
@@ -419,6 +425,7 @@ export function Gm() {
       </section>
       {preview}
     </main>
+    </RulesProvider>
   );
 }
 

@@ -5,6 +5,7 @@ import { ConfirmButton } from "../ConfirmButton.tsx";
 import { NumberInput } from "../Fields.tsx";
 import { DiceIcon, DIE_NAMES, dieClass, dieRange } from "../player/DiceIcon.tsx";
 import { ArtPicker, DieEditor, TYPE_ICONS, TYPE_LABELS } from "../player/LorCard.tsx";
+import { RulesText } from "../rules/RulesRef.tsx";
 
 type ItemLike = ItemTemplate | InventoryItem;
 type Kind = InventoryItem["kind"];
@@ -68,7 +69,11 @@ export function ItemCard({ item, size = "full", onClick, selected, note }: { ite
               <div className="muted small">
                 {TYPE_ICONS[page!.type]} {TYPE_LABELS[page!.type]} · {page!.cost} Light
               </div>
-              {page!.effect && <p className="pv-page-effect">{page!.effect}</p>}
+              {page!.effect && (
+                <p className="pv-page-effect">
+                  <RulesText text={page!.effect} />
+                </p>
+              )}
               <ul className="pv-dice-list compact">
                 {page!.dice.map((d) => (
                   <li key={d.id} className={dieClass(d.kind)}>
@@ -76,7 +81,7 @@ export function ItemCard({ item, size = "full", onClick, selected, note }: { ite
                     <span className="pv-range">{dieRange(d)}</span>
                     <span className="pv-die-text">
                       {d.counter && <span className="pv-counter">Counter {DIE_NAMES[d.kind]}. </span>}
-                      {d.effect}
+                      <RulesText text={d.effect ?? ""} />
                       <DieEffectNames dice={d} />
                     </span>
                   </li>

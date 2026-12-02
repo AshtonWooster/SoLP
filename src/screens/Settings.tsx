@@ -33,6 +33,7 @@ import {
   playersCanCreateItems,
   playersCanReadLibrary,
   playersCanSeeQuests,
+  playersCanOpenRules,
   playersCanSeeReputation,
   playersCanStoryRoll,
 } from "../../shared/types.ts";
@@ -403,7 +404,7 @@ function DeleteGameSection({ gameId, name }: { gameId: string; name: string }) {
   );
 }
 
-type Area = "combat" | "invite" | "players" | "permissions" | "story" | "ranged" | "library" | "items" | "effects" | "formulas";
+type Area = "combat" | "invite" | "players" | "permissions" | "story" | "ranged" | "library" | "items" | "effects" | "formulas" | "rules";
 
 /** The GM's game settings: the game's name and image, inviting players, the players (open their sheets, kick them) and what players may edit. */
 export function Settings() {
@@ -663,6 +664,23 @@ export function Settings() {
             }}
           />
           {message?.at === "library" && <p className="muted settings-note" role="status">{message.text}</p>}
+        </section>
+
+        <section className="panel settings-section" aria-label="Rules reference">
+          <h2>Rules reference</h2>
+          <Toggle
+            label="Players can open the rules reference"
+            hint="Players get a Rules button on their phone to search the ruleset, and the keywords on their Pages and Effects (Staggered, Upkeep, Burn…) link to it. It's always on for you. Off: players don't see it."
+            on={playersCanOpenRules(g)}
+            onChange={async (on) => {
+              try {
+                await updateDoc(ref, { "settings.playersOpenRules": on });
+              } catch (err) {
+                setMessage({ at: "rules", text: friendlyError(err) });
+              }
+            }}
+          />
+          {message?.at === "rules" && <p className="muted settings-note" role="status">{message.text}</p>}
         </section>
 
         <section className="panel settings-section" aria-label="Item library">

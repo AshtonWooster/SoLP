@@ -1,0 +1,422 @@
+// The Rules quick reference (shared/rulesRef.ts): a searchable panel with the ruleset's Acts, and
+// links from keywords in the log, on Pages and in Effects. The index is a static file built from the
+// ruleset, loaded the first time it's needed, so it costs no database reads.
+//
+// <RulesProvider> goes around a screen: it loads the index, draws the panel when it's open, and
+// lets <RulesText> anywhere inside turn keywords into links. Without a provider (or with it turned
+// off, as on a player's phone while the GM hasn't allowed it) <RulesText> is plain text.
+import { createContext, Fragment, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
+import type { EffectDef } from "../../../shared/effects.ts";
+import {
+  linkKeywords,
+  type RulesBlock,
+  type RulesIndex,
+  type RulesInline,
+  searchRules,
+  sectionById,
+  sectionPath,
+  withEffectKeywords,
+} from "../../../shared/rulesRef.ts";
+import { useDrag } from "../drag.ts";
+import { LibraryStatusIcon } from "../effects/StatusIcons.tsx";
+import { effectText } from "../effects/EffectBuilder.tsx";
+import { Overlay } from "../player/Overlay.tsx";
+
+let loading: Promise<RulesIndex> | null = null;
+/** The index, fetched once per visit as its own file (so it isn't in the app's main download). */
+export function loadRulesIndex(): Promise<RulesIndex> {
+  loading ??= import("../../rules/rules-index.json").then((m) => m.default as RulesIndex);
+  return loading;
+}
+
+interface RulesValue {
+  /** Keyword → "section id" or "effect:<id>"; null until the index loads. */
+  keywords: Record<string, string> | null;
+  /** Opens the panel at a section or an effect ("" for the contents). */
+  open: (to?: string) => void;
+  close: () => void;
+  isOpen: boolean;
+}
+
+const RulesContext = createContext<RulesValue | null>(null);
+export const useRules = () => useContext(RulesContext);
+
+/**
+ * Makes the reference available to everything inside. `enabled` false gives plain text and no
+ * panel. `shell` is how the panel shows: "float" beside the GM's map, "overlay" full screen on a phone.
+ */
+export function RulesProvider({
+  enabled,
+  effects,
+  shell,
+  children,
+}: {
+  enabled: boolean;
+  effects: Record<string, EffectDef>;
+  shell: "float" | "overlay";
+  children: ReactNode;
+}) {
+  const [index, setIndex] = useState<RulesIndex | null>(null);
+  const [error, setError] = useState("");
+  const [at, setAt] = useState<string | null>(null);
+  useEffect(() => {
+    if (!enabled || index) return;
+    let live = true;
+    loadRulesIndex().then(
+      (i) => live && setIndex(i),
+      () => live && setError("Couldn't load the rules reference. Check your connection and try again."),
+    );
+    return () => {
+      live = false;
+    };
+  }, [enabled, index]);
+  const keywords = useMemo(() => (index ? withEffectKeywords(index.keywords, effects) : null), [index, effects]);
+  const value = useMemo<RulesValue | null>(
+    () => (enabled ? { keywords, open: (to = "") => setAt(to), close: () => setAt(null), isOpen: at !== null } : null),
+    [enabled, keywords, at],
+  );
+  return (
+    <RulesContext.Provider value={value}>
+      {children}
+      {enabled && at !== null && (
+        <RulesShell shell={shell} onClose={() => setAt(null)}>
+          {index ? <RulesPanel index={index} effects={effects} keywords={keywords!} at={at} onGo={setAt} /> : <p className={error ? "error" : "muted"}>{error || "Loading…"}</p>}
+        </RulesShell>
+      )}
+    </RulesContext.Provider>
+  );
+}
+
+function RulesShell({ shell, onClose, children }: { shell: "float" | "overlay"; onClose: () => void; children: ReactNode }) {
+  const drag = useDrag<HTMLDivElement>();
+  useEffect(() => {
+    if (shell !== "float") return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector(".overlay") && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [shell, onClose]);
+  if (shell === "overlay") {
+    return (
+      <Overlay title="Rules" onClose={onClose}>
+        <div className="rules-overlay">{children}</div>
+      </Overlay>
+    );
+  }
+  return (
+    <div className="rules-float" role="dialog" aria-label="Rules reference" ref={drag.ref} style={drag.style}>
+      <header className="popup-head" {...drag.handle}>
+        <strong>Rules</strong>
+        <button type="button" className="icon" aria-label="Close" onClick={onClose}>
+          ✕
+        </button>
+      </header>
+      <div className="popup-body">{children}</div>
+    </div>
+  );
+}
+
+/** A button that opens (or closes) the reference; nothing when it's off. */
+export function RulesButton({ className }: { className?: string }) {
+  const rules = useRules();
+  if (!rules) return null;
+  return (
+    <button type="button" className={(className ?? "") + (rules.isOpen ? " on" : "")} aria-pressed={rules.isOpen} onClick={() => (rules.isOpen ? rules.close() : rules.open())}>
+      Rules
+    </button>
+  );
+}
+
+/** Text with its keywords as links to the reference; plain text where the reference is off. */
+export function RulesText({ text, except }: { text: string; except?: string }) {
+  const rules = useRules();
+  if (!rules?.keywords || !text) return <>{text}</>;
+  return (
+    <>
+      {linkKeywords(text, rules.keywords).map((p, i) =>
+        p.to && p.to !== except ? (
+          <button
+            key={i}
+            type="button"
+            className="rules-link"
+            title="Look it up in the rules"
+            onClick={(e) => {
+              // A keyword on a Page in the hand shouldn't also pick the Page.
+              e.stopPropagation();
+              rules.open(p.to);
+            }}
+          >
+            {p.text}
+          </button>
+        ) : (
+          <Fragment key={i}>{p.text}</Fragment>
+        ),
+      )}
+    </>
+  );
+}
+
+// ---- The panel ----
+
+function RulesPanel({ index, effects, keywords, at, onGo }: { index: RulesIndex; effects: Record<string, EffectDef>; keywords: Record<string, string>; at: string; onGo: (to: string) => void }) {
+  const [query, setQuery] = useState("");
+  const [back, setBack] = useState<string[]>([]);
+  const prev = useRef(at);
+  // Opening a link (from the log, or inside the panel) clears the search and remembers where you were.
+  useEffect(() => {
+    if (prev.current !== at) {
+      setBack((b) => [...b, prev.current].slice(-20));
+      prev.current = at;
+      setQuery("");
+    }
+  }, [at]);
+  const goBack = () => {
+    const to = back[back.length - 1] ?? "";
+    setBack((b) => b.slice(0, -1));
+    prev.current = to;
+    onGo(to);
+  };
+  const statuses = useMemo(
+    () =>
+      Object.entries(effects)
+        .filter(([, d]) => d.kind === "status")
+        .sort(([, a], [, b]) => a.name.localeCompare(b.name)),
+    [effects],
+  );
+  const q = query.trim().toLowerCase();
+  const hits = useMemo(() => (q ? searchRules(index, q) : []), [index, q]);
+  const effectHits = q ? statuses.filter(([, d]) => d.name.toLowerCase().includes(q)) : [];
+
+  return (
+    <div className="rules-panel">
+      <div className="rules-search-row">
+        {(at || back.length > 0) && !q && (
+          <button type="button" className="icon" aria-label="Back" title="Back" onClick={goBack}>
+            ‹
+          </button>
+        )}
+        <input type="search" className="rules-search" placeholder="Search the rules (Panic, Cover, Light…)" aria-label="Search the rules" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />
+      </div>
+      {q ? (
+        <ul className="rules-hits">
+          {effectHits.map(([id, d]) => (
+            <li key={id}>
+              <button type="button" className="rules-hit" onClick={() => onGo(`effect:${id}`)}>
+                <strong>{d.name}</strong>
+                <span className="muted small">Status effect</span>
+              </button>
+            </li>
+          ))}
+          {hits.map((h) => (
+            <li key={h.section.id}>
+              <button type="button" className="rules-hit" onClick={() => onGo(h.section.id)}>
+                <strong>{h.section.title}</strong>
+                <span className="muted small">{h.act && h.act.id !== h.section.id ? h.act.title : "Act"}</span>
+                {h.section.text && <span className="rules-snippet small">{snippet(h.section.text, q)}</span>}
+              </button>
+            </li>
+          ))}
+          {!hits.length && !effectHits.length && <li className="muted">Nothing in the rules matches “{query.trim()}”.</li>}
+        </ul>
+      ) : at.startsWith("effect:") ? (
+        <EffectEntry id={at.slice(7)} effects={effects} />
+      ) : at ? (
+        <SectionView index={index} id={at} keywords={keywords} onGo={onGo} />
+      ) : (
+        <Contents index={index} statuses={statuses} onGo={onGo} />
+      )}
+      <p className="muted small rules-source">
+        From the ruleset at{" "}
+        <a href={`https://github.com/${index.source.repo}/blob/main/${index.source.path}`} target="_blank" rel="noreferrer noopener">
+          {index.source.repo}
+        </a>
+      </p>
+    </div>
+  );
+}
+
+/** The words around the first match, so a result shows why it matched. */
+function snippet(text: string, q: string): string {
+  const at = text.toLowerCase().indexOf(q.split(" ")[0]);
+  if (at < 0) return text.slice(0, 110) + (text.length > 110 ? "…" : "");
+  const from = Math.max(0, at - 40);
+  return (from ? "…" : "") + text.slice(from, at + 80).trim() + (at + 80 < text.length ? "…" : "");
+}
+
+function Contents({ index, statuses, onGo }: { index: RulesIndex; statuses: [string, EffectDef][]; onGo: (to: string) => void }) {
+  const acts = index.sections.filter((s) => s.level === 2);
+  return (
+    <div className="rules-contents">
+      {acts.map((act) => {
+        const under = index.sections.filter((s) => s.parent === act.id);
+        return (
+          <details key={act.id}>
+            <summary>{act.title}</summary>
+            <ul>
+              {!under.length && <li className="muted small">Nothing written yet.</li>}
+              {under.map((s) => (
+                <li key={s.id}>
+                  <button type="button" className="link rules-toc-link" onClick={() => onGo(s.id)}>
+                    {s.title}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        );
+      })}
+      {statuses.length > 0 && (
+        <details>
+          <summary>Status effects in this game</summary>
+          <ul className="rules-status-list">
+            {statuses.map(([id, d]) => (
+              <li key={id}>
+                <button type="button" className="link rules-toc-link" onClick={() => onGo(`effect:${id}`)}>
+                  <LibraryStatusIcon id={id} def={d} size={20} /> {d.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function SectionView({ index, id, keywords, onGo }: { index: RulesIndex; id: string; keywords: Record<string, string>; onGo: (to: string) => void }) {
+  const s = sectionById(index, id);
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // A new section starts at the top, search box included.
+    ref.current?.closest(".popup-body, .overlay-body")?.scrollTo?.({ top: 0 });
+  }, [id]);
+  if (!s) return <p className="muted">That part of the rules isn't in this version of the ruleset.</p>;
+  const path = sectionPath(index, id);
+  const under = index.sections.filter((x) => x.parent === id);
+  return (
+    <article className="rules-section" ref={ref}>
+      <nav className="rules-crumbs small" aria-label="Where this is">
+        {path.slice(0, -1).map((p) => (
+          <Fragment key={p.id}>
+            <button type="button" className="link" onClick={() => onGo(p.id)}>
+              {p.title}
+            </button>
+            <span className="muted"> › </span>
+          </Fragment>
+        ))}
+      </nav>
+      <h3>{s.title}</h3>
+      {s.blocks.length ? <Blocks blocks={s.blocks} self={id} keywords={keywords} /> : !under.length && <p className="muted">Nothing written here yet.</p>}
+      {under.length > 0 && (
+        <ul className="rules-under">
+          {under.map((u) => (
+            <li key={u.id}>
+              <button type="button" className="link rules-toc-link" onClick={() => onGo(u.id)}>
+                {u.title}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </article>
+  );
+}
+
+function EffectEntry({ id, effects }: { id: string; effects: Record<string, EffectDef> }) {
+  const def = effects[id];
+  if (!def) return <p className="muted">That effect isn't in this game's library any more.</p>;
+  return (
+    <article className="rules-section">
+      <nav className="rules-crumbs small muted">Status effects in this game</nav>
+      <h3 className="rules-effect-title">
+        <LibraryStatusIcon id={id} def={def} size={28} /> {def.name}
+      </h3>
+      <p className="pre">{effectText(def, effects) || "No rules written for it yet."}</p>
+    </article>
+  );
+}
+
+// ---- Drawing the ruleset's text ----
+
+function Blocks({ blocks, self, keywords }: { blocks: RulesBlock[]; self: string; keywords: Record<string, string> }) {
+  return (
+    <>
+      {blocks.map((b, i) => {
+        const ins = (c: RulesInline[]) => <Inlines parts={c} self={self} />;
+        switch (b.t) {
+          case "p":
+            return <p key={i}>{ins(b.c)}</p>;
+          case "quote":
+            return (
+              <div key={i} className="rules-quote">
+                <Blocks blocks={b.c} self={self} keywords={keywords} />
+              </div>
+            );
+          case "list": {
+            const L = b.ordered ? "ol" : "ul";
+            return (
+              <L key={i}>
+                {b.items.map((it, k) => (
+                  <li key={k}>
+                    {ins(it.c)}
+                    {it.sub.length > 0 && <Blocks blocks={it.sub} self={self} keywords={keywords} />}
+                  </li>
+                ))}
+              </L>
+            );
+          }
+          case "table":
+            return (
+              <div key={i} className="rules-table-wrap">
+                <table className="rules-table">
+                  <thead>
+                    <tr>
+                      {b.head.map((c, k) => (
+                        <th key={k}>{ins(c)}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {b.rows.map((r, k) => (
+                      <tr key={k}>
+                        {r.map((c, j) => (
+                          <td key={j}>{ins(c)}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+        }
+      })}
+    </>
+  );
+}
+
+/** The ruleset's inline text. Keywords in it link to other sections, never to the one you're reading. */
+function Inlines({ parts, self }: { parts: RulesInline[]; self: string }) {
+  return (
+    <>
+      {parts.map((p, i) => {
+        switch (p.t) {
+          case "text":
+            return <RulesText key={i} text={p.text} except={self} />;
+          case "code":
+            return <code key={i}>{p.text}</code>;
+          case "b":
+            return (
+              <strong key={i}>
+                <Inlines parts={p.c} self={self} />
+              </strong>
+            );
+          case "i":
+            return (
+              <em key={i}>
+                <Inlines parts={p.c} self={self} />
+              </em>
+            );
+        }
+      })}
+    </>
+  );
+}

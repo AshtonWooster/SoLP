@@ -3,6 +3,7 @@ import { DieEffectNames } from "../effects/library.tsx";
 import { DiceIcon, DIE_NAMES, dieClass, dieRange } from "./DiceIcon.tsx";
 import { PvCard } from "./LorCard.tsx";
 import { Overlay } from "./Overlay.tsx";
+import { RulesText } from "../rules/RulesRef.tsx";
 
 /**
  * The enlarged Page, laid out like Library of Ruina: the card on the left (cost, type, name, art,
@@ -43,7 +44,11 @@ export function PageDetail({ page }: { page: Page }) {
       <PvCard page={page} />
 
       <div className="pv-detail">
-        {page.effect && <p className="pv-page-effect">{page.effect}</p>}
+        {page.effect && (
+          <p className="pv-page-effect">
+            <RulesText text={page.effect} />
+          </p>
+        )}
         <ul className="pv-dice-list">
           {page.dice.map((d) => (
             <li key={d.id} className={dieClass(d.kind)}>
@@ -53,7 +58,7 @@ export function PageDetail({ page }: { page: Page }) {
               </span>
               <span className="pv-die-text">
                 {d.counter && <span className="pv-counter">Counter {DIE_NAMES[d.kind]}. </span>}
-                {d.effect}
+                <RulesText text={d.effect ?? ""} />
                 <DieEffectNames dice={d} />
               </span>
             </li>

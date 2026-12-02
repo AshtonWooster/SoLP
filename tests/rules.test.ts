@@ -941,3 +941,8 @@ test("Players can see the quest log is a Game setting only the GM changes", asyn
   await assertFails(updateDoc(doc(as("p1"), "games", GAME), { "settings.playersSeeQuests": true }));
   await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { "settings.playersSeeQuests": true }));
 });
+
+test("Players can open the rules reference is a Game setting only the GM changes", async () => {
+  await assertFails(updateDoc(doc(as("p1"), "games", GAME), { "settings.playersOpenRules": true }));
+  await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { "settings.playersOpenRules": true }));
+});

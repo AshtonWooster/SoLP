@@ -6,6 +6,7 @@ import type { EffectDef } from "../../../shared/effects.ts";
 import { detailsPlacement, effectDetailLines, effectLabel, type StatusGlyph, statusIconInfo } from "../../../shared/statusIcons.ts";
 import type { Effect } from "../../../shared/types.ts";
 import { effectText } from "./EffectBuilder.tsx";
+import { RulesText } from "../rules/RulesRef.tsx";
 
 /** The built-in statuses' glyphs: a 24×24 path and the color behind it. */
 const GLYPHS: Record<StatusGlyph, { color: string; d: string }> = {
@@ -61,7 +62,11 @@ const EffectDetails = forwardRef<HTMLDivElement, { effect: Effect; library: Reco
             {l}
           </div>
         ))}
-        {description && <p className="pre small">{description}</p>}
+        {description && (
+          <p className="pre small">
+            <RulesText text={description} />
+          </p>
+        )}
       </div>
     </div>
   );
