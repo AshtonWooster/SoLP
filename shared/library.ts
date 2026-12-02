@@ -13,8 +13,9 @@
 // elements. Nothing is ever put on the page as HTML, so a document can't carry a script.
 
 import type { PublicCard } from "./people.ts";
+import { newRollTable, type RollTable } from "./randomTables.ts";
 
-export type LibraryKind = "folder" | "doc" | "image" | "pdf" | "audio" | "person" | "faction";
+export type LibraryKind = "folder" | "doc" | "image" | "pdf" | "audio" | "person" | "faction" | "table";
 /** Who can read an entry: the GM only, every player, or the players in `sharedWith`. */
 export type LibraryVisibility = "gm" | "all" | "some";
 
@@ -30,6 +31,8 @@ export interface LibraryEntry {
   body?: string;
   /** What players may read about a person or faction beyond its description (shared/people.ts). */
   card?: PublicCard;
+  /** A random table's die and rows (shared/randomTables.ts). */
+  rolls?: RollTable;
   /** Who made it (uid): the GM, or a player while "Players can add and edit shared notes" is on. */
   createdBy?: string;
   /** Who saved it last (uid). */
@@ -51,6 +54,7 @@ export const LIBRARY_KINDS: { key: Exclude<LibraryKind, "folder">; label: string
   { key: "audio", label: "Audio", plural: "Audio" },
   { key: "person", label: "Person", plural: "People" },
   { key: "faction", label: "Faction", plural: "Factions" },
+  { key: "table", label: "Random table", plural: "Random tables" },
 ];
 
 /** Entries written in the library's Markdown: documents, and people's and factions' descriptions. */
@@ -109,9 +113,9 @@ export function cleanName(name: unknown, fallback: string): string {
 /** A new entry, ready to save. */
 export function newEntry(
   kind: LibraryKind,
-  a: { name?: string; parent?: string; now: number; by?: string } & Partial<Pick<LibraryEntry, "url" | "contentType" | "size" | "body" | "visibility">>,
+  a: { name?: string; parent?: string; now: number; by?: string } & Partial<Pick<LibraryEntry, "url" | "contentType" | "size" | "body" | "visibility" | "rolls">>,
 ): LibraryEntry {
-  const fallback = kind === "folder" ? "New folder" : kind === "doc" ? "Untitled document" : kind === "person" ? "New person" : kind === "faction" ? "New faction" : "Untitled";
+  const fallback = kind === "folder" ? "New folder" : kind === "doc" ? "Untitled document" : kind === "person" ? "New person" : kind === "faction" ? "New faction" : kind === "table" ? "New table" : "Untitled";
   return {
     kind,
     name: cleanName(a.name, fallback),
@@ -121,6 +125,7 @@ export function newEntry(
     ...(a.by ? { createdBy: a.by, editedBy: a.by } : {}),
     ...(hasBody(kind) ? { body: String(a.body ?? "").slice(0, LIBRARY_BODY_MAX) } : {}),
     ...(kind === "person" || kind === "faction" ? { card: {} } : {}),
+    ...(kind === "table" ? { rolls: a.rolls ?? newRollTable() } : {}),
     ...(a.url ? { url: a.url } : {}),
     ...(a.contentType ? { contentType: a.contentType } : {}),
     ...(a.size !== undefined ? { size: a.size } : {}),
@@ -240,7 +245,8 @@ export function searchLibrary(entries: Record<string, LibraryEntry>, query: stri
     if (e.kind === "folder" || (kind && e.kind !== kind)) continue;
     const name = e.name.toLowerCase();
     const c = e.card;
-    const body = `${e.body ?? ""} ${c ? [c.role, c.location, c.met].filter(Boolean).join(" ") : ""}`.toLowerCase();
+    const rows = e.rolls?.rows.map((r) => `${r.text} ${r.itemName ?? ""}`).join(" ") ?? "";
+    const body = `${e.body ?? ""} ${c ? [c.role, c.location, c.met].filter(Boolean).join(" ") : ""} ${rows}`.toLowerCase();
     if (!words.every((w) => name.includes(w) || body.includes(w))) continue;
     hits.push({ id, e, score: words.filter((w) => name.includes(w)).length });
   }

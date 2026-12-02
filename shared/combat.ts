@@ -116,6 +116,9 @@ export interface EngineContext {
   sheets?: SheetAccess;
   /** The host's clock, for timers (shared/clocks.ts). Missing: Date.now(). */
   now?(): number;
+  /** A player's roll on a random table that the host made for them: who it was (shared/randomTables.ts). */
+  rollBy?: string;
+  rollUid?: string;
 }
 
 /**

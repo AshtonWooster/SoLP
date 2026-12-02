@@ -89,10 +89,11 @@ service cloud.firestore {
     }
 
     function validLibraryEntry(d) {
-      return d.keys().hasOnly(["kind", "name", "parent", "visibility", "sharedWith", "body", "card", "url", "contentType", "size", "createdBy", "editedBy", "createdAt", "updatedAt"])
+      return d.keys().hasOnly(["kind", "name", "parent", "visibility", "sharedWith", "body", "card", "rolls", "url", "contentType", "size", "createdBy", "editedBy", "createdAt", "updatedAt"])
         && d.get("createdBy", "") is string && d.get("createdBy", "").size() <= 128
         && d.get("editedBy", "") is string && d.get("editedBy", "").size() <= 128
-        && d.kind in ["folder", "doc", "image", "pdf", "audio", "person", "faction"]
+        && d.kind in ["folder", "doc", "image", "pdf", "audio", "person", "faction", "table"]
+        && (d.get("rolls", null) == null || (d.kind == "table" && validRollTable(d.rolls)))
         && (d.get("card", null) == null || ((d.kind == "person" || d.kind == "faction") && validCard(d.card)))
         && d.name is string && d.name.size() > 0 && d.name.size() <= 80
         && d.get("parent", "") is string && d.get("parent", "").size() <= 40
@@ -105,6 +106,14 @@ service cloud.firestore {
         && d.get("contentType", "") is string && d.get("contentType", "").size() <= 100
         && d.get("size", 0) is number
         && d.createdAt is number && d.updatedAt is number;
+    }
+
+    // A random table's rows (shared/randomTables.ts).
+    function validRollTable(t) {
+      return t is map && t.keys().hasOnly(["die", "rows", "playersRoll"])
+        && t.die in [4, 6, 8, 10, 12, 20, 100, "weighted"]
+        && t.rows is list && t.rows.size() <= 100
+        && t.get("playersRoll", false) is bool;
     }
 
     // What players may read about a person or faction (publicCard, shared/people.ts).
@@ -160,7 +169,7 @@ service cloud.firestore {
         allow read: if isGm(gameId) || (doc == "status" && isMember(gameId));
         // Autosave from the GM's hosting tab.
         allow write: if doc == "state" && isGm(gameId)
-          && request.resource.data.keys().hasOnly(["map", "maps", "mapFolders", "tokens", "log", "combat", "popups", "questsPaid", "storyRoll", "clocks", "timers", "calendar"]);
+          && request.resource.data.keys().hasOnly(["map", "maps", "mapFolders", "tokens", "log", "combat", "popups", "questsPaid", "storyRoll", "clocks", "timers", "calendar", "tableRoll"]);
         allow write: if doc == "status" && isGm(gameId)
           && request.resource.data.keys().hasOnly(["combat"])
           && request.resource.data.combat is bool;

@@ -30,7 +30,9 @@ import { cleanEffect, type EffectDef } from "../../shared/effects.ts";
 import { currentMapId, playerView } from "../../shared/maps.ts";
 import { popupsFor } from "../../shared/popups.ts";
 import { tableForGm, tableForPlayers } from "../../shared/secrets.ts";
-import { playersCanSeeCalendar, effectsClearAfterCombat, endOfCombatRecoveryOn, knockOutRulesOn, playersCanStoryRoll, rangedPagesUseAmmo, weaponPropertiesOn, ammoSwitchedFromInventory } from "../../shared/types.ts";
+import { MAX_ROLL_DEPTH, rollLines, rollOn, type RollTable } from "../../shared/randomTables.ts";
+import { sharedWithPlayer, type LibraryEntry } from "../../shared/library.ts";
+import { playersCanRollTables, playersCanSeeCalendar, effectsClearAfterCombat, endOfCombatRecoveryOn, knockOutRulesOn, playersCanStoryRoll, rangedPagesUseAmmo, weaponPropertiesOn, ammoSwitchedFromInventory } from "../../shared/types.ts";
 import { gameStatFormulas } from "../../shared/formulas.ts";
 import { clearLog, logClearedAt, logClearRequested } from "../../shared/clearLog.ts";
 import { autosaveWrites, loadedNotes, type LastSaved } from "../../shared/autosave.ts";
@@ -89,6 +91,8 @@ export class Host {
   private listeners = new Set<(s: HostSnapshot) => void>();
   /** The last Clear log stamp this host acted on (the saved table it loads is already cleared). */
   private logClearSeen: number;
+  /** Random tables read for players' rolls, briefly, so a run of rolls reads each table once. */
+  private tableCache = new Map<string, { at: number; entry?: LibraryEntry }>();
 
   constructor(
     private gameId: string,
@@ -298,7 +302,13 @@ export class Host {
         return;
       }
       if (msg.t === "hello") this.onHello(peer, msg.view);
-      else if (msg.t === "act" && peer.view) {
+      else if (msg.t === "act" && peer.view && msg.action?.type === "rollTable" && peer.actor.role !== "gm") {
+        // A player's roll on a shared random table: the host reads the table and rolls for them.
+        this.rollForPlayer(peer.actor, String(msg.action.entryId ?? "")).then(
+          () => this.send(peer, { t: "ack", id: msg.id }),
+          (err) => this.send(peer, { t: "ack", id: msg.id, error: err instanceof ActionError ? err.message : "Couldn't roll on that table." }),
+        );
+      } else if (msg.t === "act" && peer.view) {
         try {
           this.apply(msg.action, peer.actor);
           this.send(peer, { t: "ack", id: msg.id });
@@ -320,6 +330,51 @@ export class Host {
       this.changed();
     }
     this.publish();
+  }
+
+  /** A library entry, read at most once a minute (for players' rolls on random tables). */
+  private async libraryEntry(id: string): Promise<LibraryEntry | undefined> {
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) return undefined;
+    const hit = this.tableCache.get(id);
+    if (hit && Date.now() - hit.at < 60_000) return hit.entry;
+    const snap = await getDoc(doc(db, "games", this.gameId, "library", id));
+    const entry = snap.exists() ? (snap.data() as LibraryEntry) : undefined;
+    this.tableCache.set(id, { at: Date.now(), entry });
+    return entry;
+  }
+
+  /**
+   * Rolls on a random table for a player (Game setting "Players can roll on shared tables"): only a
+   * table shared with them that the GM lets players roll on. Tables it leads to are read too, so
+   * nested rolls work; the result goes in the log like the GM's rolls.
+   */
+  private async rollForPlayer(actor: Actor, entryId: string) {
+    if (!playersCanRollTables(this.game)) throw new ActionError("Your GM hasn't turned on rolling on tables.");
+    const entry = await this.libraryEntry(entryId);
+    if (!entry || entry.kind !== "table" || !entry.rolls?.playersRoll || !sharedWithPlayer(entry, actor.uid)) throw new ActionError("You can't roll on that table.");
+    const tables = new Map<string, { name: string; table: RollTable }>([[entryId, { name: entry.name, table: entry.rolls }]]);
+    let level = [entryId];
+    for (let depth = 1; depth < MAX_ROLL_DEPTH && level.length; depth++) {
+      const next = [...new Set(level.flatMap((id) => tables.get(id)?.table.rows.map((r) => r.tableId ?? "") ?? []))].filter((id) => id && !tables.has(id));
+      const found = await Promise.all(next.map((id) => this.libraryEntry(id)));
+      next.forEach((id, i) => {
+        const e = found[i];
+        if (e?.kind === "table" && e.rolls) tables.set(id, { name: e.name, table: e.rolls });
+      });
+      level = next;
+    }
+    const result = rollOn((id) => tables.get(id), entryId);
+    // A player only learns the name of an entry a result points to if it's shared with them.
+    const entryName = (id: string) => {
+      const e = this.tableCache.get(id)?.entry;
+      return e && sharedWithPlayer(e, actor.uid) ? e.name : undefined;
+    };
+    const by = this.characters.get(actor.uid)?.name?.trim() || actor.displayName;
+    if (!this.table) throw new ActionError("The table is still loading.");
+    if (applyAction(this.table, { type: "tableRoll", lines: rollLines(result, entryName) }, this.me, { ...this.ctx, rollBy: by, rollUid: actor.uid })) {
+      this.changed();
+      this.publish();
+    }
   }
 
   /** A player's character, with inventory details from the GM's item library. */

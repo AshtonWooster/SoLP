@@ -5,7 +5,7 @@ import type { Character, InventoryItem, ItemTemplate, Page } from "../../shared/
 import { activeToken, canRecoverFromPanic, canRevive, revivable, validTargets } from "../../shared/engine.ts";
 import { blankCharacter, linkInventory, loadedAmmo, moveCost, pageRange, PANIC_TYPES, PANIC_UPKEEPS, STAGGER_UPKEEPS, STAGGERED_RESISTANCE, asMeleeWithoutAmmo, isAmmo, isMassAttack, PRIMARY_STATS, SECONDARY_STATS, STORY_DIE, useItemIn } from "../../shared/ruleset.ts";
 import { partsNeedingApproval, proposeEdits, withProposals } from "../../shared/permissions.ts";
-import { ammoSwitchedFromInventory, playersCanOpenRules, playersCanSeeQuests, playersCanStoryRoll, rangedPagesUseAmmo, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
+import { ammoSwitchedFromInventory, playersCanOpenRules, playersCanSeeQuests, playersCanRollTables, playersCanStoryRoll, rangedPagesUseAmmo, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
 import { QuestLog, usePlayerQuests } from "../components/quests/QuestParts.tsx";
 import { RulesButton, RulesProvider } from "../components/rules/RulesRef.tsx";
 import { useAuth, useCollection, useDoc } from "../api.ts";
@@ -30,6 +30,7 @@ import { FullCoverChoice } from "../components/SlotPages.tsx";
 import { db, friendlyError } from "../firebase.ts";
 import { useClient } from "../net/hooks.ts";
 import { TrackerStrip } from "../components/clocks/Clocks.tsx";
+import { PlayerTables } from "../components/library/PlayerTables.tsx";
 
 type Category = "combat" | "ego" | "aux";
 /** Statuses that just ask for the next pick; the target popup asks for those itself. */
@@ -51,7 +52,7 @@ const INFO_BUTTONS: { key: PanelKey; label: string }[] = [
   { key: "P", label: "Proficiencies" },
 ];
 
-type OverlayKey = "cycle" | "info" | "story" | "targets" | "quests";
+type OverlayKey = "cycle" | "info" | "story" | "targets" | "quests" | "tables";
 
 /** A single-target Page about to be slotted, waiting on Clash or Unopposed (and which Speed Die). */
 /** How a Page is slotted: on which of the target's Speed Dice, Unopposed, and with which Ammo. */
@@ -77,6 +78,7 @@ export function Play() {
   const gameDoc = useDoc<GameDoc>(`games/${id}`);
   // "Players can see the quest log" (Game settings): a Quests button with what the GM shares.
   const questsOn = playersCanSeeQuests(gameDoc.data);
+  const tablesOn = playersCanRollTables(gameDoc.data);
   const playerQuests = usePlayerQuests(id, user?.id, questsOn);
   // "Players can open the rules reference" (Game settings): a Rules button, and keyword links on Pages and Effects.
   const rulesOn = playersCanOpenRules(gameDoc.data);
@@ -305,6 +307,11 @@ export function Play() {
           <button type="button" onClick={() => setOverlay("cycle")}>
             Cycle characters
           </button>
+          {tablesOn && (
+            <button type="button" onClick={() => setOverlay("tables")}>
+              Tables
+            </button>
+          )}
           {questsOn && (
             <button type="button" onClick={() => setOverlay("quests")}>
               Quests
@@ -456,6 +463,11 @@ export function Play() {
             onUse: (t) => void act({ type: "koRecovery", tokenId: t.id }).then((ok) => ok && setOverlay(null)),
           }}
         />
+      )}
+      {overlay === "tables" && (
+        <Overlay title="Random tables" onClose={() => setOverlay(null)}>
+          <PlayerTables gameId={id} uid={user?.id} table={table} act={act} />
+        </Overlay>
       )}
       {overlay === "quests" && (
         <Overlay title="Quests" onClose={() => setOverlay(null)}>

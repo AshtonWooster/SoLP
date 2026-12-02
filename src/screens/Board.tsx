@@ -20,6 +20,7 @@ import { Waiting } from "../components/Waiting.tsx";
 import { useClient } from "../net/hooks.ts";
 import { useStatusVfx } from "../components/vfx/useVfx.ts";
 import { TrackerStrip } from "../components/clocks/Clocks.tsx";
+import { TableRollCard } from "../components/library/RollTableParts.tsx";
 
 /**
  * The shared table display, usually on a big screen; any member can open it. In combat it shows
@@ -125,6 +126,7 @@ export function Board() {
               }}
             />
           </MapView>
+          <TableRollCard table={table} />
           {peek && (
             <TokenPopup
               key={peek.id}
