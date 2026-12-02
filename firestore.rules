@@ -147,7 +147,7 @@ service cloud.firestore {
     }
 
     function validLibraryEntry(d) {
-      return d.keys().hasOnly(["kind", "name", "parent", "visibility", "sharedWith", "body", "card", "rolls", "encounter", "recap", "sessionId", "url", "contentType", "size", "createdBy", "editedBy", "createdAt", "updatedAt"])
+      return d.keys().hasOnly(["kind", "name", "parent", "visibility", "sharedWith", "body", "card", "rolls", "encounter", "recap", "sessionId", "url", "contentType", "size", "createdBy", "editedBy", "createdAt", "updatedAt", "credit"])
         && d.get("createdBy", "") is string && d.get("createdBy", "").size() <= 128
         && d.get("editedBy", "") is string && d.get("editedBy", "").size() <= 128
         && d.kind in ["folder", "doc", "image", "pdf", "audio", "person", "faction", "table", "encounter"]
@@ -166,6 +166,7 @@ service cloud.firestore {
         && (d.get("url", null) == null || (d.url is string && d.url.size() <= 2048 && d.url.matches("https?://.+")))
         && d.get("contentType", "") is string && d.get("contentType", "").size() <= 100
         && d.get("size", 0) is number
+        && d.get("credit", "") is string && d.get("credit", "").size() <= 160
         && d.createdAt is number && d.updatedAt is number;
     }
 
@@ -199,6 +200,44 @@ service cloud.firestore {
 
     function validName(name) {
       return name is string && name.size() > 0 && name.size() <= 32;
+    }
+
+    // ---- The public Workshop (shared/workshop.ts) ----
+    // Only the Cloud Functions in functions/src/workshop.ts write any of it, after their checks. An
+    // admin is an account with the admin custom claim, set by `npm run admin` (scripts/admin.mjs).
+    function isAdmin() {
+      return signedIn() && request.auth.token.get("admin", false) == true;
+    }
+    // Anyone signed in opens an approved listing that isn't hidden (an unlisted one too, by its link);
+    // its creator and admins open it whatever its state. Browse and search ask for listed ones only.
+    match /workshop/{listingId} {
+      allow get: if signedIn() && (resource.data.visible == true || resource.data.creatorUid == request.auth.uid || isAdmin());
+      allow list: if signedIn() && (resource.data.listed == true || resource.data.creatorUid == request.auth.uid || isAdmin());
+      allow write: if false;
+      match /comments/{commentId} {
+        allow read: if signedIn() && (get(/databases/$(database)/documents/workshop/$(listingId)).data.visible == true || isAdmin());
+        allow write: if false;
+      }
+      match /adds/{gameId} {
+        allow read, write: if false;
+      }
+    }
+    // Your own rating of a listing.
+    match /workshopRatings/{ratingId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+    match /reports/{reportId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    // A creator's public name, adds and trusted mark: never their email.
+    match /publicProfiles/{uid} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+    match /workshopLimits/{uid} {
+      allow read, write: if false;
     }
 
     // Account settings (shared/account.ts): display name and theme.
@@ -346,11 +385,12 @@ service cloud.firestore {
         allow read: if isMember(gameId);
         allow delete: if isGm(gameId);
         allow create, update: if isGm(gameId)
-          && request.resource.data.keys().hasOnly(["name", "layers", "statuses", "play", "scaleWithStacks", "updatedAt"])
+          && request.resource.data.keys().hasOnly(["name", "layers", "statuses", "play", "scaleWithStacks", "updatedAt", "credit"])
           && request.resource.data.name is string && request.resource.data.name.size() <= 60
           && request.resource.data.layers is list && request.resource.data.layers.size() <= 6
           && request.resource.data.statuses is list && request.resource.data.statuses.size() <= 40
-          && request.resource.data.play in ["loop", "gain", "proc", "end", "clash"];
+          && request.resource.data.play in ["loop", "gain", "proc", "end", "clash"]
+          && request.resource.data.get("credit", "") is string && request.resource.data.get("credit", "").size() <= 160;
       }
 
       // Enemy templates: only the GM sees or edits them.
@@ -532,6 +572,12 @@ service cloud.firestore {
       }
 
       match /gm/meta {
+        allow read: if isGm(gameId);
+      }
+
+      // Which Workshop listings, at which version, were added to this game (for "update available").
+      // Written only by the addToGame Cloud Function.
+      match /gm/workshop {
         allow read: if isGm(gameId);
       }
 

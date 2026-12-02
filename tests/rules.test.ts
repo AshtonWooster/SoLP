@@ -1191,3 +1191,86 @@ test("storage: imported images and audio land in the GM's folders only", async (
   await assertSucceeds(uploadBytes(ref(st("gm"), `games/${GAME}/library/imports/a.mp3`), png, { contentType: "audio/mpeg" }));
   await assertFails(uploadBytes(ref(st("p1"), `games/${GAME}/assets/imports/b.png`), png, { contentType: "image/png" }));
 });
+
+// ---- The public Workshop (shared/workshop.ts): only the Cloud Functions write it. ----
+
+async function seedWorkshop() {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const base = { title: "T", creatorUid: "ada", type: "map", version: 1, hidden: false, unlisted: false, updatedAt: 1 };
+    await setDoc(doc(db, "workshop", "open"), { ...base, visible: true, listed: true });
+    await setDoc(doc(db, "workshop", "unlisted"), { ...base, unlisted: true, visible: true, listed: false });
+    await setDoc(doc(db, "workshop", "hidden"), { ...base, hidden: true, visible: false, listed: false });
+    await setDoc(doc(db, "workshop", "pending"), { ...base, version: 0, visible: false, listed: false });
+    await setDoc(doc(db, "workshop", "open", "comments", "c1"), { by: "p1", text: "Nice", at: 1 });
+    await setDoc(doc(db, "workshop", "hidden", "comments", "c1"), { by: "p1", text: "Nice", at: 1 });
+    await setDoc(doc(db, "workshopRatings", "open_p1"), { listingId: "open", uid: "p1", stars: 4 });
+    await setDoc(doc(db, "reports", "r1"), { listingId: "open", by: "p1", open: true, at: 1 });
+    await setDoc(doc(db, "publicProfiles", "ada"), { name: "Ada", adds: 0, trusted: false, bytes: 0 });
+  });
+}
+const asAdmin = (uid: string) => env.authenticatedContext(uid, { admin: true }).firestore();
+
+test("workshop: no client writes listings, comments, ratings, reports or profiles, not even an admin", async () => {
+  await seedWorkshop();
+  for (const who of [as("ada"), as("p1"), asAdmin("boss")]) {
+    await assertFails(setDoc(doc(who, "workshop", "new"), { title: "X", creatorUid: "ada", visible: true, listed: true }));
+    await assertFails(updateDoc(doc(who, "workshop", "open"), { adds: 999 }));
+    await assertFails(deleteDoc(doc(who, "workshop", "open")));
+    await assertFails(setDoc(doc(who, "workshop", "open", "comments", "c2"), { by: "p1", text: "Hi", at: 2 }));
+    await assertFails(setDoc(doc(who, "workshopRatings", "open_p1"), { listingId: "open", uid: "p1", stars: 5 }));
+    await assertFails(setDoc(doc(who, "reports", "r2"), { listingId: "open", by: "p1", open: true }));
+    await assertFails(setDoc(doc(who, "publicProfiles", "ada"), { name: "Ada", trusted: true }));
+    await assertFails(setDoc(doc(who, "workshopLimits", "p1"), {}));
+  }
+});
+
+test("workshop: hidden and pending listings aren't readable; an unlisted one opens by its link only", async () => {
+  await seedWorkshop();
+  await assertSucceeds(getDoc(doc(as("p1"), "workshop", "open")));
+  await assertSucceeds(getDoc(doc(as("p1"), "workshop", "unlisted")));
+  await assertFails(getDoc(doc(as("p1"), "workshop", "hidden")));
+  await assertFails(getDoc(doc(as("p1"), "workshop", "pending")));
+  await assertFails(getDoc(doc(anon(), "workshop", "open")));
+  // Browse and search ask for listed ones: the unlisted one isn't among them, and asking for all is refused.
+  const listed = await assertSucceeds(getDocs(query(collection(as("p1"), "workshop"), where("listed", "==", true))));
+  assert.deepEqual(listed.docs.map((d) => d.id), ["open"]);
+  await assertFails(getDocs(collection(as("p1"), "workshop")));
+  // Its creator sees all of theirs (pending and hidden too), and an admin sees everything.
+  await assertSucceeds(getDoc(doc(as("ada"), "workshop", "hidden")));
+  await assertSucceeds(getDocs(query(collection(as("ada"), "workshop"), where("creatorUid", "==", "ada"))));
+  await assertSucceeds(getDocs(query(collection(asAdmin("boss"), "workshop"), where("pending", "==", true))));
+  // Comments follow their listing.
+  await assertSucceeds(getDoc(doc(as("p1"), "workshop", "open", "comments", "c1")));
+  await assertFails(getDoc(doc(as("p1"), "workshop", "hidden", "comments", "c1")));
+});
+
+test("workshop: your own rating only; reports for admins only; public profiles for anyone signed in", async () => {
+  await seedWorkshop();
+  await assertSucceeds(getDoc(doc(as("p1"), "workshopRatings", "open_p1")));
+  await assertFails(getDoc(doc(as("p2"), "workshopRatings", "open_p1")));
+  await assertFails(getDoc(doc(as("p1"), "reports", "r1")));
+  await assertSucceeds(getDoc(doc(asAdmin("boss"), "reports", "r1")));
+  await assertSucceeds(getDoc(doc(as("p1"), "publicProfiles", "ada")));
+  await assertFails(getDoc(doc(anon(), "publicProfiles", "ada")));
+});
+
+test("workshop: only the GM reads which listings a game added; nobody writes it", async () => {
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "games", GAME, "gm", "workshop"), { added: {} }));
+  await assertSucceeds(getDoc(doc(as("gm"), "games", GAME, "gm", "workshop")));
+  await assertFails(getDoc(doc(as("p1"), "games", GAME, "gm", "workshop")));
+  await assertFails(setDoc(doc(as("gm"), "games", GAME, "gm", "workshop"), { added: {} }));
+});
+
+test("workshop storage: creators upload only to their own folder; nobody reads packages", async () => {
+  const st = (uid: string) => env.authenticatedContext(uid).storage();
+  const zip = new Uint8Array([0x50, 0x4b, 3, 4]);
+  await assertSucceeds(uploadBytes(ref(st("ada"), "workshopUploads/ada/u1.solp"), zip, { contentType: "application/zip" }));
+  await assertFails(uploadBytes(ref(st("p1"), "workshopUploads/ada/u2.solp"), zip, { contentType: "application/zip" }));
+  await assertFails(uploadBytes(ref(st("ada"), "workshopUploads/ada/u3.solp"), zip, { contentType: "image/svg+xml" }));
+  await assertSucceeds(uploadBytes(ref(st("ada"), "workshopUploads/ada/u1.thumb"), new Uint8Array([0x89, 0x50]), { contentType: "image/png" }));
+  await assertFails(uploadBytes(ref(st("ada"), "workshopUploads/ada/u1.thumb"), new Uint8Array(600 * 1024), { contentType: "image/png" }));
+  await assertFails(getBytes(ref(st("ada"), "workshopUploads/ada/u1.solp")));
+  await assertFails(uploadBytes(ref(st("ada"), "workshop/l1/1/package.solp"), zip, { contentType: "application/zip" }));
+  await assertFails(getBytes(ref(st("ada"), "workshop/l1/1/package.solp")));
+});

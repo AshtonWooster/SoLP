@@ -10,6 +10,7 @@ import {
 } from "firebase/firestore";
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from "firebase/functions";
 import { connectStorageEmulator, getStorage } from "firebase/storage";
+import type { AddInput, AddResult, ModerationInput, PublishInput, VersionState } from "../shared/workshop.ts";
 
 /** In `npm run dev` everything talks to the local Firebase emulators under a demo project. */
 const useEmulators = import.meta.env.DEV || import.meta.env.VITE_USE_EMULATORS === "true";
@@ -60,6 +61,16 @@ export const newInviteCodeFn = httpsCallable<{ gameId: string }, { code: string 
 export const removePlayerFn = httpsCallable<{ gameId: string; uid: string }, { ok: boolean }>(functions, "removePlayer");
 export const deleteGameFn = httpsCallable<{ gameId: string; name: string }, { ok: boolean }>(functions, "deleteGame");
 export const deleteAccountFn = httpsCallable<{ email: string }, { deletedGames: number }>(functions, "deleteAccount");
+
+// The Workshop (functions/src/workshop.ts): every write to it goes through these.
+export const publishListingFn = httpsCallable<PublishInput, { listingId: string; n: number; state: VersionState }>(functions, "publishListing");
+export const addToGameFn = httpsCallable<AddInput, AddResult>(functions, "addToGame");
+export const rateListingFn = httpsCallable<{ listingId: string; stars: number }, { stars: number }>(functions, "rateListing");
+export const commentOnListingFn = httpsCallable<{ listingId: string; text: string; replyTo?: string }, { id: string }>(functions, "commentOnListing");
+export const deleteCommentFn = httpsCallable<{ listingId: string; commentId: string }, { ok: boolean }>(functions, "deleteComment");
+export const reportListingFn = httpsCallable<{ listingId: string; commentId?: string; reason: string; text?: string }, { ok: boolean }>(functions, "reportListing");
+export const updateListingFn = httpsCallable<{ listingId: string; unlisted?: boolean; commentsOff?: boolean; delete?: boolean }, { ok: boolean }>(functions, "updateListing");
+export const moderateFn = httpsCallable<ModerationInput, { ok: boolean }>(functions, "moderate");
 /** Firebase errors carry codes like "auth/wrong-password"; turn the common ones into plain sentences. */
 export function friendlyError(err: unknown): string {
   const code = (err as { code?: string })?.code ?? "";

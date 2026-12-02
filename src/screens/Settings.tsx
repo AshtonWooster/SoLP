@@ -40,6 +40,8 @@ import {
   playersCanHearMusic,
   playersCanReadRecaps,
   playersCanMessageGm,
+  playersCanAddWorkshopCharacters,
+  playersCanPublishCharacter,
   playersCanSeeSchedule,
   playersCanSeeReputation,
   playersCanStoryRoll,
@@ -412,7 +414,7 @@ function DeleteGameSection({ gameId, name }: { gameId: string; name: string }) {
   );
 }
 
-type Area = "combat" | "invite" | "players" | "permissions" | "story" | "ranged" | "library" | "items" | "effects" | "formulas" | "rules" | "table" | "sessions";
+type Area = "combat" | "invite" | "players" | "permissions" | "story" | "ranged" | "library" | "items" | "effects" | "formulas" | "rules" | "table" | "sessions" | "workshop";
 
 /** The GM's game settings: the game's name and image, inviting players, the players (open their sheets, kick them) and what players may edit. */
 export function Settings() {
@@ -783,6 +785,35 @@ export function Settings() {
             }}
           />
           {message?.at === "sessions" && <p className="muted settings-note" role="status">{message.text}</p>}
+        </section>
+
+        <section className="panel settings-section" aria-label="Workshop">
+          <h2>Workshop</h2>
+          <Toggle
+            label="Players can add Workshop characters"
+            hint="Players pick a character from the public Workshop and take it as their own sheet in this game. What it uses from the item and effect libraries comes along, and waits for your approval unless players can make items and effects. You can always add a Workshop character for a player."
+            on={playersCanAddWorkshopCharacters(g)}
+            onChange={async (on) => {
+              try {
+                await updateDoc(ref, { "settings.playersAddWorkshopCharacters": on });
+              } catch (err) {
+                setMessage({ at: "workshop", text: friendlyError(err) });
+              }
+            }}
+          />
+          <Toggle
+            label="Players can publish their character"
+            hint="Players publish the character they made in this game to the Workshop, for anyone to add to their own games (under CC BY-NC 4.0). You can always publish what you made."
+            on={playersCanPublishCharacter(g)}
+            onChange={async (on) => {
+              try {
+                await updateDoc(ref, { "settings.playersPublishCharacter": on });
+              } catch (err) {
+                setMessage({ at: "workshop", text: friendlyError(err) });
+              }
+            }}
+          />
+          {message?.at === "workshop" && <p className="muted settings-note" role="status">{message.text}</p>}
         </section>
 
         <section className="panel settings-section" aria-label="Item library">

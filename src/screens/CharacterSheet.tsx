@@ -4,7 +4,7 @@ import { doc, onSnapshot, setDoc } from "firebase/firestore";
 import type { Character, ItemTemplate } from "../../shared/character.ts";
 import { blankCharacter, characterChecks, linkInventory } from "../../shared/ruleset.ts";
 import { approveEdits, describeEdits, partsNeedingApproval, proposeEdits, rejectEdits, withProposals } from "../../shared/permissions.ts";
-import { ammoSwitchedFromInventory, type GameDoc, PLAYER_EDIT_OPTIONS, type PlayerEditKey, playersCanCreateEffects, proficienciesNeedApproval, type TableStatus, weaponPropertiesOn } from "../../shared/types.ts";
+import { ammoSwitchedFromInventory, type GameDoc, PLAYER_EDIT_OPTIONS, type PlayerEditKey, playersCanCreateEffects, playersCanPublishCharacter, proficienciesNeedApproval, type TableStatus, weaponPropertiesOn } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { DeckTab } from "../components/DeckTab.tsx";
 import { AugmentTab } from "../components/creator/AugmentTab.tsx";
@@ -280,6 +280,11 @@ export function CharacterSheet() {
             </span>
           </p>
           {!canEdit && <p className="muted">Only {owner.displayName} and the GM can edit this sheet.</p>}
+          {isMine && playersCanPublishCharacter(game.data) && (
+            <p className="small">
+              <Link to={`/games/${id}/publish-character`}>Publish this character to the Workshop</Link>
+            </p>
+          )}
           {isGm && c.pendingEdits && <PendingEdits c={c} name={owner.displayName} update={update} />}
           <nav className="tabs" role="tablist">
             {TABS.map(([t, label]) => (

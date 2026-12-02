@@ -80,6 +80,11 @@ export function Privacy() {
         <li>Your email address is visible only to you (and to us, to run the service).</li>
       </ul>
 
+      <p>
+        If you publish to the Workshop, your public name (never your email), what you published, your comments and your
+        totals are visible to everyone signed in. Ratings and reports aren't shown with your name.
+      </p>
+
       <h2>Why we use it</h2>
       <p>
         We use this information only to provide SoLP: to log you in, save and sync your games, connect devices during
@@ -222,6 +227,23 @@ export function Terms() {
         <li>interfere with the service, overload it, or get around its limits or security rules.</li>
       </ul>
       <p>We may remove content or suspend accounts that break these rules.</p>
+
+      <h2 id="workshop">The Workshop</h2>
+      <p>
+        Anything you publish to the Workshop is public: anyone with a SoLP account can see it, add it to their games, copy
+        and change it. You publish it under the{" "}
+        <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noreferrer">
+          Creative Commons Attribution-NonCommercial 4.0
+        </a>{" "}
+        license (CC BY-NC 4.0), and no other: people may use, copy, change and share it for free, not for commercial use,
+        and must credit you. SoLP adds the credit to every copy. Publish only your own work, or work you have the rights to
+        share, and nothing with anyone's personal information. Copies already added to games stay if you delete a listing.
+      </p>
+      <p>
+        Admins approve new listings and versions, and may hide any listing or comment that breaks these terms. To ask for
+        something you own to be taken down (for example a copyright claim), use Report on the listing or email <Email />{" "}
+        with a link to it and what you own; we hide it while we look into it.
+      </p>
 
       <h2>Fan project</h2>
       <p>

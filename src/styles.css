@@ -2232,3 +2232,65 @@ button.go:hover { filter: brightness(1.08); }
 .package-tree input[type="checkbox"], .packages-panel label.row input[type="checkbox"] { flex: none; width: auto; }
 .package-group-head { justify-content: flex-start; gap: 6px; }
 .package-items { margin: 0; }
+
+/* ---- The Workshop (src/screens/Workshop.tsx, src/components/workshop/PublishForm.tsx) ---- */
+.topbar-link { margin-right: auto; margin-left: 18px; color: var(--muted); text-decoration: none; font-weight: 600; }
+.topbar-link:hover { color: var(--accent); }
+.workshop-page { max-width: 1040px; margin: 0 auto; padding: 20px 16px 40px; display: flex; flex-direction: column; gap: 14px; }
+.workshop-page .grow { flex: 1; }
+.workshop-page h2 { margin: 0; }
+.workshop-page h3 { margin: 0; font-size: 1.05rem; }
+.workshop-head { align-items: center; gap: 12px; }
+.workshop-head h1 { margin: 0; }
+.workshop-head h1 a { color: var(--text); text-decoration: none; }
+.workshop-page .tabs button.on { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.workshop-filters { align-items: center; gap: 8px; }
+.workshop-filters input[type="search"] { flex: 1 1 220px; min-width: 0; }
+.workshop-filters label.row { align-items: center; gap: 6px; color: var(--text); font-size: 0.9rem; }
+.workshop-filters label.row input { flex: none; width: auto; }
+.workshop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin: 0; }
+.workshop-card { display: flex; flex-direction: column; height: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; color: var(--text); text-decoration: none; }
+.workshop-card:hover { border-color: var(--accent); }
+.workshop-card-body { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 12px; }
+.workshop-card-body .row { align-items: center; gap: 8px; }
+.workshop-card .chip { font-size: 0.72rem; padding: 0.1rem 0.5rem; }
+.workshop-thumb { display: grid; place-items: center; aspect-ratio: 16 / 9; background: color-mix(in srgb, var(--accent) 10%, var(--bg)); color: var(--muted); font-size: 2rem; font-weight: 700; overflow: hidden; }
+.workshop-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.workshop-thumb.big { width: min(360px, 100%); border-radius: 12px; border: 1px solid var(--line); flex: none; }
+.stars { color: var(--accent); }
+.workshop-listing { display: flex; flex-direction: column; gap: 16px; }
+.workshop-hero { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; }
+.workshop-hero .stack { flex: 1 1 280px; gap: 8px; }
+.workshop-hero .row { align-items: center; gap: 8px; }
+.workshop-description { white-space: pre-wrap; margin: 0; line-height: 1.5; }
+.workshop-listing ul.small li { margin: 2px 0; }
+.workshop-versions li { padding: 6px 0; border-bottom: 1px solid var(--line); display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+.workshop-versions li > div { flex-basis: 100%; }
+.workshop-add .row { align-items: center; }
+.workshop-add select { flex: 1 1 180px; }
+.star-button { border: none; background: none; font-size: 1.5rem; line-height: 1; padding: 0 2px; color: var(--line); cursor: pointer; }
+.star-button.on { color: var(--accent); }
+.workshop-comments { display: flex; flex-direction: column; gap: 10px; margin: 0; }
+.workshop-comments li { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: var(--panel); }
+.workshop-comments li.by-creator { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+.workshop-comments li p { margin: 4px 0 0; white-space: pre-wrap; }
+.workshop-comments .row { align-items: center; gap: 8px; }
+.workshop-comments .chip { font-size: 0.7rem; padding: 0.05rem 0.45rem; }
+.workshop-status p { margin: 0; }
+.report-box { max-width: 460px; }
+.pending-version { border-top: 1px solid var(--line); padding-top: 8px; }
+.pending-version .row { align-items: center; }
+.pending-thumb { width: 200px; border-radius: 8px; border: 1px solid var(--line); }
+.mine-list li { align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.publish-form .row { align-items: flex-end; gap: 10px; }
+.publish-form .grow { flex: 1; }
+.publish-form textarea { width: 100%; resize: vertical; }
+.publish-public { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--bg); gap: 6px; }
+.publish-public ul { margin: 0; }
+.license-box { display: flex; flex-direction: column; gap: 6px; border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--line)); border-radius: 10px; padding: 10px 12px; }
+.license-box label.row { align-items: flex-start; gap: 8px; color: var(--text); font-size: 0.9rem; }
+.license-box label.row input { flex: none; width: auto; margin-top: 3px; }
+.workshop-publish-row { align-items: center; border-top: 1px solid var(--line); padding-top: 10px; }
+.workshop-listing > .link { align-self: flex-start; }
+.workshop-page li.panel.row { align-items: center; }
+.workshop-head + h2 { margin-top: -4px; }
