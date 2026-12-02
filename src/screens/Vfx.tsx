@@ -37,6 +37,7 @@ import { useAuth, useDoc } from "../api.ts";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { useImageUpload, IMAGE_ACCEPT } from "../components/ImageUpload.tsx";
 import { TopBar } from "../components/TopBar.tsx";
+import { RangeInput } from "../components/RangeInput.tsx";
 import { useVfxLibrary } from "../components/vfx/useVfx.ts";
 import { gainMs, motionStyle, VfxView } from "../components/vfx/VfxView.tsx";
 import { db, friendlyError } from "../firebase.ts";
@@ -73,7 +74,7 @@ function Slider({ label, value, min, max, step, onChange, show }: { label: strin
         {label} <b>{show ? show(value) : value}</b>
       </span>
       <span className="row vfx-slider-row">
-        <input type="range" aria-label={label} min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+        <RangeInput aria-label={label} min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
         <input
           type="number"
           className="vfx-num"
