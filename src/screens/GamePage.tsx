@@ -64,7 +64,7 @@ export function GamePage() {
                 </Link>
                 <Link className="big-button secondary" to={`/games/${id}/library`}>
                   Campaign library
-                  <small>Lore, places, handouts and notes in folders, with images, PDFs and audio. Share any of it with players.</small>
+                  <small>Lore, handouts and notes in folders, plus every map, character, item and effect you've made, in one place</small>
                 </Link>
                 <Link className="big-button secondary" to={`/games/${id}/npcs`}>
                   Character editor

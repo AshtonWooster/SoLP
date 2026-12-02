@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import type { Character } from "../../shared/character.ts";
 import { backlinks, folderPath, LIBRARY_KINDS, type LibraryKind, parentOf, searchLibrary, STARTER_FOLDERS } from "../../shared/library.ts";
+import { ASSET_TYPES, type AssetType } from "../../shared/libraryAssets.ts";
 import { playerList } from "../../shared/players.ts";
 import { type GameDoc, playersCanReadLibrary } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
@@ -19,6 +20,7 @@ import {
   useGmLibrary,
   usePlayerLibrary,
 } from "../components/library/LibraryParts.tsx";
+import { AssetList, AssetPreview, useAssetRows } from "../components/library/AssetParts.tsx";
 import { TopBar } from "../components/TopBar.tsx";
 import { friendlyError } from "../firebase.ts";
 
@@ -66,6 +68,9 @@ function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
   const [params, setParams] = useSearchParams();
   const selected = params.get("entry") ?? undefined;
   const select = (entryId: string | undefined) => setParams(entryId ? { entry: entryId } : {}, { replace: true });
+  // Which part of the library is open: its own files, or one kind of the GM's other assets.
+  const section = sectionOf(params.get("section"));
+  const setSection = (next: LibrarySection) => setParams(next === "files" ? {} : { section: next }, { replace: true });
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState<LibraryKind | "">("");
@@ -140,6 +145,10 @@ function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
           </p>
         </Header>
 
+        <SectionTabs section={section} onPick={setSection} />
+        {section !== "files" ? (
+          <AssetStudio gameId={gameId} type={section} />
+        ) : (
         <div className="lib-studio">
           <aside className="lib-side panel">
             <div className="row wrap lib-actions">
@@ -260,8 +269,51 @@ function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
             )}
           </section>
         </div>
+        )}
       </main>
     </>
+  );
+}
+
+type LibrarySection = "files" | AssetType;
+const sectionOf = (v: string | null): LibrarySection => (ASSET_TYPES.some((t) => t.key === v) ? (v as AssetType) : "files");
+
+/** Library files first, then each kind of asset the GM has made for the game. */
+function SectionTabs({ section, onPick }: { section: LibrarySection; onPick: (s: LibrarySection) => void }) {
+  return (
+    <nav className="row wrap lib-sections" aria-label="Library sections">
+      <button type="button" className={"chip" + (section === "files" ? " active" : "")} aria-current={section === "files" ? "page" : undefined} onClick={() => onPick("files")}>
+        📚 Documents & files
+      </button>
+      {ASSET_TYPES.map((t) => (
+        <button key={t.key} type="button" className={"chip" + (section === t.key ? " active" : "")} aria-current={section === t.key ? "page" : undefined} onClick={() => onPick(t.key)}>
+          {t.icon} {t.plural}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+/** One kind of the GM's assets: a list on the left, its preview and a link to edit it on the right. */
+function AssetStudio({ gameId, type }: { gameId: string; type: AssetType }) {
+  const rows = useAssetRows(gameId, type);
+  const [search, setSearch] = useState("");
+  const [picked, setPicked] = useState<string>();
+  const row = rows?.find((r) => r.id === picked);
+  const label = ASSET_TYPES.find((t) => t.key === type)!;
+  return (
+    <div className="lib-studio">
+      <aside className="lib-side panel">
+        <input type="search" className="lib-search" placeholder={`Search ${label.plural.toLowerCase()}`} aria-label={`Search ${label.plural.toLowerCase()}`} value={search} onChange={(e) => setSearch(e.target.value)} />
+        {rows ? <AssetList rows={rows} search={search} selected={picked} onSelect={setPicked} /> : <p className="muted small">Loading…</p>}
+        {rows && (
+          <p className="muted small lib-count">
+            {rows.length} {rows.length === 1 ? label.label.toLowerCase() : label.plural.toLowerCase()}
+          </p>
+        )}
+      </aside>
+      <section className="lib-main panel">{row ? <AssetPreview row={row} /> : <p className="muted lib-welcome">Pick one on the left to preview it and open it in its editor.</p>}</section>
+    </div>
   );
 }
 
