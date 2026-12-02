@@ -11,10 +11,14 @@ import {
   copyVfx,
   FULL_STACKS,
   ICON_SPOTS,
+  isLightColor,
   LAYER_TYPES,
   linkStatus,
   MAX_LAYERS,
+  MAX_MOTION_SECONDS,
   MAX_PARTICLES,
+  MAX_SIZE,
+  MAX_SPEED,
   MOTIONS,
   moveLayer,
   newLayer,
@@ -31,6 +35,7 @@ import {
 } from "../../shared/vfx.ts";
 import { useAuth, useDoc } from "../api.ts";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
+import { useImageUpload, IMAGE_ACCEPT } from "../components/ImageUpload.tsx";
 import { TopBar } from "../components/TopBar.tsx";
 import { useVfxLibrary } from "../components/vfx/useVfx.ts";
 import { gainMs, motionStyle, VfxView } from "../components/vfx/VfxView.tsx";
@@ -54,14 +59,62 @@ function Choice<T extends string>({ label, value, options, onChange }: { label: 
   );
 }
 
+/** A slider, with a box beside it to type an exact number (kept in range). */
 function Slider({ label, value, min, max, step, onChange, show }: { label: string; value: number; min: number; max: number; step: number; onChange: (n: number) => void; show?: (n: number) => string }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const commit = (raw: string) => {
+    setTyped(null);
+    const n = Number(raw);
+    if (raw.trim() !== "" && Number.isFinite(n)) onChange(Math.min(max, Math.max(min, Math.round(n / step) * step)));
+  };
   return (
-    <label className="field vfx-slider">
+    <div className="field vfx-slider">
       <span>
         {label} <b>{show ? show(value) : value}</b>
       </span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-    </label>
+      <span className="row vfx-slider-row">
+        <input type="range" aria-label={label} min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+        <input
+          type="number"
+          className="vfx-num"
+          aria-label={`${label} (exact)`}
+          min={min}
+          max={max}
+          step={step}
+          value={typed ?? String(Math.round(value * 100) / 100)}
+          onChange={(e) => setTyped(e.target.value)}
+          onBlur={(e) => commit(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && commit(e.currentTarget.value)}
+        />
+      </span>
+    </div>
+  );
+}
+
+/** Upload the picture an "image" particle layer shows. */
+function ParticleImage({ gameId, value, onChange }: { gameId: string; value?: string; onChange: (url: string) => void }) {
+  const { busy, error, pick, editor } = useImageUpload(`games/${gameId}/assets/vfx`, "statusIcon", (url) => onChange(url));
+  return (
+    <div className="field vfx-image">
+      <span>Image</span>
+      <label className={"vfx-image-pick" + (busy ? " busy" : "")} title={value ? "Change image" : "Upload an image"}>
+        {value ? <img src={value} alt="" /> : <span className="muted small">{busy ? "Uploading…" : "Upload"}</span>}
+        <input
+          type="file"
+          accept={IMAGE_ACCEPT}
+          hidden
+          aria-label="Particle image"
+          disabled={busy}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            pick(file);
+          }}
+        />
+      </label>
+      {error && <span className="error small">{error}</span>}
+      {editor}
+    </div>
   );
 }
 
@@ -76,10 +129,13 @@ function Color({ label, value, onChange }: { label: string; value: string; onCha
 
 const times = (n: number) => `${n}×`;
 const percent = (n: number) => `${Math.round(n * 100)}%`;
+const speedLabel = (n: number) => (n <= 0 ? "Still" : times(n));
+const seconds = (n: number) => (n <= 0 ? "Whole time" : `${n}s`);
 
 /** The settings for one layer: only the ones that matter for its type. */
-function LayerCard({ layer, index, count, onChange, onMove, onRemove }: { layer: VfxLayer; index: number; count: number; onChange: (l: VfxLayer) => void; onMove: (dir: -1 | 1) => void; onRemove: () => void }) {
+function LayerCard({ gameId, layer, index, count, onChange, onMove, onRemove }: { gameId: string; layer: VfxLayer; index: number; count: number; onChange: (l: VfxLayer) => void; onMove: (dir: -1 | 1) => void; onRemove: () => void }) {
   const set = (patch: Partial<VfxLayer>) => onChange({ ...layer, ...patch });
+  const isImage = layer.type === "particles" && layer.shape === "image";
   return (
     <li className="vfx-layer-card">
       <div className="row-between">
@@ -103,6 +159,7 @@ function LayerCard({ layer, index, count, onChange, onMove, onRemove }: { layer:
         {layer.type === "particles" && (
           <>
             <Choice label="Shape" value={layer.shape ?? "dot"} options={PARTICLE_SHAPES} onChange={(shape) => set({ shape, glyph: shape === "glyph" ? (layer.glyph ?? "✦") : undefined })} />
+            {isImage && <ParticleImage gameId={gameId} value={layer.image} onChange={(image) => set({ image })} />}
             <Choice label="Movement" value={layer.flow ?? "rise"} options={PARTICLE_FLOWS} onChange={(flow) => set({ flow })} />
           </>
         )}
@@ -115,8 +172,8 @@ function LayerCard({ layer, index, count, onChange, onMove, onRemove }: { layer:
             <input value={layer.glyph ?? ""} maxLength={16} placeholder="✦" onChange={(e) => set({ glyph: e.target.value })} />
           </label>
         )}
-        {layer.type !== "motion" && <Color label="Color" value={layer.color} onChange={(color) => set({ color })} />}
-        {layer.type === "particles" && (
+        {layer.type !== "motion" && !isImage && <Color label="Color" value={layer.color} onChange={(color) => set({ color })} />}
+        {layer.type === "particles" && !isImage && (
           <label className="field vfx-color">
             <span>Mix in</span>
             <span className="row">
@@ -128,17 +185,28 @@ function LayerCard({ layer, index, count, onChange, onMove, onRemove }: { layer:
       </div>
       <div className="row wrap vfx-controls">
         {layer.type === "particles" && <Slider label="Amount" value={layer.count ?? 8} min={1} max={MAX_PARTICLES} step={1} onChange={(count) => set({ count })} />}
-        {layer.type !== "tint" && <Slider label={layer.type === "motion" ? "Strength" : "Size"} value={layer.size} min={0.25} max={3} step={0.05} show={times} onChange={(size) => set({ size })} />}
-        <Slider label="Speed" value={layer.speed} min={0.25} max={3} step={0.05} show={times} onChange={(speed) => set({ speed })} />
-        {layer.type !== "motion" && <Slider label="Strength" value={layer.opacity} min={0.1} max={1} step={0.05} show={percent} onChange={(opacity) => set({ opacity })} />}
+        {layer.type !== "tint" && <Slider label={layer.type === "motion" ? "Strength" : "Size"} value={layer.size} min={0} max={MAX_SIZE} step={0.05} show={times} onChange={(size) => set({ size })} />}
+        <Slider label="Speed" value={layer.speed} min={0} max={MAX_SPEED} step={0.05} show={speedLabel} onChange={(speed) => set({ speed })} />
+        {layer.type === "motion" && (
+          <Slider label="Duration" value={layer.duration ?? 0} min={0} max={MAX_MOTION_SECONDS} step={0.1} show={seconds} onChange={(duration) => set({ duration: duration > 0 ? duration : undefined })} />
+        )}
+        {layer.type !== "motion" && <Slider label="Strength" value={layer.opacity} min={0} max={1} step={0.01} show={percent} onChange={(opacity) => set({ opacity })} />}
       </div>
     </li>
   );
 }
 
 /** A sample token with the VFX on it, at however many stacks the GM picks. */
+/** Whether the app's theme is a light one, read from its page color so any theme (now or later) counts. */
+function appThemeIsLight(): boolean {
+  if (typeof document === "undefined") return false;
+  return isLightColor(getComputedStyle(document.documentElement).getPropertyValue("--bg"));
+}
+
 function Preview({ def }: { def: VfxDef }) {
   const [stacks, setStacks] = useState(3);
+  // The stage starts light or dark to match the app's theme; the GM can flip it to check the other.
+  const [light, setLight] = useState(appThemeIsLight);
   const [replay, setReplay] = useState(0);
   const [playing, setPlaying] = useState(false);
   // "When gained" VFX play once: on opening, on Replay, and whenever they're changed.
@@ -154,7 +222,7 @@ function Preview({ def }: { def: VfxDef }) {
   const list = show ? [{ def, stacks, once }] : [];
   return (
     <div className="vfx-preview">
-      <div className="vfx-stage">
+      <div className={"vfx-stage" + (light ? " light" : "")}>
         <span className="token player vfx-sample" style={motionStyle(list)}>
           {show && <VfxView key={`${replay}-${def.play}`} def={def} stacks={stacks} once={once} />}
           <span className="token-name">Preview</span>
@@ -162,6 +230,16 @@ function Preview({ def }: { def: VfxDef }) {
       </div>
       <div className="row wrap vfx-preview-controls">
         <Slider label="Stacks" value={stacks} min={1} max={FULL_STACKS} step={1} onChange={setStacks} />
+        <div className="segmented vfx-bg" role="radiogroup" aria-label="Preview background">
+          {[
+            { v: false, label: "Dark" },
+            { v: true, label: "Light" },
+          ].map(({ v, label }) => (
+            <button key={label} type="button" role="radio" aria-checked={light === v} className={"chip" + (light === v ? " active" : "")} onClick={() => setLight(v)}>
+              {label}
+            </button>
+          ))}
+        </div>
         {once && (
           <button type="button" onClick={() => setReplay((r) => r + 1)}>
             ▶ Play again
@@ -251,6 +329,7 @@ function VfxEditor({ gameId, id, def, effects, footer }: { gameId: string; id: s
           {d.layers.map((l, i) => (
             <LayerCard
               key={l.id}
+              gameId={gameId}
               layer={l}
               index={i}
               count={d.layers.length}

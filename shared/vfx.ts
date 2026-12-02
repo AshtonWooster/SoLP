@@ -7,19 +7,20 @@
 // changes it everywhere it plays, and an Effect with no VFX looks exactly as it did before.
 
 import { newId } from "./id.ts";
-import type { Effect, EffectProc, GameDoc } from "./types.ts";
+import type { ClashFx, Effect, EffectProc, GameDoc } from "./types.ts";
 
 export type VfxLayerType = "aura" | "particles" | "tint" | "icon" | "motion";
 export type AuraStyle = "glow" | "ripple" | "ring";
-export type ParticleShape = "dot" | "spark" | "flame" | "bubble" | "star" | "drop" | "glyph";
+export type ParticleShape = "dot" | "spark" | "flame" | "bubble" | "star" | "drop" | "glyph" | "image";
 export type ParticleFlow = "rise" | "fall" | "orbit" | "burst" | "swirl";
 export type TintStyle = "steady" | "pulse" | "flicker";
 export type MotionKind = "shake" | "bob" | "sway" | "throb";
 /**
  * "loop": the whole time the Effect is on. The rest play once: "gain" each time the Effect is gained
- * or gains stacks, "proc" each time it goes off (its rules fire), "end" when it wears off.
+ * or gains stacks, "proc" each time it goes off (its rules fire), "end" when it wears off, "clash"
+ * each time a clash (any Page resolving) starts that the character is in.
  */
-export type VfxPlay = "loop" | "gain" | "proc" | "end";
+export type VfxPlay = "loop" | "gain" | "proc" | "end" | "clash";
 export type IconSpot = "top" | "topRight" | "bottomRight" | "center";
 
 /** One piece of a VFX. Which fields matter depends on the type. */
@@ -30,11 +31,11 @@ export interface VfxLayer {
   color: string;
   /** Particles: a second color, mixed in with the first. */
   color2?: string;
-  /** 1 is normal; 0.25 to 3. */
+  /** 1 is normal; 0 (nothing) to MAX_SIZE. */
   size: number;
-  /** 1 is normal; 0.25 (slow) to 3 (fast). */
+  /** 1 is normal; 0 (held still) to MAX_SPEED (fast). */
   speed: number;
-  /** 0.1 (faint) to 1 (solid). */
+  /** 0 (invisible) to 1 (solid). */
   opacity: number;
   /** Particles: how many at once (at full stacks when the VFX grows with stacks). */
   count?: number;
@@ -45,7 +46,14 @@ export interface VfxLayer {
   motion?: MotionKind;
   /** Icons, and particles shaped "glyph": a character or emoji. */
   glyph?: string;
+  /** Particles shaped "image": the uploaded picture each particle shows (a download URL). */
+  image?: string;
   spot?: IconSpot;
+  /**
+   * Motion: seconds the token moves each time the VFX plays, then it holds still. Missing: the whole
+   * time (while the Effect is on, or as long as a one-time VFX plays).
+   */
+  duration?: number;
 }
 
 export interface VfxDef {
@@ -62,7 +70,13 @@ export interface VfxDef {
 }
 
 export const MAX_LAYERS = 6;
-export const MAX_PARTICLES = 24;
+export const MAX_PARTICLES = 60;
+/** Biggest size (and motion strength) a layer can have. */
+export const MAX_SIZE = 10;
+/** Fastest a layer can play. 0 holds it still. */
+export const MAX_SPEED = 10;
+/** Longest a Motion layer can be set to move for, in seconds. */
+export const MAX_MOTION_SECONDS = 30;
 export const MAX_STATUSES = 40;
 /** A token plays at most this many VFX at once, so a pile of Effects can't slow the board down. */
 export const MAX_VFX_PER_TOKEN = 4;
@@ -76,6 +90,7 @@ export const PLAY_OPTIONS: { value: VfxPlay; label: string; short: string }[] = 
   { value: "gain", label: "When gained", short: "When gained" },
   { value: "proc", label: "When it goes off", short: "When it goes off" },
   { value: "end", label: "When it wears off", short: "When it wears off" },
+  { value: "clash", label: "When a clash starts", short: "When a clash starts" },
 ];
 export const playLabel = (play: VfxPlay) => PLAY_OPTIONS.find((p) => p.value === play)!.short;
 
@@ -99,6 +114,7 @@ export const PARTICLE_SHAPES: { value: ParticleShape; label: string }[] = [
   { value: "star", label: "Stars" },
   { value: "drop", label: "Drops" },
   { value: "glyph", label: "Symbol" },
+  { value: "image", label: "Your image" },
 ];
 export const PARTICLE_FLOWS: { value: ParticleFlow; label: string }[] = [
   { value: "rise", label: "Rise" },
@@ -160,6 +176,13 @@ const num = (v: unknown, min: number, max: number, d: number) => {
 };
 const HEX = /^#[0-9a-f]{6}$/i;
 const color = (v: unknown, d: string) => (typeof v === "string" && HEX.test(v) ? v.toLowerCase() : d);
+/**
+ * Only https download links are kept as particle images; anything else is dropped. Quotes, brackets
+ * and backslashes are refused too, since the link goes into a CSS url().
+ */
+export function cleanImageUrl(v: unknown): string | undefined {
+  return typeof v === "string" && /^https:\/\/[^\s"'()\\]+$/.test(v) && v.length <= 2000 ? v : undefined;
+}
 /** At most 2 characters as people see them: one emoji (even a joined one) or two letters. */
 export function cleanGlyph(v: unknown, d = "✦"): string {
   const s = String(v ?? "").trim();
@@ -178,9 +201,9 @@ function cleanLayer(raw: unknown): VfxLayer {
     id: String(r.id || newId()).slice(0, 40),
     type,
     color: color(r.color, "#ff8a3d"),
-    size: num(r.size, 0.25, 3, 1),
-    speed: num(r.speed, 0.25, 3, 1),
-    opacity: num(r.opacity, 0.1, 1, 0.8),
+    size: num(r.size, 0, MAX_SIZE, 1),
+    speed: num(r.speed, 0, MAX_SPEED, 1),
+    opacity: num(r.opacity, 0, 1, 0.8),
   };
   if (type === "aura") l.aura = oneOf(r.aura, AURA_STYLES, "glow");
   if (type === "particles") {
@@ -189,13 +212,23 @@ function cleanLayer(raw: unknown): VfxLayer {
     l.count = Math.round(num(r.count, 1, MAX_PARTICLES, 8));
     if (r.color2 && HEX.test(String(r.color2))) l.color2 = color(r.color2, l.color);
     if (l.shape === "glyph") l.glyph = cleanGlyph(r.glyph);
+    if (l.shape === "image") {
+      const image = cleanImageUrl(r.image);
+      // No picture (or a bad link): plain dots, so the layer still shows something.
+      if (image) l.image = image;
+      else l.shape = "dot";
+    }
   }
   if (type === "tint") l.tint = oneOf(r.tint, TINT_STYLES, "pulse");
   if (type === "icon") {
     l.glyph = cleanGlyph(r.glyph);
     l.spot = oneOf(r.spot, ICON_SPOTS, "topRight");
   }
-  if (type === "motion") l.motion = oneOf(r.motion, MOTIONS, "shake");
+  if (type === "motion") {
+    l.motion = oneOf(r.motion, MOTIONS, "shake");
+    const d = num(r.duration, 0, MAX_MOTION_SECONDS, 0);
+    if (d > 0) l.duration = Math.max(0.1, d);
+  }
   return l;
 }
 
@@ -465,8 +498,60 @@ export function particleSpots(layer: VfxLayer, n: number): ParticleSpot[] {
   });
 }
 
+/** Slowest a layer moves when it moves at all: a speed of 0 holds it still instead (heldStill). */
+const MIN_MOVING_SPEED = 0.05;
+
 /** Seconds one loop of a layer takes at its speed. */
 export function loopSeconds(layer: Pick<VfxLayer, "speed" | "type">): number {
   const base = layer.type === "particles" ? 2.4 : layer.type === "motion" ? 0.9 : 2;
-  return Math.round((base / Math.max(0.25, layer.speed)) * 100) / 100;
+  return Math.round((base / Math.max(MIN_MOVING_SPEED, layer.speed)) * 100) / 100;
+}
+
+/** A layer set to speed 0: drawn, but held still part-way through its loop. */
+export const heldStill = (layer: Pick<VfxLayer, "speed">) => layer.speed <= 0;
+
+/**
+ * How many times a Motion layer's movement repeats: as many loops as fit in its duration (at least
+ * one), "infinite" while a looping VFX with no duration is on, or enough to fill a one-time VFX.
+ */
+export function motionRepeats(layer: Pick<VfxLayer, "speed" | "type" | "duration">, once: boolean): number | "infinite" {
+  const dur = loopSeconds(layer);
+  if (layer.duration) return Math.max(1, Math.round(layer.duration / dur));
+  return once ? Math.max(1, Math.round(GAIN_MS / 1000 / dur)) : "infinite";
+}
+
+/**
+ * How long a one-time VFX plays before it's taken off, in ms: GAIN_MS, longer for slow layers, and
+ * at least as long as its Motion layer is set to move.
+ */
+export function onceMs(def: Pick<VfxDef, "layers">): number {
+  const slowest = Math.max(0.5, Math.min(1, ...def.layers.filter((l) => !heldStill(l)).map((l) => l.speed)));
+  const motion = def.layers.find((l) => l.type === "motion")?.duration ?? 0;
+  return Math.max(Math.round(GAIN_MS / slowest), Math.round(motion * 1000));
+}
+
+/** The characters in a clash (or any Page resolving): the attacker and every target. "When a clash starts" VFX play on these. */
+export function clashTokens(fx: Pick<ClashFx, "a" | "b" | "targets">): string[] {
+  return [...new Set([fx.a, ...(fx.targets?.length ? fx.targets : [fx.b])].filter(Boolean))];
+}
+
+/** Whether a background color (as CSS gives it: "#rrggbb", "#rgb" or "rgb(…)") is light, so the VFX preview can match the app's theme. */
+export function isLightColor(css: string | undefined): boolean {
+  const s = (css ?? "").trim().toLowerCase();
+  let rgb: number[] | undefined;
+  const hex = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/);
+  if (hex) {
+    const h = hex[1].length === 3 ? [...hex[1]].map((c) => c + c).join("") : hex[1];
+    rgb = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  } else {
+    const m = s.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/);
+    if (m) rgb = [m[1], m[2], m[3]].map(Number);
+  }
+  if (!rgb || rgb.some((n) => !Number.isFinite(n))) return false;
+  // Relative luminance (WCAG): light when black text would read better on it than white.
+  const [r, g, b] = rgb.map((c) => {
+    const x = c / 255;
+    return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179;
 }

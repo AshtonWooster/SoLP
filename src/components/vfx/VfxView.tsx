@@ -7,8 +7,11 @@ import {
   newProcs,
   stacksByStatus,
   vfxPlaying,
-  GAIN_MS,
+  clashTokens,
+  heldStill,
   loopSeconds,
+  motionRepeats,
+  onceMs,
   particleCount,
   particleSpots,
   stackStrength,
@@ -16,7 +19,7 @@ import {
   type VfxDef,
   type VfxLayer,
 } from "../../../shared/vfx.ts";
-import type { Effect, EffectProc, Token } from "../../../shared/types.ts";
+import type { ClashFx, Effect, EffectProc, Token } from "../../../shared/types.ts";
 import "./vfx.css";
 
 export type VfxByStatus = Map<string, { id: string; def: VfxDef }[]>;
@@ -32,6 +35,9 @@ function Layer({ layer, strength, once }: { layer: VfxLayer; strength: number; o
     "--op": Math.min(1, layer.opacity * (0.5 + strength / 2)),
     "--dur": `${dur}s`,
     "--amp": layer.size * strength,
+    ...(layer.image ? { "--img": `url("${layer.image}")` } : {}),
+    // Speed 0: everything in the layer holds still part-way through its loop.
+    ...(heldStill(layer) ? { "--vfx-state": "paused" } : {}),
   });
   switch (layer.type) {
     case "aura":
@@ -98,9 +104,10 @@ export function motionStyle(list: { def: VfxDef; stacks: number; once?: boolean 
   for (const v of list) {
     const m = v.def.layers.find((l) => l.type === "motion");
     if (!m) continue;
+    // Held still (speed 0) or no strength: the token doesn't move.
+    if (heldStill(m) || m.size <= 0) return active ? vars({ animation: "pulse 1.4s ease-in-out infinite" }) : undefined;
     const dur = loopSeconds(m);
-    const count = v.once ? Math.max(1, Math.round(GAIN_MS / 1000 / dur)) : "infinite";
-    const anim = `vfx-${m.motion ?? "shake"} ${dur}s ease-in-out ${count}`;
+    const anim = `vfx-${m.motion ?? "shake"} ${dur}s ease-in-out ${motionRepeats(m, !!v.once)}`;
     return vars({
       "--amp": m.size * stackStrength(v.def, v.stacks),
       animation: active ? `pulse 1.4s ease-in-out infinite, ${anim}` : anim,
@@ -109,8 +116,8 @@ export function motionStyle(list: { def: VfxDef; stacks: number; once?: boolean 
   return undefined;
 }
 
-/** How long a "When gained" VFX plays before it's taken off. */
-export const gainMs = (def: VfxDef) => Math.round(GAIN_MS / Math.max(0.5, Math.min(...def.layers.map((l) => l.speed), 1)));
+/** How long a one-time VFX ("When gained" and the rest) plays before it's taken off. */
+export const gainMs = (def: VfxDef) => onceMs(def);
 
 export interface Burst extends TokenVfx {
   key: number;
@@ -119,16 +126,52 @@ export interface Burst extends TokenVfx {
 /**
  * VFX that play once, playing right now, by token id: "When gained" ones when a character gains an
  * Effect (or more stacks of it), "When it goes off" ones when its rules fire, and "When it wears off"
- * ones when it comes off. Each stops after playing once. Characters appearing (a new map, a device
- * connecting) don't count as gaining their Effects, and Effects that went off before this screen
- * opened don't play.
+ * ones when it comes off, and "When a clash starts" ones when a clash the character is in starts
+ * playing (`clash`: the resolution playing now). Each stops after playing once. Characters appearing
+ * (a new map, a device connecting) don't count as gaining their Effects, and Effects that went off
+ * before this screen opened don't play.
  */
-export function useVfxBursts(tokens: Record<string, Token>, byStatus: VfxByStatus | undefined, procs: EffectProc[] | undefined): Record<string, Burst[]> {
+export function useVfxBursts(tokens: Record<string, Token>, byStatus: VfxByStatus | undefined, procs: EffectProc[] | undefined, clash?: ClashFx | null): Record<string, Burst[]> {
   const seen = useRef<Map<string, Effect[] | undefined> | null>(null);
   const seenProc = useRef<number | null>(null);
+  const seenClash = useRef<number | null>(null);
   const [bursts, setBursts] = useState<Record<string, Burst[]>>({});
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const start = (started: Record<string, Burst[]>) => {
+    if (Object.keys(started).length === 0) return;
+    setBursts((b) => {
+      const next = { ...b };
+      for (const [id, list] of Object.entries(started)) next[id] = [...(next[id] ?? []).filter((x) => !list.some((y) => y.id === x.id)), ...list];
+      return next;
+    });
+    for (const [id, list] of Object.entries(started)) {
+      for (const v of list) {
+        const timer = setTimeout(() => {
+          timers.current.delete(timer);
+          setBursts((b) => ({ ...b, [id]: (b[id] ?? []).filter((x) => x.key !== v.key) }));
+        }, gainMs(v.def));
+        timers.current.add(timer);
+      }
+    }
+  };
+  // A clash starting: once per resolution, as its animation begins.
+  const clashId = clash?.id ?? null;
+  useEffect(() => {
+    if (!clash || clashId === null || clashId === seenClash.current) return;
+    seenClash.current = clashId;
+    if (!byStatus?.size) return;
+    const started: Record<string, Burst[]> = {};
+    for (const id of clashTokens(clash)) {
+      const t = tokens[id];
+      if (!t) continue;
+      const stacks = stacksByStatus(t.effects);
+      const list = vfxPlaying(stacks.keys(), byStatus, "clash", stacks);
+      if (list.length) started[id] = list.map((v) => ({ ...v, key: Date.now() + Math.random() }));
+    }
+    start(started);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clashId, byStatus]);
   useEffect(() => {
     const before = seen.current;
     const lastProc = seenProc.current;
@@ -149,21 +192,8 @@ export function useVfxBursts(tokens: Record<string, Token>, byStatus: VfxByStatu
       ];
       if (list.length) started[t.id] = list.map((v) => ({ ...v, key: Date.now() + Math.random() }));
     }
-    if (Object.keys(started).length === 0) return;
-    setBursts((b) => {
-      const next = { ...b };
-      for (const [id, list] of Object.entries(started)) next[id] = [...(next[id] ?? []).filter((x) => !list.some((y) => y.id === x.id)), ...list];
-      return next;
-    });
-    for (const [id, list] of Object.entries(started)) {
-      for (const v of list) {
-        const timer = setTimeout(() => {
-          timers.current.delete(timer);
-          setBursts((b) => ({ ...b, [id]: (b[id] ?? []).filter((x) => x.key !== v.key) }));
-        }, gainMs(v.def));
-        timers.current.add(timer);
-      }
-    }
+    start(started);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tokens, byStatus, procs]);
   return bursts;
 }

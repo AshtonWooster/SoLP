@@ -1619,6 +1619,15 @@ select.piece.add { color: #6fb4ff; }
 .vfx-stage.small .vfx-sample { width: 40px; height: 40px; }
 .vfx-stage.tiny .vfx-sample { width: 22px; height: 22px; border-width: 2px; }
 .vfx-stage .token-name { color: #fff; }
+.vfx-stage.light { background: radial-gradient(circle at 50% 60%, #ffffff 0%, #dcd6cf 75%); }
+.vfx-bg { display: inline-flex; gap: 6px; }
+.vfx-slider-row { gap: 6px; align-items: center; flex-wrap: nowrap; }
+.vfx-slider-row input[type="range"] { flex: 1 1 auto; min-width: 0; }
+.vfx-slider .vfx-num { width: 4.6rem; flex: none; padding: 4px 6px; }
+.vfx-image { flex: 0 0 auto !important; }
+.vfx-image-pick { display: grid; place-items: center; width: 44px; height: 34px; border: 1px dashed var(--line); border-radius: 6px; cursor: pointer; overflow: hidden; }
+.vfx-image-pick img { width: 100%; height: 100%; object-fit: contain; }
+.vfx-image-pick.busy { opacity: 0.6; }
 .vfx-preview-controls { align-items: flex-end; }
 .vfx-preview-controls .field { max-width: 240px; }
 .vfx-play { align-items: center; gap: 8px; }
@@ -1630,7 +1639,7 @@ select.piece.add { color: #6fb4ff; }
 .vfx-controls { gap: 10px; align-items: flex-end; }
 .vfx-controls .field { flex: 1 1 120px; }
 .vfx-slider b { color: var(--text, inherit); font-weight: 600; margin-left: 4px; }
-.vfx-slider input { width: 100%; }
+.vfx-slider input[type="range"] { width: 100%; }
 .vfx-color { flex: 0 0 auto !important; }
 .vfx-color input[type="color"] { width: 44px; height: 34px; padding: 2px; flex: none; cursor: pointer; }
 .vfx-color input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }

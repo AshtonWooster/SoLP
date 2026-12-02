@@ -92,6 +92,8 @@
 .vfx-particles.star i::before { background: var(--c); clip-path: polygon(50% 0, 61% 38%, 100% 50%, 61% 62%, 50% 100%, 39% 62%, 0 50%, 39% 38%); filter: drop-shadow(0 0 2cqmin var(--c)); }
 .vfx-particles.drop i::before { inset: 10% 20%; border-radius: 0 50% 50% 50%; rotate: 45deg; background: var(--c); }
 .vfx-particles.glyph i::before { color: var(--c); font-size: calc(var(--size) * var(--s) * 15cqmin); line-height: 1; text-shadow: 0 0 3cqmin var(--c); }
+/* An uploaded picture, shown whole in each particle's box. */
+.vfx-particles.image i::before { background: var(--img) center / contain no-repeat; }
 
 .vfx-particles.rise i { top: 75%; animation-name: vfx-rise; }
 .vfx-particles.fall i { top: 0%; animation-name: vfx-fall; }
@@ -162,8 +164,13 @@
   50% { scale: calc(1 + var(--amp) * 0.08); }
 }
 
+/* A layer at speed 0 holds still part-way through its loop (it sets --vfx-state: paused). Stated
+   with !important because each layer's own animation shorthand would set it back to running. */
+.vfx .vfx-layer, .vfx .vfx-layer i { animation-play-state: var(--vfx-state, running) !important; }
+
 /* People who ask for less motion get the look without the movement: everything holds still mid-way. */
 @media (prefers-reduced-motion: reduce) {
   .vfx, .vfx * { animation-play-state: paused !important; }
+  .vfx .vfx-layer { --vfx-state: paused !important; }
   .token[style*="vfx-"] { animation: none !important; }
 }

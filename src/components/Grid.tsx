@@ -73,7 +73,7 @@ export function Grid({ state, selectedId, activeId, reachable, onTokenClick, onC
   const last = useRef<{ mapId?: string; at: Map<string, { x: number; y: number }> }>({ at: new Map() });
   // The arrow tapped to see its Page(s), by the slots it stands for.
   const [openSlots, setOpenSlots] = useState<string[] | null>(null);
-  const bursts = useVfxBursts(state.tokens, vfx, state.combat?.procs);
+  const bursts = useVfxBursts(state.tokens, vfx, state.combat?.procs, fx?.fx);
 
   // Moving tokens slide in a straight line from their old tile to the new one.
   useLayoutEffect(() => {
