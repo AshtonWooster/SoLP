@@ -246,6 +246,15 @@ service cloud.firestore {
         allow read: if isGm(gameId);
       }
 
+      // Folders for the GM's characters (shared/npcFolders.ts): only the GM sees or edits them.
+      match /gm/npcFolders {
+        allow read: if isGm(gameId);
+        allow write: if isGm(gameId)
+          && request.resource.data.keys().hasOnly(["folders"])
+          && request.resource.data.folders is map
+          && request.resource.data.folders.size() <= 100;
+      }
+
       match /gm/notes {
         allow read: if isGm(gameId);
         allow write: if isGm(gameId)

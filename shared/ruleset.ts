@@ -538,6 +538,8 @@ export function normalizeNpc(raw: unknown): NpcTemplate {
   };
   if (typeof r.portrait === "string" && r.portrait) t.portrait = r.portrait;
   else delete t.portrait;
+  if (typeof r.folder === "string" && r.folder) t.folder = r.folder;
+  else delete t.folder;
   const o = (r.overrides && typeof r.overrides === "object" ? r.overrides : {}) as Record<string, unknown>;
   for (const k of ["maxHp", "maxStagger", "maxSanity", "maxLight"] as const) {
     const v = num(o[k]);

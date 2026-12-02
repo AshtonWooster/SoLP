@@ -534,6 +534,18 @@ test("only the GM sees the invite code and GM notes", async () => {
   await assertFails(updateDoc(doc(as("gm"), "games", GAME, "gm", "meta"), { inviteCode: "ZZZZZZ" }));
 });
 
+test("only the GM sees and edits the folders for their characters", async () => {
+  const ref = (who: string) => doc(as(who), "games", GAME, "gm", "npcFolders");
+  const folders = { smoke: { name: "Smoke War", color: "#d9534f" } };
+  await assertSucceeds(setDoc(ref("gm"), { folders }));
+  await assertSucceeds(getDoc(ref("gm")));
+  await assertFails(getDoc(ref("p1")));
+  await assertFails(setDoc(ref("p1"), { folders: {} }));
+  await assertFails(setDoc(ref("gm"), { folders, extra: true }));
+  await assertFails(setDoc(ref("gm"), { folders: "Smoke War" }));
+  await assertFails(setDoc(ref("gm"), { folders: Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`f${i}`, { name: "x", color: "#000000" }])) }));
+});
+
 test("users: you can read and write only your own profile", async () => {
   await assertSucceeds(setDoc(doc(as("p1"), "users", "p1"), { displayName: "P1", email: "p1@x.com" }));
   await assertSucceeds(getDoc(doc(as("p1"), "users", "p1")));

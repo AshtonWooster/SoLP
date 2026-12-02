@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { collection, deleteDoc, doc, getDocs, query, setDoc, where, writeBatch } from "firebase/firestore";
+import { collection, deleteDoc, deleteField, doc, getDocs, query, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import type { Character, ItemTemplate, NpcTemplate } from "../../shared/character.ts";
 import { blankNpc, normalizeNpc, NPC_SIDES, npcStats } from "../../shared/ruleset.ts";
+import { addNpcFolder, cleanNpcFolders, editNpcFolder, groupNpcs, inFolder, MAX_NPC_FOLDERS, type NpcFolders, removeNpcFolder } from "../../shared/npcFolders.ts";
+import { newId } from "../../shared/id.ts";
+import { ConfirmButton } from "../components/ConfirmButton.tsx";
+import { FolderName } from "../components/maps/MapsList.tsx";
 import type { GameDoc } from "../../shared/types.ts";
 import { gameStatFormulas, type StatFormulas } from "../../shared/formulas.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
@@ -27,8 +31,16 @@ function download(name: string, data: unknown) {
 function charactersIn(data: unknown): NpcTemplate[] {
   const d = data as { characters?: unknown; format?: unknown } | unknown[] | null;
   const raw: unknown[] = Array.isArray(d) ? d : d && Array.isArray((d as { characters?: unknown }).characters) ? ((d as { characters: unknown[] }).characters) : d && typeof d === "object" && "name" in d ? [d] : [];
-  return raw.filter((r) => r && typeof r === "object").map((r) => ({ ...normalizeNpc(r), updatedAt: Date.now() }));
+  return raw.filter((r) => r && typeof r === "object").map(fromElsewhere);
 }
+
+/** A character brought in from a file or another game: its folder belongs to that game, so it lands at the top level. */
+function fromElsewhere(raw: unknown): NpcTemplate {
+  const { folder: _folder, ...t } = normalizeNpc(raw);
+  return { ...t, updatedAt: Date.now() };
+}
+
+const NPC_DRAG_TYPE = "application/x-solp-npc";
 
 async function addAll(gameId: string, list: NpcTemplate[]) {
   for (let i = 0; i < list.length; i += 400) {
@@ -38,19 +50,171 @@ async function addAll(gameId: string, list: NpcTemplate[]) {
   }
 }
 
-/** A character in the list on the left: portrait, name, side and Health. */
-function NpcPreview({ t, formulas, active, onClick }: { t: NpcTemplate; formulas: StatFormulas; active: boolean; onClick: () => void }) {
-  const side = NPC_SIDES.find((s) => s.value === t.side)!;
+/**
+ * A character in the list on the left: portrait, name, Rank and Health. Characters made before the
+ * GM stopped picking sides keep a badge when they're an ally or neutral, since that still counts in combat.
+ */
+function NpcPreview({ t, formulas, active, onClick, draggable }: { t: NpcTemplate; formulas: StatFormulas; active: boolean; onClick: () => void; draggable?: (e: React.DragEvent) => void }) {
+  const side = t.side !== "enemy" ? NPC_SIDES.find((s) => s.value === t.side) : undefined;
   return (
-    <button type="button" className={"npc-preview" + (active ? " active" : "")} onClick={onClick} style={{ "--npc-color": t.color } as React.CSSProperties}>
+    <button
+      type="button"
+      className={"npc-preview" + (active ? " active" : "")}
+      onClick={onClick}
+      style={{ "--npc-color": t.color } as React.CSSProperties}
+      draggable={!!draggable}
+      onDragStart={draggable}
+      title={draggable ? "Click to edit, or drag into a folder" : undefined}
+    >
       <span className="npc-portrait">{t.portrait ? <img src={t.portrait} alt="" /> : <span>{(t.name.trim() || "?")[0].toUpperCase()}</span>}</span>
       <span className="npc-preview-text">
         <strong>{t.name || "Unnamed"}</strong>
         <span className="muted small">
-          <span className={`side-badge ${t.side}`}>{side.label}</span> Rank {t.rank} · {npcStats(t, formulas).maxHp} HP
+          {side && <span className={`side-badge ${t.side}`}>{side.label}</span>} Rank {t.rank} · {npcStats(t, formulas).maxHp} HP
         </span>
       </span>
     </button>
+  );
+}
+
+/**
+ * The list of characters, sorted into the GM's color-coded folders. New folders, renaming,
+ * recoloring and deleting happen here; drag a character onto a folder to file it, or onto the
+ * list's top level to take it out (the Folder menu on its Profile does the same).
+ */
+function NpcFolderList({
+  list,
+  folders,
+  formulas,
+  current,
+  searching,
+  onPick,
+  onFolders,
+  onMove,
+  onDeleteFolder,
+}: {
+  list: [string, NpcTemplate][];
+  folders: NpcFolders;
+  formulas: StatFormulas;
+  current: string | null;
+  searching: boolean;
+  onPick: (id: string) => void;
+  onFolders: (next: NpcFolders) => void;
+  onMove: (id: string, folderId: string | null) => void;
+  onDeleteFolder: (folderId: string) => void;
+}) {
+  const [closed, setClosed] = useState<Set<string>>(() => new Set());
+  const [renaming, setRenaming] = useState<string | null>(null);
+  // Where a dragged character would land: a folder's id, or "" for the top level.
+  const [over, setOver] = useState<string | null>(null);
+  const grouped = groupNpcs(list, folders, ([, t]) => inFolder(t, folders));
+  const toggle = (fid: string) => setClosed((c) => (c.has(fid) ? new Set([...c].filter((x) => x !== fid)) : new Set([...c, fid])));
+
+  const dropZone = (folderId: string) => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (!e.dataTransfer.types.includes(NPC_DRAG_TYPE)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = "move";
+      setOver(folderId);
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver((o) => (o === folderId ? null : o));
+    },
+    onDrop: (e: React.DragEvent) => {
+      if (!e.dataTransfer.types.includes(NPC_DRAG_TYPE)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setOver(null);
+      onMove(e.dataTransfer.getData(NPC_DRAG_TYPE), folderId || null);
+      if (folderId && closed.has(folderId)) toggle(folderId);
+    },
+  });
+
+  const preview = ([tid, t]: [string, NpcTemplate]) => (
+    <NpcPreview
+      key={tid}
+      t={t}
+      formulas={formulas}
+      active={tid === current}
+      onClick={() => onPick(tid)}
+      draggable={(e) => {
+        e.dataTransfer.setData(NPC_DRAG_TYPE, tid);
+        e.dataTransfer.effectAllowed = "move";
+      }}
+    />
+  );
+
+  const count = Object.keys(folders).length;
+  return (
+    <div className={"npc-folder-list" + (over === "" ? " drop-here" : "")} {...dropZone("")} onDragEnd={() => setOver(null)}>
+      <button
+        type="button"
+        className="map-folder-new"
+        disabled={count >= MAX_NPC_FOLDERS}
+        onClick={() => {
+          const fid = newId();
+          onFolders(addNpcFolder(folders, fid));
+          setRenaming(fid);
+        }}
+      >
+        + New folder
+      </button>
+      {grouped.folders
+        .filter((g) => !searching || g.items.length > 0)
+        .map(({ id: fid, folder, items }) => {
+          const open = searching || !closed.has(fid);
+          return (
+            <section
+              key={fid}
+              className={"npc-folder" + (over === fid ? " drop-here" : "")}
+              style={{ "--folder-color": folder.color } as React.CSSProperties}
+              aria-label={`Folder ${folder.name}`}
+              {...dropZone(fid)}
+            >
+              <div className="npc-folder-head">
+                <label className="npc-folder-color" title="Folder color">
+                  <input type="color" aria-label={`Color of ${folder.name}`} value={folder.color} onChange={(e) => onFolders(editNpcFolder(folders, fid, { color: e.target.value }))} />
+                </label>
+                {renaming === fid ? (
+                  <FolderName
+                    name={folder.name}
+                    onDone={(name) => {
+                      if (name !== folder.name) onFolders(editNpcFolder(folders, fid, { name }));
+                      setRenaming(null);
+                    }}
+                  />
+                ) : (
+                  <button type="button" className="map-folder-toggle" aria-expanded={open} onClick={() => toggle(fid)}>
+                    <span aria-hidden>{open ? "▾" : "▸"}</span> <span className="map-folder-name">{folder.name}</span> <span className="muted small">{items.length}</span>
+                  </button>
+                )}
+                {renaming !== fid && (
+                  <>
+                    <button type="button" className="icon" aria-label={`Rename ${folder.name}`} title="Rename" onClick={() => setRenaming(fid)}>
+                      ✎
+                    </button>
+                    <ConfirmButton
+                      className="icon danger"
+                      aria-label={`Delete ${folder.name}`}
+                      title="Delete the folder (its characters stay)"
+                      confirmLabel="🗑"
+                      confirmHint="Tap again to delete the folder. Its characters stay."
+                      ms={3000}
+                      onConfirm={() => onDeleteFolder(fid)}
+                    >
+                      🗑
+                    </ConfirmButton>
+                  </>
+                )}
+              </div>
+              {open && (items.length ? <div className="npc-folder-items">{items.map(preview)}</div> : <p className="muted small map-folder-empty">Empty. Drag characters here.</p>)}
+            </section>
+          );
+        })}
+      {grouped.loose.map(preview)}
+      {count > 0 && <p className="muted small">Drag a character onto a folder to file it, or here to take it out.</p>}
+    </div>
   );
 }
 
@@ -68,6 +232,8 @@ export function Npcs() {
   const raw = useCollection<NpcTemplate>(isGm ? `games/${id}/enemies` : null);
   const players = useCollection<Character>(isGm ? `games/${id}/characters` : null);
   const items = useCollection<ItemTemplate>(isGm ? `games/${id}/items` : null);
+  const folderDoc = useDoc<{ folders?: unknown }>(isGm ? `games/${id}/gm/npcFolders` : null);
+  const folders = useMemo(() => cleanNpcFolders(folderDoc.data), [folderDoc.data]);
   const [selected, setSelected] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [message, setMessage] = useState("");
@@ -133,10 +299,30 @@ export function Npcs() {
     if (!gameId) return;
     try {
       const snap = await getDocs(collection(db, "games", gameId, "enemies"));
-      const found = snap.docs.map((d) => ({ ...normalizeNpc(d.data()), updatedAt: Date.now() }));
+      const found = snap.docs.map((d) => fromElsewhere(d.data()));
       if (!found.length) return setMessage("That game has no characters.");
       await addAll(id, found);
       setMessage(`Copied ${found.length} character${found.length === 1 ? "" : "s"} from ${otherGames.find((g) => g.id === gameId)?.name ?? "the other game"}.`);
+    } catch (err) {
+      setMessage(friendlyError(err));
+    }
+  };
+  const saveFolders = (next: NpcFolders) => setDoc(doc(db, "games", id, "gm", "npcFolders"), { folders: next }).catch((err) => setMessage(friendlyError(err)));
+  const moveTo = (tid: string, folderId: string | null) => {
+    const t = npcs[tid];
+    if (!t || (t.folder ?? null) === folderId) return;
+    updateDoc(doc(db, "games", id, "enemies", tid), { folder: folderId ?? deleteField() }).catch((err) => setMessage(friendlyError(err)));
+  };
+  const deleteFolder = async (folderId: string) => {
+    try {
+      await saveFolders(removeNpcFolder(folders, folderId));
+      // Its characters go back to the top level.
+      const inIt = Object.entries(npcs).filter(([, t]) => t.folder === folderId);
+      for (let i = 0; i < inIt.length; i += 400) {
+        const batch = writeBatch(db);
+        for (const [tid] of inIt.slice(i, i + 400)) batch.update(doc(db, "games", id, "enemies", tid), { folder: deleteField() });
+        await batch.commit();
+      }
     } catch (err) {
       setMessage(friendlyError(err));
     }
@@ -187,9 +373,19 @@ export function Npcs() {
           <input aria-label="Search characters" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
           {raw === undefined && <p className="muted">Loading…</p>}
           {raw && Object.keys(raw).length === 0 && <p className="muted small">No characters yet. Make one, or import some.</p>}
-          {list.map(([tid, t]) => (
-            <NpcPreview key={tid} t={t} formulas={gameStatFormulas(game.data)} active={tid === current} onClick={() => setSelected(tid)} />
-          ))}
+          {raw && (
+            <NpcFolderList
+              list={list}
+              folders={folders}
+              formulas={gameStatFormulas(game.data)}
+              current={current}
+              searching={!!search.trim()}
+              onPick={setSelected}
+              onFolders={saveFolders}
+              onMove={moveTo}
+              onDeleteFolder={deleteFolder}
+            />
+          )}
         </aside>
 
         <section className="npc-main">
@@ -199,6 +395,7 @@ export function Npcs() {
               gameId={id}
               id={current}
               template={npcs[current]}
+              folders={folders}
               gear={gear}
               items={items}
               onExport={exportOne}

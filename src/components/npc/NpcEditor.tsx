@@ -3,7 +3,8 @@ import { createPortal } from "react-dom";
 import { doc, setDoc } from "firebase/firestore";
 import type { Character, ItemTemplate, NpcTemplate, Page, ResistanceSet } from "../../../shared/character.ts";
 import { linkLibrary } from "../../../shared/effects.ts";
-import { isSecret, SHEET_PARTS } from "../../../shared/secrets.ts";
+import { isShown, SHEET_PARTS, showPart } from "../../../shared/secrets.ts";
+import type { NpcFolders } from "../../../shared/npcFolders.ts";
 import type { StatFormulas } from "../../../shared/formulas.ts";
 import { useStatFormulas } from "../../api.ts";
 import {
@@ -11,7 +12,6 @@ import {
   cloneAugment,
   cloneEquipment,
   clonePage,
-  NPC_SIDES,
   npcPages,
   npcStats,
   PRIMARY_STATS,
@@ -138,7 +138,7 @@ function ResistanceOverride({ t, update, formulas }: { t: NpcTemplate; update: U
   );
 }
 
-function ProfileTab({ t, update, gameId }: { t: NpcTemplate; update: Update; gameId: string }) {
+function ProfileTab({ t, update, gameId, folders }: { t: NpcTemplate; update: Update; gameId: string; folders: NpcFolders }) {
   const formulas = useStatFormulas(gameId);
   const s = npcStats(t, formulas);
   return (
@@ -154,25 +154,6 @@ function ProfileTab({ t, update, gameId }: { t: NpcTemplate; update: Update; gam
             onChange={(url) => update((d) => void (url ? (d.portrait = url) : delete d.portrait))}
           />
           <div className="npc-id-facts">
-            <div className="row wrap" role="group" aria-label="Side">
-              {NPC_SIDES.map((side) => (
-                <button
-                  key={side.value}
-                  type="button"
-                  className={"chip" + (t.side === side.value ? " active" : "")}
-                  aria-pressed={t.side === side.value}
-                  onClick={() =>
-                    update((d) => {
-                      // Keep a custom color; swap the default one for the new side's.
-                      if (NPC_SIDES.some((x) => x.color === d.color)) d.color = side.color;
-                      d.side = side.value;
-                    })
-                  }
-                >
-                  {side.label}
-                </button>
-              ))}
-            </div>
             <div className="row wrap">
               <select aria-label="Rank" value={t.rank} onChange={(e) => update((d) => void (d.rank = Number(e.target.value)))}>
                 {RANKS.map((r) => (
@@ -186,6 +167,21 @@ function ProfileTab({ t, update, gameId }: { t: NpcTemplate; update: Update; gam
                 Token
               </label>
             </div>
+            {Object.keys(folders).length > 0 && (
+              <label className="inline small npc-folder-pick">
+                Folder
+                <select aria-label="Folder" value={t.folder && folders[t.folder] ? t.folder : ""} onChange={(e) => update((d) => void (e.target.value ? (d.folder = e.target.value) : delete d.folder))}>
+                  <option value="">No folder</option>
+                  {Object.entries(folders)
+                    .sort((a, b) => a[1].name.localeCompare(b[1].name))
+                    .map(([fid, f]) => (
+                      <option key={fid} value={fid}>
+                        {f.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
           </div>
         </div>
         <label className="field">
@@ -193,11 +189,11 @@ function ProfileTab({ t, update, gameId }: { t: NpcTemplate; update: Update; gam
           <textarea aria-label="GM notes" value={t.notes} placeholder="Tactics, motives, where they turn up…" onChange={(e) => update((d) => void (d.notes = e.target.value))} />
         </label>
         <fieldset className="secrets-editor npc-secrets">
-          <legend>Hidden from players</legend>
-          <span className="muted small">Copies you place start with these; change each copy from its token on the GM screen.</span>
+          <legend>Shown to players</legend>
+          <span className="muted small">Players see only what's ticked. Copies you place start with these; change each copy from its token on the GM screen.</span>
           {SHEET_PARTS.map((p) => (
             <label className="secret-row" key={p.key} title={p.hint}>
-              <input type="checkbox" checked={isSecret(t, p.key)} onChange={(e) => update((d) => void (d.secret = { ...d.secret, [p.key]: e.target.checked }))} />
+              <input type="checkbox" checked={isShown(t, p.key)} onChange={(e) => update((d) => void (d.secret = showPart(d.secret, p.key, e.target.checked)))} />
               <span>{p.label}</span>
             </label>
           ))}
@@ -514,7 +510,9 @@ export function NpcEditor({
   onExport,
   onDuplicate,
   onDelete,
+  folders,
 }: {
+  folders: NpcFolders;
   gameId: string;
   id: string;
   template: NpcTemplate;
@@ -553,7 +551,7 @@ export function NpcEditor({
           </button>
         ))}
       </nav>
-      {tab === "profile" && <ProfileTab t={t} update={update} gameId={gameId} />}
+      {tab === "profile" && <ProfileTab t={t} update={update} gameId={gameId} folders={folders} />}
       {tab === "augment" && <AugmentNpcTab t={t} update={update} gear={gear} />}
       {tab === "proficiencies" && <ProficienciesTab c={linkLibrary(t, lib?.library)} update={update as (fn: (d: Character) => void) => void} npc />}
       {tab === "loadout" && <LoadoutTab t={linkLibrary(t, lib?.library)} update={update} gameId={gameId} gear={gear} />}

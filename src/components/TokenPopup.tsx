@@ -4,7 +4,7 @@ import type { Page } from "../../shared/character.ts";
 import { newId } from "../../shared/engine.ts";
 import { isLive } from "../../shared/effects.ts";
 import { KO_UPKEEPS, NPC_SIDES, PANIC_TYPES } from "../../shared/ruleset.ts";
-import { isSecret, SHEET_PARTS, withheld, type SheetPart } from "../../shared/secrets.ts";
+import { isShown, SHEET_PARTS, showPart, withheld, type SheetPart } from "../../shared/secrets.ts";
 import type { TokenGear } from "../../shared/tokenPreview.ts";
 import type { Resources, TableAction, Token } from "../../shared/types.ts";
 import { effectText } from "./effects/EffectBuilder.tsx";
@@ -225,17 +225,19 @@ function TokenName({ token, act }: { token: Token; act: (action: TableAction) =>
   );
 }
 
-/** Which parts of a GM character's sheet players can't see. Each copy on the map has its own. */
+/** Which parts of a GM character's sheet players can see. Each copy on the map has its own. */
 function SecretsEditor({ token, act }: { token: Token; act: (action: TableAction) => boolean }) {
-  const count = SHEET_PARTS.filter((p) => isSecret(token, p.key)).length;
-  const set = (part: SheetPart, hidden: boolean) => act({ type: "setSecret", tokenId: token.id, secret: { ...token.secret, [part]: hidden } });
+  const count = SHEET_PARTS.filter((p) => isShown(token, p.key)).length;
+  const set = (part: SheetPart, shown: boolean) => act({ type: "setSecret", tokenId: token.id, secret: showPart(token.secret, part, shown) });
   return (
     <details className="enemy-pages secrets-editor">
-      <summary>Hidden from players ({count})</summary>
-      <p className="muted small">Players' phones and the board never receive what's ticked here, including in the log.</p>
+      <summary>
+        Shown to players ({count} of {SHEET_PARTS.length})
+      </summary>
+      <p className="muted small">Players' phones and the board get only what's ticked here, including in the log.</p>
       {SHEET_PARTS.map((p) => (
         <label className="secret-row" key={p.key} title={p.hint}>
-          <input type="checkbox" checked={isSecret(token, p.key)} onChange={(e) => set(p.key, e.target.checked)} />
+          <input type="checkbox" checked={isShown(token, p.key)} onChange={(e) => set(p.key, e.target.checked)} />
           <span>
             {p.label} <span className="muted small">{p.hint}</span>
           </span>
