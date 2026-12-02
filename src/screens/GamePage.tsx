@@ -8,6 +8,7 @@ import { useAuth, useCollection, useDoc } from "../api.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { PlayerPreview } from "../components/PlayerPreview.tsx";
 import { TopBar } from "../components/TopBar.tsx";
+import { SessionsPanel } from "../components/sessions/Sessions.tsx";
 
 /** A game's home: what you can open from here depends on whether you're its GM or a player. */
 export function GamePage() {
@@ -122,6 +123,7 @@ export function GamePage() {
               </Link>
             </div>
           )}
+          {user && <SessionsPanel gameId={id} game={game.data} uid={user.id} isGm={isGm} />}
         </div>
 
         <aside className="game-players">

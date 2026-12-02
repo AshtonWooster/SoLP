@@ -1,6 +1,7 @@
 // Clearing the table log (game settings). The settings page empties the saved log and stamps
 // settings.logClearedAt on the game; a GM screen that's hosting at the time sees the new stamp
 // and empties its live log too, so its next autosave doesn't bring the old lines back.
+import { startNewLog } from "./core.ts";
 import type { GameDoc, TableState } from "./types.ts";
 
 /** When the GM last cleared the log, or 0 if they never have. */
@@ -16,7 +17,5 @@ export function logClearRequested(seen: number, game: GameDoc | undefined): bool
 
 /** Empties the table log. Returns whether anything was removed. */
 export function clearLog(table: TableState): boolean {
-  if (table.log.length === 0) return false;
-  table.log = [];
-  return true;
+  return startNewLog(table);
 }

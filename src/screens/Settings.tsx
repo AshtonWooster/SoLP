@@ -38,6 +38,8 @@ import {
   playersCanRollTables,
   playersCanSeeDifficulty,
   playersCanHearMusic,
+  playersCanReadRecaps,
+  playersCanSeeSchedule,
   playersCanSeeReputation,
   playersCanStoryRoll,
 } from "../../shared/types.ts";
@@ -48,6 +50,7 @@ import { ImageUpload } from "../components/ImageUpload.tsx";
 import { TopBar } from "../components/TopBar.tsx";
 import { db, deleteGameFn, friendlyError, newInviteCodeFn, removePlayerFn } from "../firebase.ts";
 import { StableLabel } from "../components/StableLabel.tsx";
+import { setScheduleShown } from "../components/sessions/Sessions.tsx";
 
 /** One player: their character at a glance, a link to the sheet, and Kick. */
 function PlayerCard({ gameId, uid, displayName, character, formulas, weaponProperties, onKick }: { gameId: string; uid: string; displayName: string; character?: Character; formulas: StatFormulas; weaponProperties: boolean; onKick: () => void }) {
@@ -408,7 +411,7 @@ function DeleteGameSection({ gameId, name }: { gameId: string; name: string }) {
   );
 }
 
-type Area = "combat" | "invite" | "players" | "permissions" | "story" | "ranged" | "library" | "items" | "effects" | "formulas" | "rules" | "table";
+type Area = "combat" | "invite" | "players" | "permissions" | "story" | "ranged" | "library" | "items" | "effects" | "formulas" | "rules" | "table" | "sessions";
 
 /** The GM's game settings: the game's name and image, inviting players, the players (open their sheets, kick them) and what players may edit. */
 export function Settings() {
@@ -738,6 +741,35 @@ export function Settings() {
             }}
           />
           {message?.at === "table" && <p className="muted settings-note" role="status">{message.text}</p>}
+        </section>
+
+        <section className="panel settings-section" aria-label="Between sessions">
+          <h2>Between sessions</h2>
+          <Toggle
+            label="Show the session schedule to players"
+            hint="Players see the sessions you plan on the game page and answer each time Yes, No or Maybe. The next session shows on their front page in their own time zone, with a reminder on the day. Off: the schedule is yours alone."
+            on={playersCanSeeSchedule(g)}
+            onChange={async (on) => {
+              try {
+                await setScheduleShown(id, on);
+              } catch (err) {
+                setMessage({ at: "sessions", text: friendlyError(err) });
+              }
+            }}
+          />
+          <Toggle
+            label="Players can read session recaps"
+            hint="Players read the recaps you share with everyone from the game page, even with the Campaign library closed to them. Recaps start as drafts only you see when you end a session. Off: recaps stay in your library."
+            on={playersCanReadRecaps(g)}
+            onChange={async (on) => {
+              try {
+                await updateDoc(ref, { "settings.playersReadRecaps": on });
+              } catch (err) {
+                setMessage({ at: "sessions", text: friendlyError(err) });
+              }
+            }}
+          />
+          {message?.at === "sessions" && <p className="muted settings-note" role="status">{message.text}</p>}
         </section>
 
         <section className="panel settings-section" aria-label="Item library">

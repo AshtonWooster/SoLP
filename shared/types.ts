@@ -26,6 +26,7 @@ import type { Calendar, Clock, Timer, TimerOp } from "./clocks.ts";
 import type { Fog } from "./fog.ts";
 import type { TableRoll } from "./randomTables.ts";
 import type { Scene, SceneLast } from "./scenes.ts";
+import type { NextSession } from "./sessions.ts";
 import type { Playlist, SoundLayer, SoundOp, SoundState, Track } from "./sound.ts";
 import type { Difficulty, EncounterReward, EncounterSpawn, PlacedEncounter, RewardTables } from "./encounters.ts";
 import type { StatFormulas } from "./formulas.ts";
@@ -60,6 +61,11 @@ export interface GameDoc {
   image?: string;
   /** Set by the GM on the game settings page. */
   settings?: GameSettings;
+  /**
+   * The next session, for the front page (shared/sessions.ts). Kept here only while "Show the session
+   * schedule to players" is on; otherwise it's in the GM-only gm/schedule document.
+   */
+  nextSession?: NextSession;
 }
 
 /**
@@ -194,6 +200,16 @@ export interface GameSettings {
    * a game that never cleared its log has none (shared/clearLog.ts).
    */
   logClearedAt?: number;
+  /**
+   * Players see the sessions the GM plans, answer Yes, No or Maybe, and get the next one on their
+   * front page with a reminder on the day (shared/sessions.ts). Off unless the GM turns it on.
+   */
+  playersSeeSchedule?: boolean;
+  /**
+   * Players read the session recaps the GM shares with everyone, from the game page, even with the
+   * Campaign library closed to them. Off unless the GM turns it on.
+   */
+  playersReadRecaps?: boolean;
 }
 
 export function playersCanReadLibrary(game: GameDoc | undefined): boolean {
@@ -218,6 +234,14 @@ export function playersCanSeeCalendar(game: GameDoc | undefined): boolean {
 
 export function playersCanHearMusic(game: GameDoc | undefined): boolean {
   return game?.settings?.playersHearMusic === true;
+}
+
+export function playersCanSeeSchedule(game: GameDoc | undefined): boolean {
+  return game?.settings?.playersSeeSchedule === true;
+}
+
+export function playersCanReadRecaps(game: GameDoc | undefined): boolean {
+  return game?.settings?.playersReadRecaps === true;
 }
 
 export function playersCanSeeDifficulty(game: GameDoc | undefined): boolean {

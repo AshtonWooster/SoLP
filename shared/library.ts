@@ -40,6 +40,12 @@ export interface LibraryEntry {
   createdBy?: string;
   /** Who saved it last (uid). */
   editedBy?: string;
+  /**
+   * A session recap (shared/sessions.ts): a document made when the GM ended a session. With
+   * "Players can read session recaps" on, players read it from the game page once it's shared with everyone.
+   */
+  recap?: boolean;
+  sessionId?: string;
   /** An uploaded file's download URL (images, PDFs, audio). */
   url?: string;
   /** The uploaded file's type, e.g. "application/pdf". */
