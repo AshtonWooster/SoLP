@@ -506,6 +506,11 @@ test("VFX library: members read it; only the GM makes, changes and deletes VFX, 
   await assertSucceeds(updateDoc(v("gm", "flames"), { play: "gain", scaleWithStacks: true }));
   await assertSucceeds(updateDoc(v("gm", "flames"), { play: "proc" }));
   await assertSucceeds(updateDoc(v("gm", "flames"), { play: "end" }));
+  await assertSucceeds(updateDoc(v("gm", "flames"), { play: "clash" }));
+  // Image particles and timed motion are layer fields, saved like the rest.
+  const image = { id: "l2", type: "particles", color: "#ffffff", size: 6, speed: 0, opacity: 0, count: 40, shape: "image", flow: "rise", image: "https://firebasestorage.googleapis.com/v0/b/demo-solp.appspot.com/o/games%2Fgame1%2Fassets%2Fvfx%2Fa.webp?alt=media" };
+  const motion = { id: "l3", type: "motion", color: "#ff8a3d", size: 4, speed: 8, opacity: 0.8, motion: "shake", duration: 2.5 };
+  await assertSucceeds(updateDoc(v("gm", "flames"), { layers: [image, motion] }));
   await assertSucceeds(deleteDoc(v("gm", "flames")));
 });
 
@@ -568,6 +573,9 @@ test("storage: GM uploads game images, members view, others can't", async () => 
     uploadBytes(ref(env.authenticatedContext("gm").storage(), `games/${GAME}/assets/map.svg`), png, { contentType: "image/svg+xml" }),
   );
   await assertSucceeds(uploadBytes(ref(env.authenticatedContext("gm").storage(), `games/${GAME}/assets/map.webp`), png, { contentType: "image/webp" }));
+  // Particle images for the VFX editor go under the game's assets too: the GM uploads, players can't.
+  await assertSucceeds(uploadBytes(ref(env.authenticatedContext("gm").storage(), `games/${GAME}/assets/vfx/spark.webp`), png, { contentType: "image/webp" }));
+  await assertFails(uploadBytes(ref(env.authenticatedContext("p1").storage(), `games/${GAME}/assets/vfx/spark.webp`), png, { contentType: "image/webp" }));
   await assertSucceeds(getBytes(ref(env.authenticatedContext("p1").storage(), path)));
   await assertFails(getBytes(ref(env.authenticatedContext("stranger").storage(), path)));
 });
