@@ -36,6 +36,7 @@ const WorkshopMine = lazy(() => import("./screens/Workshop.tsx").then((m) => ({ 
 const WorkshopCreator = lazy(() => import("./screens/Workshop.tsx").then((m) => ({ default: m.WorkshopCreator })));
 const WorkshopAdmin = lazy(() => import("./screens/Workshop.tsx").then((m) => ({ default: m.WorkshopAdmin })));
 const PublishCharacter = lazy(() => import("./screens/PublishCharacter.tsx").then((m) => ({ default: m.PublishCharacter })));
+const LibraryHub = lazy(() => import("./screens/LibraryHub.tsx").then((m) => ({ default: m.LibraryHub })));
 const Library = lazy(() => import("./screens/Library.tsx").then((m) => ({ default: m.Library })));
 const Vfx = lazy(() => import("./screens/Vfx.tsx").then((m) => ({ default: m.Vfx })));
 const Account = lazy(() => import("./screens/Account.tsx").then((m) => ({ default: m.Account })));
@@ -47,6 +48,13 @@ const Cookies = lazy(() => import("./screens/Legal.tsx").then((m) => ({ default:
 function OldEnemiesLink() {
   const location = useLocation();
   return <Navigate to={location.pathname.replace(/\/enemies$/, "/npcs")} replace />;
+}
+
+/** Libraries moved to /library/:id, beside the top bar's Library; old links (and their ?entry=) still work. */
+function OldLibraryLink() {
+  const location = useLocation();
+  const id = location.pathname.split("/")[2];
+  return <Navigate to={`/library/${id}${location.search}`} replace />;
 }
 
 function Loading() {
@@ -108,7 +116,9 @@ function App() {
             <Route path="/games/:id/effects" element={authed(<Effects />)} />
             <Route path="/games/:id/vfx" element={authed(<Vfx />)} />
             <Route path="/games/:id/packages" element={authed(<Packages />)} />
-            <Route path="/games/:id/library" element={authed(<Library />)} />
+            <Route path="/games/:id/library" element={<OldLibraryLink />} />
+            <Route path="/library" element={authed(<LibraryHub />)} />
+            <Route path="/library/:id" element={authed(<Library />)} />
             <Route path="/games/:id/publish-character" element={authed(<PublishCharacter />)} />
             <Route path="/workshop" element={authed(<WorkshopBrowse />)} />
             <Route path="/workshop/mine" element={authed(<WorkshopMine />)} />

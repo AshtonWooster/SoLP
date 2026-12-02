@@ -396,7 +396,7 @@ export function GmMessagesMenu({ gameId, game, uid, threads }: { gameId: string;
       isGm
       threads={threads}
       entries={entries}
-      onOpenEntry={(id) => window.open(`/games/${gameId}/library?entry=${encodeURIComponent(id)}`, "_blank", "noopener")}
+      onOpenEntry={(id) => window.open(`/library/${gameId}?entry=${encodeURIComponent(id)}`, "_blank", "noopener")}
     />
   );
 }

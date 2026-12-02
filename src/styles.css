@@ -2321,3 +2321,25 @@ button.go:hover { filter: brightness(1.08); }
 .workshop-listing > .link { align-self: flex-start; }
 .workshop-page li.panel.row { align-items: center; }
 .workshop-head + h2 { margin-top: -4px; }
+
+/* ---- The top bar's Library (shared/libraryHub.ts) ---- */
+.topbar-links { display: flex; align-items: center; gap: 18px; margin-right: auto; margin-left: 18px; }
+.topbar-links .topbar-link { margin: 0; }
+.topbar-link.active { color: var(--accent); }
+.lib-hub { max-width: 720px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.lib-switch { position: relative; align-self: flex-start; }
+.lib-switch-button { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px; background: transparent; border: 1px solid var(--line); color: var(--text); font: inherit; cursor: pointer; }
+.lib-switch-caret { color: var(--muted); }
+.lib-switch-menu { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; min-width: 280px; max-width: min(420px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+.lib-switch-list { display: flex; flex-direction: column; gap: 4px; margin: 0; max-height: 60vh; overflow-y: auto; }
+.lib-switch-item { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 10px; border: 1px solid transparent; color: var(--text); text-decoration: none; }
+.lib-switch-item:hover { border-color: var(--line); }
+.lib-switch-item.active { border-color: var(--accent); }
+.lib-switch-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar { gap: 12px; }
+.topbar-user .link { white-space: nowrap; }
+/* Three links and the account don't fit a phone's width: the name goes (it's on the settings page). */
+@media (max-width: 520px) {
+  .topbar-name { display: none; }
+  .topbar-links { gap: 12px; margin-left: 10px; }
+}

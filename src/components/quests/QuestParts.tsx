@@ -567,7 +567,7 @@ export function GmQuestsMenu({ gameId, act }: { gameId: string; act: (a: TableAc
   const quests = useGmQuests(gameId);
   const [selected, setSelected] = useState<string>();
   const [note, setNote] = useState("");
-  const libraryHref = (id?: string) => `/games/${gameId}/library?section=quests${id ? `&quest=${encodeURIComponent(id)}` : ""}`;
+  const libraryHref = (id?: string) => `/library/${gameId}?section=quests${id ? `&quest=${encodeURIComponent(id)}` : ""}`;
   if (!quests) return <p className="muted">Loading quests…</p>;
   const q = selected ? quests[selected] : undefined;
   if (!q || !selected) {

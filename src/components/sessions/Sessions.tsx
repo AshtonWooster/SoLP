@@ -287,7 +287,7 @@ export function SessionsPanel({ gameId, game, uid, isGm }: { gameId: string; gam
                 {s.attended && <p className="muted small">With {s.attended.map((u) => names[u] ?? "a former player").join(", ") || "nobody recorded"}</p>}
                 <div className="row wrap">
                   {s.recapId && isGm && (
-                    <Link className="button-like" to={`/games/${gameId}/library?entry=${s.recapId}`}>
+                    <Link className="button-like" to={`/library/${gameId}?entry=${s.recapId}`}>
                       Recap
                     </Link>
                   )}
