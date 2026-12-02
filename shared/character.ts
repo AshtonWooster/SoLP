@@ -208,6 +208,11 @@ export interface Character {
   /** Portrait image URL. */
   portrait?: string;
   /**
+   * The inventory item id of the Ammo the player switched to (Game setting "Switch Ammo from the
+   * inventory"). Kept outside the inventory, so switching never waits for the GM's approval.
+   */
+  loadedAmmo?: string;
+  /**
    * The player's changes to parts of the sheet the GM approves (game settings), by part: the new
    * values of that part's fields. They take effect once the GM approves them (shared/permissions.ts).
    */

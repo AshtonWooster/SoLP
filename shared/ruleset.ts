@@ -454,6 +454,16 @@ export function useItem(item: InventoryItem): InventoryItem | null {
 /** Ammo a Ranged Page can fire: an Item the GM marked as Ammo, with at least one left. */
 export const isAmmo = (i: InventoryItem) => i.kind === "item" && !!i.ammo && i.count > 0;
 
+/**
+ * The Ammo a player's Ranged Pages fire next when they switch Ammo from their inventory: the stack
+ * they switched to, or the first Ammo they hold if they never switched or that stack ran out.
+ * `items` must carry the item library's details (linkInventory), since the GM marks Ammo there.
+ */
+export function loadedAmmo(items: InventoryItem[], loadedId: string | undefined): InventoryItem | undefined {
+  const ammo = items.filter(isAmmo);
+  return ammo.find((i) => i.id === loadedId) ?? ammo[0];
+}
+
 /** One of the item with this id is spent: a stack loses one, and the last one leaves the Slot. */
 export function spendOne(items: InventoryItem[], itemId: string): InventoryItem[] {
   return items.flatMap((i) => (i.id !== itemId ? [i] : i.count > 1 ? [{ ...i, count: i.count - 1 }] : []));

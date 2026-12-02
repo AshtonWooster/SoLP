@@ -442,6 +442,9 @@ select { font: inherit; color: var(--text); background: var(--bg); border: 1px s
 .full-cover p { margin: 0; }
 .ammo-pick { flex-wrap: wrap; }
 .ammo-pick .ammo-desc { flex-basis: 100%; }
+.ammo-loaded { margin-left: 6px; flex-shrink: 0; }
+.inv-row .ammo-loaded { margin-left: 0; }
+.nd-table button.item-pick { padding: 0; color: var(--accent); text-align: left; }
 .combat-log { list-style: none; margin: 0; padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; font-size: 0.8rem; display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow: auto; }
 .combat-log li.detail { color: var(--muted); padding-left: 10px; }
 .enemy-pages { display: flex; flex-direction: column; gap: 8px; }
