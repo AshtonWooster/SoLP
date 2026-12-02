@@ -1,7 +1,7 @@
 // Account settings: each person's display name and the look of the app on their devices.
 
 /** "classic" is the original look, so accounts that never pick a theme see no change. */
-export const THEMES = ["classic", "library", "reception", "facility", "limbus", "backstreets"] as const;
+export const THEMES = ["classic", "library", "reception", "facility", "limbus", "backstreets", "daylight"] as const;
 export type ThemeId = (typeof THEMES)[number];
 export const DEFAULT_THEME: ThemeId = "classic";
 
@@ -12,7 +12,19 @@ export const THEME_INFO: Record<ThemeId, { name: string; description: string }> 
   facility: { name: "Facility", description: "Containment monitors: phosphor green, amber warnings, scanlines." },
   limbus: { name: "Limbus", description: "Black lacquer, blood crimson and bone, with italic serif titles." },
   backstreets: { name: "Backstreets", description: "Concrete, rust and hazard tape, with stencilled signs." },
+  daylight: { name: "Daylight", description: "A light background: paper-white panels and dark text. Pages stay dark." },
 };
+
+/** Themes with a light background. Everything else is dark. */
+const LIGHT_THEMES: readonly ThemeId[] = ["daylight"];
+
+/**
+ * Whether a theme has a light background, for anything drawn to match it (such as the VFX preview box).
+ * Pages also see it as <html data-tone="light" | "dark"> (src/theme.ts).
+ */
+export function isLightTheme(theme: ThemeId): boolean {
+  return LIGHT_THEMES.includes(theme);
+}
 
 /** Any stored value, made safe: unknown or missing themes fall back to Classic. */
 export function themeOf(value: unknown): ThemeId {

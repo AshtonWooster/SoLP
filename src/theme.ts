@@ -1,4 +1,5 @@
-import { DEFAULT_THEME, themeOf, type ThemeId } from "../shared/account.ts";
+import { useSyncExternalStore } from "react";
+import { DEFAULT_THEME, isLightTheme, themeOf, type ThemeId } from "../shared/account.ts";
 import { fontsAllowed } from "../shared/consent.ts";
 import { onConsentChange, readConsent } from "./consent.ts";
 
@@ -17,7 +18,26 @@ const THEME_COLOR: Record<ThemeId, string> = {
   facility: "#050807",
   limbus: "#0a0708",
   backstreets: "#121110",
+  daylight: "#f3efe7",
 };
+
+/** Fired on window whenever the theme changes, so anything drawn to match it can follow. */
+export const THEME_CHANGE_EVENT = "solp-themechange";
+
+/** Whether the page is showing a light-background theme right now. */
+export function themeIsLight(): boolean {
+  return document.documentElement.dataset.tone === "light";
+}
+
+function onThemeChange(listener: () => void) {
+  window.addEventListener(THEME_CHANGE_EVENT, listener);
+  return () => window.removeEventListener(THEME_CHANGE_EVENT, listener);
+}
+
+/** React hook: true while a light-background theme is showing, and re-renders when the theme changes. */
+export function useLightTheme(): boolean {
+  return useSyncExternalStore(onThemeChange, themeIsLight, () => false);
+}
 
 /** The theme this device used last, so the page opens in it before the account loads. */
 export function savedTheme(): ThemeId {
@@ -33,6 +53,8 @@ export function applyTheme(theme: ThemeId) {
   const root = document.documentElement;
   if (theme === DEFAULT_THEME) delete root.dataset.theme;
   else root.dataset.theme = theme;
+  const tone = isLightTheme(theme) ? "light" : "dark";
+  root.dataset.tone = tone;
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLOR[theme]);
   // Google Fonts sees the visitor's IP address, so themed fonts wait for a yes in the cookie banner.
   const fonts = fontsAllowed(readConsent()) ? FONTS[theme] : undefined;
@@ -48,6 +70,7 @@ export function applyTheme(theme: ThemeId) {
   } catch {
     // Private windows can refuse storage; the account's theme still applies once it loads.
   }
+  window.dispatchEvent(new CustomEvent(THEME_CHANGE_EVENT, { detail: { theme, light: tone === "light" } }));
 }
 
 // A change in the cookie banner applies straight away: load the theme's fonts, or drop them.
