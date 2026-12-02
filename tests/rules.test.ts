@@ -272,6 +272,7 @@ test("only the GM's hosting tab can save the table", async () => {
       clocks: [{ id: "c", name: "The Index finds you", segments: 6, filled: 2 }],
       timers: [{ id: "t", name: "Train", durationMs: 60000, leftMs: 60000 }],
       tableRoll: { id: "r", by: "The GM", lines: ["Loot (d6): 3 → Coins"], at: 1 },
+      encounter: { id: "e", name: "Alley ambush", mapId: "m", placedAt: 1, waiting: [], difficulty: "hard" },
       calendar: { year: 1, month: 0, day: 1, minute: 480, months: [{ name: "January", days: 31 }] },
     }),
   );
@@ -702,6 +703,26 @@ test("library: random tables are entries with a die and rows (shared/randomTable
   await libraryOn();
   await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "games", GAME), { "settings.playersEditLibrary": true }));
   await assertFails(setDoc(libDoc("p1", "mine"), libEntry({ kind: "table", visibility: "all", createdBy: "p1", editedBy: "p1", rolls })));
+});
+
+test("library: prepared encounters are entries that stay the GM's (shared/encounters.ts)", async () => {
+  const encounter = { mapId: "m", groups: [{ id: "g", templateId: "thug", name: "Thug", count: 2, positions: [{ x: 3, y: 4 }], round: 2 }], reward: { ahn: 50 }, notes: "They flee at half Health." };
+  await assertSucceeds(setDoc(libDoc("gm", "e"), libEntry({ kind: "encounter", body: "", encounter })));
+  await assertFails(setDoc(libDoc("gm", "b"), libEntry({ kind: "encounter", body: "", encounter, visibility: "all" })), "never shared");
+  await assertFails(setDoc(libDoc("gm", "b"), libEntry({ kind: "encounter", body: "", encounter, visibility: "some", sharedWith: ["p1"] })), "never shared");
+  await assertFails(setDoc(libDoc("gm", "b"), libEntry({ kind: "encounter", encounter: { ...encounter, extra: 1 } })));
+  await assertFails(setDoc(libDoc("gm", "b"), libEntry({ kind: "encounter", encounter: { groups: Array.from({ length: 21 }, () => ({})) } })), "at most 20 groups");
+  await assertFails(setDoc(libDoc("gm", "b"), libEntry({ kind: "doc", encounter })), "only encounters have a plan");
+  // Players never read or write them, even with the library open and shared notes on.
+  await libraryOn();
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "games", GAME), { "settings.playersEditLibrary": true }));
+  await assertFails(getDoc(libDoc("p1", "e")));
+  await assertFails(setDoc(libDoc("p1", "mine"), libEntry({ kind: "encounter", visibility: "all", createdBy: "p1", editedBy: "p1", encounter })));
+});
+
+test("Show encounter difficulty to players is a Game setting only the GM changes", async () => {
+  await assertFails(updateDoc(doc(as("p1"), "games", GAME), { "settings.playersSeeDifficulty": true }));
+  await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { "settings.playersSeeDifficulty": true }));
 });
 
 test("Players can roll on shared tables is a Game setting only the GM changes", async () => {

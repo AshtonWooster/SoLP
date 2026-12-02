@@ -312,6 +312,11 @@ export function Gm() {
                   gameId={id}
                   players={players}
                   act={act}
+                  encounters={{
+                    table,
+                    templates,
+                    party: players.flatMap((p) => (characters?.[p.uid] ? [{ rank: characters[p.uid].rank }] : [])),
+                  }}
                   onPlace={(templateId) => {
                     const template = personNpc({ npc: templateId }, templates) ? templates?.[templateId] : undefined;
                     if (!template) return false;

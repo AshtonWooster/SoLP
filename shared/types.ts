@@ -25,6 +25,7 @@ import type { DeckEntry, Dice, NpcSide, Page, ResistanceSet } from "./character.
 import type { Calendar, Clock, Timer, TimerOp } from "./clocks.ts";
 import type { Fog } from "./fog.ts";
 import type { TableRoll } from "./randomTables.ts";
+import type { Difficulty, EncounterReward, EncounterSpawn, PlacedEncounter, RewardTables } from "./encounters.ts";
 import type { StatFormulas } from "./formulas.ts";
 import type { SheetSecrets } from "./secrets.ts";
 
@@ -106,6 +107,11 @@ export interface GameSettings {
    * unless the GM turns it on: then only the GM rolls.
    */
   playersRollTables?: boolean;
+  /**
+   * Players see how hard the GM's prepared encounter looks (Easy, Fair, Hard or Deadly) once it's
+   * placed (shared/encounters.ts). Off unless the GM turns it on: then the guide is the GM's alone.
+   */
+  playersSeeDifficulty?: boolean;
   /**
    * Players' new and changed items in the item library go straight into use. Off unless the GM turns
    * it on: then each waits for the GM's approval.
@@ -201,6 +207,10 @@ export function playersCanOpenRules(game: GameDoc | undefined): boolean {
 
 export function playersCanSeeCalendar(game: GameDoc | undefined): boolean {
   return game?.settings?.playersSeeCalendar === true;
+}
+
+export function playersCanSeeDifficulty(game: GameDoc | undefined): boolean {
+  return game?.settings?.playersSeeDifficulty === true;
 }
 
 /** Players roll on shared random tables: needs the library open to players too. */
@@ -707,6 +717,8 @@ export interface TableState {
   calendar?: Calendar;
   /** The latest roll on a random table made for everyone, for the board to show (shared/randomTables.ts). */
   tableRoll?: TableRoll;
+  /** The prepared encounter placed last, while its reinforcements or reward wait (shared/encounters.ts). GM only, but for its difficulty when shown. */
+  encounter?: PlacedEncounter;
 }
 
 /** A Story Roll: 1d20 (the roll) + a Stat (the bonus). Players' copy leaves out a hidden bonus. */
@@ -940,6 +952,25 @@ export type TableAction =
   | { type: "tableRoll"; lines: string[] }
   /** A player rolls on a shared table (Game setting "Players can roll on shared tables"); the host rolls. */
   | { type: "rollTable"; entryId: string }
+  // Prepared encounters (shared/encounters.ts).
+  /**
+   * GM: place a prepared encounter on its map. The GM's tab sends each character's starting values
+   * once (templates) and where each copy goes; copies with a round wait as reinforcements.
+   */
+  | {
+      type: "placeEncounter";
+      encounterId: string;
+      name: string;
+      mapId?: string;
+      templates: Record<string, SpawnData>;
+      spawns: EncounterSpawn[];
+      startCombat?: boolean;
+      reward?: EncounterReward;
+      rewardTables?: RewardTables;
+      difficulty?: Difficulty;
+    }
+  /** GM: drop the placed encounter's waiting reinforcements and reward. */
+  | { type: "clearEncounter" }
   /** The GM marks the target of a slotted Ranged Page as in Partial or Full Cover, or out of it. */
   | { type: "setCover"; slotId: string; cover: Cover | null }
   /** A Ranged Page whose target is in Full Cover: fire it now, or hold fire (it's Negated). */

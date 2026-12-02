@@ -14,8 +14,9 @@
 
 import type { PublicCard } from "./people.ts";
 import { newRollTable, type RollTable } from "./randomTables.ts";
+import { newEncounter, type Encounter } from "./encounters.ts";
 
-export type LibraryKind = "folder" | "doc" | "image" | "pdf" | "audio" | "person" | "faction" | "table";
+export type LibraryKind = "folder" | "doc" | "image" | "pdf" | "audio" | "person" | "faction" | "table" | "encounter";
 /** Who can read an entry: the GM only, every player, or the players in `sharedWith`. */
 export type LibraryVisibility = "gm" | "all" | "some";
 
@@ -33,6 +34,8 @@ export interface LibraryEntry {
   card?: PublicCard;
   /** A random table's die and rows (shared/randomTables.ts). */
   rolls?: RollTable;
+  /** A prepared encounter's plan (shared/encounters.ts). Encounters are never shared with players. */
+  encounter?: Encounter;
   /** Who made it (uid): the GM, or a player while "Players can add and edit shared notes" is on. */
   createdBy?: string;
   /** Who saved it last (uid). */
@@ -55,7 +58,13 @@ export const LIBRARY_KINDS: { key: Exclude<LibraryKind, "folder">; label: string
   { key: "person", label: "Person", plural: "People" },
   { key: "faction", label: "Faction", plural: "Factions" },
   { key: "table", label: "Random table", plural: "Random tables" },
+  { key: "encounter", label: "Encounter", plural: "Encounters" },
 ];
+
+/** Kinds that stay the GM's: never shared with players (folders, and encounters, which hold the GM's plans). */
+export function gmOnlyKind(kind: LibraryKind): boolean {
+  return kind === "folder" || kind === "encounter";
+}
 
 /** Entries written in the library's Markdown: documents, and people's and factions' descriptions. */
 export function hasBody(kind: LibraryKind): boolean {
@@ -113,19 +122,20 @@ export function cleanName(name: unknown, fallback: string): string {
 /** A new entry, ready to save. */
 export function newEntry(
   kind: LibraryKind,
-  a: { name?: string; parent?: string; now: number; by?: string } & Partial<Pick<LibraryEntry, "url" | "contentType" | "size" | "body" | "visibility" | "rolls">>,
+  a: { name?: string; parent?: string; now: number; by?: string } & Partial<Pick<LibraryEntry, "url" | "contentType" | "size" | "body" | "visibility" | "rolls" | "encounter">>,
 ): LibraryEntry {
-  const fallback = kind === "folder" ? "New folder" : kind === "doc" ? "Untitled document" : kind === "person" ? "New person" : kind === "faction" ? "New faction" : kind === "table" ? "New table" : "Untitled";
+  const fallback = kind === "folder" ? "New folder" : kind === "doc" ? "Untitled document" : kind === "person" ? "New person" : kind === "faction" ? "New faction" : kind === "table" ? "New table" : kind === "encounter" ? "New encounter" : "Untitled";
   return {
     kind,
     name: cleanName(a.name, fallback),
     ...(a.parent ? { parent: a.parent } : {}),
-    visibility: a.visibility === "all" && kind !== "folder" ? "all" : "gm",
+    visibility: a.visibility === "all" && !gmOnlyKind(kind) ? "all" : "gm",
     sharedWith: [],
     ...(a.by ? { createdBy: a.by, editedBy: a.by } : {}),
     ...(hasBody(kind) ? { body: String(a.body ?? "").slice(0, LIBRARY_BODY_MAX) } : {}),
     ...(kind === "person" || kind === "faction" ? { card: {} } : {}),
     ...(kind === "table" ? { rolls: a.rolls ?? newRollTable() } : {}),
+    ...(kind === "encounter" ? { encounter: a.encounter ?? newEncounter() } : {}),
     ...(a.url ? { url: a.url } : {}),
     ...(a.contentType ? { contentType: a.contentType } : {}),
     ...(a.size !== undefined ? { size: a.size } : {}),
@@ -138,7 +148,7 @@ export function newEntry(
 
 /** Whether this player may read an entry, with the Game setting on. The GM reads everything. */
 export function sharedWithPlayer(e: Pick<LibraryEntry, "kind" | "visibility" | "sharedWith">, uid: string): boolean {
-  if (e.kind === "folder") return false;
+  if (gmOnlyKind(e.kind)) return false;
   return e.visibility === "all" || (e.visibility === "some" && (e.sharedWith ?? []).includes(uid));
 }
 
@@ -245,7 +255,7 @@ export function searchLibrary(entries: Record<string, LibraryEntry>, query: stri
     if (e.kind === "folder" || (kind && e.kind !== kind)) continue;
     const name = e.name.toLowerCase();
     const c = e.card;
-    const rows = e.rolls?.rows.map((r) => `${r.text} ${r.itemName ?? ""}`).join(" ") ?? "";
+    const rows = (e.rolls?.rows.map((r) => `${r.text} ${r.itemName ?? ""}`).join(" ") ?? "") + (e.encounter ? ` ${e.encounter.groups.map((g) => g.name).join(" ")} ${e.encounter.notes ?? ""}` : "");
     const body = `${e.body ?? ""} ${c ? [c.role, c.location, c.met].filter(Boolean).join(" ") : ""} ${rows}`.toLowerCase();
     if (!words.every((w) => name.includes(w) || body.includes(w))) continue;
     hits.push({ id, e, score: words.filter((w) => name.includes(w)).length });
