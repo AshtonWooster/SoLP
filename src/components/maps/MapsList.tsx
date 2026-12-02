@@ -162,7 +162,7 @@ export function MapList({ table, editingId, onPick, act }: { table: TableState; 
 }
 
 /** Typing a folder's new name: Enter or clicking away saves, Escape keeps the old one. */
-function FolderName({ name, onDone }: { name: string; onDone: (name: string) => void }) {
+export function FolderName({ name, onDone }: { name: string; onDone: (name: string) => void }) {
   const [draft, setDraft] = useState(name);
   // Escape finishes before the blur that follows, so the blur mustn't save the draft after it.
   const done = useRef(false);
