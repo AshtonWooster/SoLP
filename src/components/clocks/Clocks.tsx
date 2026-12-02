@@ -1,5 +1,6 @@
 // Clocks and calendar on screen (shared/clocks.ts): the GM's Clocks menu on the GM screen, and the
 // strip of shown clocks, timers and the date on the board and phones.
+import { DifficultyBadge } from "../library/EncounterParts.tsx";
 import { useEffect, useState } from "react";
 import {
   CLOCK_SEGMENTS,
@@ -88,9 +89,15 @@ export function TrackerStrip({ table, offset = 0, className = "" }: { table: Tab
   const timers = table.timers ?? [];
   const running = timers.some((t) => t.endsAt !== undefined);
   const now = useHostNow(offset, running);
-  if (!clocks.length && !timers.length && !table.calendar) return null;
+  const difficulty = table.encounter?.difficulty;
+  if (!clocks.length && !timers.length && !table.calendar && !difficulty) return null;
   return (
     <section className={"tracker-strip " + className} aria-label="Clocks and calendar">
+      {difficulty && (
+        <span className="tracker-encounter">
+          <span aria-hidden>⚔</span> <DifficultyBadge level={difficulty} guide={false} />
+        </span>
+      )}
       {table.calendar && <CalendarLine calendar={table.calendar} />}
       {clocks.map((c) => (
         <span key={c.id} className="tracker-clock">

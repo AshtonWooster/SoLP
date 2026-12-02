@@ -36,6 +36,7 @@ import {
   playersCanOpenRules,
   playersCanSeeCalendar,
   playersCanRollTables,
+  playersCanSeeDifficulty,
   playersCanSeeReputation,
   playersCanStoryRoll,
 } from "../../shared/types.ts";
@@ -706,6 +707,18 @@ export function Settings() {
             onChange={async (on) => {
               try {
                 await updateDoc(ref, { "settings.playersRollTables": on });
+              } catch (err) {
+                setMessage({ at: "table", text: friendlyError(err) });
+              }
+            }}
+          />
+          <Toggle
+            label="Show encounter difficulty to players"
+            hint="When you place a prepared encounter, players see how hard it looks (Easy, Fair, Hard or Deadly) on the board and their phone. It's a guide from Ranks and dice. Off: the guide is yours alone."
+            on={playersCanSeeDifficulty(g)}
+            onChange={async (on) => {
+              try {
+                await updateDoc(ref, { "settings.playersSeeDifficulty": on });
               } catch (err) {
                 setMessage({ at: "table", text: friendlyError(err) });
               }

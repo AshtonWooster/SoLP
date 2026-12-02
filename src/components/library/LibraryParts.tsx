@@ -33,6 +33,7 @@ import { formatDateTime } from "../../../shared/clocks.ts";
 import type { TableState } from "../../../shared/types.ts";
 import { FactionPanel, PartyCardEditor, PeopleCard, PersonPanel } from "./PeopleParts.tsx";
 import { RollTableEditor, RollTableView } from "./RollTableParts.tsx";
+import { EncounterEditor, EncounterView } from "./EncounterParts.tsx";
 
 export type Entries = Record<string, LibraryEntry>;
 export interface PlayerName {
@@ -138,7 +139,7 @@ export async function uploadLibraryFile(gameId: string, file: File): Promise<Pic
   return { kind, url: await getDownloadURL(r), contentType: file.type, size: file.size };
 }
 
-export const KIND_ICON: Record<LibraryKind, string> = { folder: "📁", doc: "📄", image: "🖼", pdf: "📕", audio: "🎵", person: "🧑", faction: "🏛", table: "🎲" };
+export const KIND_ICON: Record<LibraryKind, string> = { folder: "📁", doc: "📄", image: "🖼", pdf: "📕", audio: "🎵", person: "🧑", faction: "🏛", table: "🎲", encounter: "⚔" };
 
 export function kindLabel(kind: LibraryKind): string {
   return kind === "folder" ? "Folder" : (LIBRARY_KINDS.find((k) => k.key === kind)?.label ?? kind);
@@ -310,6 +311,8 @@ export function EntryView({
       return entry.url ? <audio className="lib-audio" controls preload="metadata" src={entry.url} /> : null;
     case "table":
       return <RollTableView entry={entry} entries={entries} onOpen={onOpen} />;
+    case "encounter":
+      return <EncounterView entry={entry} entries={entries} />;
     default:
       return null;
   }
@@ -583,6 +586,8 @@ export function EntryEditor({
           Folders are yours alone: players never see them, only the entries you share. Drag entries onto a folder in the list to file them, or pick a folder
           above.
         </p>
+      ) : entry.kind === "encounter" ? (
+        <p className="muted">Encounters are yours alone: players never see your plans. Place one from the Library menu on your GM screen.</p>
       ) : (
         <SharingPicker entry={entry} players={players} onChange={(s) => save(s, true)} />
       )}
@@ -654,6 +659,8 @@ export function EntryEditor({
         </>
       ) : entry.kind === "table" && !player ? (
         <RollTableEditor gameId={gameId} id={id} entry={entry} entries={entries} onOpen={onOpen} onChange={(rolls) => save({ rolls })} />
+      ) : entry.kind === "encounter" && !player ? (
+        <EncounterEditor gameId={gameId} id={id} entry={entry} entries={entries} onChange={(encounter) => save({ encounter })} />
       ) : (
         !isFolder && <EntryView entry={entry} entries={entries} onOpen={onOpen} gm />
       )}

@@ -52,12 +52,13 @@ import { newId } from "./id.ts";
 import { clearPopups, closePopup, popupBuy, popupRoll, removePopup, sendPopup } from "./popups.ts";
 import { payQuest } from "./quests.ts";
 import { postTableRoll } from "./randomTables.ts";
+import { afterAction as encounterAfterAction, MAX_SPAWNS, placedRecord, startingEffects, type EncounterSpawn } from "./encounters.ts";
 import { moveCalendar, removeClock, removeTimer, saveClock, saveTimer, setCalendar, tickClock, timerControl } from "./clocks.ts";
 import { setAhn } from "./rewards.ts";
 import { createMapFolder, deleteMapFolder, renameMapFolder, setMapFolder } from "./mapFolders.ts";
 import { moveCost } from "./ruleset.ts";
 import { cleanSecrets } from "./secrets.ts";
-import type { Resources, Side, TableAction, TableState, Token, TokenGearInfo } from "./types.ts";
+import type { Resources, Side, SpawnData, TableAction, TableState, Token, TokenGearInfo } from "./types.ts";
 
 export { activeToken, canRecoverFromPanic, canRevive, ActionError, newId, type Actor, type EngineContext };
 export { guardDice, pinnedBy, revivable, validTargets } from "./combat.ts";
@@ -156,7 +157,36 @@ export function seatPlayer(table: TableState, actor: Actor, profile?: SeatProfil
  * The host passes ctx so combat can read players' decks from their character sheets.
  */
 export function applyAction(table: TableState, action: TableAction, actor: Actor, ctx?: EngineContext): boolean {
-  return withContext(ctx, () => apply(table, action, actor, ctx));
+  return withContext(ctx, () => {
+    const before = { combat: !!table.combat, round: table.combat?.round ?? 0 };
+    const changed = apply(table, action, actor, ctx);
+    // A placed encounter's reinforcements arrive on their round, and its reward pays when combat ends.
+    return (table.encounter ? encounterAfter(table, before, ctx) : false) || changed;
+  });
+}
+
+const HOST_GM: Actor = { uid: "", role: "gm", displayName: "The GM" };
+
+/** Places one copy of an encounter's character; returns its token id (on whichever map it went to). */
+function spawnCopy(table: TableState, s: EncounterSpawn, template: SpawnData, mapId: string | undefined, ctx?: EngineContext): string | undefined {
+  const onTable = !mapId || mapId === currentMapId(table);
+  const tokens = onTable ? table.tokens : table.maps?.[mapId]?.tokens;
+  if (!tokens) return undefined;
+  const had = new Set(Object.keys(tokens));
+  apply(table, { type: "spawnEnemy", templateId: s.templateId, template, x: s.x, y: s.y, hidden: s.hidden === true, ...(onTable ? {} : { mapId }) }, HOST_GM, ctx);
+  const id = Object.keys(tokens).find((k) => !had.has(k));
+  const effects = startingEffects(s.effects);
+  if (id && effects.length) tokens[id].effects = effects;
+  return id;
+}
+
+function encounterAfter(table: TableState, before: { combat: boolean; round: number }, ctx?: EngineContext): boolean {
+  return encounterAfterAction(table, before, {
+    spawn: (s, template) => spawnCopy(table, s, template, undefined, ctx),
+    payReward: (title, reward, text) =>
+      sendPopup(table, { type: "sendPopup", title, text, deal: { kind: "reward", when: "now", ...reward } }, ctx),
+    postRoll: (lines) => postTableRoll(table, { lines, by: "The GM" }, now(ctx)),
+  }, ctx);
 }
 
 function apply(table: TableState, action: TableAction, actor: Actor, ctx?: EngineContext): boolean {
@@ -615,6 +645,50 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       return true;
     case "rollTable":
       throw new ActionError("Your GM's screen rolls for you: try again.");
+    case "placeEncounter": {
+      gmOnly();
+      const mapId = action.mapId && table.maps?.[action.mapId] ? action.mapId : currentMapId(table);
+      const onTable = mapId === currentMapId(table);
+      if (action.startCombat && !onTable) throw new ActionError("Switch to the encounter's map to start combat there.");
+      if (action.startCombat && combat) throw new ActionError("Combat is already running.");
+      const templates = action.templates && typeof action.templates === "object" ? action.templates : {};
+      const spawns = (Array.isArray(action.spawns) ? action.spawns : []).filter((x) => templates[x?.templateId]).slice(0, MAX_SPAWNS);
+      if (!spawns.length) throw new ActionError("The encounter has no characters to place.");
+      const placed: string[] = [];
+      const waiting: EncounterSpawn[] = [];
+      for (const x of spawns) {
+        const round = Math.round(Number(x.round) || 0);
+        const spawn: EncounterSpawn = { templateId: String(x.templateId), x: clamp(x.x, 0, 999), y: clamp(x.y, 0, 999), ...(x.hidden ? { hidden: true } : {}), ...(x.effects ? { effects: x.effects } : {}) };
+        // Reinforcements wait (unless combat is already past their round).
+        if (round >= 2 && !(combat && combat.round >= round)) waiting.push({ ...spawn, round });
+        else {
+          const id = spawnCopy(table, spawn, templates[spawn.templateId], mapId, ctx);
+          if (id) placed.push(id);
+        }
+      }
+      table.encounter = placedRecord({ encounterId: action.encounterId, name: action.name, mapId, waiting, templates, reward: action.reward, rewardTables: action.rewardTables, difficulty: action.difficulty }, now(ctx));
+      if (combat) {
+        table.encounter.fought = true;
+        if (onTable)
+          for (const id of placed) {
+            reveal(table.tokens[id]);
+            addCombatant(table, table.tokens[id], ctx);
+          }
+      }
+      if (action.startCombat) {
+        const party = Object.values(table.tokens).filter((t) => t.side === "player" && !t.hidden).map((t) => t.id);
+        const ids = [...party, ...placed];
+        for (const id of ids) reveal(table.tokens[id]);
+        startCombat(table, ids, ctx);
+        table.encounter.fought = true;
+      }
+      return true;
+    }
+    case "clearEncounter":
+      gmOnly();
+      if (!table.encounter) return false;
+      delete table.encounter;
+      return true;
     default:
       throw new ActionError("Unknown action.");
   }

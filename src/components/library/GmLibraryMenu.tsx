@@ -2,10 +2,12 @@ import { useState } from "react";
 import { canPopup, entryPopup, folderPath, parentOf, searchLibrary } from "../../../shared/library.ts";
 import type { PlayerListEntry } from "../../../shared/players.ts";
 import { POPUP_TEXT_MAX } from "../../../shared/popups.ts";
-import type { TableAction } from "../../../shared/types.ts";
+import type { TableAction, TableState } from "../../../shared/types.ts";
 import { EntryList, EntryView, KIND_ICON, LibraryTree, useGmLibrary } from "./LibraryParts.tsx";
 import { usePersonNpc } from "./PeopleParts.tsx";
 import { GmTableRoller } from "./RollTableParts.tsx";
+import { GmEncounterPlacer } from "./EncounterParts.tsx";
+import type { NpcTemplate } from "../../../shared/character.ts";
 
 /**
  * The Campaign library on the GM screen, while the game runs: find an entry, read it, and show it
@@ -16,12 +18,15 @@ export function GmLibraryMenu({
   players,
   act,
   onPlace,
+  encounters,
 }: {
   gameId: string;
   players: PlayerListEntry[];
   act: (a: TableAction) => boolean;
   /** Places a character on the map, as the Characters menu does; false if it's gone. */
   onPlace?: (templateId: string) => boolean;
+  /** What placing a prepared encounter needs: the live table, the GM's characters, and the party's Ranks for the guide. */
+  encounters?: { table: TableState; templates: Record<string, NpcTemplate> | undefined; party: { rank: number }[] };
 }) {
   const entries = useGmLibrary(gameId);
   const [selected, setSelected] = useState<string>();
@@ -81,7 +86,11 @@ export function GmLibraryMenu({
             Place {entry.name} on the map
           </button>
         )}
-        {entry.kind === "table" ? (
+        {entry.kind === "encounter" ? (
+          encounters ? (
+            <GmEncounterPlacer gameId={gameId} id={selected} entry={entry} entries={entries} table={encounters.table} templates={encounters.templates} party={encounters.party} act={act} />
+          ) : null
+        ) : entry.kind === "table" ? (
           <GmTableRoller
             id={selected}
             entries={entries}

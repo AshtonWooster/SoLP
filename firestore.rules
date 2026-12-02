@@ -89,18 +89,19 @@ service cloud.firestore {
     }
 
     function validLibraryEntry(d) {
-      return d.keys().hasOnly(["kind", "name", "parent", "visibility", "sharedWith", "body", "card", "rolls", "url", "contentType", "size", "createdBy", "editedBy", "createdAt", "updatedAt"])
+      return d.keys().hasOnly(["kind", "name", "parent", "visibility", "sharedWith", "body", "card", "rolls", "encounter", "url", "contentType", "size", "createdBy", "editedBy", "createdAt", "updatedAt"])
         && d.get("createdBy", "") is string && d.get("createdBy", "").size() <= 128
         && d.get("editedBy", "") is string && d.get("editedBy", "").size() <= 128
-        && d.kind in ["folder", "doc", "image", "pdf", "audio", "person", "faction", "table"]
+        && d.kind in ["folder", "doc", "image", "pdf", "audio", "person", "faction", "table", "encounter"]
         && (d.get("rolls", null) == null || (d.kind == "table" && validRollTable(d.rolls)))
+        && (d.get("encounter", null) == null || (d.kind == "encounter" && validEncounter(d.encounter)))
         && (d.get("card", null) == null || ((d.kind == "person" || d.kind == "faction") && validCard(d.card)))
         && d.name is string && d.name.size() > 0 && d.name.size() <= 80
         && d.get("parent", "") is string && d.get("parent", "").size() <= 40
         && d.visibility in ["gm", "all", "some"]
         && d.sharedWith is list && d.sharedWith.size() <= 50
         && (d.visibility == "some" || d.sharedWith.size() == 0)
-        && (d.kind != "folder" || d.visibility == "gm")
+        && ((d.kind != "folder" && d.kind != "encounter") || d.visibility == "gm")
         && d.get("body", "") is string && d.get("body", "").size() <= 100000
         && (d.get("url", null) == null || (d.url is string && d.url.size() <= 2048 && d.url.matches("https?://.+")))
         && d.get("contentType", "") is string && d.get("contentType", "").size() <= 100
@@ -114,6 +115,15 @@ service cloud.firestore {
         && t.die in [4, 6, 8, 10, 12, 20, 100, "weighted"]
         && t.rows is list && t.rows.size() <= 100
         && t.get("playersRoll", false) is bool;
+    }
+
+    // A prepared encounter's plan (shared/encounters.ts). Always the GM's alone (visibility "gm" above).
+    function validEncounter(e) {
+      return e is map && e.keys().hasOnly(["mapId", "groups", "reward", "notes"])
+        && e.groups is list && e.groups.size() <= 20
+        && (e.get("reward", null) == null || e.reward is map)
+        && e.get("notes", "") is string && e.get("notes", "").size() <= 4000
+        && e.get("mapId", "") is string && e.get("mapId", "").size() <= 40;
     }
 
     // What players may read about a person or faction (publicCard, shared/people.ts).
@@ -169,7 +179,7 @@ service cloud.firestore {
         allow read: if isGm(gameId) || (doc == "status" && isMember(gameId));
         // Autosave from the GM's hosting tab.
         allow write: if doc == "state" && isGm(gameId)
-          && request.resource.data.keys().hasOnly(["map", "maps", "mapFolders", "tokens", "log", "combat", "popups", "questsPaid", "storyRoll", "clocks", "timers", "calendar", "tableRoll"]);
+          && request.resource.data.keys().hasOnly(["map", "maps", "mapFolders", "tokens", "log", "combat", "popups", "questsPaid", "storyRoll", "clocks", "timers", "calendar", "tableRoll", "encounter"]);
         allow write: if doc == "status" && isGm(gameId)
           && request.resource.data.keys().hasOnly(["combat"])
           && request.resource.data.combat is bool;

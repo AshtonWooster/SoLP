@@ -2054,3 +2054,41 @@ button.lib-entry-link { color: var(--accent); }
 .table-roll-card { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 20; max-width: min(520px, 90%); padding: 0.7rem 1rem; background: var(--panel); border: 1px solid var(--accent); border-radius: 12px; box-shadow: 0 8px 24px #0008; cursor: pointer; display: grid; gap: 0.2rem; }
 .table-roll-card p { margin: 0; }
 .table-roll-card .rt-result-head { font-size: 1.2rem; }
+
+/* Prepared encounters (src/components/library/EncounterParts.tsx) */
+.enc-editor { display: grid; gap: 0.7rem; }
+.enc-head { align-items: center; gap: 0.5rem; }
+.enc-groups { display: grid; gap: 0.45rem; margin: 0; }
+.enc-group { display: grid; gap: 0.3rem; padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-left: 4px solid var(--group); border-radius: 8px; }
+.enc-group.active { border-color: var(--group); box-shadow: 0 0 0 1px var(--group); }
+.enc-group-main { align-items: center; gap: 0.4rem; }
+.enc-group-main select { flex: 1; min-width: 0; }
+.enc-group-main .inline input, .enc-group-more .inline input { width: 3.6rem; }
+.enc-group-more, .enc-effects { gap: 0.4rem 0.9rem; align-items: center; }
+.enc-swatch { width: 0.8rem; height: 0.8rem; border-radius: 50%; background: var(--group); flex: none; }
+.enc-effect { display: inline-flex; align-items: center; gap: 0.3rem; }
+.enc-effect input { width: 3rem; }
+.enc-effects select { max-width: 12rem; }
+.enc-map { display: grid; gap: 0.4rem; }
+.enc-picker { display: grid; gap: 1px; width: max-content; max-width: 100%; overflow: auto; background: var(--line); border: 1px solid var(--line); border-radius: 6px; }
+.enc-tile { padding: 0; min-width: 0; border: 0; border-radius: 0; background: var(--panel); color: #fff; font-size: 0.7rem; font-weight: 700; line-height: 1; }
+.enc-tile:disabled { cursor: default; opacity: 1; }
+.enc-tile:not(:disabled):hover { background: var(--accent); }
+.enc-tile.party { background: color-mix(in srgb, var(--accent) 35%, var(--panel)); }
+.enc-tile.set.active { outline: 2px solid var(--text); outline-offset: -2px; }
+.enc-reward h4 { margin: 0 0 0.35rem; }
+.enc-reward .row { gap: 0.4rem 1rem; }
+.enc-reward .inline input { width: 4.5rem; }
+.enc-notes { display: grid; gap: 0.25rem; }
+.enc-notes-view { white-space: pre-wrap; margin: 0.5rem 0 0; padding-top: 0.5rem; border-top: 1px solid var(--line); }
+.enc-view > p.small { margin: 0.5rem 0 0; }
+.enc-group-more label.inline { gap: 0.35rem; }
+.enc-view ul { display: grid; gap: 0.25rem; }
+.enc-place { display: grid; gap: 0.45rem; }
+.enc-warn { color: #e0a34f; margin: 0; }
+.enc-difficulty { display: inline-block; padding: 0.05rem 0.5rem; border-radius: 999px; font-size: 0.85rem; font-weight: 600; border: 1px solid currentColor; }
+.enc-easy { color: #5cb85c; }
+.enc-fair { color: #5bc0de; }
+.enc-hard { color: #e0a34f; }
+.enc-deadly { color: #e05a4f; }
+.tracker-encounter { display: inline-flex; align-items: center; gap: 0.3rem; }
