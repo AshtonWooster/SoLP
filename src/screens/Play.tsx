@@ -29,6 +29,7 @@ import { SlotChoice } from "../components/player/SlotChoice.tsx";
 import { FullCoverChoice } from "../components/SlotPages.tsx";
 import { db, friendlyError } from "../firebase.ts";
 import { useClient } from "../net/hooks.ts";
+import { TrackerStrip } from "../components/clocks/Clocks.tsx";
 
 type Category = "combat" | "ego" | "aux";
 /** Statuses that just ask for the next pick; the target popup asks for those itself. */
@@ -327,6 +328,7 @@ export function Play() {
         )}
         <ConnectionBadge status={snapshot.status} />
       </div>
+      <TrackerStrip table={table} offset={snapshot.hostOffset} className="player-trackers" />
       {speed && combat && <SpeedRollCard step={speed} tokenId={mine?.id} order={combat.order} />}
       {myStory && <StoryRollCard step={myStory} />}
       {mine?.status?.staggered && (

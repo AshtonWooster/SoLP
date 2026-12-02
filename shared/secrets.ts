@@ -6,6 +6,7 @@
 // Log lines name these values through `secret(...)` markers, so each viewer's copy can keep or
 // drop them: `revealLog` (the GM) keeps the text, `tableForPlayers` drops what's hidden.
 import type { ClashFx, CombatState, FxState, Resources, TableState, Token } from "./types.ts";
+import { trackersForPlayers } from "./clocks.ts";
 
 export type SheetPart = "hp" | "stagger" | "light" | "sanity" | "justice" | "effects" | "resistances" | "deck" | "gear";
 
@@ -183,7 +184,7 @@ function concealCombat(c: CombatState, tokens: Record<string, Token>): CombatSta
  * out what the GM hid on the map): the GM's other maps and map folders aren't sent, and nothing the GM keeps secret
  * about their characters is either.
  */
-export function tableForPlayers(full: TableState): TableState {
+export function tableForPlayers(full: TableState, opts: { calendar?: boolean } = {}): TableState {
   // Popups go only to the players they're for (shared/popups.ts), not in the shared table.
   const { maps: _maps, mapFolders: _folders, popups: _popups, questsPaid: _paid, ...table } = full;
   const tokens = table.tokens;
@@ -198,6 +199,8 @@ export function tableForPlayers(full: TableState): TableState {
     log: table.log.map((l) => concealLine(l, hidden)).filter((l): l is string => l !== null),
   };
   if (table.combat) out.combat = concealCombat(table.combat, tokens);
+  // Clocks and timers the GM hasn't shown, and the calendar unless it's shown to players (shared/clocks.ts).
+  trackersForPlayers(out, opts.calendar === true);
   // A Story Roll's bonus is the character's Justice: hidden when the log hides it.
   const story = table.storyRoll;
   if (story && hidden(story.tokenId, "justice")) {

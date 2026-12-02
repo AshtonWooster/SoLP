@@ -30,7 +30,7 @@ import { cleanEffect, type EffectDef } from "../../shared/effects.ts";
 import { currentMapId, playerView } from "../../shared/maps.ts";
 import { popupsFor } from "../../shared/popups.ts";
 import { tableForGm, tableForPlayers } from "../../shared/secrets.ts";
-import { effectsClearAfterCombat, endOfCombatRecoveryOn, knockOutRulesOn, playersCanStoryRoll, rangedPagesUseAmmo, weaponPropertiesOn, ammoSwitchedFromInventory } from "../../shared/types.ts";
+import { playersCanSeeCalendar, effectsClearAfterCombat, endOfCombatRecoveryOn, knockOutRulesOn, playersCanStoryRoll, rangedPagesUseAmmo, weaponPropertiesOn, ammoSwitchedFromInventory } from "../../shared/types.ts";
 import { gameStatFormulas } from "../../shared/formulas.ts";
 import { clearLog, logClearedAt, logClearRequested } from "../../shared/clearLog.ts";
 import { autosaveWrites, loadedNotes, type LastSaved } from "../../shared/autosave.ts";
@@ -100,7 +100,10 @@ export class Host {
 
   /** Keeps the member list current, e.g. when someone joins mid-session. */
   setGame(game: GameDoc) {
+    const calendarWas = playersCanSeeCalendar(this.game);
     this.game = game;
+    // The GM showed or hid the calendar: players' screens follow now.
+    if (calendarWas !== playersCanSeeCalendar(game)) this.publish();
     // Hang up on anyone the GM removed from the game.
     for (const peer of this.peers) {
       if (!game.members[peer.actor.uid]) this.refuse(peer, "The GM removed you from this game.");
@@ -472,10 +475,11 @@ export class Host {
     const forPlayers = new Map<string, TableState>();
     const playersTable = (viewerId: string) => {
       let t = forPlayers.get(viewerId);
-      if (!t) forPlayers.set(viewerId, (t = tableForPlayers(playerView(this.table!, viewerId || undefined))));
+      if (!t) forPlayers.set(viewerId, (t = tableForPlayers(playerView(this.table!, viewerId || undefined), { calendar: playersCanSeeCalendar(this.game) })));
       return t;
     };
     let forGm: TableState | undefined;
+    const now = Date.now();
     for (const peer of this.peers) {
       if (!peer.view) continue;
       const gm = peer.actor.role === "gm";
@@ -487,6 +491,7 @@ export class Host {
         notes: gm ? this.notes : undefined,
         // A phone gets only the GM's popups meant for its player.
         popups: peer.view === "play" && !gm ? popupsFor(this.table, peer.actor.uid) : undefined,
+        now,
       });
     }
     // Hand the GM screen a fresh copy so React sees the change.

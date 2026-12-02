@@ -38,6 +38,8 @@ import { useStatusVfx } from "../components/vfx/useVfx.ts";
 import { StableLabel } from "../components/StableLabel.tsx";
 import { RulesButton, RulesProvider, RulesText } from "../components/rules/RulesRef.tsx";
 import { useEffectLibrary } from "../components/effects/library.tsx";
+import { GmClocksMenu } from "../components/clocks/Clocks.tsx";
+import { playersCanSeeCalendar } from "../../shared/types.ts";
 
 /** The GM's laptop: runs the table and can override anything. */
 export function Gm() {
@@ -287,6 +289,22 @@ export function Gm() {
             <RulesButton />
             <ToolbarMenu title="Quests" label="Quests" wide>
               {() => <GmQuestsMenu gameId={id} act={act} />}
+            </ToolbarMenu>
+            <ToolbarMenu
+              title="Clocks and calendar"
+              label={
+                <>
+                  Clocks
+                  {(table.clocks?.length ?? 0) + (table.timers?.length ?? 0) ? (
+                    <span className="count-badge" aria-label={`${(table.clocks?.length ?? 0) + (table.timers?.length ?? 0)} clocks and timers`}>
+                      {(table.clocks?.length ?? 0) + (table.timers?.length ?? 0)}
+                    </span>
+                  ) : null}
+                </>
+              }
+              wide
+            >
+              {() => <GmClocksMenu table={table} act={act} calendarShown={playersCanSeeCalendar(game.data)} settingsHref={`/games/${id}/settings`} />}
             </ToolbarMenu>
             <ToolbarMenu title="Campaign library" label="Library" wide>
               {(close) => (

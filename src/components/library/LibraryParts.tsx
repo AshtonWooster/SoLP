@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { collection, deleteDoc, doc, onSnapshot, query, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDoc, onSnapshot, query, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { newId } from "../../../shared/id.ts";
 import {
@@ -29,6 +29,8 @@ import { auth, db, friendlyError, storage } from "../../firebase.ts";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 import { IMAGE_CACHE_CONTROL, uploadImage } from "../ImageUpload.tsx";
 import { Markdown } from "./Markdown.tsx";
+import { formatDateTime } from "../../../shared/clocks.ts";
+import type { TableState } from "../../../shared/types.ts";
 import { FactionPanel, PartyCardEditor, PeopleCard, PersonPanel } from "./PeopleParts.tsx";
 
 export type Entries = Record<string, LibraryEntry>;
@@ -476,6 +478,25 @@ export function EntryEditor({
     }
   };
 
+  /** Puts the in-world date (the calendar in the GM screen's Clocks menu) where the cursor is. One read of the saved table. */
+  const addDate = async () => {
+    try {
+      const snap = await getDoc(doc(db, "games", gameId, "table", "state"));
+      const cal = (snap.data() as TableState | undefined)?.calendar;
+      if (!cal) {
+        setStatus("Start a calendar in the GM screen's Clocks menu first.");
+        return;
+      }
+      const at = area.current?.selectionStart ?? body.length;
+      const text = formatDateTime(cal);
+      const next = (body.slice(0, at) + text + body.slice(at)).slice(0, LIBRARY_BODY_MAX);
+      setBody(next);
+      save({ body: next });
+    } catch (err) {
+      setStatus(friendlyError(err));
+    }
+  };
+
   const names = { ...Object.fromEntries(players.map((p) => [p.uid, p.name])), ...nameOf };
   const folders = Object.entries(entries)
     .filter(([fid, e]) => e.kind === "folder" && !moveProblem(entries, id, fid))
@@ -591,6 +612,11 @@ export function EntryEditor({
                     {m.label}
                   </button>
                 ))}
+                {!player && (
+                  <button type="button" title="Add the in-world date and time from your calendar" onClick={() => void addDate()}>
+                    Date
+                  </button>
+                )}
                 <label className="button-like" title="Add a picture">
                   {picturing ? "Uploading…" : "Picture"}
                   <input

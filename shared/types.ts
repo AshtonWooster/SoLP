@@ -22,6 +22,7 @@
 
 import type { ThemeId } from "./account.ts";
 import type { DeckEntry, Dice, NpcSide, Page, ResistanceSet } from "./character.ts";
+import type { Calendar, Clock, Timer, TimerOp } from "./clocks.ts";
 import type { Fog } from "./fog.ts";
 import type { StatFormulas } from "./formulas.ts";
 import type { SheetSecrets } from "./secrets.ts";
@@ -93,6 +94,11 @@ export interface GameSettings {
    * their Pages and Effects link to it (shared/rulesRef.ts). Off unless the GM turns it on.
    */
   playersOpenRules?: boolean;
+  /**
+   * Players and the board see the in-world date and time of day the GM keeps on the table
+   * (shared/clocks.ts). Off unless the GM turns it on: then the calendar is the GM's alone.
+   */
+  playersSeeCalendar?: boolean;
   /**
    * Players' new and changed items in the item library go straight into use. Off unless the GM turns
    * it on: then each waits for the GM's approval.
@@ -184,6 +190,10 @@ export function playersCanSeeQuests(game: GameDoc | undefined): boolean {
 
 export function playersCanOpenRules(game: GameDoc | undefined): boolean {
   return game?.settings?.playersOpenRules === true;
+}
+
+export function playersCanSeeCalendar(game: GameDoc | undefined): boolean {
+  return game?.settings?.playersSeeCalendar === true;
 }
 
 /** Players can add and edit shared notes: needs the library open to players too. */
@@ -677,6 +687,12 @@ export interface TableState {
   questsPaid?: Record<string, number>;
   /** The latest Story Roll, for screens to play its dice (shared/combat.ts). */
   storyRoll?: StoryRoll;
+  /** Progress clocks the GM fills (shared/clocks.ts). Players get only the shown ones. */
+  clocks?: Clock[];
+  /** Countdown timers (shared/clocks.ts). Players get only the shown ones. */
+  timers?: Timer[];
+  /** The in-world date and time of day (shared/clocks.ts). Players get it only with "Show the calendar to players" on. */
+  calendar?: Calendar;
 }
 
 /** A Story Roll: 1d20 (the roll) + a Stat (the bonus). Players' copy leaves out a hidden bonus. */
@@ -890,6 +906,21 @@ export type TableAction =
    * `resolveNow`: a Page from an Offensive Weapon that starts a Clash resolves it right away (Game setting "Weapon properties").
    */
   | { type: "slot"; targets?: string[]; targetDie?: number; unopposed?: boolean; ammo?: string; resolveNow?: boolean }
+  // Clocks and calendar (shared/clocks.ts). GM only.
+  /** Add a progress clock (no id) or change one. */
+  | { type: "saveClock"; clock: Partial<Clock> }
+  /** Fill (by > 0) or empty (by < 0) parts of a clock. */
+  | { type: "tickClock"; clockId: string; by: number }
+  | { type: "removeClock"; clockId: string }
+  /** Add a countdown timer (no id) or change one. */
+  | { type: "saveTimer"; timer: { id?: string; name?: string; durationMs?: number; shown?: boolean } }
+  /** Start, pause, reset, or add `ms` (may be negative) to a timer. */
+  | { type: "timerControl"; timerId: string; op: TimerOp; ms?: number }
+  | { type: "removeTimer"; timerId: string }
+  /** Set the date, time, months or era. */
+  | { type: "setCalendar"; calendar: Partial<Calendar> }
+  /** Move the date and time on (or back, negative) by minutes. */
+  | { type: "advanceCalendar"; minutes: number }
   /** The GM marks the target of a slotted Ranged Page as in Partial or Full Cover, or out of it. */
   | { type: "setCover"; slotId: string; cover: Cover | null }
   /** A Ranged Page whose target is in Full Cover: fire it now, or hold fire (it's Negated). */
@@ -913,6 +944,8 @@ export type HostMessage =
       notes?: Record<string, string>;
       /** A player's phone: the GM's popups for them that they haven't closed (shared/popups.ts). */
       popups?: PlayerPopup[];
+      /** The host's clock when it sent this (ms since 1970), so timers count down alike on every screen. */
+      now?: number;
     }
   | { t: "ack"; id: number; error?: string }
   | { t: "bye"; reason: string };
