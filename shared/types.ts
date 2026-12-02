@@ -210,6 +210,11 @@ export interface GameSettings {
    * Campaign library closed to them. Off unless the GM turns it on.
    */
   playersReadRecaps?: boolean;
+  /**
+   * Players start private messages with the GM and reply to them (shared/messages.ts). Off unless the
+   * GM turns it on: then players read what the GM sends but can't write back. The GM can always message.
+   */
+  playersMessageGm?: boolean;
 }
 
 export function playersCanReadLibrary(game: GameDoc | undefined): boolean {
@@ -238,6 +243,10 @@ export function playersCanHearMusic(game: GameDoc | undefined): boolean {
 
 export function playersCanSeeSchedule(game: GameDoc | undefined): boolean {
   return game?.settings?.playersSeeSchedule === true;
+}
+
+export function playersCanMessageGm(game: GameDoc | undefined): boolean {
+  return game?.settings?.playersMessageGm === true;
 }
 
 export function playersCanReadRecaps(game: GameDoc | undefined): boolean {

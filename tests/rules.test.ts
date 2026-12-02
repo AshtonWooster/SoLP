@@ -1110,3 +1110,63 @@ test("storage: the GM saves a session's log as JSON; members read it", async () 
   await assertSucceeds(getBytes(ref(st("p1"), path)));
   await assertFails(getBytes(ref(st("stranger"), path)));
 });
+
+// ---- Private messages (shared/messages.ts) ----
+
+const threadDoc = (who: string, id = "t1") => doc(as(who), "games", GAME, "messages", id);
+const postDoc = (who: string, id: string, thread = "t1") => doc(as(who), "games", GAME, "messages", thread, "posts", id);
+const newThread = (members: string[], by = "gm", over: Record<string, unknown> = {}) => ({ members, createdBy: by, createdAt: 1, updatedAt: 1, ...over });
+const post = (by: string, text = "hello") => ({ by, text, at: 2 });
+
+test("messages: the GM messages any player; only the people in a thread read it", async () => {
+  await addP2();
+  await assertSucceeds(setDoc(threadDoc("gm"), newThread(["gm", "p1"])));
+  await assertSucceeds(setDoc(postDoc("gm", "m1"), post("gm")));
+  await assertSucceeds(getDoc(threadDoc("p1")));
+  await assertSucceeds(getDoc(postDoc("p1", "m1")));
+  await assertSucceeds(getDocs(query(collection(as("p1"), "games", GAME, "messages"), where("members", "array-contains", "p1"))));
+  await assertSucceeds(getDocs(collection(as("p1"), "games", GAME, "messages", "t1", "posts")));
+  await assertFails(getDoc(threadDoc("p2")), "not in the thread");
+  await assertFails(getDoc(postDoc("p2", "m1")));
+  await assertFails(getDocs(collection(as("p2"), "games", GAME, "messages", "t1", "posts")));
+  await assertFails(getDoc(postDoc("stranger", "m1")));
+  // Threads hold only people in the game, the GM always among them.
+  await assertFails(setDoc(threadDoc("gm", "t2"), newThread(["gm", "stranger"])));
+  await assertFails(setDoc(threadDoc("gm", "t2"), newThread(["p1", "p2"])));
+  await assertFails(setDoc(postDoc("gm", "m2"), post("p1")), "signed as someone else");
+});
+
+test("messages: with Players can message the GM off (the default), players only read and mark read", async () => {
+  await assertSucceeds(setDoc(threadDoc("gm"), newThread(["gm", "p1"])));
+  await assertFails(setDoc(postDoc("p1", "m1"), post("p1")));
+  await assertFails(setDoc(threadDoc("p1", "t2"), newThread(["gm", "p1"], "p1")));
+  await assertSucceeds(updateDoc(threadDoc("p1"), { "readAt.p1": 5 }));
+  await assertFails(updateDoc(threadDoc("p1"), { last: { by: "p1", text: "hi", at: 3 } }));
+});
+
+test("messages: with it on, players write to the GM, never player to player, and kicked players lose access", async () => {
+  await addP2();
+  await setSetting("playersMessageGm", true);
+  await assertSucceeds(setDoc(threadDoc("p1"), newThread(["gm", "p1"], "p1")));
+  await assertSucceeds(setDoc(postDoc("p1", "m1"), post("p1")));
+  await assertSucceeds(updateDoc(threadDoc("p1"), { last: { by: "p1", text: "hello", at: 2 }, "readAt.p1": 2, updatedAt: 2 }));
+  await assertFails(setDoc(threadDoc("p1", "t2"), newThread(["p1", "p2"], "p1")), "no player-to-player threads");
+  await assertFails(setDoc(threadDoc("p1", "t3"), newThread(["gm", "p1", "p2"], "p1")), "players don't start groups");
+  await assertFails(setDoc(postDoc("p2", "m2"), post("p2")), "not in the thread");
+  await assertFails(updateDoc(threadDoc("p1"), { members: ["gm", "p1", "p2"] }));
+  await assertFails(updateDoc(threadDoc("p1"), { "readAt.gm": 99 }), "only your own read mark");
+  await assertFails(updateDoc(threadDoc("p1"), { last: { by: "gm", text: "forged", at: 9 } }));
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "games", GAME), { memberIds: ["gm", "p2"], "members.p1": deleteField() }));
+  await assertFails(getDoc(threadDoc("p1")));
+  await assertFails(getDoc(postDoc("p1", "m1")));
+  await assertFails(setDoc(postDoc("p1", "m3"), post("p1")));
+});
+
+test("messages: the host can't save them in the table, so they never reach the board or the log", async () => {
+  await assertFails(setDoc(doc(as("gm"), "games", GAME, "table", "state"), { map: { name: "m", width: 4, height: 4 }, tokens: {}, log: [], messages: [] }));
+});
+
+test("Players can message the GM is a Game setting only the GM changes", async () => {
+  await assertFails(updateDoc(doc(as("p1"), "games", GAME), { "settings.playersMessageGm": true }));
+  await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { "settings.playersMessageGm": true }));
+});

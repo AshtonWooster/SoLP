@@ -2185,3 +2185,26 @@ button.go:hover { filter: brightness(1.08); }
   .session-option { grid-template-columns: 1fr; }
   .session-option .rsvp, .session-option > button { grid-column: 1; grid-row: auto; justify-self: start; }
 }
+
+/* ---- Private messages (src/components/messages/Messages.tsx) ---- */
+.messages { min-width: min(380px, 82vw); }
+.messages fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 0; }
+.messages legend { color: var(--muted); font-size: 0.9rem; padding: 0 4px; }
+.messages .grow { flex: 1; }
+.thread-list { display: flex; flex-direction: column; gap: 6px; }
+.thread-row { width: 100%; text-align: left; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; background: var(--bg); }
+.thread-row .thread-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-row .thread-preview { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-row .unread-dot { grid-column: 2; grid-row: 1 / span 2; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.thread-row.unread { border-color: var(--accent); }
+.thread-view { display: flex; flex-direction: column; gap: 8px; }
+.thread-view .row-between strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.post-list { display: flex; flex-direction: column; gap: 8px; max-height: min(52vh, 460px); overflow-y: auto; padding: 4px 2px; }
+.post { align-self: flex-start; max-width: 85%; border: 1px solid var(--line); background: var(--bg); border-radius: 12px 12px 12px 4px; padding: 6px 10px; display: flex; flex-direction: column; gap: 4px; }
+.post.mine { align-self: flex-end; border-radius: 12px 12px 4px 12px; border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+.post p { margin: 0; }
+.post-image { max-width: 100%; max-height: 260px; border-radius: 8px; object-fit: contain; }
+.composer textarea { width: 100%; resize: vertical; }
+.file-pick { position: relative; }
+.messages-button { position: relative; }
+.composer select { flex: 1; min-width: 0; }

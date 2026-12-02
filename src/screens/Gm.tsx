@@ -43,6 +43,7 @@ import { playersCanHearMusic, playersCanSeeCalendar } from "../../shared/types.t
 import { GmScenesMenu } from "../components/scenes/Scenes.tsx";
 import { GmSoundMenu, SoundPlayer } from "../components/sound/SoundParts.tsx";
 import { GmSessionMenu } from "../components/sessions/Sessions.tsx";
+import { GmMessagesMenu, unreadCount, useThreads } from "../components/messages/Messages.tsx";
 
 /** The GM's laptop: runs the table and can override anything. */
 export function Gm() {
@@ -80,6 +81,9 @@ export function Gm() {
   const characters = useCollection<Character>(isGm ? `games/${id}/characters` : null);
   const templates = useCollection<NpcTemplate>(isGm ? `games/${id}/enemies` : null);
   const formulas = useStatFormulas(id);
+  // Private messages with players: the toolbar shows how many threads have something new.
+  const threads = useThreads(isGm ? id : "", user?.id, true);
+  const unread = user ? unreadCount(threads, user.id) : 0;
   // The table's sound plays on the board; the GM can hear it here too (remembered on this device).
   const [hearHere, setHearHere] = useState(() => {
     try {
@@ -356,6 +360,22 @@ export function Gm() {
                   here={{ on: hearHere, set: setHear }}
                 />
               )}
+            </ToolbarMenu>
+            <ToolbarMenu
+              title="Messages"
+              label={
+                <>
+                  Messages
+                  {unread > 0 && (
+                    <span className="count-badge" aria-label={`${unread} unread`}>
+                      {unread}
+                    </span>
+                  )}
+                </>
+              }
+              wide
+            >
+              {() => <GmMessagesMenu gameId={id} game={game.data!} uid={user!.id} threads={threads} />}
             </ToolbarMenu>
             <ToolbarMenu title="End the session" label="Session" wide>
               {() => (

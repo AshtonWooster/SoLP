@@ -21,6 +21,7 @@ import { useEffectLibrary } from "../components/effects/library.tsx";
 import { InfoPanel, PANELS, type PanelKey } from "../components/player/InfoPanels.tsx";
 import { AnyStatIcon } from "../components/LorIcons.tsx";
 import { Overlay } from "../components/player/Overlay.tsx";
+import { PhoneMessages } from "../components/messages/Messages.tsx";
 import { AmmoSwitch } from "../components/items/AmmoSwitch.tsx";
 import { GmPopupView } from "../components/player/GmPopupView.tsx";
 import { PvCard } from "../components/player/LorCard.tsx";
@@ -319,6 +320,7 @@ export function Play() {
               Quests
             </button>
           )}
+          {user && gameDoc.data && <PhoneMessages gameId={id} game={gameDoc.data} uid={user.id} />}
           <RulesButton />
         </div>
       </section>
