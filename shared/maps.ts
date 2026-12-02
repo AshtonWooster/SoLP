@@ -542,3 +542,32 @@ export function resizeRect(r: Rect, corner: Corner, dx: number, dy: number, opts
   h = hundredths(h);
   return { x: west ? hundredths(right - w) : r.x, y: north ? hundredths(bottom - h) : r.y, w, h };
 }
+
+/**
+ * A map from a package (shared/packages.ts), cleaned like a new one: its look (background, assets,
+ * pins, fog), none of its tokens. Its id was already made unique by the import.
+ */
+export function cleanImportedMap(raw: unknown): SavedMap | undefined {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Partial<SavedMap>;
+  if (typeof r.id !== "string" || !ID_RE.test(r.id)) return undefined;
+  const map: SavedMap = { id: r.id, name: cleanName(r.name, "Imported map"), width: size(r.width, 16), height: size(r.height, 10), tokens: {}, positions: {} };
+  const bg = cleanBackground(r.background);
+  if (bg) map.background = bg;
+  if (r.backgroundHidden === true) map.backgroundHidden = true;
+  if (r.hideGrid === true) map.hideGrid = true;
+  if (Array.isArray(r.items)) {
+    // An asset whose image didn't come along is left out.
+    map.items = r.items.slice(0, MAX_ITEMS).flatMap((i) => {
+      try {
+        return [cleanItem(i)];
+      } catch {
+        return [];
+      }
+    });
+  }
+  if (r.fog && typeof r.fog === "object") {
+    map.fog = structuredClone(r.fog);
+    cleanFog(map);
+  }
+  return map;
+}

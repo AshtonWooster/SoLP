@@ -2208,3 +2208,27 @@ button.go:hover { filter: brightness(1.08); }
 .file-pick { position: relative; }
 .messages-button { position: relative; }
 .composer select { flex: 1; min-width: 0; }
+
+/* ---- Export and import (src/screens/Packages.tsx) ---- */
+.packages-page { max-width: 860px; margin: 0 auto; padding: 24px 16px; display: flex; flex-direction: column; gap: 14px; }
+.packages-page h1 { margin: 0; }
+.packages-page .tabs button.on { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.packages-panel .grow { flex: 1; }
+.packages-panel h2 { margin: 4px 0 0; font-size: 1.15rem; }
+.packages-panel h3 { margin: 0; font-size: 1rem; }
+.package-tree { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; max-height: 52vh; overflow-y: auto; background: var(--bg); }
+.package-group-head { align-items: center; }
+.package-group-head .link { color: var(--text); text-decoration: none; font-weight: 600; padding: 0.2rem 0.3rem; }
+.package-items { padding-left: 30px; display: flex; flex-direction: column; gap: 2px; }
+.package-items label.row, .package-group-head { color: var(--text); }
+.package-items .chip { font-size: 0.7rem; padding: 0.05rem 0.45rem; }
+.clash-list { display: flex; flex-direction: column; gap: 6px; }
+.clash-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: var(--bg); }
+.clash-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.clash-seg button { border: none; border-radius: 0; padding: 0.3rem 0.65rem; }
+.clash-seg button + button { border-left: 1px solid var(--line); }
+.clash-seg button.on { background: var(--accent); color: #1a1408; font-weight: 700; }
+:where(:root[data-theme="daylight"]) .clash-seg button.on { color: #fff; }
+.package-tree input[type="checkbox"], .packages-panel label.row input[type="checkbox"] { flex: none; width: auto; }
+.package-group-head { justify-content: flex-start; gap: 6px; }
+.package-items { margin: 0; }
