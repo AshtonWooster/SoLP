@@ -18,6 +18,7 @@
 //   games/{gameId}/characters/{uid} Character          members read; owner or GM write (shared/character.ts)
 //   games/{gameId}/enemies/{id}     NpcTemplate        GM only (shared/character.ts)
 //   games/{gameId}/vfx/{id}         VfxDef             members read; GM write (shared/vfx.ts)
+//   games/{gameId}/library/{id}     LibraryEntry       GM read/write; players read shared entries if allowed (shared/library.ts)
 
 import type { ThemeId } from "./account.ts";
 import type { DeckEntry, Dice, NpcSide, Page, ResistanceSet } from "./character.ts";
@@ -64,6 +65,12 @@ export type PlayerEditKey = "stats" | "inventory" | "augment" | "equipment";
 
 export interface GameSettings {
   playerEdit?: Partial<Record<PlayerEditKey, boolean>>;
+  /**
+   * Players read the Campaign library entries the GM shares with everyone or with them
+   * (shared/library.ts). Off unless the GM turns it on: then players have no Library, and
+   * "Show to players" still reaches them as a popup.
+   */
+  playersReadLibrary?: boolean;
   /**
    * Players' new and changed items in the item library go straight into use. Off unless the GM turns
    * it on: then each waits for the GM's approval.
@@ -139,6 +146,10 @@ export interface GameSettings {
    * a game that never cleared its log has none (shared/clearLog.ts).
    */
   logClearedAt?: number;
+}
+
+export function playersCanReadLibrary(game: GameDoc | undefined): boolean {
+  return game?.settings?.playersReadLibrary === true;
 }
 
 export function playersCanCreateItems(game: GameDoc | undefined): boolean {

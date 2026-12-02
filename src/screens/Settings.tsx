@@ -31,6 +31,7 @@ import {
   playersCanCreateEffects,
   proficienciesNeedApproval,
   playersCanCreateItems,
+  playersCanReadLibrary,
   playersCanStoryRoll,
 } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
@@ -400,7 +401,7 @@ function DeleteGameSection({ gameId, name }: { gameId: string; name: string }) {
   );
 }
 
-type Area = "combat" | "invite" | "players" | "permissions" | "story" | "ranged" | "items" | "effects" | "formulas";
+type Area = "combat" | "invite" | "players" | "permissions" | "story" | "ranged" | "library" | "items" | "effects" | "formulas";
 
 /** The GM's game settings: the game's name and image, inviting players, the players (open their sheets, kick them) and what players may edit. */
 export function Settings() {
@@ -607,6 +608,23 @@ export function Settings() {
             }}
           />
           {message?.at === "combat" && <p className="muted settings-note" role="status">{message.text}</p>}
+        </section>
+
+        <section className="panel settings-section" aria-label="Campaign library">
+          <h2>Campaign library</h2>
+          <Toggle
+            label="Players can read shared library entries"
+            hint="Players get a Library on the game page with the entries you share with everyone or with them. Off: the library is yours alone, and Show to players still reaches them as a popup."
+            on={playersCanReadLibrary(g)}
+            onChange={async (on) => {
+              try {
+                await updateDoc(ref, { "settings.playersReadLibrary": on });
+              } catch (err) {
+                setMessage({ at: "library", text: friendlyError(err) });
+              }
+            }}
+          />
+          {message?.at === "library" && <p className="muted settings-note" role="status">{message.text}</p>}
         </section>
 
         <section className="panel settings-section" aria-label="Item library">

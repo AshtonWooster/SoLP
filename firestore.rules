@@ -29,6 +29,10 @@ service cloud.firestore {
     function playersMakeEffects(gameId) {
       return game(gameId).get("settings", {}).get("playersCreateEffects", false) == true;
     }
+    // "Players can read shared library entries" (shared/library.ts): off unless the GM turns it on.
+    function playersReadLibrary(gameId) {
+      return game(gameId).get("settings", {}).get("playersReadLibrary", false) == true;
+    }
     function proficienciesNeedApproval(gameId) {
       return game(gameId).get("settings", {}).get("approveProficiencies", false) == true;
     }
@@ -68,6 +72,22 @@ service cloud.firestore {
         && (playerMayEdit(gameId, "equipment")
             || (blankOr("weapons", []) && blankOr("armor", null) && blankOr("deck", []) && blankOr("ego", [])))
         && (!inCombat(gameId) || blankOr("deck", []));
+    }
+
+    function validLibraryEntry(d) {
+      return d.keys().hasOnly(["kind", "name", "parent", "visibility", "sharedWith", "body", "url", "contentType", "size", "createdAt", "updatedAt"])
+        && d.kind in ["folder", "doc", "image", "pdf", "audio"]
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.get("parent", "") is string && d.get("parent", "").size() <= 40
+        && d.visibility in ["gm", "all", "some"]
+        && d.sharedWith is list && d.sharedWith.size() <= 50
+        && (d.visibility == "some" || d.sharedWith.size() == 0)
+        && (d.kind != "folder" || d.visibility == "gm")
+        && d.get("body", "") is string && d.get("body", "").size() <= 100000
+        && (d.get("url", null) == null || (d.url is string && d.url.size() <= 2048 && d.url.matches("https?://.+")))
+        && d.get("contentType", "") is string && d.get("contentType", "").size() <= 100
+        && d.get("size", 0) is number
+        && d.createdAt is number && d.updatedAt is number;
     }
 
     function validName(name) {
@@ -240,6 +260,18 @@ service cloud.firestore {
           && request.resource.data.name is string && request.resource.data.name.size() <= 60
           && request.resource.data.addedAt is number
           && request.resource.data.get("removed", false) is bool;
+      }
+
+      // The Campaign library (shared/library.ts): the GM's folders of documents, images, PDFs and
+      // audio. The GM reads and writes everything. With "Players can read shared library entries" on,
+      // a player reads an entry shared with everyone or with them by name. Folders are never shared,
+      // and only a "some" entry names players, so a query on visibility or sharedWith proves the rule.
+      match /library/{entryId} {
+        allow read: if isGm(gameId)
+          || (isMember(gameId) && playersReadLibrary(gameId)
+              && (resource.data.visibility == "all" || request.auth.uid in resource.data.sharedWith));
+        allow delete: if isGm(gameId);
+        allow create, update: if isGm(gameId) && validLibraryEntry(request.resource.data);
       }
 
       match /gm/meta {

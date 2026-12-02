@@ -29,6 +29,7 @@ const Npcs = lazy(() => import("./screens/Npcs.tsx").then((m) => ({ default: m.N
 const Settings = lazy(() => import("./screens/Settings.tsx").then((m) => ({ default: m.Settings })));
 const Items = lazy(() => import("./screens/Items.tsx").then((m) => ({ default: m.Items })));
 const Effects = lazy(() => import("./screens/Effects.tsx").then((m) => ({ default: m.Effects })));
+const Library = lazy(() => import("./screens/Library.tsx").then((m) => ({ default: m.Library })));
 const Vfx = lazy(() => import("./screens/Vfx.tsx").then((m) => ({ default: m.Vfx })));
 const Account = lazy(() => import("./screens/Account.tsx").then((m) => ({ default: m.Account })));
 const Privacy = lazy(() => import("./screens/Legal.tsx").then((m) => ({ default: m.Privacy })));
@@ -99,6 +100,7 @@ function App() {
             <Route path="/games/:id/items" element={authed(<Items />)} />
             <Route path="/games/:id/effects" element={authed(<Effects />)} />
             <Route path="/games/:id/vfx" element={authed(<Vfx />)} />
+            <Route path="/games/:id/library" element={authed(<Library />)} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>

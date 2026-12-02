@@ -3,7 +3,7 @@ import type { Character } from "../../shared/character.ts";
 import { characterChecks } from "../../shared/ruleset.ts";
 import { pendingCount } from "../../shared/permissions.ts";
 import { playerList } from "../../shared/players.ts";
-import { type GameDoc, type GmMeta, playersCanCreateEffects, playersCanCreateItems, weaponPropertiesOn } from "../../shared/types.ts";
+import { type GameDoc, type GmMeta, playersCanCreateEffects, playersCanCreateItems, playersCanReadLibrary, weaponPropertiesOn } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { PlayerPreview } from "../components/PlayerPreview.tsx";
@@ -62,6 +62,10 @@ export function GamePage() {
                   Map editor
                   <small>Build maps in layers: background, images, tokens, pins and notes. Hide anything from players.</small>
                 </Link>
+                <Link className="big-button secondary" to={`/games/${id}/library`}>
+                  Campaign library
+                  <small>Lore, places, handouts and notes in folders, with images, PDFs and audio. Share any of it with players.</small>
+                </Link>
                 <Link className="big-button secondary" to={`/games/${id}/npcs`}>
                   Character editor
                   <small>Build enemies, allies and other characters to place on the map</small>
@@ -102,6 +106,12 @@ export function GamePage() {
                     : "Follow the rulebook's six steps"}
                 </small>
               </Link>
+              {playersCanReadLibrary(game.data) && (
+                <Link className="big-button secondary" to={`/games/${id}/library`}>
+                  Library
+                  <small>Lore, handouts and notes your GM has shared</small>
+                </Link>
+              )}
               <Link className="big-button secondary" to={`/games/${id}/items`}>
                 Item library
                 <small>{playersCanCreateItems(game.data) ? "Your GM lets players make items" : "Make items for your GM to approve"}</small>
