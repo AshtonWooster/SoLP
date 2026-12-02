@@ -140,6 +140,8 @@ export class Host {
       ]);
       if (this.stopped) return;
       this.table = upgradeTable((tableSnap.data() as TableState | undefined) ?? newTable());
+      // A scene's undo lives in the last host's memory only (shared/scenes.ts).
+      if (this.table.sceneLast) delete this.table.sceneLast.canUndo;
       this.notes = (notesSnap.data() as GmNotes | undefined)?.tokens ?? {};
       if (notesSnap.exists()) this.lastSaved = loadedNotes(this.notes);
 

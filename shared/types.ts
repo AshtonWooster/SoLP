@@ -25,6 +25,7 @@ import type { DeckEntry, Dice, NpcSide, Page, ResistanceSet } from "./character.
 import type { Calendar, Clock, Timer, TimerOp } from "./clocks.ts";
 import type { Fog } from "./fog.ts";
 import type { TableRoll } from "./randomTables.ts";
+import type { Scene, SceneLast } from "./scenes.ts";
 import type { Playlist, SoundLayer, SoundOp, SoundState, Track } from "./sound.ts";
 import type { Difficulty, EncounterReward, EncounterSpawn, PlacedEncounter, RewardTables } from "./encounters.ts";
 import type { StatFormulas } from "./formulas.ts";
@@ -731,6 +732,12 @@ export interface TableState {
   encounter?: PlacedEncounter;
   /** Music, ambience and the latest sound effect, plus the GM's playlists and pads (shared/sound.ts). */
   sound?: SoundState;
+  /** The GM's scenes, in the running order (shared/scenes.ts). GM only. */
+  scenes?: Scene[];
+  /** The scene played last, for Next scene. */
+  sceneAt?: string;
+  /** What the GM's screen shows of the scene played last: skipped parts, and whether undo is there. */
+  sceneLast?: SceneLast;
 }
 
 /** A Story Roll: 1d20 (the roll) + a Stat (the bonus). Players' copy leaves out a hidden bonus. */
@@ -991,6 +998,22 @@ export type TableAction =
   | { type: "soundVolume"; layer: SoundLayer | "effects"; volume: number }
   /** GM: a one-shot effect from the soundboard. */
   | { type: "soundEffect"; track: Track }
+  // Scenes (shared/scenes.ts).
+  | { type: "saveScene"; scene: Scene }
+  | { type: "removeScene"; sceneId: string }
+  | { type: "moveScene"; sceneId: string; to: number }
+  /**
+   * GM: play a scene. The GM's tab sends what it needs from the library: the popup to show and the
+   * encounter's placement (shared/encounters.ts), when the scene has them.
+   */
+  | {
+      type: "playScene";
+      sceneId: string;
+      popup?: { title: string; text: string; image?: string };
+      encounter?: Omit<Extract<TableAction, { type: "placeEncounter" }>, "type">;
+    }
+  /** GM: put back what the last scene changed. */
+  | { type: "undoScene" }
   /** GM: save their playlists and soundboard pads. */
   | { type: "saveSoundboard"; playlists?: Playlist[]; pads?: Track[] }
   /** The GM marks the target of a slotted Ranged Page as in Partial or Full Cover, or out of it. */

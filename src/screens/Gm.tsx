@@ -40,6 +40,7 @@ import { RulesButton, RulesProvider, RulesText } from "../components/rules/Rules
 import { useEffectLibrary } from "../components/effects/library.tsx";
 import { GmClocksMenu } from "../components/clocks/Clocks.tsx";
 import { playersCanHearMusic, playersCanSeeCalendar } from "../../shared/types.ts";
+import { GmScenesMenu } from "../components/scenes/Scenes.tsx";
 import { GmSoundMenu, SoundPlayer } from "../components/sound/SoundParts.tsx";
 
 /** The GM's laptop: runs the table and can override anything. */
@@ -323,6 +324,17 @@ export function Gm() {
               wide
             >
               {() => <GmClocksMenu table={table} act={act} calendarShown={playersCanSeeCalendar(game.data)} settingsHref={`/games/${id}/settings`} />}
+            </ToolbarMenu>
+            <ToolbarMenu title="Scenes" label="Scenes" wide>
+              {() => (
+                <GmScenesMenu
+                  gameId={id}
+                  table={table}
+                  act={act}
+                  templates={templates}
+                  party={players.flatMap((p) => (characters?.[p.uid] ? [{ rank: characters[p.uid].rank }] : []))}
+                />
+              )}
             </ToolbarMenu>
             <ToolbarMenu
               title="Music and soundboard"

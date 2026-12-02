@@ -9,6 +9,7 @@ import type { ClashFx, CombatState, FxState, Resources, TableState, Token } from
 import { trackersForPlayers } from "./clocks.ts";
 import { encounterForPlayers } from "./encounters.ts";
 import { soundForPlayers } from "./sound.ts";
+import { scenesForPlayers } from "./scenes.ts";
 
 export type SheetPart = "hp" | "stagger" | "light" | "sanity" | "justice" | "effects" | "resistances" | "deck" | "gear";
 
@@ -207,6 +208,8 @@ export function tableForPlayers(full: TableState, opts: { calendar?: boolean; di
   encounterForPlayers(out, opts.difficulty === true);
   // What's playing goes to the board, and to phones with "Play music on players' phones" on; never the GM's playlists.
   soundForPlayers(out, opts.sound === true);
+  // The GM's scenes are their plans.
+  scenesForPlayers(out);
   // A Story Roll's bonus is the character's Justice: hidden when the log hides it.
   const story = table.storyRoll;
   if (story && hidden(story.tokenId, "justice")) {
