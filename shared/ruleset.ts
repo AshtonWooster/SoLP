@@ -309,6 +309,19 @@ export function blankTemplate(kind: InventoryItem["kind"] = "item"): ItemTemplat
 }
 
 /** Keeps only known, well-typed fields of an imported or edited library item. */
+/** Most Dice effects one die can carry, on an item's die as on any Page's. */
+export const MAX_DIE_EFFECTS = 3;
+
+/** A die on a Usable item's Page: its slotted Dice effects are kept (up to three ids), like a Combat Page's. */
+function cleanItemDie(raw: unknown): Dice {
+  const d = (raw && typeof raw === "object" ? raw : {}) as Partial<Dice>;
+  const { effectIds: _ids, ...rest } = d;
+  const die: Dice = { ...blankDice(), ...rest, id: typeof d.id === "string" && d.id ? d.id : newId() };
+  const ids = Array.isArray(d.effectIds) ? [...new Set(d.effectIds.filter((x): x is string => typeof x === "string" && !!x).map((x) => x.slice(0, 80)))].slice(0, MAX_DIE_EFFECTS) : [];
+  if (ids.length) die.effectIds = ids;
+  return die;
+}
+
 export function cleanTemplate(raw: unknown): ItemTemplate | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
@@ -334,7 +347,7 @@ export function cleanTemplate(raw: unknown): ItemTemplate | null {
       ...p,
       id: typeof p.id === "string" && p.id ? p.id : newId(),
       name: t.name,
-      dice: Array.isArray(p.dice) ? p.dice.slice(0, 12).map((d) => ({ ...blankDice(), ...d, id: typeof d?.id === "string" ? d.id : newId() })) : [],
+      dice: Array.isArray(p.dice) ? p.dice.slice(0, 12).map(cleanItemDie) : [],
       effect: str(p.effect),
     };
     if (t.image) t.page.image = t.image;

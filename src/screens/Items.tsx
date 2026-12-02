@@ -3,9 +3,10 @@ import { Link, useParams } from "react-router-dom";
 import { collection, deleteDoc, deleteField, doc, getDocs, query, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import type { InventoryItem, ItemTemplate } from "../../shared/character.ts";
 import { blankTemplate, cleanTemplate, ITEM_KINDS } from "../../shared/ruleset.ts";
-import { type GameDoc, playersCanCreateItems } from "../../shared/types.ts";
+import { type GameDoc, playersCanCreateEffects, playersCanCreateItems, proficienciesNeedApproval } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { ItemCard, ItemCardEditor } from "../components/items/ItemCard.tsx";
+import { EffectLibraryContext, useLibraryValue } from "../components/effects/library.tsx";
 import { TopBar } from "../components/TopBar.tsx";
 import { db, friendlyError } from "../firebase.ts";
 
@@ -101,6 +102,8 @@ export function Items() {
   const canOpen = isGm || (!!user && !!game.data?.members[user.id]);
   const needsApproval = !isGm && !playersCanCreateItems(game.data);
   const items = useCollection<ItemTemplate>(canOpen ? `games/${id}/items` : null);
+  // The effect library, so a Usable item's dice can slot Dice effects like any Combat Page's.
+  const effects = useLibraryValue(canOpen ? id : "", user?.id, isGm, playersCanCreateEffects(game.data), proficienciesNeedApproval(game.data));
   const [selected, setSelected] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState<InventoryItem["kind"] | "all">("all");
@@ -185,7 +188,7 @@ export function Items() {
   };
 
   return (
-    <>
+    <EffectLibraryContext.Provider value={effects}>
       <TopBar />
       <main className="items-page">
         <header className="sheet-header">
@@ -289,6 +292,6 @@ export function Items() {
           </div>
         </div>
       </main>
-    </>
+    </EffectLibraryContext.Provider>
   );
 }
