@@ -27,7 +27,6 @@ import {
   cleanImageUrl,
   GAIN_MS,
   heldStill,
-  isLightColor,
   loopSeconds,
   motionRepeats,
   onceMs,
@@ -387,11 +386,4 @@ test("'When a clash starts' VFX play on everyone in the clash who has the status
   const stacks = new Map([["preset:charge", 4]]);
   assert.deepEqual(vfxPlaying(stacks.keys(), byStatus, "clash", stacks).map((v) => [v.id, v.stacks]), [["flash", 4]]);
   assert.deepEqual(vfxPlaying([], byStatus, "clash"), []);
-});
-
-test("the VFX preview starts light on a light app theme and dark on a dark one", () => {
-  for (const dark of ["#14110f", "#07090c", "#050807", " #0a0708 ", "rgb(20, 17, 15)", "rgba(0,0,0,0.5)", "#000"]) assert.equal(isLightColor(dark), false, dark);
-  for (const light of ["#ffffff", "#f4efe6", "#fff", "rgb(240 236 228)", "#E8E4DC"]) assert.equal(isLightColor(light), true, light);
-  // Can't tell: dark, as every theme was before.
-  for (const unknown of [undefined, "", "var(--x)", "tomato"]) assert.equal(isLightColor(unknown), false, String(unknown));
 });

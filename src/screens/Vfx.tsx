@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { collection, deleteDoc, doc, setDoc, updateDoc } from "firebase/firestore";
+import { themeIsLight } from "../theme.ts";
 import { entriesOf, useEffectLibrary } from "../components/effects/library.tsx";
 import type { EffectDef } from "../../shared/effects.ts";
 import type { GameDoc } from "../../shared/types.ts";
@@ -11,7 +12,6 @@ import {
   copyVfx,
   FULL_STACKS,
   ICON_SPOTS,
-  isLightColor,
   LAYER_TYPES,
   linkStatus,
   MAX_LAYERS,
@@ -197,16 +197,10 @@ function LayerCard({ gameId, layer, index, count, onChange, onMove, onRemove }: 
 }
 
 /** A sample token with the VFX on it, at however many stacks the GM picks. */
-/** Whether the app's theme is a light one, read from its page color so any theme (now or later) counts. */
-function appThemeIsLight(): boolean {
-  if (typeof document === "undefined") return false;
-  return isLightColor(getComputedStyle(document.documentElement).getPropertyValue("--bg"));
-}
-
 function Preview({ def }: { def: VfxDef }) {
   const [stacks, setStacks] = useState(3);
   // The stage starts light or dark to match the app's theme; the GM can flip it to check the other.
-  const [light, setLight] = useState(appThemeIsLight);
+  const [light, setLight] = useState(themeIsLight);
   const [replay, setReplay] = useState(0);
   const [playing, setPlaying] = useState(false);
   // "When gained" VFX play once: on opening, on Replay, and whenever they're changed.

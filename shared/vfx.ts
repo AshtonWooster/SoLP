@@ -534,24 +534,3 @@ export function onceMs(def: Pick<VfxDef, "layers">): number {
 export function clashTokens(fx: Pick<ClashFx, "a" | "b" | "targets">): string[] {
   return [...new Set([fx.a, ...(fx.targets?.length ? fx.targets : [fx.b])].filter(Boolean))];
 }
-
-/** Whether a background color (as CSS gives it: "#rrggbb", "#rgb" or "rgb(…)") is light, so the VFX preview can match the app's theme. */
-export function isLightColor(css: string | undefined): boolean {
-  const s = (css ?? "").trim().toLowerCase();
-  let rgb: number[] | undefined;
-  const hex = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/);
-  if (hex) {
-    const h = hex[1].length === 3 ? [...hex[1]].map((c) => c + c).join("") : hex[1];
-    rgb = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
-  } else {
-    const m = s.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/);
-    if (m) rgb = [m[1], m[2], m[3]].map(Number);
-  }
-  if (!rgb || rgb.some((n) => !Number.isFinite(n))) return false;
-  // Relative luminance (WCAG): light when black text would read better on it than white.
-  const [r, g, b] = rgb.map((c) => {
-    const x = c / 255;
-    return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179;
-}
