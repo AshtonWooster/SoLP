@@ -309,6 +309,19 @@ export function blankTemplate(kind: InventoryItem["kind"] = "item"): ItemTemplat
 }
 
 /** Keeps only known, well-typed fields of an imported or edited library item. */
+/** Most Dice effects one die can carry, on an item's die as on any Page's. */
+export const MAX_DIE_EFFECTS = 3;
+
+/** A die on a Usable item's Page: its slotted Dice effects are kept (up to three ids), like a Combat Page's. */
+function cleanItemDie(raw: unknown): Dice {
+  const d = (raw && typeof raw === "object" ? raw : {}) as Partial<Dice>;
+  const { effectIds: _ids, ...rest } = d;
+  const die: Dice = { ...blankDice(), ...rest, id: typeof d.id === "string" && d.id ? d.id : newId() };
+  const ids = Array.isArray(d.effectIds) ? [...new Set(d.effectIds.filter((x): x is string => typeof x === "string" && !!x).map((x) => x.slice(0, 80)))].slice(0, MAX_DIE_EFFECTS) : [];
+  if (ids.length) die.effectIds = ids;
+  return die;
+}
+
 export function cleanTemplate(raw: unknown): ItemTemplate | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
@@ -334,7 +347,7 @@ export function cleanTemplate(raw: unknown): ItemTemplate | null {
       ...p,
       id: typeof p.id === "string" && p.id ? p.id : newId(),
       name: t.name,
-      dice: Array.isArray(p.dice) ? p.dice.slice(0, 12).map((d) => ({ ...blankDice(), ...d, id: typeof d?.id === "string" ? d.id : newId() })) : [],
+      dice: Array.isArray(p.dice) ? p.dice.slice(0, 12).map(cleanItemDie) : [],
       effect: str(p.effect),
     };
     if (t.image) t.page.image = t.image;
@@ -441,6 +454,16 @@ export function useItem(item: InventoryItem): InventoryItem | null {
 /** Ammo a Ranged Page can fire: an Item the GM marked as Ammo, with at least one left. */
 export const isAmmo = (i: InventoryItem) => i.kind === "item" && !!i.ammo && i.count > 0;
 
+/**
+ * The Ammo a player's Ranged Pages fire next when they switch Ammo from their inventory: the stack
+ * they switched to, or the first Ammo they hold if they never switched or that stack ran out.
+ * `items` must carry the item library's details (linkInventory), since the GM marks Ammo there.
+ */
+export function loadedAmmo(items: InventoryItem[], loadedId: string | undefined): InventoryItem | undefined {
+  const ammo = items.filter(isAmmo);
+  return ammo.find((i) => i.id === loadedId) ?? ammo[0];
+}
+
 /** One of the item with this id is spent: a stack loses one, and the last one leaves the Slot. */
 export function spendOne(items: InventoryItem[], itemId: string): InventoryItem[] {
   return items.flatMap((i) => (i.id !== itemId ? [i] : i.count > 1 ? [{ ...i, count: i.count - 1 }] : []));
@@ -525,6 +548,8 @@ export function normalizeNpc(raw: unknown): NpcTemplate {
   };
   if (typeof r.portrait === "string" && r.portrait) t.portrait = r.portrait;
   else delete t.portrait;
+  if (typeof r.folder === "string" && r.folder) t.folder = r.folder;
+  else delete t.folder;
   const o = (r.overrides && typeof r.overrides === "object" ? r.overrides : {}) as Record<string, unknown>;
   for (const k of ["maxHp", "maxStagger", "maxSanity", "maxLight"] as const) {
     const v = num(o[k]);

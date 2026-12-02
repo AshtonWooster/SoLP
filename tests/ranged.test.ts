@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Character, Dice, DiceKind, Inventory, InventoryItem, ItemTemplate, Page, PageType, Weapon } from "../shared/character.ts";
 import { applyAction, validTargets, type Actor, type EngineContext, type Loadout } from "../shared/engine.ts";
-import { cleanTemplate, isAmmo, MAX_WEAPON_RANGE, pageRange, spendOne, WEAPON_RANGE, weaponRange, withWeaponRanges } from "../shared/ruleset.ts";
-import { rangedPagesUseAmmo, type GameDoc, type TableAction, type TableState, type Token } from "../shared/types.ts";
+import { cleanTemplate, isAmmo, loadedAmmo, MAX_WEAPON_RANGE, pageRange, spendOne, WEAPON_RANGE, weaponRange, withWeaponRanges } from "../shared/ruleset.ts";
+import { ammoSwitchedFromInventory, rangedPagesUseAmmo, type GameDoc, type TableAction, type TableState, type Token } from "../shared/types.ts";
 
 const gm: Actor = { uid: "gm", role: "gm", displayName: "GM" };
 const p1: Actor = { uid: "p1", role: "player", displayName: "P1" };
@@ -26,7 +26,7 @@ function token(id: string, side: Token["side"], x: number, y: number, extra: Par
 const item = (id: string, extra: Partial<InventoryItem> = {}): InventoryItem => ({ id, name: id, description: "", kind: "item", stacking: true, count: 1, maxStack: 20, ...extra });
 
 /** Roland (player, always first) next to a Rat (enemy), with Roland's inventory for Ammo. */
-function setup(playerPages: Page[], enemyPages: Page[] = [], opts: { ammo?: boolean; items?: InventoryItem[]; library?: Record<string, ItemTemplate> } = {}) {
+function setup(playerPages: Page[], enemyPages: Page[] = [], opts: { ammo?: boolean; switchAmmo?: boolean; loadedAmmo?: string; items?: InventoryItem[]; library?: Record<string, ItemTemplate> } = {}) {
   const table: TableState = {
     map: { name: "m", width: 16, height: 10 },
     tokens: {
@@ -36,10 +36,11 @@ function setup(playerPages: Page[], enemyPages: Page[] = [], opts: { ammo?: bool
     log: [],
   };
   const loadout: Loadout = { pages: Object.fromEntries(playerPages.map((p) => [p.id, p])), deck: playerPages.flatMap((p) => Array(12 / playerPages.length).fill(p.id)), aux: [] };
-  const sheet: { ahn: number; inventory: Inventory } = { ahn: 0, inventory: { slotCount: 9, items: opts.items ?? [], trinket: null } };
+  const sheet: { ahn: number; inventory: Inventory; loadedAmmo?: string } = { ahn: 0, inventory: { slotCount: 9, items: opts.items ?? [], trinket: null }, loadedAmmo: opts.loadedAmmo };
   const ctx: EngineContext = {
     loadout: (id) => (id === "roland" ? loadout : undefined),
     rangedAmmo: () => !!opts.ammo,
+    ammoFromInventory: () => !!opts.switchAmmo,
     sheets: {
       players: () => ["p1"],
       sheet: (uid) => (uid === "p1" ? sheet : undefined),
@@ -323,6 +324,75 @@ test("Ammo helpers and the item library keep the Ammo mark only on Items", () =>
   assert.equal(cleanTemplate({ name: "Bolts", kind: "item", ammo: true })?.ammo, true);
   assert.equal(cleanTemplate({ name: "Charm", kind: "trinket", ammo: true })?.ammo, undefined);
   assert.equal(cleanTemplate({ name: "Rock", kind: "item" })?.ammo, undefined);
+});
+
+// ---- Switching Ammo from the inventory ----
+
+test("Switch Ammo from the inventory is off unless the GM turns it on, and needs Ranged Pages use Ammo", () => {
+  const game = (settings?: GameDoc["settings"]) => ({ name: "g", gmId: "gm", members: {}, settings }) as unknown as GameDoc;
+  assert.equal(ammoSwitchedFromInventory(undefined), false);
+  assert.equal(ammoSwitchedFromInventory(game()), false);
+  assert.equal(ammoSwitchedFromInventory(game({ rangedAmmo: true })), false);
+  assert.equal(ammoSwitchedFromInventory(game({ rangedAmmo: true, ammoFromInventory: false })), false);
+  assert.equal(ammoSwitchedFromInventory(game({ ammoFromInventory: true })), false, "no Ammo to switch while Ranged Pages need none");
+  assert.equal(ammoSwitchedFromInventory(game({ rangedAmmo: true, ammoFromInventory: true })), true);
+});
+
+test("the loaded Ammo is the stack the player switched to, else their first Ammo", () => {
+  const items = [item("rope"), item("bullets", { ammo: true, count: 3 }), item("slugs", { ammo: true, count: 2 })];
+  assert.equal(loadedAmmo(items, undefined)?.id, "bullets");
+  assert.equal(loadedAmmo(items, "slugs")?.id, "slugs");
+  assert.equal(loadedAmmo(items, "rope")?.id, "bullets", "only Ammo can be loaded");
+  assert.equal(loadedAmmo(items, "gone")?.id, "bullets", "a used-up stack falls back to the first Ammo");
+  assert.equal(loadedAmmo([item("rope")], "rope"), undefined);
+});
+
+test("with the setting on, a Ranged Page fires the Ammo the player switched to without picking", () => {
+  const s = setup([page("shot", "ranged", [die("pierce", 3)])], [], {
+    ammo: true,
+    switchAmmo: true,
+    loadedAmmo: "slugs",
+    items: [item("bullets", { ammo: true, count: 3 }), item("slugs", { ammo: true, count: 2 })],
+  });
+  play(s, "shot", ["rat"]);
+  assert.equal(slotOf(s, "roland").ammo, "slugs");
+  assert.deepEqual(s.sheet.inventory.items.map((i) => `${i.id}:${i.count}`), ["bullets:3", "slugs:1"]);
+});
+
+test("once the switched-to Ammo runs out, Ranged Pages fire the first Ammo left", () => {
+  const s = setup([page("shot", "ranged", [die("pierce", 3)])], [], {
+    ammo: true,
+    switchAmmo: true,
+    loadedAmmo: "slugs",
+    items: [item("bullets", { ammo: true, count: 3 }), item("slugs", { ammo: true, count: 1 })],
+  });
+  play(s, "shot", ["rat"]);
+  assert.equal(slotOf(s, "roland").ammo, "slugs");
+  s.c().slots = [];
+  play(s, "shot", ["rat"]);
+  assert.equal(slotOf(s, "roland").ammo, "bullets");
+  assert.deepEqual(s.sheet.inventory.items.map((i) => `${i.id}:${i.count}`), ["bullets:2"]);
+});
+
+test("with the setting off, a switched-to Ammo is ignored: an unpicked shot uses the first, as before", () => {
+  const s = setup([page("shot", "ranged", [die("pierce", 3)])], [], {
+    ammo: true,
+    loadedAmmo: "slugs",
+    items: [item("bullets", { ammo: true, count: 3 }), item("slugs", { ammo: true, count: 2 })],
+  });
+  play(s, "shot", ["rat"]);
+  assert.equal(slotOf(s, "roland").ammo, "bullets");
+});
+
+test("an Ammo picked for one shot still wins over the switched-to Ammo", () => {
+  const s = setup([page("shot", "ranged", [die("pierce", 3)])], [], {
+    ammo: true,
+    switchAmmo: true,
+    loadedAmmo: "slugs",
+    items: [item("bullets", { ammo: true, count: 3 }), item("slugs", { ammo: true, count: 2 })],
+  });
+  play(s, "shot", ["rat"], { ammo: "bullets" });
+  assert.equal(slotOf(s, "roland").ammo, "bullets");
 });
 
 // ---- No Ammo ----

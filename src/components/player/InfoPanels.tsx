@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
-import type { Character, Page } from "../../../shared/character.ts";
-import { isUsable, PRIMARY_STATS, rankTable, SECONDARY_STATS } from "../../../shared/ruleset.ts";
+import type { Character, InventoryItem, Page } from "../../../shared/character.ts";
+import { isAmmo, isUsable, loadedAmmo, PRIMARY_STATS, rankTable, SECONDARY_STATS } from "../../../shared/ruleset.ts";
 import { SecondaryStatIcon, StatIcon } from "../LorIcons.tsx";
 import { PageCard } from "./PageCard.tsx";
 
@@ -22,9 +22,11 @@ interface Props {
   onUseItem?: (itemId: string) => void;
   /** Spend a point on a Stat (the player's own sheet). */
   onRaiseStat?: (group: "primary" | "secondary", key: string) => void;
+  /** With "Switch Ammo from the inventory" on: clicking Ammo in the inventory asks to switch to it. */
+  onPickAmmo?: (item: InventoryItem) => void;
 }
 
-function NameDescription({ rows, empty }: { rows: { id: string; name: string; description: string; extra?: React.ReactNode }[]; empty: string }) {
+function NameDescription({ rows, empty }: { rows: { id: string; name: string; description: string; extra?: React.ReactNode; onPick?: () => void; pickHint?: string }[]; empty: string }) {
   return (
     <table className="nd-table">
       <thead>
@@ -37,7 +39,13 @@ function NameDescription({ rows, empty }: { rows: { id: string; name: string; de
         {rows.map((r) => (
           <tr key={r.id}>
             <td>
-              <strong>{r.name || "Unnamed"}</strong>
+              {r.onPick ? (
+                <button type="button" className="link item-pick" title={r.pickHint} onClick={r.onPick}>
+                  <strong>{r.name || "Unnamed"}</strong>
+                </button>
+              ) : (
+                <strong>{r.name || "Unnamed"}</strong>
+              )}
               {r.extra}
             </td>
             <td className="pre">{r.description || <span className="muted">—</span>}</td>
@@ -70,7 +78,7 @@ function PageRow({ name, pages, onOpenPage }: { name: string; pages: Page[]; onO
 }
 
 /** The body of one information panel, driven by the character sheet. */
-export function InfoPanel({ panel, c, sheetUrl, onOpenPage, onUseItem, onRaiseStat }: Props & { panel: PanelKey }) {
+export function InfoPanel({ panel, c, sheetUrl, onOpenPage, onUseItem, onRaiseStat, onPickAmmo }: Props & { panel: PanelKey }) {
   const edit = (tab?: string) => (
     <Link className="small" to={`${sheetUrl}${tab ? `?tab=${tab}` : ""}`}>
       Edit on character sheet
@@ -78,6 +86,7 @@ export function InfoPanel({ panel, c, sheetUrl, onOpenPage, onUseItem, onRaiseSt
   );
   switch (panel) {
     case "I": {
+      const loaded = onPickAmmo ? loadedAmmo(c.inventory.items, c.loadedAmmo) : undefined;
       const rows = [
         ...(c.inventory.trinket
           ? [{ id: c.inventory.trinket.id, name: c.inventory.trinket.name, description: c.inventory.trinket.description, extra: <span className="badge-soft">Trinket · equipped</span> }]
@@ -86,9 +95,11 @@ export function InfoPanel({ panel, c, sheetUrl, onOpenPage, onUseItem, onRaiseSt
           id: i.id,
           name: `${i.name || "Unnamed"}${i.stacking ? ` ×${i.count}` : ""}`,
           description: i.description,
+          ...(onPickAmmo && isAmmo(i) ? { onPick: () => onPickAmmo(i), pickHint: loaded?.id === i.id ? "Your Ranged Pages fire this Ammo" : "Switch to this Ammo" } : {}),
           extra: (
             <span className="nd-extra">
-              <span className="muted small">{i.kind === "tool" ? "Tool" : i.kind === "trinket" ? "Trinket" : "Item"}</span>
+              <span className="muted small">{i.kind === "tool" ? "Tool" : i.kind === "trinket" ? "Trinket" : i.ammo ? "Ammo" : "Item"}</span>
+              {loaded?.id === i.id && <span className="badge-soft ammo-loaded">Loaded</span>}
               {i.consumable && isUsable(i) && <span className="muted small"> · {i.uses ?? i.maxUses ?? 1}/{i.maxUses ?? 1} uses</span>}
               {onUseItem && i.consumable && isUsable(i) && (
                 <button type="button" onClick={() => onUseItem(i.id)}>

@@ -16,8 +16,8 @@ export const MAX_AHN = 9_999_999;
 export interface SheetAccess {
   /** The game's players (user ids). */
   players(): string[];
-  /** A player's Ahn and inventory; undefined until they make a character. */
-  sheet(uid: string): { ahn: number; inventory: Inventory } | undefined;
+  /** A player's Ahn and inventory (and the Ammo they switched to); undefined until they make a character. */
+  sheet(uid: string): { ahn: number; inventory: Inventory; loadedAmmo?: string } | undefined;
   /** An item in the GM's item library (not one waiting for approval). */
   item(templateId: string): ItemTemplate | undefined;
   /** Saves a player's new Ahn and/or inventory items. */

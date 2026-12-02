@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { deleteField, doc, updateDoc } from "firebase/firestore";
-import type { Character, ItemTemplate, Page } from "../../shared/character.ts";
+import type { Character, InventoryItem, ItemTemplate, Page } from "../../shared/character.ts";
 import { activeToken, canRecoverFromPanic, canRevive, revivable, validTargets } from "../../shared/engine.ts";
-import { blankCharacter, linkInventory, moveCost, pageRange, PANIC_TYPES, PANIC_UPKEEPS, STAGGER_UPKEEPS, STAGGERED_RESISTANCE, asMeleeWithoutAmmo, isAmmo, isMassAttack, PRIMARY_STATS, SECONDARY_STATS, STORY_DIE, useItemIn } from "../../shared/ruleset.ts";
+import { blankCharacter, linkInventory, loadedAmmo, moveCost, pageRange, PANIC_TYPES, PANIC_UPKEEPS, STAGGER_UPKEEPS, STAGGERED_RESISTANCE, asMeleeWithoutAmmo, isAmmo, isMassAttack, PRIMARY_STATS, SECONDARY_STATS, STORY_DIE, useItemIn } from "../../shared/ruleset.ts";
 import { partsNeedingApproval, proposeEdits, withProposals } from "../../shared/permissions.ts";
-import { playersCanStoryRoll, rangedPagesUseAmmo, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
+import { ammoSwitchedFromInventory, playersCanStoryRoll, rangedPagesUseAmmo, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { PHASE_LABELS } from "../components/ActionPanel.tsx";
 import { ConnectionBadge } from "../components/Status.tsx";
@@ -19,6 +19,7 @@ import { useEffectLibrary } from "../components/effects/library.tsx";
 import { InfoPanel, PANELS, type PanelKey } from "../components/player/InfoPanels.tsx";
 import { AnyStatIcon } from "../components/LorIcons.tsx";
 import { Overlay } from "../components/player/Overlay.tsx";
+import { AmmoSwitch } from "../components/items/AmmoSwitch.tsx";
 import { GmPopupView } from "../components/player/GmPopupView.tsx";
 import { PvCard } from "../components/player/LorCard.tsx";
 import { PageView } from "../components/player/PageView.tsx";
@@ -111,6 +112,10 @@ export function Play() {
   // How I'm Panicking, if I am.
   const panic = mine?.status?.panic ? mine.status.panicType : undefined;
   const ammo = (c?.inventory.items ?? []).filter(isAmmo);
+  // With "Switch Ammo from the inventory" on, Ranged Pages fire the Ammo I switched to without asking.
+  const switchAmmo = ammoSwitchedFromInventory(gameDoc.data);
+  const loaded = switchAmmo && c ? loadedAmmo(c.inventory.items, c.loadedAmmo) : undefined;
+  const [switching, setSwitching] = useState<InventoryItem | null>(null);
   // My Ranged Pages whose target the GM says is moving into Full Cover: fire now or hold fire.
   const coverAsk = (combat?.slots ?? []).find((s) => s.ownerId === mine?.id && s.cover === "full" && !later.includes(s.id));
 
@@ -176,7 +181,8 @@ export function Play() {
 
   /** Pay and slot a Page on the first free Speed Die against the chosen target(s). Ranged Pages may ask for Ammo first. */
   const place = async (cat: Category, card: Card, withTargets?: string[], how: SlotHow = {}) => {
-    if (useAmmo && combat?.pages[card.pageId]?.type === "ranged" && !how.ammo && !how.noAmmo) return setLoading({ cat, card, targets: withTargets, how });
+    // With Ammo switched from the inventory, only running out asks (the host fires the loaded Ammo).
+    if (useAmmo && combat?.pages[card.pageId]?.type === "ranged" && !how.ammo && !how.noAmmo && !loaded) return setLoading({ cat, card, targets: withTargets, how });
     if (!(await act({ type: "aim", source: sourceOf(cat), cardId: card.id }))) return;
     // With no Ammo, the host uses it as a Melee Page on its own: nothing extra to send.
     const { noAmmo: _none, ...send } = how;
@@ -460,7 +466,7 @@ export function Play() {
       )}
       {panel && c && (
         <Overlay title={PANELS.find((p) => p.key === panel)!.title} onClose={() => setPanel(null)}>
-          <InfoPanel panel={panel} c={c} sheetUrl={sheetUrl} onOpenPage={(p) => setViewing({ page: p })} onUseItem={useItem} onRaiseStat={raiseStat} />
+          <InfoPanel panel={panel} c={c} sheetUrl={sheetUrl} onOpenPage={(p) => setViewing({ page: p })} onUseItem={useItem} onRaiseStat={raiseStat} onPickAmmo={switchAmmo ? setSwitching : undefined} />
           <button type="button" onClick={() => (setPanel(null), setOverlay("info"))}>
             ‹ Character information
           </button>
@@ -477,6 +483,14 @@ export function Play() {
             setPending(null);
             void place(pending.category, pending.card, [pending.target], how);
           }}
+        />
+      )}
+      {switching && (
+        <AmmoSwitch
+          item={switching}
+          current={loaded}
+          onSwitch={() => user && void updateDoc(doc(db, "games", id, "characters", user.id), { loadedAmmo: switching.id }).catch((e) => setError(friendlyError(e)))}
+          onClose={() => setSwitching(null)}
         />
       )}
       {loading && combat && (

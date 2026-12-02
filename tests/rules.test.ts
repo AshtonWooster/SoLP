@@ -151,7 +151,7 @@ test("account settings: you set your own display name and theme, within limits",
   await assertSucceeds(setDoc(me, { displayName: "P1", email: "p1@x.test" }));
   await assertSucceeds(updateDoc(me, { theme: "library" }));
   await assertSucceeds(updateDoc(me, { theme: "reception", displayName: "Renamed" }));
-  for (const theme of ["facility", "limbus", "backstreets", "classic"]) await assertSucceeds(updateDoc(me, { theme }));
+  for (const theme of ["facility", "limbus", "backstreets", "daylight", "classic"]) await assertSucceeds(updateDoc(me, { theme }));
   await assertFails(updateDoc(me, { theme: "neon" }));
   await assertFails(updateDoc(me, { displayName: "" }));
   await assertFails(updateDoc(me, { displayName: "x".repeat(33) }));
@@ -193,6 +193,8 @@ test("on sheet parts needing approval, players only propose changes; the GM appl
   await assertSucceeds(updateDoc(ref("p1"), { "pendingEdits.stats": { primary: { justice: 3 } }, "pendingEdits.inventory": { ahn: 500 } }));
   await assertSucceeds(setDoc(ref("p1"), { ...sheet, name: "Roland again", pendingEdits: { stats: { primary: { justice: 3 } } } }));
   await assertSucceeds(updateDoc(ref("p1"), { name: "Roland the Black Silence" }));
+  // Switching Ammo from the inventory never waits for approval, even with the inventory locked.
+  await assertSucceeds(updateDoc(ref("p1"), { loadedAmmo: "bullets" }));
   // The GM approves: the change takes effect and the proposal goes.
   await assertSucceeds(updateDoc(ref("gm"), { "primary.justice": 3, pendingEdits: deleteField() }));
   // On (the default), players change those parts directly.
@@ -506,6 +508,11 @@ test("VFX library: members read it; only the GM makes, changes and deletes VFX, 
   await assertSucceeds(updateDoc(v("gm", "flames"), { play: "gain", scaleWithStacks: true }));
   await assertSucceeds(updateDoc(v("gm", "flames"), { play: "proc" }));
   await assertSucceeds(updateDoc(v("gm", "flames"), { play: "end" }));
+  await assertSucceeds(updateDoc(v("gm", "flames"), { play: "clash" }));
+  // Image particles and timed motion are layer fields, saved like the rest.
+  const image = { id: "l2", type: "particles", color: "#ffffff", size: 6, speed: 0, opacity: 0, count: 40, shape: "image", flow: "rise", image: "https://firebasestorage.googleapis.com/v0/b/demo-solp.appspot.com/o/games%2Fgame1%2Fassets%2Fvfx%2Fa.webp?alt=media" };
+  const motion = { id: "l3", type: "motion", color: "#ff8a3d", size: 4, speed: 8, opacity: 0.8, motion: "shake", duration: 2.5 };
+  await assertSucceeds(updateDoc(v("gm", "flames"), { layers: [image, motion] }));
   await assertSucceeds(deleteDoc(v("gm", "flames")));
 });
 
@@ -534,6 +541,18 @@ test("only the GM sees the invite code and GM notes", async () => {
   await assertFails(updateDoc(doc(as("gm"), "games", GAME, "gm", "meta"), { inviteCode: "ZZZZZZ" }));
 });
 
+test("only the GM sees and edits the folders for their characters", async () => {
+  const ref = (who: string) => doc(as(who), "games", GAME, "gm", "npcFolders");
+  const folders = { smoke: { name: "Smoke War", color: "#d9534f" } };
+  await assertSucceeds(setDoc(ref("gm"), { folders }));
+  await assertSucceeds(getDoc(ref("gm")));
+  await assertFails(getDoc(ref("p1")));
+  await assertFails(setDoc(ref("p1"), { folders: {} }));
+  await assertFails(setDoc(ref("gm"), { folders, extra: true }));
+  await assertFails(setDoc(ref("gm"), { folders: "Smoke War" }));
+  await assertFails(setDoc(ref("gm"), { folders: Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`f${i}`, { name: "x", color: "#000000" }])) }));
+});
+
 test("users: you can read and write only your own profile", async () => {
   await assertSucceeds(setDoc(doc(as("p1"), "users", "p1"), { displayName: "P1", email: "p1@x.com" }));
   await assertSucceeds(getDoc(doc(as("p1"), "users", "p1")));
@@ -556,6 +575,9 @@ test("storage: GM uploads game images, members view, others can't", async () => 
     uploadBytes(ref(env.authenticatedContext("gm").storage(), `games/${GAME}/assets/map.svg`), png, { contentType: "image/svg+xml" }),
   );
   await assertSucceeds(uploadBytes(ref(env.authenticatedContext("gm").storage(), `games/${GAME}/assets/map.webp`), png, { contentType: "image/webp" }));
+  // Particle images for the VFX editor go under the game's assets too: the GM uploads, players can't.
+  await assertSucceeds(uploadBytes(ref(env.authenticatedContext("gm").storage(), `games/${GAME}/assets/vfx/spark.webp`), png, { contentType: "image/webp" }));
+  await assertFails(uploadBytes(ref(env.authenticatedContext("p1").storage(), `games/${GAME}/assets/vfx/spark.webp`), png, { contentType: "image/webp" }));
   await assertSucceeds(getBytes(ref(env.authenticatedContext("p1").storage(), path)));
   await assertFails(getBytes(ref(env.authenticatedContext("stranger").storage(), path)));
 });

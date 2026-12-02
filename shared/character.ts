@@ -208,6 +208,11 @@ export interface Character {
   /** Portrait image URL. */
   portrait?: string;
   /**
+   * The inventory item id of the Ammo the player switched to (Game setting "Switch Ammo from the
+   * inventory"). Kept outside the inventory, so switching never waits for the GM's approval.
+   */
+  loadedAmmo?: string;
+  /**
    * The player's changes to parts of the sheet the GM approves (game settings), by part: the new
    * values of that part's fields. They take effect once the GM approves them (shared/permissions.ts).
    */
@@ -215,7 +220,10 @@ export interface Character {
   updatedAt: number;
 }
 
-/** Who a GM-made character fights for: enemies oppose the party, allies side with it. */
+/**
+ * Who a GM-made character fights for: enemies oppose the party, allies side with it. The GM no longer
+ * picks this: new characters are enemies, and characters made before keep the side they had.
+ */
 export type NpcSide = "enemy" | "ally" | "neutral";
 
 /** Values the GM set by hand, replacing the ones worked out from Rank, Stats and Armor. */
@@ -243,4 +251,6 @@ export interface NpcTemplate extends Character {
   overrides: NpcOverrides;
   /** Parts of its sheet players can't see; each copy placed on the map starts with these (shared/secrets.ts). */
   secret?: SheetSecrets;
+  /** The GM's folder it's sorted into on the Characters page (shared/npcFolders.ts). Missing: the top level. */
+  folder?: string;
 }

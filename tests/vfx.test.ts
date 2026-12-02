@@ -20,6 +20,16 @@ import {
   vfxPlaying,
   MAX_LAYERS,
   MAX_PARTICLES,
+  MAX_MOTION_SECONDS,
+  MAX_SIZE,
+  MAX_SPEED,
+  clashTokens,
+  cleanImageUrl,
+  GAIN_MS,
+  heldStill,
+  loopSeconds,
+  motionRepeats,
+  onceMs,
   MAX_VFX_PER_TOKEN,
   moveLayer,
   newLayer,
@@ -155,8 +165,8 @@ test("cleaning keeps a VFX small: known fields, numbers in range, limits on laye
   assert.equal(d.layers.filter((l) => l.type === "motion").length, 1);
   const p = d.layers[0];
   assert.equal(p.color, "#ff8a3d");
-  assert.equal(p.size, 3);
-  assert.equal(p.speed, 0.25);
+  assert.equal(p.size, MAX_SIZE);
+  assert.equal(p.speed, 0);
   assert.equal(p.opacity, 1);
   assert.equal(p.count, MAX_PARTICLES);
   assert.equal(p.flow, "rise");
@@ -194,9 +204,9 @@ test("duplicating makes an unlinked copy with its own layer ids; moving layers c
   assert.equal(moveLayer(d, d.layers[0].id, -1), d);
 });
 
-test("a VFX plays in one of four ways; anything else saved reads as 'the whole time'", () => {
-  assert.deepEqual(PLAY_OPTIONS.map((p) => p.value), ["loop", "gain", "proc", "end"]);
-  for (const play of ["gain", "proc", "end"] as const) assert.equal(cleanVfx({ ...vfx("x", []), play }).play, play);
+test("a VFX plays in one of five ways; anything else saved reads as 'the whole time'", () => {
+  assert.deepEqual(PLAY_OPTIONS.map((p) => p.value), ["loop", "gain", "proc", "end", "clash"]);
+  for (const play of ["gain", "proc", "end", "clash"] as const) assert.equal(cleanVfx({ ...vfx("x", []), play }).play, play);
   assert.equal(cleanVfx({ ...vfx("x", []), play: "sometimes" }).play, "loop");
 });
 
@@ -285,4 +295,95 @@ test("players aren't told an Effect went off on a character whose Effects the GM
   s.endTurn();
   assert.ok(s.table.combat!.procs!.some((p) => p.tokenId === "rat"), "the GM's screen gets it");
   assert.ok(!tableForPlayers(s.table).combat!.procs!.some((p) => p.tokenId === "rat"));
+});
+
+// ---- Editor upgrades: wider ranges, image particles, motion duration, clash start, preview background ----
+
+test("sliders reach their real minimums and go much higher, and old VFX keep their numbers", () => {
+  const l = (extra: object) => cleanVfx({ layers: [{ type: "aura", ...extra }] }).layers[0];
+  assert.equal(l({ size: 0 }).size, 0);
+  assert.equal(l({ speed: 0 }).speed, 0);
+  assert.equal(l({ opacity: 0 }).opacity, 0);
+  assert.equal(l({ size: 8 }).size, 8);
+  assert.equal(l({ speed: 9.5 }).speed, 9.5);
+  assert.equal(l({ size: 1000, speed: 1000, opacity: 7 }).size, MAX_SIZE);
+  assert.equal(l({ speed: 1000 }).speed, MAX_SPEED);
+  assert.equal(l({ opacity: 7 }).opacity, 1);
+  assert.ok(MAX_SIZE >= 10 && MAX_SPEED >= 10 && MAX_PARTICLES >= 48);
+  assert.equal(cleanVfx({ layers: [{ type: "particles", count: 50 }] }).layers[0].count, 50);
+  assert.equal(cleanVfx({ layers: [{ type: "particles", count: 0 }] }).layers[0].count, 1);
+  // Everything saved under the old ranges reads back the same.
+  for (const t of VFX_TEMPLATES) {
+    const d = t.make();
+    assert.deepEqual(
+      cleanVfx(d).layers.map((x) => [x.size, x.speed, x.opacity, x.count]),
+      d.layers.map((x) => [x.size, x.speed, x.opacity, x.count]),
+      t.name,
+    );
+  }
+});
+
+test("speed 0 holds a layer still instead of dividing by zero", () => {
+  const still = { type: "aura" as const, speed: 0 };
+  assert.equal(heldStill(still), true);
+  assert.equal(heldStill({ speed: 0.05 }), false);
+  assert.ok(Number.isFinite(loopSeconds(still)) && loopSeconds(still) > 0);
+  assert.ok(loopSeconds({ type: "aura", speed: 10 }) < loopSeconds({ type: "aura", speed: 1 }));
+  // A still layer doesn't stretch how long a one-time VFX stays on.
+  assert.equal(onceMs({ layers: [newLayer("aura"), { ...newLayer("tint"), speed: 0 }] }), GAIN_MS);
+});
+
+test("particles can show an uploaded image; without a usable link they fall back to dots", () => {
+  const url = "https://firebasestorage.googleapis.com/v0/b/x/o/games%2Fg%2Fassets%2Fvfx%2Fa.webp?alt=media&token=t";
+  const p = cleanVfx({ layers: [{ type: "particles", shape: "image", image: url, glyph: "x" }] }).layers[0];
+  assert.equal(p.shape, "image");
+  assert.equal(p.image, url);
+  assert.ok(!("glyph" in p));
+  for (const bad of [undefined, "", "http://x.test/a.png", "javascript:alert(1)", 'https://x.test/a.png") , url("https://evil', "https://x.test/a b.png", "https://x.test/" + "a".repeat(2001)]) {
+    assert.equal(cleanImageUrl(bad), undefined, String(bad));
+    const d = cleanVfx({ layers: [{ type: "particles", shape: "image", image: bad }] }).layers[0];
+    assert.equal(d.shape, "dot");
+    assert.ok(!("image" in d));
+  }
+  // Only image particles keep a picture.
+  assert.ok(!("image" in cleanVfx({ layers: [{ type: "particles", shape: "star", image: url }] }).layers[0]));
+  assert.ok(!("image" in cleanVfx({ layers: [{ type: "aura", image: url }] }).layers[0]));
+});
+
+test("motion can be set to move for a while, then hold still", () => {
+  const m = (extra: object) => cleanVfx({ layers: [{ type: "motion", ...extra }] }).layers[0];
+  assert.ok(!("duration" in m({})), "no duration: the whole time, as before");
+  assert.ok(!("duration" in m({ duration: 0 })));
+  assert.equal(m({ duration: 2.5 }).duration, 2.5);
+  assert.equal(m({ duration: 999 }).duration, MAX_MOTION_SECONDS);
+  assert.equal(m({ duration: 0.01 }).duration, 0.1);
+  assert.ok(!("duration" in cleanVfx({ layers: [{ type: "aura", duration: 3 }] }).layers[0]));
+
+  const shake = { ...newLayer("motion"), speed: 1 };
+  // Without a duration: forever while on, a burst's worth when played once (as before).
+  assert.equal(motionRepeats(shake, false), "infinite");
+  assert.equal(motionRepeats(shake, true), Math.round(GAIN_MS / 1000 / loopSeconds(shake)));
+  // With one: as many shakes as fit, whether looping or once.
+  const timed = { ...shake, duration: 3.6 };
+  assert.equal(motionRepeats(timed, false), Math.round(3.6 / loopSeconds(shake)));
+  assert.equal(motionRepeats(timed, true), Math.round(3.6 / loopSeconds(shake)));
+  assert.equal(motionRepeats({ ...shake, duration: 0.1 }, false), 1);
+  // A one-time VFX stays on at least as long as its motion moves.
+  assert.equal(onceMs({ layers: [newLayer("aura"), timed] }), 3600);
+  assert.equal(onceMs({ layers: [newLayer("aura")] }), GAIN_MS);
+});
+
+test("'When a clash starts' VFX play on everyone in the clash who has the status effect", () => {
+  assert.deepEqual(clashTokens({ a: "roland", b: "rat" }), ["roland", "rat"]);
+  assert.deepEqual(clashTokens({ a: "roland", b: "rat", targets: ["rat", "rat2"] }), ["roland", "rat", "rat2"]);
+  assert.deepEqual(clashTokens({ a: "roland", b: "" }), ["roland"]);
+  const byStatus = vfxByStatus({
+    flash: vfx("Flash", ["preset:charge"], { play: "clash" }),
+    hum: vfx("Hum", ["preset:charge"]),
+  });
+  // Only on its moment: not while the Effect is just on.
+  assert.deepEqual(tokenVfx([fx("preset:charge", 2)], byStatus).map((v) => v.id), ["hum"]);
+  const stacks = new Map([["preset:charge", 4]]);
+  assert.deepEqual(vfxPlaying(stacks.keys(), byStatus, "clash", stacks).map((v) => [v.id, v.stacks]), [["flash", 4]]);
+  assert.deepEqual(vfxPlaying([], byStatus, "clash"), []);
 });

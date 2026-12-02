@@ -33,6 +33,19 @@ export function isSecret(t: Pick<Token, "side" | "secret"> | undefined, part: Sh
   return t.secret?.[part] ?? SHEET_PARTS.find((p) => p.key === part)!.hiddenByDefault;
 }
 
+/**
+ * Whether players can see this part: what the GM ticks under "Shown to players". The opposite of
+ * `isSecret`, so characters and copies saved before keep showing exactly what they showed.
+ */
+export function isShown(t: Pick<Token, "side" | "secret"> | undefined, part: SheetPart): boolean {
+  return !isSecret(t, part);
+}
+
+/** The secrets after the GM ticks (shown) or unticks a part under "Shown to players". */
+export function showPart(secret: SheetSecrets | undefined, part: SheetPart, shown: boolean): SheetSecrets {
+  return { ...secret, [part]: !shown };
+}
+
 /** Whether this copy of a character had the part taken out (players' copies of the GM's characters). */
 export function withheld(t: Pick<Token, "side" | "secret" | "concealed"> | undefined, part: SheetPart): boolean {
   return !!t?.concealed && isSecret(t, part);

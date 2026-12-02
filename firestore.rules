@@ -100,7 +100,7 @@ service cloud.firestore {
       allow create, update: if signedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(["displayName", "email", "theme"])
         && validName(request.resource.data.displayName)
-        && request.resource.data.get("theme", "classic") in ["classic", "library", "reception", "facility", "limbus", "backstreets"];
+        && request.resource.data.get("theme", "classic") in ["classic", "library", "reception", "facility", "limbus", "backstreets", "daylight"];
     }
 
     match /games/{gameId} {
@@ -242,7 +242,7 @@ service cloud.firestore {
           && request.resource.data.name is string && request.resource.data.name.size() <= 60
           && request.resource.data.layers is list && request.resource.data.layers.size() <= 6
           && request.resource.data.statuses is list && request.resource.data.statuses.size() <= 40
-          && request.resource.data.play in ["loop", "gain", "proc", "end"];
+          && request.resource.data.play in ["loop", "gain", "proc", "end", "clash"];
       }
 
       // Enemy templates: only the GM sees or edits them.
@@ -276,6 +276,15 @@ service cloud.firestore {
 
       match /gm/meta {
         allow read: if isGm(gameId);
+      }
+
+      // Folders for the GM's characters (shared/npcFolders.ts): only the GM sees or edits them.
+      match /gm/npcFolders {
+        allow read: if isGm(gameId);
+        allow write: if isGm(gameId)
+          && request.resource.data.keys().hasOnly(["folders"])
+          && request.resource.data.folders is map
+          && request.resource.data.folders.size() <= 100;
       }
 
       match /gm/notes {

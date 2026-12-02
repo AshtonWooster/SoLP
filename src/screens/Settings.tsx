@@ -17,6 +17,7 @@ import {
 } from "../../shared/formulas.ts";
 import { pendingCount } from "../../shared/permissions.ts";
 import {
+  ammoSwitchedFromInventory,
   effectsClearAfterCombat,
   endOfCombatRecoveryOn,
   knockOutRulesOn,
@@ -549,6 +550,20 @@ export function Settings() {
               }
             }}
           />
+          {rangedPagesUseAmmo(g) && (
+            <Toggle
+              label="Switch Ammo from the inventory"
+              hint="On: players switch which Ammo they fire by clicking it in their inventory, and their Ranged Pages fire it without asking each time (their first Ammo until they switch, or once the one they picked runs out). Off: players pick the Ammo every time they fire a Ranged Page."
+              on={ammoSwitchedFromInventory(g)}
+              onChange={async (on) => {
+                try {
+                  await updateDoc(ref, { "settings.ammoFromInventory": on });
+                } catch (err) {
+                  setMessage({ at: "ranged", text: friendlyError(err) });
+                }
+              }}
+            />
+          )}
           {message?.at === "ranged" && <p className="muted settings-note" role="status">{message.text}</p>}
         </section>
 
