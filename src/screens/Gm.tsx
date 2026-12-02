@@ -42,6 +42,7 @@ import { GmClocksMenu } from "../components/clocks/Clocks.tsx";
 import { playersCanHearMusic, playersCanSeeCalendar } from "../../shared/types.ts";
 import { GmScenesMenu } from "../components/scenes/Scenes.tsx";
 import { GmSoundMenu, SoundPlayer } from "../components/sound/SoundParts.tsx";
+import { GmSessionMenu } from "../components/sessions/Sessions.tsx";
 
 /** The GM's laptop: runs the table and can override anything. */
 export function Gm() {
@@ -353,6 +354,16 @@ export function Gm() {
                   phonesOn={playersCanHearMusic(game.data)}
                   settingsHref={`/games/${id}/settings`}
                   here={{ on: hearHere, set: setHear }}
+                />
+              )}
+            </ToolbarMenu>
+            <ToolbarMenu title="End the session" label="Session" wide>
+              {() => (
+                <GmSessionMenu
+                  gameId={id}
+                  game={game.data!}
+                  soFar={() => host?.sessionSoFar() ?? { lines: table.log, attended: [], popups: table.popups ?? [] }}
+                  onEnded={() => host?.startNextSession()}
                 />
               )}
             </ToolbarMenu>

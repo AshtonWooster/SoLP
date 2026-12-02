@@ -1009,3 +1009,104 @@ test("Players can open the rules reference is a Game setting only the GM changes
   await assertFails(updateDoc(doc(as("p1"), "games", GAME), { "settings.playersSeeCalendar": true }));
   await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { "settings.playersSeeCalendar": true }));
 });
+
+// ---- Sessions and recaps (shared/sessions.ts) ----
+
+const FRI = Date.UTC(2026, 11, 4, 19, 0);
+const planned = (over: Record<string, unknown> = {}) => ({
+  title: "Session 5",
+  options: [{ id: "a", at: FRI }, { id: "b", at: FRI + 86_400_000 }],
+  rsvps: {},
+  status: "planned",
+  createdAt: 1,
+  updatedAt: 1,
+  ...over,
+});
+const sessionDoc = (who: string, id = "s1") => doc(as(who), "games", GAME, "sessions", id);
+const setSetting = (key: string, on: boolean) =>
+  env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "games", GAME), { [`settings.${key}`]: on }));
+const addP2 = () =>
+  env.withSecurityRulesDisabled((ctx) =>
+    updateDoc(doc(ctx.firestore(), "games", GAME), { memberIds: ["gm", "p1", "p2"], "members.p2": { displayName: "P2", role: "player" } }),
+  );
+
+test("sessions: the GM plans them; players see none while the schedule setting is off (the default)", async () => {
+  await assertSucceeds(setDoc(sessionDoc("gm"), planned()));
+  await assertFails(setDoc(sessionDoc("p1", "s2"), planned()), "players can't plan sessions");
+  await assertFails(getDoc(sessionDoc("p1")));
+  await assertFails(getDocs(collection(as("p1"), "games", GAME, "sessions")));
+  await assertFails(updateDoc(sessionDoc("p1"), { "rsvps.p1": { a: "yes" } }), "no answering a hidden schedule");
+  // Checked for shape.
+  await assertFails(setDoc(sessionDoc("gm", "s3"), planned({ status: "lost" })));
+  await assertFails(setDoc(sessionDoc("gm", "s3"), planned({ options: [1, 2, 3, 4, 5] })));
+  await assertFails(setDoc(sessionDoc("gm", "s3"), planned({ secret: true })));
+});
+
+test("sessions: with the schedule on, only members RSVP, and only to their own answers", async () => {
+  await assertSucceeds(setDoc(sessionDoc("gm"), planned()));
+  await setSetting("playersSeeSchedule", true);
+  await addP2();
+  await assertSucceeds(getDocs(collection(as("p1"), "games", GAME, "sessions")));
+  await assertSucceeds(updateDoc(sessionDoc("p1"), { "rsvps.p1": { a: "yes", b: "maybe" } }));
+  await assertSucceeds(updateDoc(sessionDoc("p2"), { "rsvps.p2": { a: "no" } }));
+  await assertFails(updateDoc(sessionDoc("p1"), { "rsvps.p2": { a: "yes" } }), "someone else's answer");
+  await assertFails(updateDoc(sessionDoc("p1"), { "rsvps.p1": { a: "definitely" } }));
+  await assertFails(updateDoc(sessionDoc("p1"), { title: "Mine now" }));
+  await assertFails(updateDoc(sessionDoc("p1"), { chosen: "a" }), "only the GM picks the time");
+  await assertFails(getDoc(sessionDoc("stranger")));
+  await assertFails(updateDoc(sessionDoc("stranger"), { "rsvps.stranger": { a: "yes" } }), "only members RSVP");
+  // A played session's answers are settled.
+  await assertSucceeds(updateDoc(sessionDoc("gm"), { status: "played", endedAt: 5, attended: ["p1"], logLines: 3 }));
+  await assertFails(updateDoc(sessionDoc("p1"), { "rsvps.p1": { a: "no" } }));
+  // A kicked player loses access.
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "games", GAME), { memberIds: ["gm", "p1"], "members.p2": deleteField() }));
+  await assertFails(getDoc(sessionDoc("p2")));
+});
+
+test("sessions: the next session on the game doc is the GM's to set, and checked; gm/schedule is the GM's alone", async () => {
+  const next = { id: "s1", title: "Session 5", at: FRI, proposed: true, options: 2 };
+  await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { nextSession: next }));
+  await assertFails(updateDoc(doc(as("gm"), "games", GAME), { nextSession: { ...next, extra: 1 } }));
+  await assertFails(updateDoc(doc(as("p1"), "games", GAME), { nextSession: { ...next, title: "Mine" } }));
+  await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { nextSession: deleteField() }));
+  await assertSucceeds(setDoc(doc(as("gm"), "games", GAME, "gm", "schedule"), { nextSession: next }));
+  await assertFails(getDoc(doc(as("p1"), "games", GAME, "gm", "schedule")));
+  await assertFails(setDoc(doc(as("p1"), "games", GAME, "gm", "schedule"), { nextSession: next }));
+});
+
+const recapEntry = (over: Record<string, unknown> = {}) => ({
+  kind: "doc", name: "Session 5 recap (4 Dec)", visibility: "gm", sharedWith: [], body: "Notes", recap: true, sessionId: "s1", createdAt: 1, updatedAt: 1, ...over,
+});
+
+test("recaps: players read a recap only once it's shared with everyone and the recap setting is on", async () => {
+  await assertSucceeds(setDoc(libDoc("gm", "r1"), recapEntry()));
+  await assertSucceeds(setDoc(libDoc("gm", "r2"), recapEntry({ visibility: "all" })));
+  await assertSucceeds(setDoc(libDoc("gm", "lore"), recapEntry({ recap: false, sessionId: "", visibility: "all", name: "Lore" })));
+  await assertFails(setDoc(libDoc("gm", "bad"), recapEntry({ kind: "image" })), "only documents are recaps");
+  await assertFails(getDoc(libDoc("p1", "r2")), "setting off");
+  await setSetting("playersReadRecaps", true);
+  await assertSucceeds(getDoc(libDoc("p1", "r2")));
+  await assertFails(getDoc(libDoc("p1", "r1")), "not shared yet");
+  await assertFails(getDoc(libDoc("p1", "lore")), "the rest of the library stays closed");
+  await assertSucceeds(getDocs(query(collection(as("p1"), "games", GAME, "library"), where("recap", "==", true), where("visibility", "==", "all"))));
+  await assertFails(getDoc(libDoc("stranger", "r2")));
+  await assertFails(updateDoc(libDoc("p1", "r2"), { body: "edited" }));
+});
+
+test("Show the session schedule and Players can read session recaps are Game settings only the GM changes", async () => {
+  for (const key of ["playersSeeSchedule", "playersReadRecaps"]) {
+    await assertFails(updateDoc(doc(as("p1"), "games", GAME), { [`settings.${key}`]: true }));
+    await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { [`settings.${key}`]: true }));
+  }
+});
+
+test("storage: the GM saves a session's log as JSON; members read it", async () => {
+  const st = (uid: string) => env.authenticatedContext(uid).storage();
+  const json = new TextEncoder().encode(JSON.stringify({ lines: ["a"] }));
+  const path = `games/${GAME}/sessions/s1/log.json`;
+  await assertFails(uploadBytes(ref(st("p1"), path), json, { contentType: "application/json" }));
+  await assertFails(uploadBytes(ref(st("gm"), path), json, { contentType: "image/png" }));
+  await assertSucceeds(uploadBytes(ref(st("gm"), path), json, { contentType: "application/json" }));
+  await assertSucceeds(getBytes(ref(st("p1"), path)));
+  await assertFails(getBytes(ref(st("stranger"), path)));
+});

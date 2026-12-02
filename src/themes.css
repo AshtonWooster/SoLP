@@ -525,3 +525,5 @@
 :where(:root[data-theme="daylight"]) .enc-deadly { color: #b3261e; }
 :where(:root[data-theme="daylight"]) .enc-warn { color: #9a5b00; }
 :where(:root[data-theme="daylight"]) .scene-warnings { color: #9a5b00; }
+/* Accent fills are a deep amber in Daylight: white text reads on them. */
+:where(:root[data-theme="daylight"]) :is(button.go, .session-reminder, .rsvp button.on.rsvp-maybe, .rsvp button.on.rsvp-yes) { color: #fff; }

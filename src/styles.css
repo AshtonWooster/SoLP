@@ -95,6 +95,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .dashboard-actions { display: flex; flex-direction: column; gap: 16px; }
 @media (max-width: 720px) { .dashboard { grid-template-columns: 1fr; } }
 .game-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.game-card .next-session { grid-column: 1 / -1; }
 .game-card { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; color: var(--text); text-decoration: none; }
 .game-card:hover { border-color: var(--accent); }
 /* A game with an image: it fills the box, faded toward the text so the name stays readable. */
@@ -2145,3 +2146,42 @@ button.lib-entry-link { color: var(--accent); }
 .scene-editor .row { gap: 0.4rem 1rem; align-items: center; }
 .scene-clocks { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; border: 0; padding: 0; margin: 0; }
 .scene-clocks legend { padding: 0; margin-bottom: 0.2rem; }
+
+/* ---- Sessions between sessions (src/components/sessions/Sessions.tsx) ---- */
+button.go { background: var(--accent); color: #1a1408; border-color: var(--accent); font-weight: 700; }
+button.go:hover { filter: brightness(1.08); }
+.sessions-panel { display: flex; flex-direction: column; gap: 10px; }
+.sessions-panel h2 { margin: 0; font-size: 1.15rem; }
+.sessions-panel h3 { margin: 6px 0 0; font-size: 0.95rem; color: var(--muted); }
+.session-banner { margin: 0; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
+.session-list { display: flex; flex-direction: column; gap: 8px; }
+.session-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; background: var(--bg); }
+.session-card.played { opacity: 0.92; }
+.session-card p { margin: 0; }
+.session-options { display: flex; flex-direction: column; gap: 6px; }
+.session-option { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; }
+.session-when { font-weight: 600; display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.session-tally { grid-column: 1; }
+.session-option .rsvp, .session-option > button { grid-column: 2; grid-row: 1 / span 2; }
+.rsvp { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.rsvp button { border: none; border-radius: 0; padding: 0.35rem 0.7rem; background: var(--panel); }
+.rsvp button + button { border-left: 1px solid var(--line); }
+.rsvp button.on.rsvp-yes { background: var(--ok); color: #0c1a0d; font-weight: 700; }
+.rsvp button.on.rsvp-maybe { background: var(--accent); color: #1a1408; font-weight: 700; }
+.rsvp button.on.rsvp-no { background: var(--hp); color: #fff; font-weight: 700; }
+.plan-session { border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; }
+.plan-session .grow, .end-session .grow { flex: 1; }
+.stack label.row { flex-direction: row; align-items: center; color: var(--text); }
+.stack label.row input { width: auto; flex: none; }
+.end-session { min-width: min(360px, 80vw); }
+.end-session h3 { margin: 0; }
+.end-session fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 0; }
+.end-session legend { color: var(--muted); font-size: 0.9rem; padding: 0 4px; }
+.session-log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; display: flex; flex-direction: column; gap: 2px; white-space: pre-wrap; }
+.next-session { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; }
+.next-session-when { color: var(--text); }
+.session-reminder { align-self: flex-start; font-size: 0.8rem; font-weight: 700; padding: 0.15rem 0.55rem; border-radius: 999px; background: var(--accent); color: #1a1408; }
+@media (max-width: 520px) {
+  .session-option { grid-template-columns: 1fr; }
+  .session-option .rsvp, .session-option > button { grid-column: 1; grid-row: auto; justify-self: start; }
+}

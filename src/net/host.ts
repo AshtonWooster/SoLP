@@ -35,6 +35,7 @@ import { sharedWithPlayer, type LibraryEntry } from "../../shared/library.ts";
 import { playersCanRollTables, playersCanSeeCalendar, playersCanSeeDifficulty, playersCanHearMusic, effectsClearAfterCombat, endOfCombatRecoveryOn, knockOutRulesOn, playersCanStoryRoll, rangedPagesUseAmmo, weaponPropertiesOn, ammoSwitchedFromInventory } from "../../shared/types.ts";
 import { gameStatFormulas } from "../../shared/formulas.ts";
 import { clearLog, logClearedAt, logClearRequested } from "../../shared/clearLog.ts";
+import { sessionLog, startNewLog } from "../../shared/core.ts";
 import { autosaveWrites, loadedNotes, type LastSaved } from "../../shared/autosave.ts";
 import { proficiencyPages } from "../../shared/proficiencies.ts";
 import { auxiliaryDeck, cleanDeck, equipmentPages, linkedEffects, linkInventory, maxResources, useItemIn, withWeaponRanges } from "../../shared/ruleset.ts";
@@ -47,6 +48,7 @@ import type {
   SignalDoc,
   TableAction,
   TableState,
+  GmPopup,
   View,
 } from "../../shared/types.ts";
 import { db } from "../firebase.ts";
@@ -91,6 +93,8 @@ export class Host {
   private listeners = new Set<(s: HostSnapshot) => void>();
   /** The last Clear log stamp this host acted on (the saved table it loads is already cleared). */
   private logClearSeen: number;
+  /** Players who opened their table view since the session started (in this tab), for the recap. */
+  private seen = new Set<string>();
   /** Random tables read for players' rolls, briefly, so a run of rolls reads each table once. */
   private tableCache = new Map<string, { at: number; entry?: LibraryEntry }>();
 
@@ -205,6 +209,25 @@ export class Host {
   /** Applies an action made on the GM screen itself. Throws ActionError if not allowed. */
   act(action: TableAction) {
     this.apply(action, this.me);
+  }
+
+  /**
+   * This session so far, for ending it (shared/sessions.ts): every line logged (also ones older than
+   * the 150 the table keeps, while this tab has hosted), the players who joined, and the GM's popups.
+   */
+  sessionSoFar(): { lines: string[]; attended: string[]; popups: GmPopup[] } {
+    if (!this.table) return { lines: [], attended: [], popups: [] };
+    const online = [...this.peers].filter((p) => p.view === "play").map((p) => p.actor.uid);
+    return { lines: sessionLog(this.table), attended: [...new Set([...this.seen, ...online])], popups: this.table.popups ?? [] };
+  }
+
+  /** The GM ended the session and its log is saved: the next one starts with an empty log. */
+  startNextSession() {
+    this.seen.clear();
+    if (this.table && startNewLog(this.table)) {
+      this.changed();
+      this.publish();
+    }
   }
 
   /** Saves and stops hosting; connected devices see the table close. */
@@ -329,6 +352,7 @@ export class Host {
       return this.refuse(peer, "You're the GM of this game. Use the GM screen.");
     }
     peer.view = view;
+    if (peer.actor.role === "player") this.seen.add(peer.actor.uid);
     // A player's first visit gives them a token, built from their character if they have one.
     if (view === "play" && this.table && seatPlayer(this.table, peer.actor, this.profileOf(peer.actor.uid))) {
       this.changed();
