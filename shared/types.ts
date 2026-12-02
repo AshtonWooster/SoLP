@@ -89,6 +89,11 @@ export interface GameSettings {
    */
   playersSeeQuests?: boolean;
   /**
+   * Players get a Rules button on their phone with the ruleset's quick reference, and the keywords in
+   * their Pages and Effects link to it (shared/rulesRef.ts). Off unless the GM turns it on.
+   */
+  playersOpenRules?: boolean;
+  /**
    * Players' new and changed items in the item library go straight into use. Off unless the GM turns
    * it on: then each waits for the GM's approval.
    */
@@ -175,6 +180,10 @@ export function playersCanSeeReputation(game: GameDoc | undefined): boolean {
 
 export function playersCanSeeQuests(game: GameDoc | undefined): boolean {
   return game?.settings?.playersSeeQuests === true;
+}
+
+export function playersCanOpenRules(game: GameDoc | undefined): boolean {
+  return game?.settings?.playersOpenRules === true;
 }
 
 /** Players can add and edit shared notes: needs the library open to players too. */

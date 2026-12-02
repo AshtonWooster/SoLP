@@ -5,8 +5,9 @@ import type { Character, InventoryItem, ItemTemplate, Page } from "../../shared/
 import { activeToken, canRecoverFromPanic, canRevive, revivable, validTargets } from "../../shared/engine.ts";
 import { blankCharacter, linkInventory, loadedAmmo, moveCost, pageRange, PANIC_TYPES, PANIC_UPKEEPS, STAGGER_UPKEEPS, STAGGERED_RESISTANCE, asMeleeWithoutAmmo, isAmmo, isMassAttack, PRIMARY_STATS, SECONDARY_STATS, STORY_DIE, useItemIn } from "../../shared/ruleset.ts";
 import { partsNeedingApproval, proposeEdits, withProposals } from "../../shared/permissions.ts";
-import { ammoSwitchedFromInventory, playersCanSeeQuests, playersCanStoryRoll, rangedPagesUseAmmo, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
+import { ammoSwitchedFromInventory, playersCanOpenRules, playersCanSeeQuests, playersCanStoryRoll, rangedPagesUseAmmo, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
 import { QuestLog, usePlayerQuests } from "../components/quests/QuestParts.tsx";
+import { RulesButton, RulesProvider } from "../components/rules/RulesRef.tsx";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { PHASE_LABELS } from "../components/ActionPanel.tsx";
 import { ConnectionBadge } from "../components/Status.tsx";
@@ -76,6 +77,8 @@ export function Play() {
   // "Players can see the quest log" (Game settings): a Quests button with what the GM shares.
   const questsOn = playersCanSeeQuests(gameDoc.data);
   const playerQuests = usePlayerQuests(id, user?.id, questsOn);
+  // "Players can open the rules reference" (Game settings): a Rules button, and keyword links on Pages and Effects.
+  const rulesOn = playersCanOpenRules(gameDoc.data);
 
   // UI state lives here, so opening panels and popups never resets it.
   const [panel, setPanel] = useState<PanelKey | null>(null);
@@ -273,6 +276,7 @@ export function Play() {
   };
 
   return (
+    <RulesProvider enabled={rulesOn} effects={effectLibrary} shell="overlay">
     <main className="player-screen">
       {/* ---- Top: who you are, resources, actions ---- */}
       <section className="player-top">
@@ -305,6 +309,7 @@ export function Play() {
               Quests
             </button>
           )}
+          <RulesButton />
         </div>
       </section>
       {/* Effects on you: tap an icon for what it does. Always one row tall, so nothing under it moves. */}
@@ -662,5 +667,6 @@ export function Play() {
         />
       )}
     </main>
+    </RulesProvider>
   );
 }
