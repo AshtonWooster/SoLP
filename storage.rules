@@ -32,6 +32,17 @@ service firebase.storage {
                 && request.resource.size < 25 * 1024 * 1024));
     }
 
+    // Pictures players add to shared party notes (shared/library.ts), each in their own folder, while
+    // "Players can add and edit shared notes" is on. Resized in the browser first, like the GM's.
+    match /games/{gameId}/party/{uid}/{file} {
+      allow read: if request.auth != null && request.auth.uid in game(gameId).memberIds;
+      allow write: if request.auth != null && request.auth.uid == uid
+        && request.auth.uid in game(gameId).memberIds
+        && game(gameId).get("settings", {}).get("playersReadLibrary", false) == true
+        && game(gameId).get("settings", {}).get("playersEditLibrary", false) == true
+        && (request.resource == null || (request.resource.size < 5 * 1024 * 1024 && isImage()));
+    }
+
     match /games/{gameId}/assets/{path=**} {
       allow read: if request.auth != null && request.auth.uid in game(gameId).memberIds;
       allow write: if request.auth != null && game(gameId).gmId == request.auth.uid

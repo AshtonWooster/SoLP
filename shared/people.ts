@@ -143,6 +143,11 @@ export function cleanGmDoc(raw: unknown): LibraryGmDoc {
   };
 }
 
+/** A GM half for a person a player made (shared party notes): the card they wrote, all of it shown. */
+export function halfFromCard(card: PublicCard): LibraryGmDoc {
+  return { profile: cleanProfile(card), reveal: Object.fromEntries(PERSON_PARTS.map((p) => [p.key, true])), notes: "" };
+}
+
 // ---- Reputation ----
 
 export function clampRep(n: unknown): number {

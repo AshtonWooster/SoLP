@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import type { Character } from "../../shared/character.ts";
-import { backlinks, folderPath, LIBRARY_KINDS, type LibraryKind, parentOf, searchLibrary, STARTER_FOLDERS } from "../../shared/library.ts";
+import { backlinks, folderPath, LIBRARY_KINDS, type LibraryKind, PARTY_KINDS, parentOf, partyCanEdit, searchLibrary, STARTER_FOLDERS } from "../../shared/library.ts";
 import { ASSET_TYPES, type AssetType } from "../../shared/libraryAssets.ts";
 import { playerList } from "../../shared/players.ts";
-import { type GameDoc, playersCanReadLibrary, playersCanSeeReputation } from "../../shared/types.ts";
+import { type GameDoc, playersCanEditLibrary, playersCanReadLibrary, playersCanSeeQuests, playersCanSeeReputation } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import {
   createEntry,
@@ -22,6 +22,7 @@ import {
 } from "../components/library/LibraryParts.tsx";
 import { AssetList, AssetPreview, useAssetRows } from "../components/library/AssetParts.tsx";
 import { PeopleBoard } from "../components/library/PeopleParts.tsx";
+import { createQuest, QuestEditor, QuestList, QuestLog, useGmQuests, usePlayerQuests } from "../components/quests/QuestParts.tsx";
 import { TopBar } from "../components/TopBar.tsx";
 import { friendlyError } from "../firebase.ts";
 
@@ -49,6 +50,11 @@ export function Library() {
     );
   }
   return isGm ? <GmLibrary gameId={id} game={game.data} /> : <PlayerLibrary gameId={id} game={game.data} uid={user.id} />;
+}
+
+/** Everyone in the game by uid, for "Added by …": their display names. */
+function memberNames(game: GameDoc): Record<string, string> {
+  return Object.fromEntries(Object.entries(game.members ?? {}).map(([uid, m]) => [uid, m.displayName]));
 }
 
 function Header({ gameId, game, children }: { gameId: string; game: GameDoc; children?: React.ReactNode }) {
@@ -147,7 +153,9 @@ function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
         </Header>
 
         <SectionTabs section={section} onPick={setSection} />
-        {section === "people" ? (
+        {section === "quests" ? (
+          <QuestStudio gameId={gameId} entries={entries} players={players} />
+        ) : section === "people" ? (
           <PeopleBoard gameId={gameId} entries={entries} gm onOpen={(i) => reveal(i)} />
         ) : section !== "files" ? (
           <AssetStudio gameId={gameId} type={section} />
@@ -257,6 +265,7 @@ function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
                   entry={entry}
                   entries={entries}
                   players={players}
+                  nameOf={{ ...memberNames(game), ...names }}
                   onOpen={(i) => reveal(i)}
                   onDeleted={() => select(undefined)}
                 />
@@ -284,8 +293,9 @@ function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
   );
 }
 
-type LibrarySection = "files" | "people" | AssetType;
-const sectionOf = (v: string | null): LibrarySection => (v === "people" ? "people" : ASSET_TYPES.some((t) => t.key === v) ? (v as AssetType) : "files");
+type LibrarySection = "files" | "people" | "quests" | AssetType;
+const sectionOf = (v: string | null): LibrarySection =>
+  v === "people" || v === "quests" ? v : ASSET_TYPES.some((t) => t.key === v) ? (v as AssetType) : "files";
 
 /** Library files first, then each kind of asset the GM has made for the game. */
 function SectionTabs({ section, onPick }: { section: LibrarySection; onPick: (s: LibrarySection) => void }) {
@@ -297,12 +307,57 @@ function SectionTabs({ section, onPick }: { section: LibrarySection; onPick: (s:
       <button type="button" className={"chip" + (section === "people" ? " active" : "")} aria-current={section === "people" ? "page" : undefined} onClick={() => onPick("people")}>
         🏛 People & factions
       </button>
+      <button type="button" className={"chip" + (section === "quests" ? " active" : "")} aria-current={section === "quests" ? "page" : undefined} onClick={() => onPick("quests")}>
+        📜 Quests
+      </button>
       {ASSET_TYPES.map((t) => (
         <button key={t.key} type="button" className={"chip" + (section === t.key ? " active" : "")} aria-current={section === t.key ? "page" : undefined} onClick={() => onPick(t.key)}>
           {t.icon} {t.plural}
         </button>
       ))}
     </nav>
+  );
+}
+
+/** The GM's quests: a list on the left, the quest being written on the right. */
+function QuestStudio({ gameId, entries, players }: { gameId: string; entries: Entries; players: PlayerName[] }) {
+  const quests = useGmQuests(gameId);
+  const [params, setParams] = useSearchParams();
+  const picked = params.get("quest") ?? undefined;
+  const pick = (id?: string) => setParams(id ? { section: "quests", quest: id } : { section: "quests" }, { replace: true });
+  const [error, setError] = useState("");
+  const quest = picked ? quests?.[picked] : undefined;
+  return (
+    <div className="lib-studio">
+      <aside className="lib-side panel">
+        <div className="row wrap lib-actions">
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                pick(await createQuest(gameId));
+              } catch (err) {
+                setError(friendlyError(err));
+              }
+            }}
+          >
+            + Quest
+          </button>
+        </div>
+        {error && <p className="error small">{error}</p>}
+        {quests ? <QuestList quests={quests} selected={picked} onSelect={pick} /> : <p className="muted small">Loading…</p>}
+      </aside>
+      <section className="lib-main panel">
+        {quest && picked ? (
+          <QuestEditor key={picked} gameId={gameId} id={picked} saved={quest} entries={entries} players={players} onDeleted={() => pick(undefined)} onOpenEntry={(i) => setParams({ entry: i }, { replace: true })} />
+        ) : (
+          <div className="lib-welcome muted">
+            <p>Pick a quest on the left, or start a new one.</p>
+            <p className="small">Objectives can be hidden from players, clues stay hidden until you reveal them, and a reward pays out once from the Quests menu on the GM screen.</p>
+          </div>
+        )}
+      </section>
+    </div>
   );
 }
 
@@ -337,8 +392,22 @@ function PlayerLibrary({ gameId, game, uid }: { gameId: string; game: GameDoc; u
   const selected = params.get("entry") ?? undefined;
   const select = (entryId: string | undefined) => setParams(entryId ? { entry: entryId } : {}, { replace: true });
   const board = params.get("section") === "people";
+  const questTab = params.get("section") === "quests";
+  const questsOn = playersCanSeeQuests(game);
+  const playerQuests = usePlayerQuests(gameId, uid, questsOn);
   const [search, setSearch] = useState("");
   const showRep = playersCanSeeReputation(game);
+  const canEdit = playersCanEditLibrary(game);
+  const [busy, setBusy] = useState("");
+  const add = async (k: (typeof PARTY_KINDS)[number]) => {
+    setBusy(`Adding a ${k === "doc" ? "note" : k}…`);
+    try {
+      select(await createEntry(gameId, k, { now: Date.now(), visibility: "all", ...(k === "doc" ? { name: "Untitled note" } : {}) }));
+      setBusy("");
+    } catch (err) {
+      setBusy(friendlyError(err));
+    }
+  };
 
   const body = !on ? (
     <p className="muted">Your GM hasn't opened the library to players. Anything they show you arrives as a popup on your phone.</p>
@@ -346,23 +415,43 @@ function PlayerLibrary({ gameId, game, uid }: { gameId: string; game: GameDoc; u
     <p className="error">{error}</p>
   ) : !entries ? (
     <p className="muted">Loading…</p>
-  ) : !Object.keys(entries).length ? (
+  ) : !Object.keys(entries).length && !canEdit ? (
     <p className="muted">Nothing has been shared with you yet.</p>
   ) : (
     (() => {
       const list = searchLibrary(entries, search);
       const entry = selected ? entries[selected] : undefined;
       const hasPeople = Object.values(entries).some((e) => e.kind === "person" || e.kind === "faction");
-      const tabs = hasPeople && (
+      const tabs = (hasPeople || questsOn) && (
         <nav className="row wrap lib-sections" aria-label="Library sections">
-          <button type="button" className={"chip" + (!board ? " active" : "")} onClick={() => setParams({}, { replace: true })}>
+          <button type="button" className={"chip" + (!board && !questTab ? " active" : "")} onClick={() => setParams({}, { replace: true })}>
             📚 Everything
           </button>
-          <button type="button" className={"chip" + (board ? " active" : "")} onClick={() => setParams({ section: "people" }, { replace: true })}>
-            🏛 People & factions
-          </button>
+          {hasPeople && (
+            <button type="button" className={"chip" + (board ? " active" : "")} onClick={() => setParams({ section: "people" }, { replace: true })}>
+              🏛 People & factions
+            </button>
+          )}
+          {questsOn && (
+            <button type="button" className={"chip" + (questTab ? " active" : "")} onClick={() => setParams({ section: "quests" }, { replace: true })}>
+              📜 Quests
+            </button>
+          )}
         </nav>
       );
+      if (questTab && questsOn)
+        return (
+          <>
+            {tabs}
+            {playerQuests.error ? (
+              <p className="error">{playerQuests.error}</p>
+            ) : playerQuests.quests ? (
+              <QuestLog quests={playerQuests.quests} entries={entries} onOpenEntry={select} />
+            ) : (
+              <p className="muted">Loading…</p>
+            )}
+          </>
+        );
       if (board)
         return (
           <>
@@ -375,11 +464,48 @@ function PlayerLibrary({ gameId, game, uid }: { gameId: string; game: GameDoc; u
         {tabs}
         <div className="lib-studio">
           <aside className="lib-side panel">
+            {canEdit && (
+              <>
+                <div className="row wrap lib-actions">
+                  <button type="button" onClick={() => void add("doc")} disabled={!!busy}>
+                    + Note
+                  </button>
+                  <button type="button" onClick={() => void add("person")} disabled={!!busy}>
+                    + Person
+                  </button>
+                  <button type="button" onClick={() => void add("faction")} disabled={!!busy}>
+                    + Faction
+                  </button>
+                </div>
+                {busy && (
+                  <p className="muted small" role="status">
+                    {busy}
+                  </p>
+                )}
+              </>
+            )}
             <input type="search" className="lib-search" placeholder="Search" aria-label="Search the library" value={search} onChange={(e) => setSearch(e.target.value)} />
-            {list.length ? <EntryList list={list} entries={entries} selected={selected} onSelect={select} /> : <p className="muted small">Nothing matches.</p>}
+            {list.length ? (
+              <EntryList list={list} entries={entries} selected={selected} onSelect={select} />
+            ) : (
+              <p className="muted small">{Object.keys(entries).length ? "Nothing matches." : "No notes yet. Add the first one."}</p>
+            )}
           </aside>
           <section className="lib-main panel">
-            {entry ? (
+            {entry && selected && canEdit && partyCanEdit(entry) ? (
+              <EntryEditor
+                key={selected}
+                gameId={gameId}
+                id={selected}
+                entry={entry}
+                entries={entries}
+                players={[]}
+                nameOf={memberNames(game)}
+                player={uid}
+                onOpen={select}
+                onDeleted={() => select(undefined)}
+              />
+            ) : entry ? (
               <article className="lib-editor">
                 <h2>
                   <span aria-hidden>{KIND_ICON[entry.kind]}</span> {entry.name}
@@ -401,7 +527,11 @@ function PlayerLibrary({ gameId, game, uid }: { gameId: string; game: GameDoc; u
       <TopBar />
       <main className="lib-page">
         <Header gameId={gameId} game={game}>
-          <p className="muted">What your GM has shared with the party, or with you.</p>
+          <p className="muted">
+            {canEdit
+              ? "The party's shared notes: what your GM shares, and what anyone in the game adds. Everyone can edit notes, people and factions shared with the whole party."
+              : "What your GM has shared with the party, or with you."}
+          </p>
         </Header>
         {body}
       </main>

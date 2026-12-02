@@ -781,3 +781,163 @@ test("Players can see faction reputation is a Game setting only the GM changes",
   await assertFails(updateDoc(doc(as("p1"), "games", GAME), { "settings.playersSeeReputation": true }));
   await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { "settings.playersSeeReputation": true }));
 });
+
+// ---- Shared party notes ("Players can add and edit shared notes", shared/library.ts) ----
+
+/** Turns shared notes on, with a second player, p2, in the game. */
+const partyOn = () =>
+  env.withSecurityRulesDisabled((ctx) =>
+    updateDoc(doc(ctx.firestore(), "games", GAME), {
+      "settings.playersReadLibrary": true,
+      "settings.playersEditLibrary": true,
+      memberIds: ["gm", "p1", "p2"],
+      "members.p2": { displayName: "P2", role: "player" },
+    }),
+  );
+const note = (by: string, over: Record<string, unknown> = {}) => libEntry({ name: "Party note", visibility: "all", createdBy: by, editedBy: by, ...over });
+
+test("party notes: players can't add or edit anything while the setting is off (the default)", async () => {
+  await seedLibrary();
+  await libraryOn();
+  await assertFails(setDoc(libDoc("p1", "n1"), note("p1")));
+  await assertFails(updateDoc(libDoc("p1", "all"), { body: "Mine now", editedBy: "p1", updatedAt: 2 }));
+});
+
+test("party notes: with it on, a player adds a note, person or faction for everyone, signed as theirs", async () => {
+  await partyOn();
+  await assertSucceeds(setDoc(libDoc("p1", "n1"), note("p1")));
+  await assertSucceeds(setDoc(libDoc("p1", "n2"), note("p1", { kind: "person", card: { role: "Fixer" } })));
+  await assertSucceeds(setDoc(libDoc("p1", "n3"), note("p1", { kind: "faction", card: {} })));
+  await assertFails(setDoc(libDoc("p1", "x"), note("p2")), "signed as someone else");
+  await assertFails(setDoc(libDoc("p1", "x"), note("p1", { visibility: "gm" })), "notes are for the whole party");
+  await assertFails(setDoc(libDoc("p1", "x"), note("p1", { visibility: "some", sharedWith: ["p1"] })));
+  await assertFails(setDoc(libDoc("p1", "x"), note("p1", { kind: "folder", body: "" })), "folders are the GM's");
+  await assertFails(setDoc(libDoc("p1", "x"), note("p1", { parent: "lore" })), "they can't file into the GM's folders");
+  await assertFails(setDoc(libDoc("p1", "x"), note("p1", { kind: "pdf", url: "https://x/a.pdf" })), "no uploads");
+  await assertFails(setDoc(libDoc("stranger", "x"), note("stranger")), "only people in the game");
+  // Everyone reads it with the query their Library makes.
+  const all = await assertSucceeds(getDocs(query(collection(as("p2"), "games", GAME, "library"), where("visibility", "==", "all"))));
+  assert.deepEqual(all.docs.map((d) => d.id).sort(), ["n1", "n2", "n3"]);
+});
+
+test("party notes: anyone edits the name and description of what's shared with everyone; cards and deleting only their own", async () => {
+  await seedLibrary();
+  await partyOn();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "games", GAME, "library", "annsPerson"), note("p1", { kind: "person", card: { role: "Fixer" } }));
+    await setDoc(doc(ctx.firestore(), "games", GAME, "library", "gmPerson"), libEntry({ kind: "person", name: "Olivier", visibility: "all", card: { role: "Clerk" } }));
+  });
+  const edit = (who: string, id: string, patch: Record<string, unknown>) => updateDoc(libDoc(who, id), { editedBy: who, updatedAt: 2, ...patch });
+  await assertSucceeds(edit("p2", "all", { body: "Ben was here", name: "Map of the City (annotated)" }), "the GM's entry shared with everyone");
+  await assertSucceeds(edit("p2", "annsPerson", { body: "Owes Ben money" }), "another player's person");
+  await assertSucceeds(edit("p2", "gmPerson", { body: "Seen at the noodle shop" }));
+  await assertFails(edit("p2", "gmPerson", { card: { role: "Spy" } }), "the GM's card comes from their hidden profile");
+  await assertFails(edit("p2", "annsPerson", { card: { role: "Spy" } }), "only the player who made it changes its card");
+  await assertSucceeds(edit("p1", "annsPerson", { card: { role: "Spy", faction: "hana" } }));
+  await assertFails(edit("p2", "all", { body: "x", editedBy: "p1" }), "edits are signed by who made them");
+  await assertFails(edit("p2", "all", { visibility: "gm" }), "they can't unshare it");
+  await assertFails(edit("p2", "all", { parent: "folder" }));
+  await assertFails(edit("p1", "p1only", { body: "x" }), "only what's shared with the whole party");
+  await assertFails(edit("p1", "secret", { body: "x" }));
+  await assertFails(deleteDoc(libDoc("p2", "annsPerson")), "only who made it deletes it");
+  await assertFails(deleteDoc(libDoc("p1", "all")), "the GM's entries stay");
+  await assertSucceeds(deleteDoc(libDoc("p1", "annsPerson")));
+  // The GM's hidden details stay out of reach.
+  await assertFails(setDoc(gmHalf("p1", "gmPerson"), { notes: "x" }));
+  await assertFails(setDoc(repOf("p1", "hana"), { value: 3, labels: LABELS }));
+});
+
+test("Players can add and edit shared notes is a Game setting only the GM changes", async () => {
+  await assertFails(updateDoc(doc(as("p1"), "games", GAME), { "settings.playersEditLibrary": true }));
+  await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { "settings.playersEditLibrary": true }));
+});
+
+test("storage: with shared notes on, players upload pictures to their own party folder only", async () => {
+  const bytes = new Uint8Array([137, 80, 78, 71]);
+  const st = (uid: string) => env.authenticatedContext(uid).storage();
+  await assertFails(uploadBytes(ref(st("p1"), `games/${GAME}/party/p1/a.png`), bytes, { contentType: "image/png" }), "setting off");
+  await partyOn();
+  await assertSucceeds(uploadBytes(ref(st("p1"), `games/${GAME}/party/p1/a.png`), bytes, { contentType: "image/png" }));
+  await assertFails(uploadBytes(ref(st("p1"), `games/${GAME}/party/p2/a.png`), bytes, { contentType: "image/png" }), "someone else's folder");
+  await assertFails(uploadBytes(ref(st("p1"), `games/${GAME}/party/p1/a.svg`), bytes, { contentType: "image/svg+xml" }));
+  await assertFails(uploadBytes(ref(st("p1"), `games/${GAME}/party/p1/big.png`), new Uint8Array(5 * 1024 * 1024 + 1), { contentType: "image/png" }));
+  await assertFails(uploadBytes(ref(st("p1"), `games/${GAME}/assets/library/a.png`), bytes, { contentType: "image/png" }), "the GM's assets stay the GM's");
+  await assertSucceeds(getBytes(ref(st("p2"), `games/${GAME}/party/p1/a.png`)), "everyone in the game sees it");
+  await assertFails(getBytes(ref(st("stranger"), `games/${GAME}/party/p1/a.png`)));
+});
+
+// ---- Quests and clues (shared/quests.ts) ----
+
+const pubQuest = (over: Record<string, unknown> = {}) => ({
+  title: "The stolen prototype",
+  status: "active",
+  body: "",
+  visibility: "all",
+  sharedWith: [],
+  objectives: [{ id: "o1", text: "Find the buyer", done: false }],
+  clues: [],
+  log: [],
+  createdAt: 1,
+  updatedAt: 1,
+  ...over,
+});
+const questDoc = (who: string, id: string) => doc(as(who), "games", GAME, "quests", id);
+const questGmDoc = (who: string, id: string) => doc(as(who), "games", GAME, "questsGm", id);
+const questsOn = () => env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "games", GAME), { "settings.playersSeeQuests": true }));
+
+async function seedQuests() {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "games", GAME, "quests", "open"), pubQuest());
+    await setDoc(doc(db, "games", GAME, "quests", "secret"), pubQuest({ title: "The GM's plan", visibility: "gm" }));
+    await setDoc(doc(db, "games", GAME, "quests", "p1only"), pubQuest({ title: "Ann's errand", visibility: "some", sharedWith: ["p1"] }));
+    await setDoc(doc(db, "games", GAME, "questsGm", "open"), { ...pubQuest(), objectives: [{ id: "o2", text: "Hidden goal", done: false, hidden: true }], notes: "Secret" });
+  });
+}
+
+test("quests: players read none while Players can see the quest log is off (the default)", async () => {
+  await seedQuests();
+  await assertSucceeds(getDocs(collection(as("gm"), "games", GAME, "quests")));
+  await assertFails(getDoc(questDoc("p1", "open")));
+  await assertFails(getDocs(query(collection(as("p1"), "games", GAME, "quests"), where("visibility", "==", "all"))));
+});
+
+test("quests: with it on, players read the quests shared with them, never the GM's half", async () => {
+  await seedQuests();
+  await questsOn();
+  await assertSucceeds(getDoc(questDoc("p1", "open")));
+  await assertSucceeds(getDoc(questDoc("p1", "p1only")));
+  await assertFails(getDoc(questDoc("p1", "secret")));
+  const all = await assertSucceeds(getDocs(query(collection(as("p1"), "games", GAME, "quests"), where("visibility", "==", "all"))));
+  assert.deepEqual(all.docs.map((d) => d.id), ["open"]);
+  const mine = await assertSucceeds(getDocs(query(collection(as("p1"), "games", GAME, "quests"), where("sharedWith", "array-contains", "p1"))));
+  assert.deepEqual(mine.docs.map((d) => d.id), ["p1only"]);
+  await assertFails(getDocs(collection(as("p1"), "games", GAME, "quests")), "no asking for everything");
+  await assertFails(getDoc(questGmDoc("p1", "open")), "hidden objectives, clues and notes are the GM's");
+  await assertFails(getDocs(collection(as("p1"), "games", GAME, "questsGm")));
+  await assertFails(getDoc(questDoc("stranger", "open")));
+  await assertFails(setDoc(questDoc("p1", "open"), pubQuest({ status: "done" })), "players can't change quests");
+  await assertFails(setDoc(questGmDoc("p1", "open"), pubQuest()));
+});
+
+test("quests: the GM's quests are checked for shape and size", async () => {
+  await assertSucceeds(setDoc(questDoc("gm", "q"), pubQuest()));
+  await assertSucceeds(setDoc(questGmDoc("gm", "q"), { ...pubQuest(), notes: "x", paidAt: 5, reward: { ahn: 5 } }));
+  await assertFails(setDoc(questDoc("gm", "q"), pubQuest({ status: "won" })));
+  await assertFails(setDoc(questDoc("gm", "q"), pubQuest({ title: "" })));
+  await assertFails(setDoc(questDoc("gm", "q"), pubQuest({ notes: "leak" })), "notes don't belong where players read");
+  await assertFails(setDoc(questDoc("gm", "q"), pubQuest({ visibility: "all", sharedWith: ["p1"] })));
+  await assertFails(setDoc(questDoc("gm", "q"), pubQuest({ objectives: Array.from({ length: 31 }, (_, i) => ({ id: `o${i}`, text: "x", done: false })) })));
+  await assertFails(setDoc(questGmDoc("gm", "q"), { ...pubQuest(), notes: "x".repeat(20_001) }));
+  await assertSucceeds(deleteDoc(questDoc("gm", "q")));
+  await assertSucceeds(deleteDoc(questGmDoc("gm", "q")));
+});
+
+test("the host's table save can record which quests it paid", async () => {
+  await assertSucceeds(setDoc(doc(as("gm"), "games", GAME, "table", "state"), { map: { name: "m", width: 4, height: 4 }, tokens: {}, log: [], questsPaid: { q1: 5 } }));
+});
+
+test("Players can see the quest log is a Game setting only the GM changes", async () => {
+  await assertFails(updateDoc(doc(as("p1"), "games", GAME), { "settings.playersSeeQuests": true }));
+  await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { "settings.playersSeeQuests": true }));
+});

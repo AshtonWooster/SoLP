@@ -9,8 +9,10 @@ import {
   cleanSharing,
   fileKind,
   fileProblem,
+  editedLabel,
   folderDeleteMoves,
   hasBody,
+  partyOwns,
   LIBRARY_BODY_MAX,
   LIBRARY_KINDS,
   LIBRARY_NAME_MAX,
@@ -23,11 +25,11 @@ import {
   sharingLabel,
 } from "../../../shared/library.ts";
 import { useCollection } from "../../api.ts";
-import { db, friendlyError, storage } from "../../firebase.ts";
+import { auth, db, friendlyError, storage } from "../../firebase.ts";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 import { IMAGE_CACHE_CONTROL, uploadImage } from "../ImageUpload.tsx";
 import { Markdown } from "./Markdown.tsx";
-import { FactionPanel, PeopleCard, PersonPanel } from "./PeopleParts.tsx";
+import { FactionPanel, PartyCardEditor, PeopleCard, PersonPanel } from "./PeopleParts.tsx";
 
 export type Entries = Record<string, LibraryEntry>;
 export interface PlayerName {
@@ -72,12 +74,19 @@ export function usePlayerLibrary(gameId: string, uid: string | undefined, on: bo
 
 export async function createEntry(gameId: string, kind: LibraryKind, a: Parameters<typeof newEntry>[1]): Promise<string> {
   const id = newId();
-  await setDoc(libDoc(gameId, id), newEntry(kind, a));
+  await setDoc(libDoc(gameId, id), newEntry(kind, { by: auth.currentUser?.uid, ...a }));
   return id;
 }
 
+/** Saves a change, signed by whoever made it, so the party can see who edited what. */
 export async function updateEntry(gameId: string, id: string, patch: Partial<LibraryEntry>) {
-  await updateDoc(libDoc(gameId, id), { ...patch, updatedAt: Date.now() });
+  const by = auth.currentUser?.uid;
+  await updateDoc(libDoc(gameId, id), { ...patch, ...(by ? { editedBy: by } : {}), updatedAt: Date.now() });
+}
+
+/** Where pictures go: the game's assets for the GM; a player's own party folder (storage.rules). */
+export function pictureFolder(gameId: string, player?: string): string {
+  return player ? `games/${gameId}/party/${player}` : `games/${gameId}/assets/library`;
 }
 
 /**
@@ -370,6 +379,8 @@ export function EntryEditor({
   onOpen,
   onDeleted,
   extraActions,
+  player,
+  nameOf,
 }: {
   gameId: string;
   id: string;
@@ -379,6 +390,13 @@ export function EntryEditor({
   onOpen: (id: string) => void;
   onDeleted: () => void;
   extraActions?: React.ReactNode;
+  /**
+   * A player editing shared party notes (their uid): no folders, sharing or the GM's hidden
+   * details; the card and Delete only on entries they made.
+   */
+  player?: string;
+  /** Everyone's names by uid (the GM included), for "Added by …". */
+  nameOf?: Record<string, string>;
 }) {
   const [name, setName] = useState(entry.name);
   const [body, setBody] = useState(entry.body ?? "");
@@ -445,7 +463,7 @@ export function EntryEditor({
     if (!file) return;
     setPicturing(true);
     try {
-      const url = await uploadImage(`games/${gameId}/assets/library`, file, "mapImage");
+      const url = await uploadImage(pictureFolder(gameId, player), file, "mapImage");
       const at = area.current?.selectionStart ?? body.length;
       const snippet = `${at && body[at - 1] !== "\n" ? "\n" : ""}![${file.name.replace(/\.[^.]+$/, "")}](${url})\n`;
       const next = (body.slice(0, at) + snippet + body.slice(at)).slice(0, LIBRARY_BODY_MAX);
@@ -458,6 +476,7 @@ export function EntryEditor({
     }
   };
 
+  const names = { ...Object.fromEntries(players.map((p) => [p.uid, p.name])), ...nameOf };
   const folders = Object.entries(entries)
     .filter(([fid, e]) => e.kind === "folder" && !moveProblem(entries, id, fid))
     .sort(byFolderThenName);
@@ -485,6 +504,7 @@ export function EntryEditor({
       </header>
 
       <div className="row wrap lib-meta">
+        {!player && (
         <label className="row">
           <span className="muted small">Folder</span>
           <select
@@ -505,14 +525,17 @@ export function EntryEditor({
             ))}
           </select>
         </label>
+        )}
         {!isFolder && (
           <span className="muted small">
             {kindLabel(entry.kind)}
             {entry.size ? ` · ${sizeLabel(entry.size)}` : ""}
           </span>
         )}
+        {editedLabel(entry, names) && <span className="muted small lib-edited">{editedLabel(entry, names)}</span>}
         <span className="grow" />
         {extraActions}
+        {(!player || partyOwns(entry, player)) && (
         <DeleteEntry
           isFolder={isFolder}
           onConfirm={async () => {
@@ -526,9 +549,12 @@ export function EntryEditor({
             }
           }}
         />
+        )}
       </div>
 
-      {isFolder ? (
+      {player ? (
+        <p className="muted small">Shared with everyone in the game. Anyone in the party can edit the name and description.</p>
+      ) : isFolder ? (
         <p className="muted">
           Folders are yours alone: players never see them, only the entries you share. Drag entries onto a folder in the list to file them, or pick a folder
           above.
@@ -537,8 +563,14 @@ export function EntryEditor({
         <SharingPicker entry={entry} players={players} onChange={(s) => save(s, true)} />
       )}
 
-      {entry.kind === "person" && <PersonPanel gameId={gameId} id={id} entries={entries} setStatus={setStatus} />}
-      {entry.kind === "faction" && <FactionPanel gameId={gameId} id={id} entry={entry} entries={entries} setStatus={setStatus} onOpen={onOpen} />}
+      {player && (entry.kind === "person" || entry.kind === "faction") &&
+        (partyOwns(entry, player) ? (
+          <PartyCardEditor gameId={gameId} id={id} entry={entry} entries={entries} player={player} setStatus={setStatus} />
+        ) : (
+          <PeopleCard gameId={gameId} id={id} entry={entry} entries={entries} onOpen={onOpen} />
+        ))}
+      {!player && entry.kind === "person" && <PersonPanel gameId={gameId} id={id} entry={entry} entries={entries} setStatus={setStatus} />}
+      {!player && entry.kind === "faction" && <FactionPanel gameId={gameId} id={id} entry={entry} entries={entries} setStatus={setStatus} onOpen={onOpen} />}
 
       {hasBody(entry.kind) ? (
         <>
