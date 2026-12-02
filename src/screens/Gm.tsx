@@ -57,7 +57,8 @@ export function Gm() {
   // table's map until the GM moves them.
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") === "maps" ? "maps" : "table";
-  const [editingId, setEditingId] = useState<string | null>(null);
+  // ?map=<id> (from the Campaign library) opens that map in the map editor.
+  const [editingId, setEditingId] = useState<string | null>(() => params.get("map"));
   const [previewId, setPreviewId] = useState<string | null>(null);
   // Drawing fog of war over the table's map, when it's on in Game settings.
   const [fogMode, setFogMode] = useState<FogMode>(null);

@@ -367,7 +367,8 @@ export function Vfx() {
   const own = useVfxLibrary(isGm ? id : null);
   const effectLibrary = useEffectLibrary(isGm ? id : null);
   const statuses = useMemo(() => entriesOf(effectLibrary, "status"), [effectLibrary]);
-  const [selected, setSelected] = useState<string | null>(null);
+  // ?open=<id> (from the Campaign library) opens that one straight away.
+  const [selected, setSelected] = useState<string | null>(() => new URLSearchParams(location.search).get("open"));
   const [search, setSearch] = useState("");
   const [message, setMessage] = useState("");
 
