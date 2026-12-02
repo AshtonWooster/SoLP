@@ -445,3 +445,76 @@
 :where(:root[data-theme="backstreets"]) .token.enemy { box-shadow: 0 0 0 calc(2px * var(--unzoom, 1)) var(--accent), 0 calc(6px * var(--unzoom, 1)) calc(12px * var(--unzoom, 1)) #000; }
 :where(:root[data-theme="backstreets"]) .pv-name { transform: rotate(-1deg); margin: 0 4px; font-size: 1.05em; letter-spacing: 0.04em; }
 :where(:root[data-theme="backstreets"]) .pv-art .pc-icon { color: var(--accent-hi); }
+
+/* =========================== Daylight: the one light-background theme =========================== */
+/* Paper-white panels and dark ink. Pages (and the little labels drawn over the map) stay dark islands,
+ * so dice colours and Page art read the same as in every other theme. */
+:root[data-theme="daylight"] {
+  color-scheme: light;
+  --bg: #f3efe7;
+  --panel: #fffdf9;
+  --line: #d6cdbf;
+  --text: #26211c;
+  --muted: #6d6458;
+  --accent: #a8690f;
+  --accent-hi: #7d4c06;
+  --hp: #c0392b;
+  --stagger: #c08a12;
+  --light: #e0ac2a;
+  --sanity: #2e6cc4;
+  --ok: #3b8a3f;
+  --active-bg: #f5e6c8;
+  --f-display: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-body: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --t-head-weight: 700;
+  --t-head-spacing: 0.01em;
+  --t-title: var(--text);
+  --t-page: radial-gradient(ellipse 90% 50% at 50% 0%, #fffaf1 0%, var(--bg) 70%) fixed;
+  --t-radius: 10px;
+  --t-ctl-radius: 7px;
+  --t-panel: var(--panel);
+  --t-panel-hover: #ffffff;
+  --t-panel-edge: 0 1px 2px #3a2a1014, 0 2px 8px #3a2a100a;
+  --t-panel-edge-hover: 0 1px 3px #3a2a101f, 0 4px 14px #3a2a1014;
+  --t-btn: linear-gradient(180deg, #ffffff, #f4efe6);
+  --t-input: #ffffff;
+  --t-tab-active: linear-gradient(0deg, #a8690f1f, transparent);
+  --t-floor: #ddd6c8;
+  --t-floor-edge: inset 0 0 0 1px var(--line);
+  --t-cell: #26211c1f;
+  --t-meter: #26211c1a;
+  --t-card: linear-gradient(180deg, #1d2430, #10151d);
+  --t-card-detail: #0e131b;
+  --t-art: #0b0f18;
+  --t-name-bg: linear-gradient(90deg, #e9f2ff, #9cc9ff);
+  --t-name-ink: #10131a;
+  --t-cost: var(--light);
+  --t-cost-ink: #1a1408;
+  --t-spine: linear-gradient(180deg, #ffffff, #efe9de);
+  --t-spine-on: var(--accent);
+  --t-spine-on-ink: #fff;
+}
+/* Dark islands: Pages, effect cards and the small dark labels over the map keep light ink on dark. */
+:where(:root[data-theme="daylight"]) :is(.pv-card, .page-view, .page-card-ui, .page-hover, .effect-card, .fx-page, .fx-tag, .fx-total, .hidden-tag, .tp-copies, .inv-count, .pv-art-hint.over, .fog-draw-box, .status-icon-count, .token-status, .image-busy) {
+  color-scheme: dark;
+  --text: #f1e9df;
+  --muted: #a3968a;
+  --line: #3a312b;
+  --panel: #1f1a17;
+  --accent: #e0b04f;
+  --accent-hi: #f5d58a;
+  --active-bg: #2a2214;
+  --t-btn: linear-gradient(180deg, #2a2420, #1f1a17);
+  --t-input: #0b0f18;
+  color: var(--text);
+}
+:where(:root[data-theme="daylight"]) .theme-preview span { border-color: #26211c33; }
+:where(:root[data-theme="daylight"]) .page-cost { box-shadow: inset 0 0 0 1px #1a140833; }
+:where(:root[data-theme="daylight"]) .piece-row.when .piece-tag { background: #f6e7c8; color: #7d4c06; }
+:where(:root[data-theme="daylight"]) .piece-row.check .piece-tag { background: #dce9fb; color: #1f5aa8; }
+:where(:root[data-theme="daylight"]) .piece-row.action .piece-tag { background: #fbe0de; color: #a8261c; }
+:where(:root[data-theme="daylight"]) .me-canvas-wrap { background: #e4ddd0; }
+:where(:root[data-theme="daylight"]) .me-library-thumb { background: #e4ddd0; }
+:where(:root[data-theme="daylight"]) .confirm-button.armed { background: #fbe0de; color: #8a1a12; }
+:where(:root[data-theme="daylight"]) .token-name { color: var(--text); text-shadow: 0 0 calc(3px * var(--unzoom, 1)) #fff, 0 0 calc(2px * var(--unzoom, 1)) #fff; }
+:where(:root[data-theme="daylight"]) .vfx-stage .token-name { text-shadow: 0 1px 2px #000; }
