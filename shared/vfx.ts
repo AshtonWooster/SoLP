@@ -6,6 +6,7 @@
 // A VFX lists the status Effects it plays on by library id (built-in ones too), so changing a VFX
 // changes it everywhere it plays, and an Effect with no VFX looks exactly as it did before.
 
+import { keepCredit } from "./credit.ts";
 import { newId } from "./id.ts";
 import type { ClashFx, Effect, EffectProc, GameDoc } from "./types.ts";
 
@@ -58,6 +59,8 @@ export interface VfxLayer {
 
 export interface VfxDef {
   name: string;
+  /** "From the Workshop, by …" on a copy added from the Workshop (shared/credit.ts). */
+  credit?: string;
   /** Drawn in order: later layers on top. */
   layers: VfxLayer[];
   /** The status Effects (library ids) it plays on. */
@@ -246,7 +249,7 @@ export function cleanVfx(raw: unknown): VfxDef {
   };
   if (r.scaleWithStacks === true) def.scaleWithStacks = true;
   if (r.updatedAt) def.updatedAt = Number(r.updatedAt) || 0;
-  return def;
+  return keepCredit(def, r);
 }
 
 /** A copy to change without touching the original: new layer ids, and it plays on nothing yet. */

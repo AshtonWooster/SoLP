@@ -1,0 +1,567 @@
+// The Workshop's Cloud Functions (shared/workshop.ts): every write to a listing, comment, rating,
+// report or public profile happens here, after the checks, so no client can skip them. Kept apart
+// from index.ts so tests can run it against the emulators.
+//
+// Cost: these run only when someone publishes, adds, rates, comments, reports or moderates; browse
+// and listing pages are plain Firestore reads. A package is read from Storage only to add it.
+import { randomUUID } from "node:crypto";
+import { FieldValue, type Firestore } from "firebase-admin/firestore";
+import { HttpsError } from "firebase-functions/v2/https";
+import { strFromU8, unzipSync, zipSync } from "fflate";
+import { newId } from "../../shared/id.ts";
+import { FILE_REF, findClashes, packageSummary, planImport, swapStrings, upgradePackage, type ClashChoice, type GameAssets, type SolpPackage } from "../../shared/packages.ts";
+import type { GameDoc, SavedMap, TableState } from "../../shared/types.ts";
+import { playersCanAddWorkshopCharacters, playersCanCreateEffects, playersCanCreateItems, playersCanPublishCharacter } from "../../shared/types.ts";
+import {
+  ACCOUNT_STORAGE_CAP,
+  afterRating,
+  cleanChangelog,
+  cleanCommentText,
+  cleanDescription,
+  cleanPublicName,
+  cleanTags,
+  cleanTitle,
+  contentLines,
+  contentProblems,
+  creditLine,
+  isAutomated,
+  listingFlags,
+  MAX_VERSIONS,
+  packagePath,
+  rankRange,
+  rasterType,
+  REPORT_REASONS,
+  searchWords,
+  stripImageMetadata,
+  takeLimit,
+  THUMB_MAX_BYTES,
+  thumbPath,
+  uploadPath,
+  WORKSHOP_MAX_BYTES,
+  WORKSHOP_TYPES,
+  WORKSHOP_UNZIPPED_MAX,
+  type Limits,
+  type LimitKind,
+  type Listing,
+  type ListingVersion,
+  type PublicProfile,
+  type WorkshopComment,
+  type WorkshopReport,
+  type WorkshopType,
+  type AddInput,
+  type AddResult,
+  type ModerationInput,
+  type PublishInput,
+} from "../../shared/workshop.ts";
+export type { AddInput, AddResult, ModerationInput, PublishInput };
+
+/** Just the part of a Cloud Storage bucket this needs. */
+export interface WorkshopFiles {
+  name: string;
+  file(path: string): {
+    save(data: Buffer, opts: { contentType: string; resumable?: boolean; metadata?: Record<string, unknown> }): Promise<unknown>;
+    download(): Promise<[Buffer]>;
+    exists(): Promise<[boolean]>;
+    delete(opts?: { ignoreNotFound?: boolean }): Promise<unknown>;
+  };
+  deleteFiles(query: { prefix: string }): Promise<unknown>;
+  getFiles(query: { prefix: string }): Promise<[{ name: string; metadata: { timeCreated?: string }; delete(): Promise<unknown> }[], ...unknown[]]>;
+}
+
+/** Who called: their uid, whether they hold the admin claim (scripts/admin.mjs), and a name to fall back on. */
+export interface Caller {
+  uid: string;
+  admin: boolean;
+  name: string;
+}
+
+const IMAGE_CACHE_CONTROL = "private, max-age=31536000, immutable";
+const str = (v: unknown, max = 200) => (typeof v === "string" ? v.slice(0, max) : "");
+const validId = (v: unknown) => typeof v === "string" && /^[\w-]{1,64}$/.test(v);
+
+function needId(v: unknown, what = "listing"): string {
+  if (!validId(v)) throw new HttpsError("invalid-argument", `No such ${what}.`);
+  return v as string;
+}
+
+/** Saves a file and gives back a download URL for it, as the Firebase web SDK would make. */
+async function saveWithUrl(files: WorkshopFiles, path: string, bytes: Uint8Array, contentType: string): Promise<string> {
+  const token = randomUUID();
+  await files.file(path).save(Buffer.from(bytes), { contentType, resumable: false, metadata: { cacheControl: IMAGE_CACHE_CONTROL, metadata: { firebaseStorageDownloadTokens: token } } });
+  const host = process.env.FIREBASE_STORAGE_EMULATOR_HOST;
+  const base = host ? `http://${host.replace(/^https?:\/\//, "")}` : "https://firebasestorage.googleapis.com";
+  return `${base}/v0/b/${files.name}/o/${encodeURIComponent(path)}?alt=media&token=${token}`;
+}
+
+/** Takes a turn at something rate-limited, or refuses with how long to wait. */
+async function useLimit(db: Firestore, uid: string, kind: LimitKind, now: number): Promise<void> {
+  const ref = db.doc(`workshopLimits/${uid}`);
+  await db.runTransaction(async (tx) => {
+    const got = takeLimit((await tx.get(ref)).data() as Limits | undefined, kind, now);
+    if (!got.ok) throw new HttpsError("resource-exhausted", `You've done that a lot lately. Try again in ${got.minutes} minute${got.minutes === 1 ? "" : "s"}.`);
+    tx.set(ref, got.next);
+  });
+}
+
+// ---- Packages ----
+
+/**
+ * Opens an uploaded package for publishing: the zip, its package, and its images with what cameras
+ * wrote beside the picture taken out. Refuses anything but PNG, JPEG, GIF and WebP images.
+ */
+export function readUpload(bytes: Uint8Array): { pkg: SolpPackage; files: Record<string, Uint8Array> } {
+  if (bytes.length > WORKSHOP_MAX_BYTES) throw new HttpsError("invalid-argument", `That package is too big to publish (${Math.round(WORKSHOP_MAX_BYTES / 1024 / 1024)} MB at most).`);
+  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new HttpsError("invalid-argument", "That isn't a .solp package.");
+  let total = 0;
+  let all: Record<string, Uint8Array>;
+  try {
+    all = unzipSync(bytes, {
+      filter: (f) => {
+        total += f.originalSize;
+        if (total > WORKSHOP_UNZIPPED_MAX) throw new Error("too big");
+        return true;
+      },
+    });
+  } catch (err) {
+    throw new HttpsError("invalid-argument", (err as Error).message === "too big" ? "That package is too big once unpacked." : "That package is damaged.");
+  }
+  if (!all["package.json"]) throw new HttpsError("invalid-argument", "That isn't a .solp package.");
+  let pkg: SolpPackage;
+  try {
+    pkg = upgradePackage(JSON.parse(strFromU8(all["package.json"])));
+  } catch (err) {
+    throw new HttpsError("invalid-argument", err instanceof Error ? err.message : "That package is damaged.");
+  }
+  const files: Record<string, Uint8Array> = {};
+  for (const [name, data] of Object.entries(all)) {
+    if (name === "package.json" || name.endsWith("/")) continue;
+    if (!/^files\/[\w.-]+$/.test(name) || !rasterType(data)) {
+      throw new HttpsError("invalid-argument", "Only PNG, JPEG, GIF and WebP images can be published (no audio, PDFs, SVG or other files).");
+    }
+    files[name] = stripImageMetadata(data);
+  }
+  return { pkg, files };
+}
+
+/** The package as it's kept: package.json and its images, zipped again. */
+function rezip(pkg: SolpPackage, files: Record<string, Uint8Array>): Uint8Array {
+  const json = new TextEncoder().encode(JSON.stringify(pkg));
+  return zipSync({ "package.json": [json, { level: 6 }], ...Object.fromEntries(Object.entries(files).map(([k, v]) => [k, [v, { level: 0 }] as [Uint8Array, { level: 0 }]])) });
+}
+
+/** A kept package, read back. It was checked when it was published. */
+function openKept(bytes: Uint8Array): { pkg: SolpPackage; files: Record<string, Uint8Array> } {
+  const all = unzipSync(bytes);
+  const pkg = upgradePackage(JSON.parse(strFromU8(all["package.json"])));
+  const files = Object.fromEntries(Object.entries(all).filter(([k]) => k.startsWith("files/")));
+  return { pkg, files };
+}
+
+// ---- Publishing ----
+
+
+/**
+ * Publishes a package from the creator's upload: a new listing, or a new version of theirs. It goes
+ * public at once for a trusted publisher (or an admin); otherwise it waits for an admin.
+ */
+export async function publishListing(db: Firestore, files: WorkshopFiles, caller: Caller, data: PublishInput, now = Date.now()): Promise<{ listingId: string; n: number; state: ListingVersion["state"] }> {
+  if (data?.agree !== true) throw new HttpsError("failed-precondition", "Confirm the content rules and the license first.");
+  const uploadId = needId(data.uploadId, "upload");
+  const type = WORKSHOP_TYPES.some((t) => t.key === data.type) ? data.type : undefined;
+  if (!type) throw new HttpsError("invalid-argument", "Pick what kind of listing this is.");
+  const title = cleanTitle(data.title);
+  if (!title) throw new HttpsError("invalid-argument", "Give it a title.");
+  const profileRef = db.doc(`publicProfiles/${caller.uid}`);
+  const profile = (await profileRef.get()).data() as PublicProfile | undefined;
+  const name = cleanPublicName(data.publicName) || profile?.name || "";
+  if (!name) throw new HttpsError("invalid-argument", "Pick a public name (not your email). It shows on everything you publish.");
+  const listingRef = data.listingId ? db.doc(`workshop/${needId(data.listingId)}`) : db.collection("workshop").doc();
+  const existing = data.listingId ? ((await listingRef.get()).data() as Listing | undefined) : undefined;
+  if (data.listingId && (!existing || existing.creatorUid !== caller.uid)) throw new HttpsError("permission-denied", "Only its creator can publish a new version.");
+
+  const upload = files.file(uploadPath(caller.uid, uploadId, "package"));
+  const thumbUpload = files.file(uploadPath(caller.uid, uploadId, "thumb"));
+  const cleanUp = () => Promise.all([upload.delete({ ignoreNotFound: true }), thumbUpload.delete({ ignoreNotFound: true })]).catch(() => {});
+  try {
+    await useLimit(db, caller.uid, "publish", now);
+    if (!(await upload.exists())[0]) throw new HttpsError("not-found", "The package didn't upload. Try again.");
+    const { pkg, files: images } = readUpload(new Uint8Array((await upload.download())[0]));
+    const problems = contentProblems(pkg, type);
+    if (problems.length) throw new HttpsError("invalid-argument", problems.join(" "));
+    // A player character: only the player's own, from a game they're in, if that game allows it.
+    if (pkg.contents.characters) {
+      const [charId] = Object.keys(pkg.contents.characters);
+      const gameId = needId(data.gameId, "game");
+      const game = (await db.doc(`games/${gameId}`).get()).data() as GameDoc | undefined;
+      if (!game?.memberIds.includes(caller.uid) || charId !== caller.uid || !(await db.doc(`games/${gameId}/characters/${caller.uid}`).get()).exists) {
+        throw new HttpsError("permission-denied", "You can publish only your own character.");
+      }
+      if (game.gmId !== caller.uid && !playersCanPublishCharacter(game)) throw new HttpsError("permission-denied", "This game doesn't let players publish their characters.");
+    }
+    let thumb: { bytes: Uint8Array; type: string } | undefined;
+    if (data.thumb && (await thumbUpload.exists())[0]) {
+      const bytes = new Uint8Array((await thumbUpload.download())[0]);
+      const t = rasterType(bytes);
+      if (!t || bytes.length > THUMB_MAX_BYTES) throw new HttpsError("invalid-argument", "The thumbnail must be a small PNG, JPEG, GIF or WebP image.");
+      thumb = { bytes: stripImageMetadata(bytes), type: t };
+    }
+    const kept: SolpPackage = { ...pkg, name: title, credit: creditLine(name) };
+    const zip = rezip(kept, images);
+    const size = zip.length + (thumb?.bytes.length ?? 0);
+    if ((profile?.bytes ?? 0) + size > ACCOUNT_STORAGE_CAP) throw new HttpsError("resource-exhausted", "You've used all the Workshop space an account gets (500 MB). Delete an old listing first.");
+
+    const n = (existing?.latest ?? 0) + 1;
+    const trusted = profile?.trusted === true || caller.admin;
+    await files.file(packagePath(listingRef.id, n)).save(Buffer.from(zip), { contentType: "application/zip", resumable: false });
+    const thumbUrl = thumb ? await saveWithUrl(files, thumbPath(listingRef.id, n), thumb.bytes, thumb.type) : undefined;
+    const version: ListingVersion = {
+      n,
+      at: now,
+      changelog: cleanChangelog(data.changelog),
+      summary: "",
+      size,
+      state: trusted ? "public" : "pending",
+      contents: contentLines(kept),
+      ...rankRange(kept),
+      automated: isAutomated(kept),
+      ...(thumbUrl ? { thumb: thumbUrl } : {}),
+    };
+    version.summary = packageSummary(kept);
+
+    const freed = await db.runTransaction(async (tx) => {
+      const cur = (await tx.get(listingRef)).data() as Listing | undefined;
+      const tags = cleanTags(data.tags);
+      const base: Listing = cur ?? {
+        title,
+        description: "",
+        tags: [],
+        type,
+        creatorUid: caller.uid,
+        creatorName: name,
+        hidden: false,
+        unlisted: false,
+        commentsOff: false,
+        visible: false,
+        listed: false,
+        pending: false,
+        version: 0,
+        latest: 0,
+        versions: [],
+        contents: [],
+        summary: "",
+        automated: false,
+        words: [],
+        adds: 0,
+        ratingSum: 0,
+        ratingCount: 0,
+        ratingAvg: 0,
+        comments: 0,
+        createdAt: now,
+        updatedAt: now,
+      };
+      // Title, description and tags change with a version, so they go through the same approval.
+      let next: Listing = { ...base, latest: n, versions: [...base.versions, version].slice(-MAX_VERSIONS), unlisted: data.unlisted === true, updatedAt: now };
+      const words = { title, description: cleanDescription(data.description), tags, type, creatorName: name, words: searchWords(title, tags) };
+      if (version.state === "public") next = withPublicVersion({ ...next, ...words }, version);
+      else next = { ...next, ...(base.version ? {} : words), pendingMeta: words };
+      next = { ...next, pending: next.versions.some((v) => v.state === "pending"), ...listingFlags(next) };
+      // Only the public version's package and the newest pending one are kept; the history stays.
+      const keep = new Set([next.version, ...next.versions.filter((v) => v.state === "pending").map((v) => v.n).slice(-1)]);
+      const drop = next.versions.filter((v) => !keep.has(v.n) && v.size > 0);
+      const freed = drop.reduce((sum, v) => sum + v.size, 0);
+      next = { ...next, versions: next.versions.map((v) => (drop.includes(v) ? { ...v, size: 0 } : v)) };
+      tx.set(listingRef, next);
+      tx.set(profileRef, { name, trusted: profile?.trusted === true, adds: profile?.adds ?? 0, bytes: Math.max(0, (profile?.bytes ?? 0) + size - freed), updatedAt: now } satisfies PublicProfile);
+      return drop.map((v) => ({ n: v.n, thumb: v.thumb !== next.thumb && !!v.thumb }));
+    });
+    await Promise.all(
+      freed.flatMap((v) => [
+        files.file(packagePath(listingRef.id, v.n)).delete({ ignoreNotFound: true }).catch(() => {}),
+        v.thumb ? files.file(thumbPath(listingRef.id, v.n)).delete({ ignoreNotFound: true }).catch(() => {}) : Promise.resolve(),
+      ]),
+    );
+    return { listingId: listingRef.id, n, state: version.state };
+  } finally {
+    await cleanUp();
+  }
+}
+
+/** The listing with `v` as the version people see and add. */
+function withPublicVersion(l: Listing, v: ListingVersion): Listing {
+  const { pendingMeta, ...rest } = l;
+  const out: Listing = { ...rest, ...(pendingMeta ?? {}), version: v.n, contents: v.contents, summary: v.summary, automated: v.automated, updatedAt: v.at };
+  if (v.rankMin !== undefined) {
+    out.rankMin = v.rankMin;
+    out.rankMax = v.rankMax;
+  } else {
+    delete out.rankMin;
+    delete out.rankMax;
+  }
+  if (v.thumb) out.thumb = v.thumb;
+  return out;
+}
+
+// ---- Adding to a game ----
+
+
+
+const COLLECTION = { npcs: "enemies", items: "items", effects: "effects", vfx: "vfx", library: "library", libraryGm: "libraryGm" } as const;
+
+/** The game's libraries and table, to find clashes in (what Export and import reads in the browser). */
+async function gameAssets(db: Firestore, gameId: string, only?: (keyof typeof COLLECTION)[]): Promise<GameAssets> {
+  const col = async (name: string) => Object.fromEntries((await db.collection(`games/${gameId}/${name}`).get()).docs.map((d) => [d.id, d.data()]));
+  const out: Record<string, unknown> = {};
+  for (const [kind, name] of Object.entries(COLLECTION)) if (!only || only.includes(kind as keyof typeof COLLECTION)) out[kind] = await col(name);
+  if (!only) {
+    const table = (await db.doc(`games/${gameId}/table/state`).get()).data() as TableState | undefined;
+    const maps: Record<string, SavedMap> = { ...(table?.maps ?? {}) };
+    if (table?.map) maps[table.map.id ?? "main"] = { ...table.map, id: table.map.id ?? "main", tokens: {}, positions: {} };
+    out.maps = maps;
+    out.scenes = Object.fromEntries((table?.scenes ?? []).map((s) => [s.id, s]));
+    out.playlists = Object.fromEntries((table?.sound?.playlists ?? []).map((p) => [p.id, p]));
+  }
+  return out as GameAssets;
+}
+
+/**
+ * Adds a listing to a game: the GM adds anything (a character goes to the player they pick); a
+ * player adds a character as their own sheet, if the game allows it. Everything is a copy: a later
+ * version, or the listing being deleted, never changes it.
+ */
+export async function addToGame(db: Firestore, files: WorkshopFiles, caller: Caller, data: AddInput, now = Date.now()): Promise<AddResult> {
+  const listingId = needId(data?.listingId);
+  const gameId = needId(data?.gameId, "game");
+  const listing = (await db.doc(`workshop/${listingId}`).get()).data() as Listing | undefined;
+  const mine = listing && (listing.creatorUid === caller.uid || caller.admin);
+  if (!listing || (!listing.visible && !mine)) throw new HttpsError("not-found", "That listing isn't available.");
+  const version = listing.version || (mine ? listing.latest : 0);
+  if (!version) throw new HttpsError("failed-precondition", "That listing hasn't been approved yet.");
+  const game = (await db.doc(`games/${gameId}`).get()).data() as GameDoc | undefined;
+  if (!game) throw new HttpsError("not-found", "No such game.");
+  const isGm = game.gmId === caller.uid;
+  const character = listing.type === "character";
+  const forUid = character ? (isGm ? str(data.forUid, 128) : caller.uid) : "";
+  if (!isGm) {
+    if (!character || !game.memberIds.includes(caller.uid)) throw new HttpsError("permission-denied", "Only the GM can add things to this game.");
+    if (!playersCanAddWorkshopCharacters(game)) throw new HttpsError("permission-denied", "This game doesn't let players add Workshop characters.");
+    if (data.forUid && data.forUid !== caller.uid) throw new HttpsError("permission-denied", "You can add a character only for yourself.");
+  }
+  if (character && (!forUid || forUid === game.gmId || !game.memberIds.includes(forUid))) throw new HttpsError("invalid-argument", "Pick the player who gets this character.");
+  const sheetRef = character ? db.doc(`games/${gameId}/characters/${forUid}`) : undefined;
+  const sheetExists = sheetRef ? (await sheetRef.get()).exists : false;
+
+  const pkgFile = files.file(packagePath(listingId, version));
+  if (!(await pkgFile.exists())[0]) throw new HttpsError("not-found", "That version's package is gone.");
+  const { pkg, files: images } = openKept(new Uint8Array((await pkgFile.download())[0]));
+  // A player brings only their character and what it uses from the item and effect libraries.
+  if (!isGm) pkg.contents = { characters: pkg.contents.characters, effects: pkg.contents.effects, items: pkg.contents.items };
+  const assets = await gameAssets(db, gameId, isGm ? undefined : ["items", "effects"]);
+  const clashes = findClashes(pkg, assets);
+  const result: AddResult = { version, clashes: clashes.map((c) => ({ kind: c.kind, id: c.id, name: c.name })), sheetExists };
+  if (data.dryRun) return result;
+  if (sheetExists && data.replaceSheet !== true) throw new HttpsError("already-exists", "That player has a character in this game already. Choose to replace it, or pick someone else.");
+  await useLimit(db, caller.uid, "add", now);
+
+  // Images land in the game: a player's with their own pictures, the rest with the GM's assets.
+  const to: Record<string, string> = {};
+  for (const [name, bytes] of Object.entries(images)) {
+    const type = rasterType(bytes)!;
+    const ext = type.split("/")[1].replace("jpeg", "jpg");
+    const folder = isGm ? `games/${gameId}/assets/imports` : `games/${gameId}/users/${forUid}/workshop`;
+    to[FILE_REF + name] = await saveWithUrl(files, `${folder}/${newId()}.${ext}`, bytes, type);
+  }
+  const refs = JSON.stringify(pkg.contents).match(new RegExp(`${FILE_REF}files/[\\w.-]+`, "g")) ?? [];
+  for (const r of refs) to[r] ??= "";
+  const swapped = { ...pkg, contents: swapStrings(pkg.contents, to) };
+  // A player doesn't choose: what the game has by that name already is used.
+  const choices = isGm ? (data.choices ?? {}) : Object.fromEntries(clashes.map((c) => [c.id, "skip" as const]));
+  const plan = planImport(swapped, assets, choices, { newId, now, by: caller.uid });
+
+  let batch = db.batch();
+  let n = 0;
+  const put = async (path: string, doc: Record<string, unknown>) => {
+    batch.set(db.doc(path), doc);
+    if (++n % 400 === 0) {
+      await batch.commit();
+      batch = db.batch();
+    }
+  };
+  for (const w of plan.writes) {
+    if (!isGm && w.kind !== "items" && w.kind !== "effects") continue;
+    let doc = w.doc;
+    // A player's additions are theirs, and wait for the GM's approval unless the game lets players make them.
+    if (!isGm && w.kind === "items") doc = { ...doc, createdBy: caller.uid, ...(playersCanCreateItems(game) ? {} : { pending: true }) };
+    if (!isGm && w.kind === "effects") doc = { ...doc, createdBy: caller.uid, approved: playersCanCreateEffects(game) };
+    await put(`games/${gameId}/${COLLECTION[w.kind]}/${w.id}`, doc);
+  }
+  if (sheetRef && plan.characters[0]) await put(sheetRef.path, { ...plan.characters[0].doc, ownerId: forUid } as unknown as Record<string, unknown>);
+  await batch.commit();
+  const t = plan.table;
+  if (isGm && (t.maps?.length || t.scenes?.length || t.playlists?.length)) {
+    await db.collection(`games/${gameId}/inbox`).doc(newId()).set({ parts: t, from: listing.title.slice(0, 80), createdAt: now });
+  }
+  // One add per game counts towards the listing's and the creator's totals.
+  const addRef = db.doc(`workshop/${listingId}/adds/${gameId}`);
+  await db.runTransaction(async (tx) => {
+    const first = !(await tx.get(addRef)).exists;
+    tx.set(addRef, { at: now, version });
+    if (first) {
+      tx.update(db.doc(`workshop/${listingId}`), { adds: FieldValue.increment(1) });
+      tx.set(db.doc(`publicProfiles/${listing.creatorUid}`), { adds: FieldValue.increment(1) }, { merge: true });
+    }
+  });
+  // Which version this game has, for "update available" on the listing.
+  await db.doc(`games/${gameId}/gm/workshop`).set({ added: { [listingId]: { version, title: listing.title, at: now } } }, { merge: true });
+  return { ...result, counts: plan.counts };
+}
+
+// ---- Ratings, comments and reports ----
+
+async function visibleListing(db: Firestore, listingId: string): Promise<Listing> {
+  const l = (await db.doc(`workshop/${listingId}`).get()).data() as Listing | undefined;
+  if (!l?.visible) throw new HttpsError("not-found", "That listing isn't available.");
+  return l;
+}
+
+/** One rating per account, 1 to 5 stars; 0 takes it back. */
+export async function rateListing(db: Firestore, caller: Caller, data: { listingId: string; stars: number }, now = Date.now()): Promise<{ stars: number }> {
+  const listingId = needId(data?.listingId);
+  const stars = Number(data?.stars);
+  if (!Number.isInteger(stars) || stars < 0 || stars > 5) throw new HttpsError("invalid-argument", "Rate it from 1 to 5 stars.");
+  const l = await visibleListing(db, listingId);
+  if (l.creatorUid === caller.uid) throw new HttpsError("failed-precondition", "You can't rate your own listing.");
+  await useLimit(db, caller.uid, "rate", now);
+  const ratingRef = db.doc(`workshopRatings/${listingId}_${caller.uid}`);
+  const listingRef = db.doc(`workshop/${listingId}`);
+  await db.runTransaction(async (tx) => {
+    const before = Number((await tx.get(ratingRef)).data()?.stars ?? 0);
+    const cur = (await tx.get(listingRef)).data() as Listing;
+    tx.update(listingRef, afterRating(cur, before, stars));
+    if (stars) tx.set(ratingRef, { listingId, uid: caller.uid, stars, at: now });
+    else tx.delete(ratingRef);
+  });
+  return { stars };
+}
+
+export async function commentOnListing(db: Firestore, caller: Caller, data: { listingId: string; text: string; replyTo?: string }, now = Date.now()): Promise<{ id: string }> {
+  const listingId = needId(data?.listingId);
+  const text = cleanCommentText(data?.text);
+  if (!text) throw new HttpsError("invalid-argument", "Write something first.");
+  const l = await visibleListing(db, listingId);
+  if (l.commentsOff) throw new HttpsError("failed-precondition", "Comments are off for this listing.");
+  await useLimit(db, caller.uid, "comment", now);
+  const profile = (await db.doc(`publicProfiles/${caller.uid}`).get()).data() as PublicProfile | undefined;
+  const comment: WorkshopComment = { by: caller.uid, name: profile?.name || cleanPublicName(caller.name) || "Someone", text, at: now, creator: l.creatorUid === caller.uid };
+  if (validId(data.replyTo)) comment.replyTo = data.replyTo;
+  const ref = db.collection(`workshop/${listingId}/comments`).doc();
+  await db.runTransaction(async (tx) => {
+    tx.set(ref, comment);
+    tx.update(db.doc(`workshop/${listingId}`), { comments: FieldValue.increment(1) });
+  });
+  return { id: ref.id };
+}
+
+/** Its author, the listing's creator or an admin removes a comment. */
+export async function deleteComment(db: Firestore, caller: Caller, data: { listingId: string; commentId: string }): Promise<void> {
+  const listingId = needId(data?.listingId);
+  const ref = db.doc(`workshop/${listingId}/comments/${needId(data?.commentId, "comment")}`);
+  const [c, l] = await Promise.all([ref.get(), db.doc(`workshop/${listingId}`).get()]);
+  if (!c.exists) return;
+  if (c.get("by") !== caller.uid && l.get("creatorUid") !== caller.uid && !caller.admin) throw new HttpsError("permission-denied", "You can't remove that comment.");
+  await db.runTransaction(async (tx) => {
+    tx.delete(ref);
+    tx.update(l.ref, { comments: FieldValue.increment(-1) });
+  });
+}
+
+export async function reportListing(db: Firestore, caller: Caller, data: { listingId: string; commentId?: string; reason: string; text?: string }, now = Date.now()): Promise<void> {
+  const listingId = needId(data?.listingId);
+  const reason = REPORT_REASONS.find((r) => r.key === data?.reason)?.key;
+  if (!reason) throw new HttpsError("invalid-argument", "Pick a reason.");
+  const l = (await db.doc(`workshop/${listingId}`).get()).data() as Listing | undefined;
+  if (!l) throw new HttpsError("not-found", "That listing isn't available.");
+  await useLimit(db, caller.uid, "report", now);
+  const commentId = validId(data.commentId) ? data.commentId! : "";
+  const report: WorkshopReport = { listingId, reason, text: cleanCommentText(data.text).slice(0, 500), by: caller.uid, at: now, open: true, title: l.title };
+  if (commentId) report.commentId = commentId;
+  // One open report per person per thing: reporting again updates it.
+  await db.doc(`reports/${listingId}_${commentId || "listing"}_${caller.uid}`).set(report);
+}
+
+// ---- The creator's own listings ----
+
+export async function updateListing(db: Firestore, files: WorkshopFiles, caller: Caller, data: { listingId: string; unlisted?: boolean; commentsOff?: boolean; delete?: boolean }): Promise<void> {
+  const listingId = needId(data?.listingId);
+  const ref = db.doc(`workshop/${listingId}`);
+  const l = (await ref.get()).data() as Listing | undefined;
+  if (!l) return;
+  if (l.creatorUid !== caller.uid && !(caller.admin && data.delete)) throw new HttpsError("permission-denied", "Only its creator can change this listing.");
+  if (data.delete === true) {
+    // Copies already added to games stay: they're independent of the listing.
+    await db.recursiveDelete(ref);
+    await files.deleteFiles({ prefix: `workshop/${listingId}/` }).catch(() => {});
+    const bytes = l.versions.reduce((s, v) => s + v.size, 0);
+    await db.doc(`publicProfiles/${l.creatorUid}`).set({ bytes: FieldValue.increment(-bytes) }, { merge: true });
+    return;
+  }
+  const next = { ...l };
+  if (typeof data.unlisted === "boolean") next.unlisted = data.unlisted;
+  if (typeof data.commentsOff === "boolean") next.commentsOff = data.commentsOff;
+  await ref.update({ unlisted: next.unlisted, commentsOff: next.commentsOff, ...listingFlags(next) });
+}
+
+// ---- Admins ----
+
+
+/** What an admin does from the Admin page. Every action checks the admin claim. */
+export async function moderate(db: Firestore, caller: Caller, data: ModerationInput, now = Date.now()): Promise<void> {
+  if (!caller.admin) throw new HttpsError("permission-denied", "Only admins can do that.");
+  switch (data?.action) {
+    case "approve":
+    case "reject": {
+      const ref = db.doc(`workshop/${needId(data.listingId)}`);
+      await db.runTransaction(async (tx) => {
+        const l = (await tx.get(ref)).data() as Listing | undefined;
+        const v = l?.versions.find((x) => x.n === Number(data.n));
+        if (!l || !v) throw new HttpsError("not-found", "No such version.");
+        const state = data.action === "approve" ? "public" : "rejected";
+        const changed: ListingVersion = { ...v, state, ...(state === "rejected" ? { reason: str((data as { reason?: string }).reason, 300) || "Turned down." } : {}) };
+        let next: Listing = { ...l, versions: l.versions.map((x) => (x.n === v.n ? changed : x)) };
+        // An approved version is what people add, unless a newer one is public already.
+        if (state === "public" && v.n > l.version) next = withPublicVersion(next, changed);
+        next = { ...next, pending: next.versions.some((x) => x.state === "pending"), ...listingFlags(next) };
+        tx.set(ref, next);
+      });
+      return;
+    }
+    case "hide":
+    case "unhide": {
+      const ref = db.doc(`workshop/${needId(data.listingId)}`);
+      const l = (await ref.get()).data() as Listing | undefined;
+      if (!l) throw new HttpsError("not-found", "No such listing.");
+      const next = { ...l, hidden: data.action === "hide" };
+      await ref.update({ hidden: next.hidden, ...listingFlags(next) });
+      return;
+    }
+    case "trust":
+    case "untrust": {
+      const uid = str(data.uid, 128);
+      if (!uid || uid.includes("/")) throw new HttpsError("invalid-argument", "No such account.");
+      await db.doc(`publicProfiles/${uid}`).set({ trusted: data.action === "trust", updatedAt: now }, { merge: true });
+      return;
+    }
+    case "closeReport":
+      await db.doc(`reports/${needId(data.reportId, "report")}`).update({ open: false });
+      return;
+    default:
+      throw new HttpsError("invalid-argument", "Unknown action.");
+  }
+}
+
+/** Uploads nobody published (the page closed partway) are deleted after a day. */
+export async function sweepUploads(files: WorkshopFiles, now = Date.now()): Promise<number> {
+  const [list] = await files.getFiles({ prefix: "workshopUploads/" });
+  const old = list.filter((f) => (Date.parse(f.metadata.timeCreated ?? "") || 0) < now - 24 * 60 * 60 * 1000);
+  await Promise.all(old.map((f) => f.delete().catch(() => {})));
+  return old.length;
+}

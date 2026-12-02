@@ -8,6 +8,7 @@
 // Firestore: games/{gameId}/effects/{effectId}  EffectDef  members read; GM write (players too when the
 // GM's Game settings allow, but their effects only work once the GM approves them).
 import type { Character, Dice, DiceKind, Page, Passive, Proficiency } from "./character.ts";
+import { keepCredit } from "./credit.ts";
 import { newId, rollDie } from "./id.ts";
 import { secret } from "./secrets.ts";
 import { cleanIcon } from "./statusIcons.ts";
@@ -529,6 +530,8 @@ export const isAlwaysOn = (kind: EffectKind) => kind !== "status";
 
 /** An entry in the game's effect library. */
 export interface EffectDef {
+  /** "From the Workshop, by …" on a copy added from the Workshop (shared/credit.ts). */
+  credit?: string;
   name: string;
   kind: EffectKind;
   /** Passives: the Passive Cost (negative for a Negative Passive). */
@@ -962,7 +965,7 @@ export function cleanEffect(raw: unknown): EffectDef {
   if (r.createdBy) def.createdBy = String(r.createdBy);
   if (r.createdBy && r.approved === true && !def.pending) def.approved = true;
   if (r.updatedAt) def.updatedAt = Number(r.updatedAt) || 0;
-  return def;
+  return keepCredit(def, r);
 }
 
 // ---- Card text ----

@@ -169,6 +169,8 @@ export type ItemTemplate = Omit<InventoryItem, "id" | "templateId" | "count" | "
    * is off). It stays out of inventories until then.
    */
   pending?: boolean;
+  /** "From the Workshop, by …" on a copy added from the Workshop (shared/credit.ts). */
+  credit?: string;
 };
 
 export interface Inventory {
@@ -187,6 +189,8 @@ export interface DeckEntry {
 
 export interface Character {
   ownerId: string;
+  /** "From the Workshop, by …" on a copy added from the Workshop (shared/credit.ts). */
+  credit?: string;
   name: string;
   /** Fixer Grade or equivalent, agreed with the GM. Only the GM can change it after creation. */
   rank: number;

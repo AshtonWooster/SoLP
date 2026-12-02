@@ -8,6 +8,11 @@ export function TopBar() {
     <header className="topbar">
       <Link to="/" className="brand" title={`Build ${__APP_VERSION__}`}>SoLP</Link>
       {user && (
+        <Link to="/workshop" className="topbar-link">
+          Workshop
+        </Link>
+      )}
+      {user && (
         <span className="topbar-user">
           {user.displayName}
           <Link to="/settings" className="topbar-settings" aria-label="Account settings" title="Account settings">

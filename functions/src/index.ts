@@ -1,5 +1,6 @@
 // Only the rare, trust-sensitive steps run here: creating a game, joining one, the GM changing its invite code,
-// the GM deleting the game or removing a player, and someone deleting their account; plus a weekly cleanup of unused images.
+// the GM deleting the game or removing a player, and someone deleting their account; everything that writes
+// to the public Workshop (functions/src/workshop.ts); plus a weekly cleanup of unused images.
 // Live play never calls a function; the GM's browser hosts the table (see src/net).
 import { randomInt } from "node:crypto";
 import { initializeApp } from "firebase-admin/app";
@@ -12,6 +13,7 @@ import { deleteAccountData } from "./deleteAccount.ts";
 import { deleteGameAsGm } from "./deleteGame.ts";
 import { removePlayerAsGm } from "./removePlayer.ts";
 import { sweepImages } from "./sweepImages.ts";
+import * as workshop from "./workshop.ts";
 import { newTable } from "../../shared/engine.ts";
 import { afterWrongCode, type JoinAttempts, mayTryCode, minutesUntilRetry } from "../../shared/invites.ts";
 import { DEFAULT_STAT_FORMULAS } from "../../shared/formulas.ts";
@@ -155,9 +157,32 @@ export const deleteAccount = onCall(async (req) => {
  * week's run logged that are still unused (functions/src/sweepImages.ts).
  */
 export const sweepUnusedImages = onSchedule({ schedule: "every monday 04:00", timeoutSeconds: 540 }, async () => {
+  const left = await workshop.sweepUploads(getStorage().bucket());
+  if (left) console.log(`Deleted ${left} Workshop uploads that were never published`);
   const r = await sweepImages(db, getStorage().bucket());
   const mb = (n: number) => (n / 1024 / 1024).toFixed(1);
   const list = (names: string[]) => (names.length ? `:\n${names.slice(0, 200).join("\n")}` : "");
   console.log(`Deleted ${r.deleted.length} unused images logged last week (${mb(r.deletedBytes)} MB)${list(r.deleted)}`);
   console.log(`Will delete next week if still unused: ${r.flagged.length} images (${mb(r.flaggedBytes)} MB)${list(r.flagged)}`);
 });
+
+// ---- The Workshop (shared/workshop.ts). Clients never write Workshop documents themselves. ----
+
+function caller(req: CallableRequest): workshop.Caller {
+  const uid = requireUid(req);
+  const t = req.auth!.token;
+  // The admin claim is set only by `npm run admin` (scripts/admin.mjs), with the project's credentials.
+  return { uid, admin: t.admin === true, name: String(t.name ?? "") };
+}
+
+/** Publishing and adding read and write a whole package (25 MB at most), so they get more memory. */
+const PACKAGE_WORK = { memory: "512MiB" as const, timeoutSeconds: 120 };
+
+export const publishListing = onCall(PACKAGE_WORK, async (req) => workshop.publishListing(db, getStorage().bucket(), caller(req), req.data));
+export const addToGame = onCall(PACKAGE_WORK, async (req) => workshop.addToGame(db, getStorage().bucket(), caller(req), req.data));
+export const rateListing = onCall(async (req) => workshop.rateListing(db, caller(req), req.data));
+export const commentOnListing = onCall(async (req) => workshop.commentOnListing(db, caller(req), req.data));
+export const deleteComment = onCall(async (req) => (await workshop.deleteComment(db, caller(req), req.data), { ok: true }));
+export const reportListing = onCall(async (req) => (await workshop.reportListing(db, caller(req), req.data), { ok: true }));
+export const updateListing = onCall(async (req) => (await workshop.updateListing(db, getStorage().bucket(), caller(req), req.data), { ok: true }));
+export const moderate = onCall(async (req) => (await workshop.moderate(db, caller(req), req.data), { ok: true }));

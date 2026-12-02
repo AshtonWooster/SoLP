@@ -30,6 +30,12 @@ const Settings = lazy(() => import("./screens/Settings.tsx").then((m) => ({ defa
 const Packages = lazy(() => import("./screens/Packages.tsx").then((m) => ({ default: m.Packages })));
 const Items = lazy(() => import("./screens/Items.tsx").then((m) => ({ default: m.Items })));
 const Effects = lazy(() => import("./screens/Effects.tsx").then((m) => ({ default: m.Effects })));
+const WorkshopBrowse = lazy(() => import("./screens/Workshop.tsx").then((m) => ({ default: m.WorkshopBrowse })));
+const WorkshopListing = lazy(() => import("./screens/Workshop.tsx").then((m) => ({ default: m.WorkshopListing })));
+const WorkshopMine = lazy(() => import("./screens/Workshop.tsx").then((m) => ({ default: m.WorkshopMine })));
+const WorkshopCreator = lazy(() => import("./screens/Workshop.tsx").then((m) => ({ default: m.WorkshopCreator })));
+const WorkshopAdmin = lazy(() => import("./screens/Workshop.tsx").then((m) => ({ default: m.WorkshopAdmin })));
+const PublishCharacter = lazy(() => import("./screens/PublishCharacter.tsx").then((m) => ({ default: m.PublishCharacter })));
 const Library = lazy(() => import("./screens/Library.tsx").then((m) => ({ default: m.Library })));
 const Vfx = lazy(() => import("./screens/Vfx.tsx").then((m) => ({ default: m.Vfx })));
 const Account = lazy(() => import("./screens/Account.tsx").then((m) => ({ default: m.Account })));
@@ -103,6 +109,12 @@ function App() {
             <Route path="/games/:id/vfx" element={authed(<Vfx />)} />
             <Route path="/games/:id/packages" element={authed(<Packages />)} />
             <Route path="/games/:id/library" element={authed(<Library />)} />
+            <Route path="/games/:id/publish-character" element={authed(<PublishCharacter />)} />
+            <Route path="/workshop" element={authed(<WorkshopBrowse />)} />
+            <Route path="/workshop/mine" element={authed(<WorkshopMine />)} />
+            <Route path="/workshop/admin" element={authed(<WorkshopAdmin />)} />
+            <Route path="/workshop/creator/:uid" element={authed(<WorkshopCreator />)} />
+            <Route path="/workshop/:listingId" element={authed(<WorkshopListing />)} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>

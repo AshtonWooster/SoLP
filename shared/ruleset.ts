@@ -2,6 +2,7 @@
 //
 // Values marked PLACEHOLDER below stand in for numbers the ruleset doesn't give yet; replace them
 // here when it does and the whole app follows.
+import { keepCredit } from "./credit.ts";
 import { newId } from "./id.ts";
 import type {
   Armor,
@@ -361,7 +362,7 @@ export function cleanTemplate(raw: unknown): ItemTemplate | null {
     t.consumable = true;
     t.maxUses = Math.max(1, num(r.maxUses, 1));
   }
-  return t;
+  return keepCredit(t, r);
 }
 
 /**
@@ -550,6 +551,7 @@ export function normalizeNpc(raw: unknown): NpcTemplate {
   else delete t.portrait;
   if (typeof r.folder === "string" && r.folder) t.folder = r.folder;
   else delete t.folder;
+  keepCredit(t, r);
   const o = (r.overrides && typeof r.overrides === "object" ? r.overrides : {}) as Record<string, unknown>;
   for (const k of ["maxHp", "maxStagger", "maxSanity", "maxLight"] as const) {
     const v = num(o[k]);

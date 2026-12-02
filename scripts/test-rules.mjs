@@ -13,6 +13,7 @@ const TESTS = [
   "tests/deleteAccountFn.test.ts",
   "tests/removePlayerFn.test.ts",
   "tests/sweepImagesFn.test.ts",
+  "tests/workshopFn.test.ts",
 ];
 
 function firebase(args, env) {

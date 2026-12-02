@@ -21,6 +21,8 @@ export type LibraryKind = "folder" | "doc" | "image" | "pdf" | "audio" | "person
 export type LibraryVisibility = "gm" | "all" | "some";
 
 export interface LibraryEntry {
+  /** "From the Workshop, by …" on a copy added from the Workshop (shared/credit.ts). */
+  credit?: string;
   kind: LibraryKind;
   name: string;
   /** The folder it's in; missing or empty at the top level. */

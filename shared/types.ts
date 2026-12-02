@@ -216,6 +216,13 @@ export interface GameSettings {
    * GM turns it on: then players read what the GM sends but can't write back. The GM can always message.
    */
   playersMessageGm?: boolean;
+  /**
+   * Players add a character from the Workshop as their own sheet in this game (shared/workshop.ts).
+   * Off unless the GM turns it on; the GM can always add one for a player.
+   */
+  playersAddWorkshopCharacters?: boolean;
+  /** Players publish the character they made in this game to the Workshop. Off unless the GM turns it on. */
+  playersPublishCharacter?: boolean;
 }
 
 export function playersCanReadLibrary(game: GameDoc | undefined): boolean {
@@ -248,6 +255,14 @@ export function playersCanSeeSchedule(game: GameDoc | undefined): boolean {
 
 export function playersCanMessageGm(game: GameDoc | undefined): boolean {
   return game?.settings?.playersMessageGm === true;
+}
+
+export function playersCanAddWorkshopCharacters(game: GameDoc | undefined): boolean {
+  return game?.settings?.playersAddWorkshopCharacters === true;
+}
+
+export function playersCanPublishCharacter(game: GameDoc | undefined): boolean {
+  return game?.settings?.playersPublishCharacter === true;
 }
 
 export function playersCanReadRecaps(game: GameDoc | undefined): boolean {
@@ -728,6 +743,8 @@ export interface MapItem {
 /** A map that isn't on the table right now: its enemies wait here, and where each player stood. */
 export interface SavedMap extends MapInfo {
   id: string;
+  /** "From the Workshop, by …" on a copy added from the Workshop (shared/credit.ts). */
+  credit?: string;
   /** Tokens that stay with this map (enemies, NPCs), with their Health and decks as they were. */
   tokens: Record<string, Token>;
   /** Where the tokens that travel between maps (player characters) last stood here. */

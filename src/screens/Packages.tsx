@@ -2,8 +2,8 @@
 // game, or opens a package and picks what to do about each clash. Reads the game's libraries once
 // when the page opens; nothing here listens live.
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { collection, doc, getDoc, getDocs, setDoc, writeBatch } from "firebase/firestore";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { collection, doc, getDoc, getDocs, orderBy, query, setDoc, where, writeBatch } from "firebase/firestore";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { newId } from "../../shared/id.ts";
 import {
@@ -28,6 +28,8 @@ import type { GameDoc, SavedMap, TableState } from "../../shared/types.ts";
 import { useAuth, useDoc } from "../api.ts";
 import { IMAGE_CACHE_CONTROL } from "../components/ImageUpload.tsx";
 import { TopBar } from "../components/TopBar.tsx";
+import { fetchPackageFiles, PublishForm } from "../components/workshop/PublishForm.tsx";
+import type { Listing } from "../../shared/workshop.ts";
 import { db, friendlyError, storage } from "../firebase.ts";
 
 /** Where each kind lives in the game (maps, scenes and playlists are in the table). */
@@ -117,14 +119,26 @@ export function Packages() {
         </div>
         {error && <p className="error">{error}</p>}
         {!assets && !error && <p className="muted">Loading your game…</p>}
-        {assets && tab === "export" && <ExportPanel game={game.data!} assets={assets} />}
+        {assets && tab === "export" && <ExportPanel gameId={id} uid={user!.id} game={game.data!} assets={assets} />}
         {assets && tab === "import" && <ImportPanel gameId={id} uid={user!.id} assets={assets} onDone={reload} />}
       </main>
     </>
   );
 }
 
-function ExportPanel({ game, assets }: { game: GameDoc; assets: GameAssets }) {
+function ExportPanel({ gameId, uid, game, assets }: { gameId: string; uid: string; game: GameDoc; assets: GameAssets }) {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const [publishing, setPublishing] = useState<string | null>(null);
+  const [mine, setMine] = useState<{ id: string; title: string }[]>([]);
+  useEffect(() => {
+    // Your listings, to publish a new version of one.
+    getDocs(query(collection(db, "workshop"), where("creatorUid", "==", uid), orderBy("updatedAt", "desc"))).then(
+      (s) => setMine(s.docs.map((d) => ({ id: d.id, title: (d.data() as Listing).title }))),
+      () => setMine([]),
+    );
+  }, [uid]);
+  const [publishAs, setPublishAs] = useState(params.get("update") ?? "");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<Set<PackageKind>>(new Set(["maps", "npcs"]));
   const [name, setName] = useState(game.name);
@@ -143,18 +157,7 @@ function ExportPanel({ game, assets }: { game: GameDoc; assets: GameAssets }) {
   const exportNow = async () => {
     setNote("");
     try {
-      const got = new Map<string, PackedFile>();
-      let missing = 0;
-      for (const [i, url] of files.entries()) {
-        setBusy(`Packing files (${i + 1} of ${files.length})…`);
-        try {
-          const r = await fetch(url);
-          if (!r.ok) throw new Error(String(r.status));
-          got.set(url, { bytes: new Uint8Array(await r.arrayBuffer()), contentType: r.headers.get("content-type") ?? "" });
-        } catch {
-          missing++;
-        }
-      }
+      const { got, missing } = await fetchPackageFiles(files, (i, n) => setBusy(`Packing files (${i} of ${n})…`));
       setBusy("Zipping…");
       download(pkg.name, packZip(pkg, got));
       setNote(`Exported ${packageSummary(pkg)}${missing ? `. ${missing} file${missing === 1 ? "" : "s"} couldn't be read and stay as links` : ""}.`);
@@ -163,6 +166,17 @@ function ExportPanel({ game, assets }: { game: GameDoc; assets: GameAssets }) {
     }
     setBusy("");
   };
+  if (publishing !== null) {
+    return (
+      <PublishForm
+        pkg={pkg}
+        gameId={gameId}
+        listingId={publishing || undefined}
+        onCancel={() => setPublishing(null)}
+        onDone={(listingId) => navigate(`/workshop/${listingId}`)}
+      />
+    );
+  }
   return (
     <section className="panel stack packages-panel">
       <label>
@@ -219,6 +233,23 @@ function ExportPanel({ game, assets }: { game: GameDoc; assets: GameAssets }) {
         <span className="grow" />
         <button type="button" className="go" disabled={!picks.length || !!busy} onClick={exportNow}>
           {busy || "Export .solp"}
+        </button>
+      </div>
+      <div className="row wrap workshop-publish-row">
+        <span className="muted small">Or share it with everyone on the Workshop.</span>
+        <span className="grow" />
+        {mine.length > 0 && (
+          <select value={mine.some((m) => m.id === publishAs) ? publishAs : ""} onChange={(e) => setPublishAs(e.target.value)} aria-label="Publish as">
+            <option value="">As a new listing</option>
+            {mine.map((m) => (
+              <option key={m.id} value={m.id}>
+                Update {m.title}
+              </option>
+            ))}
+          </select>
+        )}
+        <button type="button" disabled={!picks.length || !!busy} onClick={() => setPublishing(mine.some((m) => m.id === publishAs) ? publishAs : "")}>
+          Publish to Workshop…
         </button>
       </div>
       {note && <p className="muted" role="status">{note}</p>}

@@ -13,10 +13,12 @@
 // imports of the same package never collide. Maps, scenes and playlists live in the table, which the
 // GM screen owns while it hosts, so they go through games/{id}/inbox for the host to merge.
 //
-// Left out on purpose: player accounts and their characters, invite codes, the table log and
-// tokens on maps.
+// Left out on purpose: player accounts, invite codes, the table log and tokens on maps. A player's
+// own character goes in a package only when they publish it to the Workshop (shared/workshop.ts);
+// the GM's export never takes one.
 import { cleanEffect, type EffectDef } from "./effects.ts";
-import type { ItemTemplate, NpcTemplate } from "./character.ts";
+import type { Character, ItemTemplate, NpcTemplate } from "./character.ts";
+import { cleanCredit } from "./credit.ts";
 import type { LibraryEntry } from "./library.ts";
 import { cleanGmDoc, type LibraryGmDoc } from "./people.ts";
 import { cleanTemplate, normalizeNpc } from "./ruleset.ts";
@@ -31,7 +33,7 @@ export const PACKAGE_VERSION = 1;
 /** Biggest package a browser builds or opens (the zip, files included). */
 export const PACKAGE_MAX_BYTES = 200 * 1024 * 1024;
 
-export type PackageKind = "maps" | "npcs" | "items" | "effects" | "vfx" | "library" | "scenes" | "playlists";
+export type PackageKind = "maps" | "npcs" | "items" | "effects" | "vfx" | "library" | "scenes" | "playlists" | "characters";
 
 export const PACKAGE_KINDS: { key: PackageKind; label: string; one: string; many: string }[] = [
   { key: "maps", label: "Maps", one: "map", many: "maps" },
@@ -42,6 +44,7 @@ export const PACKAGE_KINDS: { key: PackageKind; label: string; one: string; many
   { key: "library", label: "Campaign library", one: "library entry", many: "library entries" },
   { key: "scenes", label: "Scenes", one: "scene", many: "scenes" },
   { key: "playlists", label: "Playlists", one: "playlist", many: "playlists" },
+  { key: "characters", label: "Player characters", one: "player character", many: "player characters" },
 ];
 
 export interface PackageContents {
@@ -55,6 +58,8 @@ export interface PackageContents {
   libraryGm?: Record<string, LibraryGmDoc>;
   scenes?: Record<string, Scene>;
   playlists?: Record<string, Playlist>;
+  /** A player's own character, published by them to the Workshop. Never in the GM's export. */
+  characters?: Record<string, Character>;
 }
 
 export interface SolpPackage {
@@ -212,8 +217,9 @@ export function findClashes(pkg: SolpPackage, game: GameAssets): Clash[] {
   const out: Clash[] = [];
   for (const { key } of PACKAGE_KINDS) {
     for (const [id, doc] of Object.entries(pkg.contents[key] ?? {})) {
-      // Library folders merge by name: they're only where things are filed.
-      if (key === "library" && (doc as LibraryEntry).kind === "folder") continue;
+      // Library folders merge by name: they're only where things are filed. A player character
+      // goes to a person, not a list (see ImportPlan.characters).
+      if (key === "characters" || (key === "library" && (doc as LibraryEntry).kind === "folder")) continue;
       const existingId = have.get(clashKey(key, assetName(key, doc)));
       if (existingId) out.push({ kind: key, id, name: assetName(key, doc), existingId });
     }
@@ -223,7 +229,7 @@ export function findClashes(pkg: SolpPackage, game: GameAssets): Clash[] {
 
 /** One thing to save in the game: a document in one of its collections. */
 export interface ImportWrite {
-  kind: Exclude<PackageKind, "maps" | "scenes" | "playlists"> | "libraryGm";
+  kind: Exclude<PackageKind, "maps" | "scenes" | "playlists" | "characters"> | "libraryGm";
   id: string;
   doc: Record<string, unknown>;
 }
@@ -241,6 +247,8 @@ export interface ImportPlan {
   /** Old id to new id, for everything in the package (skipped ones point at what's in the game). */
   ids: Record<string, string>;
   counts: { added: number; replaced: number; skipped: number };
+  /** Player characters, for whoever adds them to take as their sheet (functions/src/workshop.ts). */
+  characters: { id: string; doc: Character }[];
 }
 
 /** Swaps every string that is an old id for its new one, anywhere in a value. */
@@ -293,10 +301,13 @@ export function planImport(pkg: SolpPackage, game: GameAssets, choices: Record<s
   const writes: ImportWrite[] = [];
   const table: TableParts = {};
   // Each kept thing as [old id, new id, its doc with every pointer remapped].
+  // A package with a credit line ("From the Workshop, by …") stamps it on everything that has none.
+  const credit = cleanCredit(pkg.credit);
+  const credited = <T,>(doc: T): T => (credit && doc && typeof doc === "object" && !cleanCredit((doc as { credit?: unknown }).credit) ? { ...doc, credit } : doc);
   const pairs = <T,>(k: PackageKind): [string, string, T][] =>
     Object.entries((pkg.contents[k] ?? {}) as Record<string, T>)
       .filter(([old]) => !skip.has(old))
-      .map(([old, doc]) => [old, ids[old], remapIds(doc, ids)]);
+      .map(([old, doc]) => [old, ids[old], k === "library" && (doc as LibraryEntry).kind === "folder" ? remapIds(doc, ids) : credited(remapIds(doc, ids))]);
   for (const [, id, d] of pairs("npcs")) {
     const { folder: _f, ...t } = normalizeNpc(d);
     writes.push({ kind: "npcs", id, doc: { ...t, updatedAt: opts.now } as unknown as Record<string, unknown> });
@@ -323,7 +334,11 @@ export function planImport(pkg: SolpPackage, game: GameAssets, choices: Record<s
   if (scenes.length) table.scenes = scenes;
   const playlists = pairs("playlists").map(([, id, d]) => cleanPlaylist({ ...(d as Playlist), id })).filter((p): p is Playlist => !!p);
   if (playlists.length) table.playlists = playlists;
-  return { writes, table, ids, counts };
+  const characters = pairs<Character>("characters").map(([, id, d]) => {
+    const { pendingEdits: _p, loadedAmmo: _a, ...sheet } = d;
+    return { id, doc: { ...sheet, updatedAt: opts.now } as Character };
+  });
+  return { writes, table, ids, counts, characters };
 }
 
 // ---- Files (images and audio) ----

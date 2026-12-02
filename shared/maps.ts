@@ -6,6 +6,7 @@
 // The map editor builds each map in three layers: the background image at the bottom, images and
 // other assets in the middle (`items`), and the tokens on top, with pins and notes drawn over them.
 // Anything can be hidden: then only the GM sees it (`playerView` is what everyone else gets).
+import { keepCredit } from "./credit.ts";
 import { ActionError, clamp, log } from "./core.ts";
 import { cleanFog, cleanFogRect, drawFog, fogMask, itemInView, setFogAll, tokenInView } from "./fog.ts";
 import { newId } from "./id.ts";
@@ -569,5 +570,5 @@ export function cleanImportedMap(raw: unknown): SavedMap | undefined {
     map.fog = structuredClone(r.fog);
     cleanFog(map);
   }
-  return map;
+  return keepCredit(map, r);
 }
