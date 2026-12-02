@@ -1,11 +1,13 @@
 // Builds the Rules quick reference (shared/rulesRef.ts) from the copy of the ruleset in
 // rules/Rules.md, into src/rules/rules-index.json, which the app loads as a static file.
 //
-//   npm run rules:build    rebuild from the copy (also part of `npm run build`)
+//   npm run rules:build    rebuild from the copy
 //   npm run rules:update   fetch the latest Rules.md from GitHub first, then rebuild
 //
-// The copy lives in this repo so a build never depends on the network; run rules:update when the
-// ruleset changes and commit both files.
+// The index is committed, so `npm run build` and deploys don't run this (or need the network).
+// Run rules:update when the ruleset changes and commit both files; `npm run test:engine` fails
+// if the committed index doesn't match the copy. The scripts pass --experimental-strip-types so
+// Node versions before 22.18 can load shared/rulesRef.ts.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
