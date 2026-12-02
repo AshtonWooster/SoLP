@@ -524,3 +524,4 @@
 :where(:root[data-theme="daylight"]) .enc-hard { color: #9a5b00; }
 :where(:root[data-theme="daylight"]) .enc-deadly { color: #b3261e; }
 :where(:root[data-theme="daylight"]) .enc-warn { color: #9a5b00; }
+:where(:root[data-theme="daylight"]) .scene-warnings { color: #9a5b00; }

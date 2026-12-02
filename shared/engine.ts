@@ -52,6 +52,7 @@ import { newId } from "./id.ts";
 import { clearPopups, closePopup, popupBuy, popupRoll, removePopup, sendPopup } from "./popups.ts";
 import { payQuest } from "./quests.ts";
 import { postTableRoll } from "./randomTables.ts";
+import { moveScene, removeScene, saveScene, takeSnapshot, undoScene } from "./scenes.ts";
 import { dropFaded, playEffect, playSound, saveSoundboard, setSoundVolume, soundControl } from "./sound.ts";
 import { afterAction as encounterAfterAction, MAX_SPAWNS, placedRecord, startingEffects, type EncounterSpawn } from "./encounters.ts";
 import { moveCalendar, removeClock, removeTimer, saveClock, saveTimer, setCalendar, tickClock, timerControl } from "./clocks.ts";
@@ -705,6 +706,77 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       gmOnly();
       saveSoundboard(table, action);
       return true;
+    case "saveScene":
+      gmOnly();
+      saveScene(table, action.scene);
+      return true;
+    case "removeScene":
+      gmOnly();
+      return removeScene(table, action.sceneId);
+    case "moveScene":
+      gmOnly();
+      return moveScene(table, action.sceneId, action.to);
+    case "playScene": {
+      gmOnly();
+      const scene = table.scenes?.find((x) => x.id === action.sceneId);
+      if (!scene) throw new ActionError("Scene not found.");
+      takeSnapshot(table, scene.id);
+      const warnings: string[] = [];
+      const t = now(ctx);
+      /** Runs one part; a part that can't happen is skipped with the reason. */
+      const part = (what: string, run: () => unknown) => {
+        try {
+          run();
+        } catch (err) {
+          warnings.push(`${what}: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      };
+      if (scene.mapId && scene.mapId !== currentMapId(table)) {
+        if (!table.maps?.[scene.mapId]) warnings.push("Map: it was deleted, so the map stays as it is.");
+        else part("Map", () => switchMap(table, scene.mapId));
+      }
+      if (scene.fog) part("Fog", () => fogAllOn(table, { hidden: scene.fog === "cover" }));
+      for (const layer of ["music", "ambience"] as const) {
+        const id = scene[layer];
+        if (!id) {
+          if (scene.silence && table.sound?.[layer]) soundControl(table, { layer, op: "fade" }, t);
+          continue;
+        }
+        const p = table.sound?.playlists?.find((x) => x.id === id);
+        if (!p || !p.tracks.length) warnings.push(`${layer === "music" ? "Music" : "Ambience"}: its playlist is gone or empty.`);
+        else if (table.sound?.[layer]?.playlistId !== p.id || table.sound?.[layer]?.fadeFrom !== undefined)
+          part(layer === "music" ? "Music" : "Ambience", () => playSound(table, { layer, tracks: p.tracks, loop: p.loop, shuffle: p.shuffle, playlistId: p.id, name: p.name }, t));
+      }
+      if (scene.clocks?.length) {
+        let missing = 0;
+        for (const id of scene.clocks) {
+          const c = table.clocks?.find((x) => x.id === id);
+          if (c) c.shown = true;
+          else missing++;
+        }
+        if (missing) warnings.push(`Clocks: ${missing} ${missing === 1 ? "was" : "were"} deleted.`);
+      }
+      if (scene.entryId) {
+        if (!action.popup) warnings.push("Popup: its library entry was deleted.");
+        else part("Popup", () => sendPopup(table, { type: "sendPopup", title: action.popup!.title, text: action.popup!.text, ...(action.popup!.image ? { image: action.popup!.image } : {}) }, ctx));
+      }
+      if (scene.encounterId) {
+        if (!action.encounter) warnings.push("Encounter: it was deleted.");
+        else
+          part("Encounter", () =>
+            apply(table, { ...action.encounter!, type: "placeEncounter", startCombat: scene.startCombat === true && !table.combat }, actor, ctx),
+          );
+      }
+      table.sceneAt = scene.id;
+      table.sceneLast = { sceneId: scene.id, name: scene.name, at: t, canUndo: true, ...(warnings.length ? { warnings } : {}) };
+      return true;
+    }
+    case "undoScene": {
+      gmOnly();
+      const name = undoScene(table);
+      say(`GM undid the scene ${name}.`);
+      return true;
+    }
     case "clearEncounter":
       gmOnly();
       if (!table.encounter) return false;

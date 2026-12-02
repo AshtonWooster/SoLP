@@ -2125,3 +2125,23 @@ button.lib-entry-link { color: var(--accent); }
 .phone-sound { display: grid; gap: 0.4rem; }
 .phone-sound-toggle { justify-self: start; }
 .phone-sound-panel { display: grid; gap: 0.4rem; padding: 0.5rem 0.7rem; border: 1px solid var(--line); border-radius: 8px; }
+
+/* Scenes (src/components/scenes/Scenes.tsx) */
+.scenes-menu { display: grid; gap: 0.7rem; }
+.scene-last p { margin: 0; }
+.scene-warnings { margin: 0.2rem 0 0; padding-left: 1.1rem; color: #e0a34f; }
+.scene-next { width: 100%; }
+.scene-preview, .scene-editor { display: grid; gap: 0.45rem; padding: 0.55rem 0.7rem; border: 1px solid var(--accent); border-radius: 8px; }
+.scene-editor { border-style: dashed; border-color: var(--line); }
+.scene-preview h4, .scene-group h4 { margin: 0; }
+.scene-preview ul { margin: 0; padding-left: 1.1rem; }
+.scene-group { display: grid; gap: 0.3rem; }
+.scene-group h4 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.scene-list { display: grid; gap: 0.3rem; margin: 0; }
+.scene-row { display: flex; align-items: center; gap: 0.4rem; }
+.scene-row.current .scene-name { color: var(--accent); }
+.scene-name { flex: 1; min-width: 0; }
+.scene-field { display: grid; gap: 0.2rem; flex: 1 1 10rem; }
+.scene-editor .row { gap: 0.4rem 1rem; align-items: center; }
+.scene-clocks { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; border: 0; padding: 0; margin: 0; }
+.scene-clocks legend { padding: 0; margin-bottom: 0.2rem; }
