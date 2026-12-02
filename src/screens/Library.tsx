@@ -1,0 +1,323 @@
+import { useMemo, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import type { Character } from "../../shared/character.ts";
+import { backlinks, folderPath, LIBRARY_KINDS, type LibraryKind, parentOf, searchLibrary, STARTER_FOLDERS } from "../../shared/library.ts";
+import { playerList } from "../../shared/players.ts";
+import { type GameDoc, playersCanReadLibrary } from "../../shared/types.ts";
+import { useAuth, useCollection, useDoc } from "../api.ts";
+import {
+  createEntry,
+  type Entries,
+  EntryEditor,
+  EntryList,
+  EntryView,
+  KIND_ICON,
+  LibraryTree,
+  moveEntry,
+  type PlayerName,
+  uploadLibraryFile,
+  useGmLibrary,
+  usePlayerLibrary,
+} from "../components/library/LibraryParts.tsx";
+import { TopBar } from "../components/TopBar.tsx";
+import { friendlyError } from "../firebase.ts";
+
+/**
+ * The Campaign library (shared/library.ts). The GM files documents, images, PDFs and audio in
+ * folders and chooses who can read each one; players read what's shared with them, when the GM
+ * lets them (Game settings).
+ */
+export function Library() {
+  const { id = "" } = useParams();
+  const { user } = useAuth();
+  const game = useDoc<GameDoc>(`games/${id}`);
+  const isGm = !!user && game.data?.gmId === user.id;
+
+  if (game.loading) return <main className="center muted">Loading…</main>;
+  if (game.error || !game.data || !user || !game.data.memberIds?.includes(user.id)) {
+    return (
+      <>
+        <TopBar />
+        <main className="center">
+          <p className="error">Only people in this game can open its library.</p>
+          <Link to="/">Back to your games</Link>
+        </main>
+      </>
+    );
+  }
+  return isGm ? <GmLibrary gameId={id} game={game.data} /> : <PlayerLibrary gameId={id} game={game.data} uid={user.id} />;
+}
+
+function Header({ gameId, game, children }: { gameId: string; game: GameDoc; children?: React.ReactNode }) {
+  return (
+    <header className="sheet-header lib-header">
+      <Link to={`/games/${gameId}`} className="muted">
+        ← {game.name}
+      </Link>
+      <h1>Campaign library</h1>
+      {children}
+    </header>
+  );
+}
+
+function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
+  const entries = useGmLibrary(gameId);
+  const characters = useCollection<Character>(`games/${gameId}/characters`);
+  const [params, setParams] = useSearchParams();
+  const selected = params.get("entry") ?? undefined;
+  const select = (entryId: string | undefined) => setParams(entryId ? { entry: entryId } : {}, { replace: true });
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const [search, setSearch] = useState("");
+  const [kind, setKind] = useState<LibraryKind | "">("");
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+
+  const players: PlayerName[] = useMemo(
+    () => playerList(gameId, game, characters, true).map((p) => ({ uid: p.uid, name: p.character?.name || p.username })),
+    [gameId, game, characters],
+  );
+  const names = Object.fromEntries(players.map((p) => [p.uid, p.name]));
+
+  if (!entries) return <main className="center muted">Loading…</main>;
+
+  const entry = selected ? entries[selected] : undefined;
+  // New things go in the folder that's open on the right, or the folder of the entry that's open.
+  const here = entry ? (entry.kind === "folder" ? selected! : parentOf(entries, entry)) : "";
+  const reveal = (entryId: string, all: Entries = entries) => {
+    const next = new Set(open);
+    for (const f of folderPath(all, all[entryId]?.kind === "folder" ? entryId : parentOf(all, all[entryId] ?? {}))) next.add(f.id);
+    setOpen(next);
+    select(entryId);
+  };
+  const run = async (label: string, job: () => Promise<void>) => {
+    setBusy(label);
+    setError("");
+    try {
+      await job();
+    } catch (err) {
+      setError(friendlyError(err));
+    } finally {
+      setBusy("");
+    }
+  };
+  const add = (k: "folder" | "doc") =>
+    run(k === "folder" ? "Adding a folder…" : "Adding a document…", async () => {
+      const newId = await createEntry(gameId, k, { parent: here, now: Date.now() });
+      if (here) setOpen(new Set(open).add(here));
+      select(newId);
+    });
+  const upload = (files: FileList | null) =>
+    run("Uploading…", async () => {
+      let last = "";
+      for (const file of Array.from(files ?? [])) {
+        const up = await uploadLibraryFile(gameId, file);
+        last = await createEntry(gameId, up.kind!, { ...up, name: file.name.replace(/\.[^.]+$/, ""), parent: here, now: Date.now() });
+      }
+      if (last) {
+        if (here) setOpen(new Set(open).add(here));
+        select(last);
+      }
+    });
+  const results = search.trim() || kind ? searchLibrary(entries, search, kind || undefined) : undefined;
+  const count = Object.values(entries).filter((e) => e.kind !== "folder").length;
+  const links = selected && entry && entry.kind !== "folder" ? backlinks(entries, selected) : [];
+
+  return (
+    <>
+      <TopBar />
+      <main className="lib-page">
+        <Header gameId={gameId} game={game}>
+          <p className="muted">
+            Lore, places, handouts and notes, in folders. Everything here is yours alone until you share it.{" "}
+            {playersCanReadLibrary(game) ? (
+              "Players read what you share from their Library."
+            ) : (
+              <>
+                Players can't open the library yet: turn it on in <Link to={`/games/${gameId}/settings`}>Game settings</Link>, or show an entry to them from the
+                Library menu while you run the game.
+              </>
+            )}
+          </p>
+        </Header>
+
+        <div className="lib-studio">
+          <aside className="lib-side panel">
+            <div className="row wrap lib-actions">
+              <button type="button" onClick={() => add("doc")} disabled={!!busy}>
+                + Document
+              </button>
+              <button type="button" onClick={() => add("folder")} disabled={!!busy}>
+                + Folder
+              </button>
+              <label className={"button-like" + (busy ? " disabled" : "")}>
+                Upload
+                <input
+                  type="file"
+                  multiple
+                  hidden
+                  disabled={!!busy}
+                  accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,audio/*"
+                  onChange={(e) => {
+                    const f = e.target.files;
+                    void upload(f).finally(() => (e.target.value = ""));
+                  }}
+                />
+              </label>
+            </div>
+            {(busy || error) && (
+              <p className={error ? "error small" : "muted small"} role="status">
+                {error || busy}
+              </p>
+            )}
+            <input type="search" className="lib-search" placeholder="Search names and text" aria-label="Search the library" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <div className="row wrap lib-kinds">
+              <button type="button" className={"chip" + (kind === "" ? " active" : "")} onClick={() => setKind("")}>
+                All
+              </button>
+              {LIBRARY_KINDS.map((k) => (
+                <button key={k.key} type="button" className={"chip" + (kind === k.key ? " active" : "")} onClick={() => setKind(kind === k.key ? "" : k.key)}>
+                  {KIND_ICON[k.key]} {k.plural}
+                </button>
+              ))}
+            </div>
+            {results ? (
+              results.length ? (
+                <EntryList list={results} entries={entries} selected={selected} onSelect={(i) => reveal(i)} />
+              ) : (
+                <p className="muted small">Nothing matches.</p>
+              )
+            ) : Object.keys(entries).length ? (
+              <LibraryTree
+                entries={entries}
+                selected={selected}
+                onSelect={select}
+                open={open}
+                setOpen={setOpen}
+                names={names}
+                onMove={(entryId, folderId) => void run("Moving…", () => moveEntry(gameId, entries, entryId, folderId))}
+              />
+            ) : (
+              <div className="lib-empty">
+                <p className="muted">Your library is empty.</p>
+                <button
+                  type="button"
+                  disabled={!!busy}
+                  onClick={() =>
+                    run("Adding folders…", async () => {
+                      for (const name of STARTER_FOLDERS) await createEntry(gameId, "folder", { name, now: Date.now() });
+                    })
+                  }
+                >
+                  Start with folders for {STARTER_FOLDERS.join(", ")}
+                </button>
+              </div>
+            )}
+            <p className="muted small lib-count">
+              {count} {count === 1 ? "entry" : "entries"}
+            </p>
+          </aside>
+
+          <section className="lib-main panel">
+            {entry && selected ? (
+              <>
+                {folderPath(entries, parentOf(entries, entry)).length > 0 && (
+                  <nav className="lib-crumbs muted small" aria-label="Folder">
+                    {folderPath(entries, parentOf(entries, entry)).map((f, i) => (
+                      <span key={f.id}>
+                        {i > 0 && " / "}
+                        <button type="button" className="link" onClick={() => reveal(f.id)}>
+                          {f.name}
+                        </button>
+                      </span>
+                    ))}
+                  </nav>
+                )}
+                <EntryEditor
+                  key={selected}
+                  gameId={gameId}
+                  id={selected}
+                  entry={entry}
+                  entries={entries}
+                  players={players}
+                  onOpen={(i) => reveal(i)}
+                  onDeleted={() => select(undefined)}
+                />
+                {links.length > 0 && (
+                  <aside className="lib-backlinks">
+                    <h3 className="small">Linked from</h3>
+                    <EntryList list={links} entries={entries} onSelect={(i) => reveal(i)} />
+                  </aside>
+                )}
+              </>
+            ) : (
+              <div className="lib-welcome muted">
+                <p>Pick an entry on the left, or make a new one.</p>
+                <p className="small">
+                  Documents use simple formatting: <code># Heading</code>, <code>**bold**</code>, <code>*italics*</code>, <code>- lists</code>, and{" "}
+                  <code>[[Entry name]]</code> to link to another entry. Drag entries onto a folder to file them.
+                </p>
+              </div>
+            )}
+          </section>
+        </div>
+      </main>
+    </>
+  );
+}
+
+/** A player's read-only Library: what the GM shared with everyone or with them. */
+function PlayerLibrary({ gameId, game, uid }: { gameId: string; game: GameDoc; uid: string }) {
+  const on = playersCanReadLibrary(game);
+  const { entries, error } = usePlayerLibrary(gameId, uid, on);
+  const [params, setParams] = useSearchParams();
+  const selected = params.get("entry") ?? undefined;
+  const select = (entryId: string | undefined) => setParams(entryId ? { entry: entryId } : {}, { replace: true });
+  const [search, setSearch] = useState("");
+
+  const body = !on ? (
+    <p className="muted">Your GM hasn't opened the library to players. Anything they show you arrives as a popup on your phone.</p>
+  ) : error ? (
+    <p className="error">{error}</p>
+  ) : !entries ? (
+    <p className="muted">Loading…</p>
+  ) : !Object.keys(entries).length ? (
+    <p className="muted">Nothing has been shared with you yet.</p>
+  ) : (
+    (() => {
+      const list = searchLibrary(entries, search);
+      const entry = selected ? entries[selected] : undefined;
+      return (
+        <div className="lib-studio">
+          <aside className="lib-side panel">
+            <input type="search" className="lib-search" placeholder="Search" aria-label="Search the library" value={search} onChange={(e) => setSearch(e.target.value)} />
+            {list.length ? <EntryList list={list} entries={entries} selected={selected} onSelect={select} /> : <p className="muted small">Nothing matches.</p>}
+          </aside>
+          <section className="lib-main panel">
+            {entry ? (
+              <article className="lib-editor">
+                <h2>
+                  <span aria-hidden>{KIND_ICON[entry.kind]}</span> {entry.name}
+                </h2>
+                <EntryView entry={entry} entries={entries} onOpen={select} />
+              </article>
+            ) : (
+              <p className="muted">Pick an entry to read it.</p>
+            )}
+          </section>
+        </div>
+      );
+    })()
+  );
+
+  return (
+    <>
+      <TopBar />
+      <main className="lib-page">
+        <Header gameId={gameId} game={game}>
+          <p className="muted">What your GM has shared with the party, or with you.</p>
+        </Header>
+        {body}
+      </main>
+    </>
+  );
+}

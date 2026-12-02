@@ -582,3 +582,95 @@ test("storage: players (and the GM) upload a player's portrait and Page art; oth
   await assertSucceeds(getBytes(ref(env.authenticatedContext("gm").storage(), path)));
   await assertFails(getBytes(ref(env.authenticatedContext("stranger").storage(), path)));
 });
+
+// ---- Campaign library (shared/library.ts) ----
+
+const libEntry = (over: Record<string, unknown> = {}) => ({
+  kind: "doc",
+  name: "The Backstreets",
+  visibility: "gm",
+  sharedWith: [],
+  body: "Dangerous at night.",
+  createdAt: 1,
+  updatedAt: 1,
+  ...over,
+});
+
+/** The GM's library: a secret, one for everyone, one for p1 only, and a folder. */
+async function seedLibrary() {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "games", GAME, "library", "secret"), libEntry({ name: "Plot twist" }));
+    await setDoc(doc(db, "games", GAME, "library", "all"), libEntry({ name: "Map of the City", visibility: "all" }));
+    await setDoc(doc(db, "games", GAME, "library", "p1only"), libEntry({ name: "Your letter", visibility: "some", sharedWith: ["p1"] }));
+    await setDoc(doc(db, "games", GAME, "library", "folder"), libEntry({ kind: "folder", name: "Lore", body: "" }));
+  });
+}
+const libDoc = (who: string, id: string) => doc(as(who), "games", GAME, "library", id);
+const libraryOn = () =>
+  env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "games", GAME), { "settings.playersReadLibrary": true }));
+
+test("library: only the GM reads and writes it while Players can read shared library entries is off (the default)", async () => {
+  await seedLibrary();
+  await assertSucceeds(getDocs(collection(as("gm"), "games", GAME, "library")));
+  await assertSucceeds(getDoc(libDoc("gm", "secret")));
+  await assertFails(getDoc(libDoc("p1", "all")), "shared, but the setting is off");
+  await assertFails(getDocs(query(collection(as("p1"), "games", GAME, "library"), where("visibility", "==", "all"))));
+  await assertFails(setDoc(libDoc("p1", "mine"), libEntry()));
+  await assertFails(updateDoc(libDoc("p1", "all"), { name: "Changed" }));
+  await assertFails(deleteDoc(libDoc("p1", "all")));
+  await assertFails(getDoc(libDoc("stranger", "all")));
+});
+
+test("library: with the setting on, players read what's shared with everyone or with them, nothing else", async () => {
+  await seedLibrary();
+  await libraryOn();
+  await assertSucceeds(getDoc(libDoc("p1", "all")));
+  await assertSucceeds(getDoc(libDoc("p1", "p1only")));
+  await assertFails(getDoc(libDoc("p1", "secret")));
+  await assertFails(getDoc(libDoc("p1", "folder")), "folders are never shared");
+  // The two queries the player's Library makes.
+  const all = await assertSucceeds(getDocs(query(collection(as("p1"), "games", GAME, "library"), where("visibility", "==", "all"))));
+  assert.deepEqual(all.docs.map((d) => d.id), ["all"]);
+  const mine = await assertSucceeds(getDocs(query(collection(as("p1"), "games", GAME, "library"), where("sharedWith", "array-contains", "p1"))));
+  assert.deepEqual(mine.docs.map((d) => d.id), ["p1only"]);
+  await assertFails(getDocs(collection(as("p1"), "games", GAME, "library")), "a query for everything is refused");
+  await assertFails(getDoc(libDoc("stranger", "all")), "only members");
+  await assertFails(setDoc(libDoc("p1", "mine"), libEntry()), "still read-only for players");
+});
+
+test("library: the GM's entries are checked for shape and size", async () => {
+  await assertSucceeds(setDoc(libDoc("gm", "a"), libEntry()));
+  await assertSucceeds(setDoc(libDoc("gm", "f"), libEntry({ kind: "folder", body: "", parent: "" })));
+  await assertSucceeds(setDoc(libDoc("gm", "pdf"), libEntry({ kind: "pdf", body: "", url: "https://firebasestorage.googleapis.com/x.pdf", contentType: "application/pdf", size: 10 })));
+  await assertSucceeds(setDoc(libDoc("gm", "some"), libEntry({ visibility: "some", sharedWith: ["p1"] })));
+  await assertFails(setDoc(libDoc("gm", "b"), libEntry({ kind: "script" })));
+  await assertFails(setDoc(libDoc("gm", "b"), libEntry({ name: "" })));
+  await assertFails(setDoc(libDoc("gm", "b"), libEntry({ name: "x".repeat(81) })));
+  await assertFails(setDoc(libDoc("gm", "b"), libEntry({ body: "x".repeat(100_001) })));
+  await assertFails(setDoc(libDoc("gm", "b"), libEntry({ extra: true })));
+  await assertFails(setDoc(libDoc("gm", "b"), libEntry({ visibility: "public" })));
+  await assertFails(setDoc(libDoc("gm", "b"), libEntry({ url: "javascript:alert(1)" })));
+  await assertFails(setDoc(libDoc("gm", "b"), libEntry({ kind: "folder", visibility: "all" })), "folders stay the GM's");
+  await assertFails(setDoc(libDoc("gm", "b"), libEntry({ visibility: "all", sharedWith: ["p1"] })), "only a 'some' entry names players");
+  await assertSucceeds(deleteDoc(libDoc("gm", "a")));
+});
+
+test("Players can read shared library entries is a Game setting only the GM changes", async () => {
+  await assertFails(updateDoc(doc(as("p1"), "games", GAME), { "settings.playersReadLibrary": true }));
+  await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { "settings.playersReadLibrary": true }));
+});
+
+test("storage: the GM uploads library PDFs and audio within their limits; members can view", async () => {
+  const bytes = new Uint8Array([37, 80, 68, 70]);
+  const gmStorage = () => env.authenticatedContext("gm").storage();
+  const path = `games/${GAME}/library/rules.pdf`;
+  await assertSucceeds(uploadBytes(ref(gmStorage(), path), bytes, { contentType: "application/pdf" }));
+  await assertSucceeds(uploadBytes(ref(gmStorage(), `games/${GAME}/library/theme.mp3`), bytes, { contentType: "audio/mpeg" }));
+  await assertFails(uploadBytes(ref(env.authenticatedContext("p1").storage(), `games/${GAME}/library/mine.pdf`), bytes, { contentType: "application/pdf" }));
+  await assertFails(uploadBytes(ref(gmStorage(), `games/${GAME}/library/page.html`), bytes, { contentType: "text/html" }));
+  await assertFails(uploadBytes(ref(gmStorage(), `games/${GAME}/library/x.svg`), bytes, { contentType: "image/svg+xml" }));
+  await assertFails(uploadBytes(ref(gmStorage(), `games/${GAME}/library/big.pdf`), new Uint8Array(20 * 1024 * 1024 + 1), { contentType: "application/pdf" }));
+  await assertSucceeds(getBytes(ref(env.authenticatedContext("p1").storage(), path)));
+  await assertFails(getBytes(ref(env.authenticatedContext("stranger").storage(), path)));
+});

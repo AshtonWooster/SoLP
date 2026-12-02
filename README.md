@@ -161,12 +161,26 @@ On the game page, **Effect library** holds everything the game shares, on four t
 
 The rules live in `shared/effects.ts` and run on the host from `shared/combat.ts`.
 
+### Campaign library
+
+On the game page, **Campaign library** (GM only) is where the GM keeps the campaign's lore, places, handouts and notes, in folders inside folders (up to 8 deep). **+ Document** makes a document, **+ Folder** a folder, and **Upload** adds images, PDFs (under 20 MB) and audio (under 25 MB). New things go in the folder that's open. A new library offers starter folders: Lore, Locations, Handouts and Session notes.
+
+- **Documents** use simple formatting, with buttons for each: `# Heading`, `**bold**`, `*italics*`, `- lists`, `1. lists`, `> quotes`, web links, pictures (**Picture** uploads one), and `[[Entry name]]` to link another entry. **Write** and **Read** switch between the text and how it looks. Edits save as you type. An entry shows which documents link to it.
+- **Folders:** drag an entry onto a folder (or onto "Drop here for the top level") to move it, or pick its folder from the list. Deleting a folder moves what's in it up a level; nothing inside is deleted.
+- **Search** looks through names and document text, and the chips filter by Documents, Images, PDFs or Audio.
+- **Who can read it:** each entry is **Only me** until the GM shares it with **Every player** or with **Some players** (ticked by name). Folders are never shared.
+- **While running the game:** the GM screen's **Library** menu finds and reads any entry, and **Show to players** sends a document or picture to everyone or to the players picked, as a GM popup (plain text, with the document's first picture). PDFs and audio are shared from the library instead.
+- **Players** get a **Library** on the game page, with what's shared with everyone or with them, only while **Players can read shared library entries** is on in Game settings (off by default). A `[[link]]` to something not shared with them shows as plain text.
+
+Documents are drawn from their text as page elements, never as HTML, so a document can't carry a script; links only go to web or mail addresses. The rules are in `shared/library.ts`; `firestore.rules` and `storage.rules` enforce who reads what.
+
 ### Game settings
 
 On the game page, **Game settings** (GM only) has:
 
 - **Players:** each player's character at a glance (portrait, name, Rank, Health, how much is left to finish), **Open sheet**, and **Kick** (click twice to confirm). A kicked player is removed from the game, disconnected from the table straight away, and the game leaves their list. Their character is kept, so it comes back if they rejoin with the invite code.
 - **What players can edit:** a switch each for **Stats**, **Inventory & Ahn**, **Augment & Proficiencies**, and **Weapons, Armor & Decks**. Turning one off locks that part on every player's sheet and phone (the security rules enforce it too); the GM can still edit it on any sheet. Decks also lock on their own during combat.
+- **Campaign library:** **Players can read shared library entries** (off by default) gives players a **Library** on the game page with the entries the GM shares with everyone or with them. Off, the library is the GM's alone; **Show to players** still reaches them as a popup.
 - **Item library:** **Players can create items** (off by default) gives players an **Item library** button on the game page and a **Make an item** link on their Inventory tab. They can add items for everyone and edit or delete the ones they made; the GM can edit all of them.
 - **Effect library:** players can always add Passives and Proficiencies in words, and edit or delete the ones they made. **Players can create effects** (off by default) also lets them automate entries and make Status effects and Dice effects. A player's automated entry does nothing at the table until the GM approves it, and again after each change they make.
 
