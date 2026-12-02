@@ -72,6 +72,11 @@ export interface GameSettings {
    */
   playersReadLibrary?: boolean;
   /**
+   * Players see the reputation meter of each faction shared with them in the library
+   * (shared/people.ts). Off unless the GM turns it on: then the party's standing is the GM's alone.
+   */
+  playersSeeReputation?: boolean;
+  /**
    * Players' new and changed items in the item library go straight into use. Off unless the GM turns
    * it on: then each waits for the GM's approval.
    */
@@ -150,6 +155,10 @@ export interface GameSettings {
 
 export function playersCanReadLibrary(game: GameDoc | undefined): boolean {
   return game?.settings?.playersReadLibrary === true;
+}
+
+export function playersCanSeeReputation(game: GameDoc | undefined): boolean {
+  return game?.settings?.playersSeeReputation === true;
 }
 
 export function playersCanCreateItems(game: GameDoc | undefined): boolean {

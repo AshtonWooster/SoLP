@@ -33,6 +33,10 @@ service cloud.firestore {
     function playersReadLibrary(gameId) {
       return game(gameId).get("settings", {}).get("playersReadLibrary", false) == true;
     }
+    // "Players can see faction reputation" (shared/people.ts): off unless the GM turns it on.
+    function playersSeeReputation(gameId) {
+      return game(gameId).get("settings", {}).get("playersSeeReputation", false) == true;
+    }
     function proficienciesNeedApproval(gameId) {
       return game(gameId).get("settings", {}).get("approveProficiencies", false) == true;
     }
@@ -75,8 +79,9 @@ service cloud.firestore {
     }
 
     function validLibraryEntry(d) {
-      return d.keys().hasOnly(["kind", "name", "parent", "visibility", "sharedWith", "body", "url", "contentType", "size", "createdAt", "updatedAt"])
-        && d.kind in ["folder", "doc", "image", "pdf", "audio"]
+      return d.keys().hasOnly(["kind", "name", "parent", "visibility", "sharedWith", "body", "card", "url", "contentType", "size", "createdAt", "updatedAt"])
+        && d.kind in ["folder", "doc", "image", "pdf", "audio", "person", "faction"]
+        && (d.get("card", null) == null || ((d.kind == "person" || d.kind == "faction") && validCard(d.card)))
         && d.name is string && d.name.size() > 0 && d.name.size() <= 80
         && d.get("parent", "") is string && d.get("parent", "").size() <= 40
         && d.visibility in ["gm", "all", "some"]
@@ -88,6 +93,17 @@ service cloud.firestore {
         && d.get("contentType", "") is string && d.get("contentType", "").size() <= 100
         && d.get("size", 0) is number
         && d.createdAt is number && d.updatedAt is number;
+    }
+
+    // What players may read about a person or faction (publicCard, shared/people.ts).
+    function validCard(c) {
+      return c is map && c.keys().hasOnly(["role", "faction", "location", "met", "portrait", "emblem"])
+        && c.get("role", "") is string && c.get("role", "").size() <= 120
+        && c.get("faction", "") is string && c.get("faction", "").size() <= 40
+        && c.get("location", "") is string && c.get("location", "").size() <= 120
+        && c.get("met", "") is string && c.get("met", "").size() <= 120
+        && (c.get("portrait", null) == null || (c.portrait is string && c.portrait.size() <= 2048 && c.portrait.matches("https?://.+")))
+        && (c.get("emblem", null) == null || (c.emblem is string && c.emblem.size() <= 2048 && c.emblem.matches("https?://.+")));
     }
 
     function validName(name) {
@@ -272,6 +288,34 @@ service cloud.firestore {
               && (resource.data.visibility == "all" || request.auth.uid in resource.data.sharedWith));
         allow delete: if isGm(gameId);
         allow create, update: if isGm(gameId) && validLibraryEntry(request.resource.data);
+      }
+
+      // The GM's half of a person or faction (shared/people.ts): the whole profile, which parts
+      // players see, and private notes. Only the GM reads it; players get the entry's card.
+      match /libraryGm/{entryId} {
+        allow read, delete: if isGm(gameId);
+        allow create, update: if isGm(gameId)
+          && request.resource.data.keys().hasOnly(["profile", "reveal", "notes"])
+          && request.resource.data.get("profile", {}) is map && request.resource.data.get("profile", {}).size() <= 10
+          && request.resource.data.get("reveal", {}) is map && request.resource.data.get("reveal", {}).size() <= 10
+          && request.resource.data.get("notes", "") is string && request.resource.data.get("notes", "").size() <= 20000;
+      }
+
+      // A faction's reputation with the party (shared/people.ts). With "Players can see faction
+      // reputation" on (and the library open to players), a player reads the meter of a faction
+      // that's shared with them, one faction at a time.
+      match /reputation/{factionId} {
+        allow get: if isGm(gameId)
+          || (isMember(gameId) && playersReadLibrary(gameId) && playersSeeReputation(gameId)
+              && exists(/databases/$(database)/documents/games/$(gameId)/library/$(factionId))
+              && get(/databases/$(database)/documents/games/$(gameId)/library/$(factionId)).data.kind == "faction"
+              && (get(/databases/$(database)/documents/games/$(gameId)/library/$(factionId)).data.visibility == "all"
+                  || request.auth.uid in get(/databases/$(database)/documents/games/$(gameId)/library/$(factionId)).data.sharedWith));
+        allow list, delete: if isGm(gameId);
+        allow create, update: if isGm(gameId)
+          && request.resource.data.keys().hasOnly(["value", "labels"])
+          && request.resource.data.value is int && request.resource.data.value >= -3 && request.resource.data.value <= 3
+          && request.resource.data.labels is list && request.resource.data.labels.size() == 7;
       }
 
       match /gm/meta {

@@ -696,3 +696,88 @@ test("storage: the GM uploads library PDFs and audio within their limits; member
   await assertSucceeds(getBytes(ref(env.authenticatedContext("p1").storage(), path)));
   await assertFails(getBytes(ref(env.authenticatedContext("stranger").storage(), path)));
 });
+
+// ---- People and factions (shared/people.ts) ----
+
+const gmHalf = (who: string, id: string) => doc(as(who), "games", GAME, "libraryGm", id);
+const repOf = (who: string, id: string) => doc(as(who), "games", GAME, "reputation", id);
+const reputationOn = () =>
+  env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "games", GAME), { "settings.playersSeeReputation": true }));
+const LABELS = ["Hostile", "Unfriendly", "Wary", "Neutral", "Friendly", "Trusted", "Allied"];
+
+/** A faction shared with everyone, one kept secret, and a shared person with a hidden profile. */
+async function seedPeople() {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "games", GAME, "library", "hana"), libEntry({ kind: "faction", name: "Hana", visibility: "all", card: {} }));
+    await setDoc(doc(db, "games", GAME, "library", "thumb"), libEntry({ kind: "faction", name: "The Thumb", card: {} }));
+    await setDoc(doc(db, "games", GAME, "library", "olivier"), libEntry({ kind: "person", name: "Olivier", visibility: "all", card: { role: "Fixer" } }));
+    await setDoc(doc(db, "games", GAME, "libraryGm", "olivier"), { profile: { role: "Fixer", faction: "thumb" }, reveal: {}, notes: "Secretly a Thumb" });
+    await setDoc(doc(db, "games", GAME, "reputation", "hana"), { value: 2, labels: LABELS });
+    await setDoc(doc(db, "games", GAME, "reputation", "thumb"), { value: -3, labels: LABELS });
+    await setDoc(doc(db, "games", GAME, "library", "doc"), libEntry({ name: "Not a faction", visibility: "all" }));
+    await setDoc(doc(db, "games", GAME, "reputation", "doc"), { value: 1, labels: LABELS });
+  });
+}
+
+test("people: a person's GM half (whole profile, notes) is the GM's alone, even with the library open", async () => {
+  await seedPeople();
+  await libraryOn();
+  await reputationOn();
+  await assertSucceeds(getDoc(gmHalf("gm", "olivier")));
+  await assertSucceeds(getDoc(libDoc("p1", "olivier")), "players read the shared person's card");
+  await assertFails(getDoc(gmHalf("p1", "olivier")));
+  await assertFails(getDocs(collection(as("p1"), "games", GAME, "libraryGm")));
+  await assertFails(setDoc(gmHalf("p1", "olivier"), { notes: "mine" }));
+  await assertSucceeds(setDoc(gmHalf("gm", "olivier"), { profile: { role: "Fixer" }, reveal: { role: true }, notes: "x" }));
+  await assertFails(setDoc(gmHalf("gm", "olivier"), { notes: "x".repeat(20_001) }));
+  await assertFails(setDoc(gmHalf("gm", "olivier"), { secret: true }));
+  await assertSucceeds(deleteDoc(gmHalf("gm", "olivier")));
+});
+
+test("people: cards are only for people and factions, with known fields and safe pictures", async () => {
+  await assertSucceeds(setDoc(libDoc("gm", "p"), libEntry({ kind: "person", card: { role: "Fixer", faction: "hana", portrait: "https://x/p.png" } })));
+  await assertSucceeds(setDoc(libDoc("gm", "f"), libEntry({ kind: "faction", card: { emblem: "https://x/e.png" } })));
+  await assertFails(setDoc(libDoc("gm", "d"), libEntry({ kind: "doc", card: { role: "Fixer" } })), "documents have no card");
+  await assertFails(setDoc(libDoc("gm", "p"), libEntry({ kind: "person", card: { notes: "secret" } })));
+  await assertFails(setDoc(libDoc("gm", "p"), libEntry({ kind: "person", card: { portrait: "javascript:alert(1)" } })));
+  await assertFails(setDoc(libDoc("gm", "p"), libEntry({ kind: "person", card: { role: "x".repeat(121) } })));
+});
+
+test("reputation: players see none while Players can see faction reputation is off (the default)", async () => {
+  await seedPeople();
+  await libraryOn();
+  await assertSucceeds(getDoc(repOf("gm", "hana")));
+  await assertSucceeds(getDocs(collection(as("gm"), "games", GAME, "reputation")));
+  await assertFails(getDoc(repOf("p1", "hana")), "shared faction, but the setting is off");
+});
+
+test("reputation: with the setting on, players read it for factions shared with them, one at a time", async () => {
+  await seedPeople();
+  await reputationOn();
+  await assertFails(getDoc(repOf("p1", "hana")), "the library itself must be open to players too");
+  await libraryOn();
+  await assertSucceeds(getDoc(repOf("p1", "hana")));
+  await assertFails(getDoc(repOf("p1", "thumb")), "not shared with them");
+  await assertFails(getDoc(repOf("p1", "doc")), "only factions have a reputation");
+  await assertFails(getDoc(repOf("p1", "nothing")), "no such faction");
+  await assertFails(getDocs(collection(as("p1"), "games", GAME, "reputation")), "no listing every faction's standing");
+  await assertFails(getDoc(repOf("stranger", "hana")));
+  await assertFails(setDoc(repOf("p1", "hana"), { value: 3, labels: LABELS }), "only the GM moves it");
+});
+
+test("reputation: the GM's meter stays between −3 and +3 with seven labels", async () => {
+  await assertSucceeds(setDoc(repOf("gm", "hana"), { value: -3, labels: LABELS }));
+  await assertSucceeds(setDoc(repOf("gm", "hana"), { value: 3, labels: LABELS }));
+  await assertFails(setDoc(repOf("gm", "hana"), { value: 4, labels: LABELS }));
+  await assertFails(setDoc(repOf("gm", "hana"), { value: -4, labels: LABELS }));
+  await assertFails(setDoc(repOf("gm", "hana"), { value: 1.5, labels: LABELS }));
+  await assertFails(setDoc(repOf("gm", "hana"), { value: 0, labels: LABELS.slice(1) }));
+  await assertFails(setDoc(repOf("gm", "hana"), { value: 0, labels: LABELS, extra: 1 }));
+  await assertSucceeds(deleteDoc(repOf("gm", "hana")));
+});
+
+test("Players can see faction reputation is a Game setting only the GM changes", async () => {
+  await assertFails(updateDoc(doc(as("p1"), "games", GAME), { "settings.playersSeeReputation": true }));
+  await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { "settings.playersSeeReputation": true }));
+});

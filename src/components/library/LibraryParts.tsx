@@ -10,6 +10,7 @@ import {
   fileKind,
   fileProblem,
   folderDeleteMoves,
+  hasBody,
   LIBRARY_BODY_MAX,
   LIBRARY_KINDS,
   LIBRARY_NAME_MAX,
@@ -26,6 +27,7 @@ import { db, friendlyError, storage } from "../../firebase.ts";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 import { IMAGE_CACHE_CONTROL, uploadImage } from "../ImageUpload.tsx";
 import { Markdown } from "./Markdown.tsx";
+import { FactionPanel, PeopleCard, PersonPanel } from "./PeopleParts.tsx";
 
 export type Entries = Record<string, LibraryEntry>;
 export interface PlayerName {
@@ -78,9 +80,20 @@ export async function updateEntry(gameId: string, id: string, patch: Partial<Lib
   await updateDoc(libDoc(gameId, id), { ...patch, updatedAt: Date.now() });
 }
 
-/** Deletes an entry. A folder's contents move up a level first, in the same batch, so nothing is lost. */
+/**
+ * Deletes an entry. A folder's contents move up a level first, in the same batch, so nothing is lost.
+ * A person or faction takes its GM half and reputation with it.
+ */
 export async function deleteEntry(gameId: string, entries: Entries, id: string) {
-  if (entries[id]?.kind !== "folder") return deleteDoc(libDoc(gameId, id));
+  const kind = entries[id]?.kind;
+  if (kind === "person" || kind === "faction") {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, "games", gameId, "libraryGm", id));
+    if (kind === "faction") batch.delete(doc(db, "games", gameId, "reputation", id));
+    batch.delete(libDoc(gameId, id));
+    return batch.commit();
+  }
+  if (kind !== "folder") return deleteDoc(libDoc(gameId, id));
   const batch = writeBatch(db);
   const now = Date.now();
   for (const [child, parent] of Object.entries(folderDeleteMoves(entries, id))) batch.update(libDoc(gameId, child), { parent, updatedAt: now });
@@ -113,7 +126,7 @@ export async function uploadLibraryFile(gameId: string, file: File): Promise<Pic
   return { kind, url: await getDownloadURL(r), contentType: file.type, size: file.size };
 }
 
-export const KIND_ICON: Record<LibraryKind, string> = { folder: "📁", doc: "📄", image: "🖼", pdf: "📕", audio: "🎵" };
+export const KIND_ICON: Record<LibraryKind, string> = { folder: "📁", doc: "📄", image: "🖼", pdf: "📕", audio: "🎵", person: "🧑", faction: "🏛" };
 
 export function kindLabel(kind: LibraryKind): string {
   return kind === "folder" ? "Folder" : (LIBRARY_KINDS.find((k) => k.key === kind)?.label ?? kind);
@@ -237,9 +250,37 @@ export function EntryList({ list, entries, selected, onSelect }: { list: [string
   );
 }
 
-/** An entry as players see it: the document drawn, the picture, the PDF or the player. */
-export function EntryView({ entry, entries, onOpen, gm }: { entry: LibraryEntry; entries?: Entries; onOpen?: (id: string) => void; gm?: boolean }) {
+/**
+ * An entry as players see it: the document drawn, the picture, the PDF or the player. A person or
+ * faction shows its card (`id` and `gameId` needed) above its description.
+ */
+export function EntryView({
+  entry,
+  entries,
+  onOpen,
+  gm,
+  gameId,
+  id,
+  showRep,
+}: {
+  entry: LibraryEntry;
+  entries?: Entries;
+  onOpen?: (id: string) => void;
+  gm?: boolean;
+  gameId?: string;
+  id?: string;
+  /** Show a faction's reputation to a player ("Players can see faction reputation"). */
+  showRep?: boolean;
+}) {
   switch (entry.kind) {
+    case "person":
+    case "faction":
+      return (
+        <>
+          {gameId && id && <PeopleCard gameId={gameId} id={id} entry={entry} entries={entries} onOpen={onOpen} gm={gm} showRep={showRep} />}
+          {(entry.body || gm) && <Markdown body={entry.body ?? ""} entries={entries} onOpen={onOpen} markMissing={gm} />}
+        </>
+      );
     case "doc":
       return <Markdown body={entry.body ?? ""} entries={entries} onOpen={onOpen} markMissing={gm} />;
     case "image":
@@ -341,7 +382,7 @@ export function EntryEditor({
 }) {
   const [name, setName] = useState(entry.name);
   const [body, setBody] = useState(entry.body ?? "");
-  const [mode, setMode] = useState<"write" | "read">(entry.kind === "doc" && !entry.body ? "write" : "read");
+  const [mode, setMode] = useState<"write" | "read">(hasBody(entry.kind) && !entry.body ? "write" : "read");
   const [status, setStatus] = useState("");
   const [picturing, setPicturing] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -354,7 +395,7 @@ export function EntryEditor({
     setName(entry.name);
     setBody(entry.body ?? "");
   }, [id, entry.name, entry.body]);
-  useEffect(() => setMode(entry.kind === "doc" && !entry.body ? "write" : "read"), [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setMode(hasBody(entry.kind) && !entry.body ? "write" : "read"), [id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Save what's left when switching entries or leaving.
   useEffect(
     () => () => {
@@ -496,8 +537,12 @@ export function EntryEditor({
         <SharingPicker entry={entry} players={players} onChange={(s) => save(s, true)} />
       )}
 
-      {entry.kind === "doc" ? (
+      {entry.kind === "person" && <PersonPanel gameId={gameId} id={id} entries={entries} setStatus={setStatus} />}
+      {entry.kind === "faction" && <FactionPanel gameId={gameId} id={id} entry={entry} entries={entries} setStatus={setStatus} onOpen={onOpen} />}
+
+      {hasBody(entry.kind) ? (
         <>
+          {entry.kind !== "doc" && <h3 className="people-desc-head">Description</h3>}
           <div className="row wrap lib-doc-tabs" role="tablist">
             <button type="button" role="tab" aria-selected={mode === "write"} className={"chip" + (mode === "write" ? " active" : "")} onClick={() => setMode("write")}>
               Write
@@ -543,7 +588,7 @@ export function EntryEditor({
               />
             </div>
           ) : (
-            <EntryView entry={{ ...entry, body }} entries={entries} onOpen={onOpen} gm />
+            <Markdown body={body} entries={entries} onOpen={onOpen} markMissing />
           )}
         </>
       ) : (

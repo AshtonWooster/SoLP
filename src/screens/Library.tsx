@@ -4,7 +4,7 @@ import type { Character } from "../../shared/character.ts";
 import { backlinks, folderPath, LIBRARY_KINDS, type LibraryKind, parentOf, searchLibrary, STARTER_FOLDERS } from "../../shared/library.ts";
 import { ASSET_TYPES, type AssetType } from "../../shared/libraryAssets.ts";
 import { playerList } from "../../shared/players.ts";
-import { type GameDoc, playersCanReadLibrary } from "../../shared/types.ts";
+import { type GameDoc, playersCanReadLibrary, playersCanSeeReputation } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import {
   createEntry,
@@ -21,6 +21,7 @@ import {
   usePlayerLibrary,
 } from "../components/library/LibraryParts.tsx";
 import { AssetList, AssetPreview, useAssetRows } from "../components/library/AssetParts.tsx";
+import { PeopleBoard } from "../components/library/PeopleParts.tsx";
 import { TopBar } from "../components/TopBar.tsx";
 import { friendlyError } from "../firebase.ts";
 
@@ -105,8 +106,8 @@ function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
       setBusy("");
     }
   };
-  const add = (k: "folder" | "doc") =>
-    run(k === "folder" ? "Adding a folder…" : "Adding a document…", async () => {
+  const add = (k: "folder" | "doc" | "person" | "faction") =>
+    run(`Adding a ${k === "doc" ? "document" : k}…`, async () => {
       const newId = await createEntry(gameId, k, { parent: here, now: Date.now() });
       if (here) setOpen(new Set(open).add(here));
       select(newId);
@@ -146,7 +147,9 @@ function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
         </Header>
 
         <SectionTabs section={section} onPick={setSection} />
-        {section !== "files" ? (
+        {section === "people" ? (
+          <PeopleBoard gameId={gameId} entries={entries} gm onOpen={(i) => reveal(i)} />
+        ) : section !== "files" ? (
           <AssetStudio gameId={gameId} type={section} />
         ) : (
         <div className="lib-studio">
@@ -154,6 +157,12 @@ function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
             <div className="row wrap lib-actions">
               <button type="button" onClick={() => add("doc")} disabled={!!busy}>
                 + Document
+              </button>
+              <button type="button" onClick={() => add("person")} disabled={!!busy}>
+                + Person
+              </button>
+              <button type="button" onClick={() => add("faction")} disabled={!!busy}>
+                + Faction
               </button>
               <button type="button" onClick={() => add("folder")} disabled={!!busy}>
                 + Folder
@@ -275,8 +284,8 @@ function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
   );
 }
 
-type LibrarySection = "files" | AssetType;
-const sectionOf = (v: string | null): LibrarySection => (ASSET_TYPES.some((t) => t.key === v) ? (v as AssetType) : "files");
+type LibrarySection = "files" | "people" | AssetType;
+const sectionOf = (v: string | null): LibrarySection => (v === "people" ? "people" : ASSET_TYPES.some((t) => t.key === v) ? (v as AssetType) : "files");
 
 /** Library files first, then each kind of asset the GM has made for the game. */
 function SectionTabs({ section, onPick }: { section: LibrarySection; onPick: (s: LibrarySection) => void }) {
@@ -284,6 +293,9 @@ function SectionTabs({ section, onPick }: { section: LibrarySection; onPick: (s:
     <nav className="row wrap lib-sections" aria-label="Library sections">
       <button type="button" className={"chip" + (section === "files" ? " active" : "")} aria-current={section === "files" ? "page" : undefined} onClick={() => onPick("files")}>
         📚 Documents & files
+      </button>
+      <button type="button" className={"chip" + (section === "people" ? " active" : "")} aria-current={section === "people" ? "page" : undefined} onClick={() => onPick("people")}>
+        🏛 People & factions
       </button>
       {ASSET_TYPES.map((t) => (
         <button key={t.key} type="button" className={"chip" + (section === t.key ? " active" : "")} aria-current={section === t.key ? "page" : undefined} onClick={() => onPick(t.key)}>
@@ -324,7 +336,9 @@ function PlayerLibrary({ gameId, game, uid }: { gameId: string; game: GameDoc; u
   const [params, setParams] = useSearchParams();
   const selected = params.get("entry") ?? undefined;
   const select = (entryId: string | undefined) => setParams(entryId ? { entry: entryId } : {}, { replace: true });
+  const board = params.get("section") === "people";
   const [search, setSearch] = useState("");
+  const showRep = playersCanSeeReputation(game);
 
   const body = !on ? (
     <p className="muted">Your GM hasn't opened the library to players. Anything they show you arrives as a popup on your phone.</p>
@@ -338,7 +352,27 @@ function PlayerLibrary({ gameId, game, uid }: { gameId: string; game: GameDoc; u
     (() => {
       const list = searchLibrary(entries, search);
       const entry = selected ? entries[selected] : undefined;
+      const hasPeople = Object.values(entries).some((e) => e.kind === "person" || e.kind === "faction");
+      const tabs = hasPeople && (
+        <nav className="row wrap lib-sections" aria-label="Library sections">
+          <button type="button" className={"chip" + (!board ? " active" : "")} onClick={() => setParams({}, { replace: true })}>
+            📚 Everything
+          </button>
+          <button type="button" className={"chip" + (board ? " active" : "")} onClick={() => setParams({ section: "people" }, { replace: true })}>
+            🏛 People & factions
+          </button>
+        </nav>
+      );
+      if (board)
+        return (
+          <>
+            {tabs}
+            <PeopleBoard gameId={gameId} entries={entries} onOpen={select} showRep={showRep} />
+          </>
+        );
       return (
+        <>
+        {tabs}
         <div className="lib-studio">
           <aside className="lib-side panel">
             <input type="search" className="lib-search" placeholder="Search" aria-label="Search the library" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -350,13 +384,14 @@ function PlayerLibrary({ gameId, game, uid }: { gameId: string; game: GameDoc; u
                 <h2>
                   <span aria-hidden>{KIND_ICON[entry.kind]}</span> {entry.name}
                 </h2>
-                <EntryView entry={entry} entries={entries} onOpen={select} />
+                <EntryView entry={entry} entries={entries} onOpen={select} gameId={gameId} id={selected} showRep={showRep} />
               </article>
             ) : (
               <p className="muted">Pick an entry to read it.</p>
             )}
           </section>
         </div>
+        </>
       );
     })()
   );

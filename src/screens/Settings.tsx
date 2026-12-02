@@ -32,6 +32,7 @@ import {
   proficienciesNeedApproval,
   playersCanCreateItems,
   playersCanReadLibrary,
+  playersCanSeeReputation,
   playersCanStoryRoll,
 } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
@@ -619,6 +620,18 @@ export function Settings() {
             onChange={async (on) => {
               try {
                 await updateDoc(ref, { "settings.playersReadLibrary": on });
+              } catch (err) {
+                setMessage({ at: "library", text: friendlyError(err) });
+              }
+            }}
+          />
+          <Toggle
+            label="Players can see faction reputation"
+            hint="Players see the party's reputation meter on each faction you share with them in the Library. Needs the library open to players. Off: reputation is yours alone."
+            on={playersCanSeeReputation(g)}
+            onChange={async (on) => {
+              try {
+                await updateDoc(ref, { "settings.playersSeeReputation": on });
               } catch (err) {
                 setMessage({ at: "library", text: friendlyError(err) });
               }
