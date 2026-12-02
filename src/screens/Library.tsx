@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import type { Character } from "../../shared/character.ts";
-import { backlinks, folderPath, LIBRARY_KINDS, type LibraryKind, parentOf, searchLibrary, STARTER_FOLDERS } from "../../shared/library.ts";
+import { backlinks, folderPath, LIBRARY_KINDS, type LibraryKind, PARTY_KINDS, parentOf, partyCanEdit, searchLibrary, STARTER_FOLDERS } from "../../shared/library.ts";
 import { ASSET_TYPES, type AssetType } from "../../shared/libraryAssets.ts";
 import { playerList } from "../../shared/players.ts";
-import { type GameDoc, playersCanReadLibrary, playersCanSeeReputation } from "../../shared/types.ts";
+import { type GameDoc, playersCanEditLibrary, playersCanReadLibrary, playersCanSeeReputation } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import {
   createEntry,
@@ -49,6 +49,11 @@ export function Library() {
     );
   }
   return isGm ? <GmLibrary gameId={id} game={game.data} /> : <PlayerLibrary gameId={id} game={game.data} uid={user.id} />;
+}
+
+/** Everyone in the game by uid, for "Added by …": their display names. */
+function memberNames(game: GameDoc): Record<string, string> {
+  return Object.fromEntries(Object.entries(game.members ?? {}).map(([uid, m]) => [uid, m.displayName]));
 }
 
 function Header({ gameId, game, children }: { gameId: string; game: GameDoc; children?: React.ReactNode }) {
@@ -257,6 +262,7 @@ function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
                   entry={entry}
                   entries={entries}
                   players={players}
+                  nameOf={{ ...memberNames(game), ...names }}
                   onOpen={(i) => reveal(i)}
                   onDeleted={() => select(undefined)}
                 />
@@ -339,6 +345,17 @@ function PlayerLibrary({ gameId, game, uid }: { gameId: string; game: GameDoc; u
   const board = params.get("section") === "people";
   const [search, setSearch] = useState("");
   const showRep = playersCanSeeReputation(game);
+  const canEdit = playersCanEditLibrary(game);
+  const [busy, setBusy] = useState("");
+  const add = async (k: (typeof PARTY_KINDS)[number]) => {
+    setBusy(`Adding a ${k === "doc" ? "note" : k}…`);
+    try {
+      select(await createEntry(gameId, k, { now: Date.now(), visibility: "all", ...(k === "doc" ? { name: "Untitled note" } : {}) }));
+      setBusy("");
+    } catch (err) {
+      setBusy(friendlyError(err));
+    }
+  };
 
   const body = !on ? (
     <p className="muted">Your GM hasn't opened the library to players. Anything they show you arrives as a popup on your phone.</p>
@@ -346,7 +363,7 @@ function PlayerLibrary({ gameId, game, uid }: { gameId: string; game: GameDoc; u
     <p className="error">{error}</p>
   ) : !entries ? (
     <p className="muted">Loading…</p>
-  ) : !Object.keys(entries).length ? (
+  ) : !Object.keys(entries).length && !canEdit ? (
     <p className="muted">Nothing has been shared with you yet.</p>
   ) : (
     (() => {
@@ -375,11 +392,48 @@ function PlayerLibrary({ gameId, game, uid }: { gameId: string; game: GameDoc; u
         {tabs}
         <div className="lib-studio">
           <aside className="lib-side panel">
+            {canEdit && (
+              <>
+                <div className="row wrap lib-actions">
+                  <button type="button" onClick={() => void add("doc")} disabled={!!busy}>
+                    + Note
+                  </button>
+                  <button type="button" onClick={() => void add("person")} disabled={!!busy}>
+                    + Person
+                  </button>
+                  <button type="button" onClick={() => void add("faction")} disabled={!!busy}>
+                    + Faction
+                  </button>
+                </div>
+                {busy && (
+                  <p className="muted small" role="status">
+                    {busy}
+                  </p>
+                )}
+              </>
+            )}
             <input type="search" className="lib-search" placeholder="Search" aria-label="Search the library" value={search} onChange={(e) => setSearch(e.target.value)} />
-            {list.length ? <EntryList list={list} entries={entries} selected={selected} onSelect={select} /> : <p className="muted small">Nothing matches.</p>}
+            {list.length ? (
+              <EntryList list={list} entries={entries} selected={selected} onSelect={select} />
+            ) : (
+              <p className="muted small">{Object.keys(entries).length ? "Nothing matches." : "No notes yet. Add the first one."}</p>
+            )}
           </aside>
           <section className="lib-main panel">
-            {entry ? (
+            {entry && selected && canEdit && partyCanEdit(entry) ? (
+              <EntryEditor
+                key={selected}
+                gameId={gameId}
+                id={selected}
+                entry={entry}
+                entries={entries}
+                players={[]}
+                nameOf={memberNames(game)}
+                player={uid}
+                onOpen={select}
+                onDeleted={() => select(undefined)}
+              />
+            ) : entry ? (
               <article className="lib-editor">
                 <h2>
                   <span aria-hidden>{KIND_ICON[entry.kind]}</span> {entry.name}
@@ -401,7 +455,11 @@ function PlayerLibrary({ gameId, game, uid }: { gameId: string; game: GameDoc; u
       <TopBar />
       <main className="lib-page">
         <Header gameId={gameId} game={game}>
-          <p className="muted">What your GM has shared with the party, or with you.</p>
+          <p className="muted">
+            {canEdit
+              ? "The party's shared notes: what your GM shares, and what anyone in the game adds. Everyone can edit notes, people and factions shared with the whole party."
+              : "What your GM has shared with the party, or with you."}
+          </p>
         </Header>
         {body}
       </main>

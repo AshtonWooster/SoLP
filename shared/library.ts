@@ -30,6 +30,10 @@ export interface LibraryEntry {
   body?: string;
   /** What players may read about a person or faction beyond its description (shared/people.ts). */
   card?: PublicCard;
+  /** Who made it (uid): the GM, or a player while "Players can add and edit shared notes" is on. */
+  createdBy?: string;
+  /** Who saved it last (uid). */
+  editedBy?: string;
   /** An uploaded file's download URL (images, PDFs, audio). */
   url?: string;
   /** The uploaded file's type, e.g. "application/pdf". */
@@ -103,14 +107,18 @@ export function cleanName(name: unknown, fallback: string): string {
 }
 
 /** A new entry, ready to save. */
-export function newEntry(kind: LibraryKind, a: { name?: string; parent?: string; now: number } & Partial<Pick<LibraryEntry, "url" | "contentType" | "size" | "body">>): LibraryEntry {
+export function newEntry(
+  kind: LibraryKind,
+  a: { name?: string; parent?: string; now: number; by?: string } & Partial<Pick<LibraryEntry, "url" | "contentType" | "size" | "body" | "visibility">>,
+): LibraryEntry {
   const fallback = kind === "folder" ? "New folder" : kind === "doc" ? "Untitled document" : kind === "person" ? "New person" : kind === "faction" ? "New faction" : "Untitled";
   return {
     kind,
     name: cleanName(a.name, fallback),
     ...(a.parent ? { parent: a.parent } : {}),
-    visibility: "gm",
+    visibility: a.visibility === "all" && kind !== "folder" ? "all" : "gm",
     sharedWith: [],
+    ...(a.by ? { createdBy: a.by, editedBy: a.by } : {}),
     ...(hasBody(kind) ? { body: String(a.body ?? "").slice(0, LIBRARY_BODY_MAX) } : {}),
     ...(kind === "person" || kind === "faction" ? { card: {} } : {}),
     ...(a.url ? { url: a.url } : {}),
@@ -426,4 +434,33 @@ export function entryPopup(e: LibraryEntry, maxText: number): { title: string; t
 /** Whether "Show to players" can send this entry as a popup: documents, images, people and factions can. */
 export function canPopup(e: Pick<LibraryEntry, "kind">): boolean {
   return hasBody(e.kind) || e.kind === "image";
+}
+
+// ---- Shared party notes ----
+
+/** What players can add while "Players can add and edit shared notes" is on: no folders or uploads. */
+export const PARTY_KINDS = ["doc", "person", "faction"] as const;
+
+/**
+ * Whether a player may edit this entry while "Players can add and edit shared notes" is on: a
+ * document, person or faction shared with everyone. They change its name and description; the card
+ * of a person or faction only if they made it (the GM's own cards come from their hidden profile).
+ */
+export function partyCanEdit(e: Pick<LibraryEntry, "kind" | "visibility">): boolean {
+  return e.visibility === "all" && (PARTY_KINDS as readonly string[]).includes(e.kind);
+}
+
+/** Whether a player may change this entry's card or delete it: only one they made themselves. */
+export function partyOwns(e: Pick<LibraryEntry, "kind" | "visibility" | "createdBy">, uid: string): boolean {
+  return partyCanEdit(e) && !!uid && e.createdBy === uid;
+}
+
+/** "Added by Ann · last edited by Ben", for entries the party works on together. */
+export function editedLabel(e: Pick<LibraryEntry, "createdBy" | "editedBy">, names: Record<string, string>): string {
+  const who = (uid?: string) => (uid ? (names[uid] ?? "someone who left") : "");
+  const made = who(e.createdBy);
+  const edited = who(e.editedBy);
+  if (!made && !edited) return "";
+  if (!edited || e.editedBy === e.createdBy) return made ? `Added by ${made}` : "";
+  return made ? `Added by ${made} · last edited by ${edited}` : `Last edited by ${edited}`;
 }

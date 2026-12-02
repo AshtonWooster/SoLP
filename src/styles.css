@@ -1908,3 +1908,4 @@ button.lib-entry-link { color: var(--accent); }
   .people-panel { grid-template-columns: 1fr; }
 }
 .people-panel button.link, .people-card button.link { padding: 0; }
+.lib-edited { white-space: nowrap; }

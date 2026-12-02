@@ -626,6 +626,18 @@ export function Settings() {
             }}
           />
           <Toggle
+            label="Players can add and edit shared notes"
+            hint="Players add notes, people and factions to the library, and anyone in the game can edit the name and description of what's shared with everyone, so the party keeps its notes together. Needs the library open to players. Your folders, hidden details, notes and reputation stay yours. Off: only you write in the library."
+            on={g?.settings?.playersEditLibrary === true}
+            onChange={async (on) => {
+              try {
+                await updateDoc(ref, { "settings.playersEditLibrary": on });
+              } catch (err) {
+                setMessage({ at: "library", text: friendlyError(err) });
+              }
+            }}
+          />
+          <Toggle
             label="Players can see faction reputation"
             hint="Players see the party's reputation meter on each faction you share with them in the Library. Needs the library open to players. Off: reputation is yours alone."
             on={playersCanSeeReputation(g)}

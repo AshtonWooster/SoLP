@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { doc, setDoc, writeBatch } from "firebase/firestore";
 import type { LibraryEntry } from "../../../shared/library.ts";
 import {
+  cleanCard,
   cleanGmDoc,
+  halfFromCard,
   cleanRep,
   factionCard,
   GM_NOTES_MAX,
@@ -14,6 +16,7 @@ import {
   PROFILE_TEXT_MAX,
   peopleBoard,
   publicCard,
+  type PublicCard,
   REP_LABEL_MAX,
   REP_MAX,
   REP_MIN,
@@ -28,16 +31,16 @@ import type { NpcTemplate } from "../../../shared/character.ts";
 import { useCollection, useDoc } from "../../api.ts";
 import { db, friendlyError } from "../../firebase.ts";
 import { uploadImage } from "../ImageUpload.tsx";
-import type { Entries } from "./LibraryParts.tsx";
+import { type Entries, pictureFolder, updateEntry } from "./LibraryParts.tsx";
 
 const gmDoc = (gameId: string, id: string) => doc(db, "games", gameId, "libraryGm", id);
 const repDoc = (gameId: string, id: string) => doc(db, "games", gameId, "reputation", id);
 const libDoc = (gameId: string, id: string) => doc(db, "games", gameId, "library", id);
 
 /** The GM's half of one person or faction. */
-export function useGmHalf(gameId: string, id: string | undefined): { data: LibraryGmDoc; loading: boolean } {
+export function useGmHalf(gameId: string, id: string | undefined): { data: LibraryGmDoc; loading: boolean; exists: boolean } {
   const live = useDoc<LibraryGmDoc>(id ? `games/${gameId}/libraryGm/${id}` : null);
-  return { data: cleanGmDoc(live.data), loading: live.loading };
+  return { data: cleanGmDoc(live.data), loading: live.loading, exists: !!live.data };
 }
 
 /** Every person's and faction's GM half, for the board (one small document each). */
@@ -104,7 +107,21 @@ function useHalfSaver(save: (half: LibraryGmDoc) => Promise<void>, setStatus: (s
   };
 }
 
-function PictureField({ gameId, label, url, onUrl, setStatus }: { gameId: string; label: string; url?: string; onUrl: (url: string) => void; setStatus: (s: string) => void }) {
+function PictureField({
+  gameId,
+  label,
+  url,
+  onUrl,
+  setStatus,
+  player,
+}: {
+  gameId: string;
+  label: string;
+  url?: string;
+  onUrl: (url: string) => void;
+  setStatus: (s: string) => void;
+  player?: string;
+}) {
   const [busy, setBusy] = useState(false);
   return (
     <div className="people-picture">
@@ -123,7 +140,7 @@ function PictureField({ gameId, label, url, onUrl, setStatus }: { gameId: string
               if (!f) return;
               setBusy(true);
               try {
-                onUrl(await uploadImage(`games/${gameId}/assets/library`, f, "portrait"));
+                onUrl(await uploadImage(pictureFolder(gameId, player), f, "portrait"));
               } catch (err) {
                 setStatus(friendlyError(err));
               } finally {
@@ -143,8 +160,11 @@ function PictureField({ gameId, label, url, onUrl, setStatus }: { gameId: string
 }
 
 /** The GM's fields for a person: portrait, role, faction, place, how they met, and what players see. */
-export function PersonPanel({ gameId, id, entries, setStatus }: { gameId: string; id: string; entries: Entries; setStatus: (s: string) => void }) {
-  const { data, loading } = useGmHalf(gameId, id);
+export function PersonPanel({ gameId, id, entry, entries, setStatus }: { gameId: string; id: string; entry: LibraryEntry; entries: Entries; setStatus: (s: string) => void }) {
+  const half0 = useGmHalf(gameId, id);
+  const loading = half0.loading;
+  // A person a player added has no hidden profile yet: start from their card, all of it shown.
+  const data = half0.exists || !entry.card ? half0.data : halfFromCard(entry.card);
   const templates = useCollection<NpcTemplate>(`games/${gameId}/enemies`);
   const [half, setHalf] = useState<LibraryGmDoc>(data);
   const touched = useRef(false);
@@ -530,4 +550,92 @@ function BoardRep({ gameId, factionId }: { gameId: string; factionId: string }) 
 export function usePersonNpc(gameId: string, id: string | undefined, isPerson: boolean): string | undefined {
   const half = useGmHalf(gameId, isPerson ? id : undefined);
   return half.data.profile?.npc;
+}
+
+/**
+ * The card of a person or faction a player added to the shared party notes: they write it
+ * directly, since it has no hidden profile behind it. Everyone in the party reads it.
+ */
+export function PartyCardEditor({
+  gameId,
+  id,
+  entry,
+  entries,
+  player,
+  setStatus,
+}: {
+  gameId: string;
+  id: string;
+  entry: LibraryEntry;
+  entries: Entries;
+  player: string;
+  setStatus: (s: string) => void;
+}) {
+  const [card, setCard] = useState<PublicCard>(entry.card ?? {});
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pending = useRef<PublicCard | null>(null);
+  useEffect(() => {
+    if (!pending.current) setCard(entry.card ?? {});
+  }, [JSON.stringify(entry.card)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const flush = async () => {
+    const c = pending.current;
+    pending.current = null;
+    if (!c) return;
+    try {
+      await updateEntry(gameId, id, { card: cleanCard(c) });
+      setStatus("Saved");
+    } catch (err) {
+      setStatus(friendlyError(err));
+    }
+  };
+  useEffect(() => () => (clearTimeout(timer.current), void flush()), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const set = (k: keyof PublicCard, v: string, now = false) => {
+    const next = { ...card, [k]: v };
+    setCard(next);
+    pending.current = next;
+    setStatus("Saving…");
+    clearTimeout(timer.current);
+    if (now) void flush();
+    else timer.current = setTimeout(() => void flush(), SAVE_DELAY_MS);
+  };
+  const factions = Object.entries(entries)
+    .filter(([fid, e]) => e.kind === "faction" && fid !== id)
+    .sort(([, a], [, b]) => a.name.localeCompare(b.name));
+  if (entry.kind === "faction")
+    return (
+      <section className="people-panel" aria-label="Faction details">
+        <PictureField gameId={gameId} label="Emblem" url={card.emblem} onUrl={(u) => set("emblem", u, true)} setStatus={setStatus} player={player} />
+        <p className="muted small">Everyone in the game sees this faction. Write what the party knows about it below.</p>
+      </section>
+    );
+  return (
+    <section className="people-panel" aria-label="Person details">
+      <PictureField gameId={gameId} label="Portrait" url={card.portrait} onUrl={(u) => set("portrait", u, true)} setStatus={setStatus} player={player} />
+      <div className="people-fields">
+        <label>
+          <span className="muted small">Role</span>
+          <input value={card.role ?? ""} maxLength={PROFILE_TEXT_MAX} placeholder="Fixer, workshop owner…" onChange={(e) => set("role", e.target.value)} />
+        </label>
+        <label>
+          <span className="muted small">Faction</span>
+          <select value={card.faction ?? ""} onChange={(e) => set("faction", e.target.value, true)}>
+            <option value="">None</option>
+            {factions.map(([fid, f]) => (
+              <option key={fid} value={fid}>
+                {f.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span className="muted small">Location</span>
+          <input value={card.location ?? ""} maxLength={PROFILE_TEXT_MAX} placeholder="Where they're found" onChange={(e) => set("location", e.target.value)} />
+        </label>
+        <label>
+          <span className="muted small">Where you met</span>
+          <input value={card.met ?? ""} maxLength={PROFILE_TEXT_MAX} placeholder="Session 3, at the noodle shop" onChange={(e) => set("met", e.target.value)} />
+        </label>
+      </div>
+    </section>
+  );
 }

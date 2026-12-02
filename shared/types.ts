@@ -77,6 +77,13 @@ export interface GameSettings {
    */
   playersSeeReputation?: boolean;
   /**
+   * Players add documents, people and factions to the Campaign library and edit any entry shared
+   * with everyone, so the party keeps its notes together (shared/library.ts). Off unless the GM
+   * turns it on, and only with the library open to players. The GM's folders, hidden details and
+   * notes stay the GM's.
+   */
+  playersEditLibrary?: boolean;
+  /**
    * Players' new and changed items in the item library go straight into use. Off unless the GM turns
    * it on: then each waits for the GM's approval.
    */
@@ -159,6 +166,11 @@ export function playersCanReadLibrary(game: GameDoc | undefined): boolean {
 
 export function playersCanSeeReputation(game: GameDoc | undefined): boolean {
   return game?.settings?.playersSeeReputation === true;
+}
+
+/** Players can add and edit shared notes: needs the library open to players too. */
+export function playersCanEditLibrary(game: GameDoc | undefined): boolean {
+  return playersCanReadLibrary(game) && game?.settings?.playersEditLibrary === true;
 }
 
 export function playersCanCreateItems(game: GameDoc | undefined): boolean {
