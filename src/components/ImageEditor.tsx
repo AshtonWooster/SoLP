@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { clampCrop, coverScale, defaultCrop, frameAspect, type ImageCrop, type ImageKind, MAX_ZOOM } from "../imageSize.ts";
+import { RangeInput } from "./RangeInput.tsx";
 
 /** Biggest side of the framing box on screen, in CSS pixels. */
 const BOX = 360;
@@ -109,11 +110,11 @@ export function ImageEditor({ file, kind, title = "Adjust image", onDone, onCanc
           <div className="ie-controls">
             <label className="ie-slider">
               <span className="small">Zoom</span>
-              <input type="range" min={1} max={MAX_ZOOM} step={0.01} value={crop.zoom} onChange={(e) => set({ zoom: +e.target.value })} aria-label="Zoom" />
+              <RangeInput min={1} max={MAX_ZOOM} step={0.01} value={crop.zoom} onChange={(e) => set({ zoom: +e.target.value })} aria-label="Zoom" />
             </label>
             <label className="ie-slider">
               <span className="small">Straighten</span>
-              <input type="range" min={-45} max={45} step={0.5} value={fine} onChange={(e) => setFine(+e.target.value)} aria-label="Straighten" />
+              <RangeInput min={-45} max={45} step={0.5} value={fine} onChange={(e) => setFine(+e.target.value)} aria-label="Straighten" />
             </label>
             <div className="row wrap">
               <button type="button" onClick={() => setQuarter((q) => (q + 3) % 4)} aria-label="Turn left">
