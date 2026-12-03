@@ -4,7 +4,7 @@ import { doc, onSnapshot, setDoc } from "firebase/firestore";
 import type { Character, ItemTemplate } from "../../shared/character.ts";
 import { blankCharacter, characterChecks, linkInventory } from "../../shared/ruleset.ts";
 import { approveEdits, describeEdits, partsNeedingApproval, proposeEdits, rejectEdits, withProposals } from "../../shared/permissions.ts";
-import { ammoSwitchedFromInventory, type GameDoc, PLAYER_EDIT_OPTIONS, type PlayerEditKey, playersCanCreateEffects, playersCanPublishCharacter, proficienciesNeedApproval, type TableStatus, weaponPropertiesOn } from "../../shared/types.ts";
+import { ammoSwitchedFromInventory, type GameDoc, PLAYER_EDIT_OPTIONS, type PlayerEditKey, playersCanCreateEffects, proficienciesNeedApproval, type TableStatus, weaponPropertiesOn } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { DeckTab } from "../components/DeckTab.tsx";
 import { AugmentTab } from "../components/creator/AugmentTab.tsx";
@@ -288,7 +288,7 @@ export function CharacterSheet() {
           <button type="button" className="small print-btn" onClick={() => window.print()}>
             <Printer aria-hidden="true" /> Print or save as PDF
           </button>
-          {isMine && playersCanPublishCharacter(game.data) && (
+          {isMine && (
             <p className="small">
               <Link to={`/games/${id}/publish-character`}>Publish this character to the Workshop</Link>
             </p>

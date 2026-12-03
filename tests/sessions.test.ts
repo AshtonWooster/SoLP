@@ -32,13 +32,20 @@ const members = {
   cy: { displayName: "Cy", role: "player" },
 };
 
-test("the schedule and recap settings are off unless the GM turns them on", () => {
-  const game = { name: "g", gmId: "gm", memberIds: [], members: {}, createdAt: 1 } as GameDoc;
-  assert.equal(playersCanSeeSchedule(game), false);
-  assert.equal(playersCanReadRecaps(game), false);
-  assert.equal(playersCanSeeSchedule({ ...game, settings: { playersSeeSchedule: true } }), true);
-  assert.equal(playersCanReadRecaps({ ...game, settings: { playersReadRecaps: true } }), true);
-  assert.equal(playersCanSeeSchedule(undefined), false);
+test("players always see the schedule (no longer a setting)", () => {
+  assert.equal(playersCanSeeSchedule(undefined), true);
+  assert.equal(playersCanSeeSchedule({ settings: {} } as GameDoc), true);
+  // A game saved while it was a Game setting reads the same, whichever way it was set.
+  assert.equal(playersCanSeeSchedule({ settings: { playersSeeSchedule: false } } as unknown as GameDoc), true);
+  assert.equal(playersCanSeeSchedule({ settings: { playersSeeSchedule: true } } as unknown as GameDoc), true);
+});
+
+test("players always read shared recaps (no longer a setting)", () => {
+  assert.equal(playersCanReadRecaps(undefined), true);
+  assert.equal(playersCanReadRecaps({ settings: {} } as GameDoc), true);
+  // A game saved while it was a Game setting reads the same, whichever way it was set.
+  assert.equal(playersCanReadRecaps({ settings: { playersReadRecaps: false } } as unknown as GameDoc), true);
+  assert.equal(playersCanReadRecaps({ settings: { playersReadRecaps: true } } as unknown as GameDoc), true);
 });
 
 test("a session is saved clean: up to four distinct times, soonest first, answers only to those times", () => {

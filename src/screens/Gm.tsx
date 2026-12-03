@@ -48,7 +48,6 @@ import { StableLabel } from "../components/StableLabel.tsx";
 import { RulesButton, RulesProvider, RulesText } from "../components/rules/RulesRef.tsx";
 import { useEffectLibrary } from "../components/effects/library.tsx";
 import { GmClocksMenu } from "../components/clocks/Clocks.tsx";
-import { playersCanHearMusic, playersCanSeeCalendar } from "../../shared/types.ts";
 import { GmScenesMenu } from "../components/scenes/Scenes.tsx";
 import { GmSoundMenu, SoundPlayer } from "../components/sound/SoundParts.tsx";
 import { GmSessionMenu } from "../components/sessions/Sessions.tsx";
@@ -350,7 +349,7 @@ export function Gm() {
               badge={clockCount ? <span className="count-badge" aria-label={`${clockCount} clocks and timers`}>{clockCount}</span> : null}
               wide
             >
-              {() => <GmClocksMenu table={table} act={act} calendarShown={playersCanSeeCalendar(game.data)} settingsHref={`/games/${id}/settings`} />}
+              {() => <GmClocksMenu table={table} act={act} />}
             </ToolbarMenu>
             <ToolbarMenu icon={Dices} title="Dice" label="Dice">
               {() => <GmDiceMenu act={act} history={rolls} addHistory={addRoll} />}
@@ -422,8 +421,6 @@ export function Gm() {
                   gameId={id}
                   table={table}
                   act={act}
-                  phonesOn={playersCanHearMusic(game.data)}
-                  settingsHref={`/games/${id}/settings`}
                   here={{ on: hearHere, set: setHear }}
                 />
               )}

@@ -261,9 +261,9 @@ The [[The ruleset]] has the details under Act 7.`,
 
 ## Settings worth a look before the first session
 
-- **What players can edit:** lock Stats, Inventory, Augments or gear on every sheet.
-- **Item library** and **Effect library:** whether players can make their own items and effects.
-- **Campaign library:** whether players can read the entries you share.
+- **Approve player edits:** players' sheet changes, and the items, effects and Proficiencies they make, wait for your approval.
+- **Read the Campaign library:** whether players can read the entries you share.
+- **Presets** set many switches at once: GM-led, Standard or Open table for players, and As before or Latest ruleset for combat.
 
 New settings start off, so a game behaves the same until you change it. Next: [[Prepare a session]].`,
   },

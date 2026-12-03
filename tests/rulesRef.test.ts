@@ -170,9 +170,10 @@ test("the game's status effects link to their card, and win over the ruleset", (
 
 // ---- Game setting ----
 
-test("Players can open the rules reference is off by default", () => {
-  assert.equal(playersCanOpenRules(undefined), false);
-  assert.equal(playersCanOpenRules({ settings: {} } as GameDoc), false);
-  assert.equal(playersCanOpenRules({ settings: { playersOpenRules: false } } as GameDoc), false);
-  assert.equal(playersCanOpenRules({ settings: { playersOpenRules: true } } as GameDoc), true);
+test("players can always open the rules reference (no longer a setting)", () => {
+  assert.equal(playersCanOpenRules(undefined), true);
+  assert.equal(playersCanOpenRules({ settings: {} } as GameDoc), true);
+  // A game saved while it was a Game setting reads the same, whichever way it was set.
+  assert.equal(playersCanOpenRules({ settings: { playersOpenRules: false } } as unknown as GameDoc), true);
+  assert.equal(playersCanOpenRules({ settings: { playersOpenRules: true } } as unknown as GameDoc), true);
 });

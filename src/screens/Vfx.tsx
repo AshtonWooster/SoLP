@@ -27,7 +27,6 @@ import {
   PLAY_OPTIONS,
   playLabel,
   PARTICLE_SHAPES,
-  statusVfxOn,
   TINT_STYLES,
   VFX_TEMPLATES,
   type VfxDef,
@@ -406,7 +405,6 @@ export function Vfx() {
   };
   const current = selected && own?.[selected] ? selected : null;
   const def = current ? cleanVfx(own![current]) : undefined;
-  const on = statusVfxOn(game.data);
 
   return (
     <>
@@ -418,20 +416,6 @@ export function Vfx() {
           </Link>
           <h1>VFX editor</h1>
           <p className="muted">Build looks for status effects from layers: glows, particles, tints, icons and motion. Make one once, then play it on as many status effects as you like.</p>
-          {!on && (
-            <div className="vfx-off panel">
-              <span>
-                <strong>VFX are off in this game.</strong> <span className="muted small">You can build them now; they play on the map once you turn on Status effect VFX in Game settings.</span>
-              </span>
-              <button
-                type="button"
-                className="chip go"
-                onClick={() => updateDoc(doc(db, "games", id), { "settings.statusVfx": true }).catch((e) => setMessage(friendlyError(e)))}
-              >
-                Turn on
-              </button>
-            </div>
-          )}
           {message && (
             <p className="muted" role="status">
               {message}

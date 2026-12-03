@@ -291,7 +291,7 @@ function linkName(url: string): string {
   }
 }
 
-export function GmSoundMenu({ gameId, table, act, phonesOn, settingsHref, here }: { gameId: string; table: TableState; act: Act; phonesOn: boolean; settingsHref: string; here: { on: boolean; set: (on: boolean) => void } }) {
+export function GmSoundMenu({ gameId, table, act, here }: { gameId: string; table: TableState; act: Act; here: { on: boolean; set: (on: boolean) => void } }) {
   const sound = table.sound;
   const live = !!sound?.music || !!sound?.ambience;
   const now = useHostNow(0, live);
@@ -397,14 +397,7 @@ export function GmSoundMenu({ gameId, table, act, phonesOn, settingsHref, here }
 
       <section className="sound-section sound-where">
         <p className="muted small">
-          Plays on the board.{" "}
-          {phonesOn ? (
-            "Players' phones play it too; each sets its own volume."
-          ) : (
-            <>
-              Remote players? Turn on <a href={settingsHref}>Play music on players' phones</a>.
-            </>
-          )}
+          Plays on the board, and on players' phones too; each phone sets its own volume.
         </p>
         <label className="inline small">
           <input type="checkbox" checked={here.on} onChange={(e) => here.set(e.target.checked)} /> Play it on this screen too

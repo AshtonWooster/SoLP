@@ -32,11 +32,12 @@ function host(start = 1_000_000) {
   };
 }
 
-test("the calendar setting is off by default", () => {
-  assert.equal(playersCanSeeCalendar(undefined), false);
-  assert.equal(playersCanSeeCalendar({ settings: {} } as GameDoc), false);
-  assert.equal(playersCanSeeCalendar({ settings: { playersSeeCalendar: false } } as GameDoc), false);
-  assert.equal(playersCanSeeCalendar({ settings: { playersSeeCalendar: true } } as GameDoc), true);
+test("players always see the calendar (no longer a setting)", () => {
+  assert.equal(playersCanSeeCalendar(undefined), true);
+  assert.equal(playersCanSeeCalendar({ settings: {} } as GameDoc), true);
+  // A game saved while it was a Game setting reads the same, whichever way it was set.
+  assert.equal(playersCanSeeCalendar({ settings: { playersSeeCalendar: false } } as unknown as GameDoc), true);
+  assert.equal(playersCanSeeCalendar({ settings: { playersSeeCalendar: true } } as unknown as GameDoc), true);
 });
 
 test("a saved table from before clocks has none, and players get none", () => {

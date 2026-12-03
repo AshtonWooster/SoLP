@@ -130,7 +130,7 @@ export function TrackerStrip({ table, offset = 0, className = "" }: { table: Tab
 type Act = (action: TableAction) => boolean;
 
 /** The GM screen's Clocks menu: progress clocks, countdown timers and the calendar. */
-export function GmClocksMenu({ table, act, calendarShown, settingsHref }: { table: TableState; act: Act; calendarShown: boolean; settingsHref: string }) {
+export function GmClocksMenu({ table, act }: { table: TableState; act: Act }) {
   const clocks = table.clocks ?? [];
   const timers = table.timers ?? [];
   const running = timers.some((t) => t.endsAt !== undefined);
@@ -196,7 +196,7 @@ export function GmClocksMenu({ table, act, calendarShown, settingsHref }: { tabl
         )}
       </section>
 
-      <CalendarSection calendar={table.calendar} act={act} shown={calendarShown} settingsHref={settingsHref} />
+      <CalendarSection calendar={table.calendar} act={act} />
     </div>
   );
 }
@@ -301,7 +301,7 @@ const STEPS: { label: string; minutes: number }[] = [
   { label: "+1 week", minutes: 7 * DAY_MINUTES },
 ];
 
-function CalendarSection({ calendar, act, shown, settingsHref }: { calendar?: Calendar; act: Act; shown: boolean; settingsHref: string }) {
+function CalendarSection({ calendar, act }: { calendar?: Calendar; act: Act }) {
   const [editing, setEditing] = useState(false);
   if (!calendar) {
     return (
@@ -325,12 +325,7 @@ function CalendarSection({ calendar, act, shown, settingsHref }: { calendar?: Ca
       <p className="calendar-now">
         <CalendarLine calendar={calendar} />
       </p>
-      <p className="muted small">
-        {shown ? "Players and the board see it." : "Only you see it."}{" "}
-        <a href={settingsHref} target="_blank" rel="noreferrer">
-          {shown ? "Hide it" : "Show it to players"} in Game settings ↗
-        </a>
-      </p>
+      <p className="muted small">Players and the board see it.</p>
       <div className="row wrap clock-controls">
         {STEPS.map((s) => (
           <button key={s.label} type="button" onClick={() => act({ type: "advanceCalendar", minutes: s.minutes })}>

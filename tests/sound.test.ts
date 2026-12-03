@@ -18,10 +18,12 @@ function setup() {
   return { table, act, tick: (ms: number) => (clock += ms), now: () => clock };
 }
 
-test("the setting is off by default", () => {
-  assert.equal(playersCanHearMusic(undefined), false);
-  assert.equal(playersCanHearMusic({ settings: {} } as GameDoc), false);
-  assert.equal(playersCanHearMusic({ settings: { playersHearMusic: true } } as GameDoc), true);
+test("music always plays on phones too (no longer a setting)", () => {
+  assert.equal(playersCanHearMusic(undefined), true);
+  assert.equal(playersCanHearMusic({ settings: {} } as GameDoc), true);
+  // A game saved while it was a Game setting reads the same, whichever way it was set.
+  assert.equal(playersCanHearMusic({ settings: { playersHearMusic: false } } as unknown as GameDoc), true);
+  assert.equal(playersCanHearMusic({ settings: { playersHearMusic: true } } as unknown as GameDoc), true);
 });
 
 test("tracks are files or YouTube and SoundCloud links; anything else is refused", () => {

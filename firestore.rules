@@ -39,21 +39,22 @@ service cloud.firestore {
       return isMember(gameId) && playersReadLibrary(gameId)
         && game(gameId).get("settings", {}).get("playersEditLibrary", false) == true;
     }
-    // "Players can see the quest log" (shared/quests.ts): off unless the GM turns it on.
+    // Players see the quest log (shared/quests.ts) in every game: it was a Game setting
+    // (shared/gameSettings.ts RETIRED_SETTINGS), so saved games may still hold playersSeeQuests.
     function playersSeeQuests(gameId) {
-      return game(gameId).get("settings", {}).get("playersSeeQuests", false) == true;
+      return true;
     }
     // "Players can see faction reputation" (shared/people.ts): off unless the GM turns it on.
     function playersSeeReputation(gameId) {
       return game(gameId).get("settings", {}).get("playersSeeReputation", false) == true;
     }
-    // "Show the session schedule to players" and "Players can read session recaps" (shared/sessions.ts):
-    // off unless the GM turns them on.
+    // Players see the session schedule and read shared recaps (shared/sessions.ts) in every game:
+    // these were Game settings (shared/gameSettings.ts RETIRED_SETTINGS).
     function playersSeeSchedule(gameId) {
-      return game(gameId).get("settings", {}).get("playersSeeSchedule", false) == true;
+      return true;
     }
     function playersReadRecaps(gameId) {
-      return game(gameId).get("settings", {}).get("playersReadRecaps", false) == true;
+      return true;
     }
     // The next session as the front page shows it (NextSession in shared/sessions.ts).
     function validNextSession(n) {
@@ -83,9 +84,10 @@ service cloud.firestore {
     function validRsvp(r) {
       return r is map && r.size() <= 4 && r.values().hasOnly(["yes", "no", "maybe"]);
     }
-    // "Players can message the GM" (shared/messages.ts): off unless the GM turns it on.
+    // Players message the GM (shared/messages.ts) in every game: it was a Game setting
+    // (shared/gameSettings.ts RETIRED_SETTINGS).
     function playersMessageGm(gameId) {
-      return game(gameId).get("settings", {}).get("playersMessageGm", false) == true;
+      return true;
     }
     // A private message thread: the GM and players in the game, nobody else.
     function validThread(gameId, d) {

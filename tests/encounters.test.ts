@@ -70,10 +70,12 @@ const ambush = (): Encounter => ({
   reward: { itemId: "bandage", itemName: "Bandage", count: 2, ahn: 40 },
 });
 
-test("the setting is off by default", () => {
+test("the difficulty guide is always the GM's alone (no longer a setting)", () => {
   assert.equal(playersCanSeeDifficulty(undefined), false);
   assert.equal(playersCanSeeDifficulty({ settings: {} } as GameDoc), false);
-  assert.equal(playersCanSeeDifficulty({ settings: { playersSeeDifficulty: true } } as GameDoc), true);
+  // A game saved while it was a Game setting reads the same, whichever way it was set.
+  assert.equal(playersCanSeeDifficulty({ settings: { playersSeeDifficulty: false } } as unknown as GameDoc), false);
+  assert.equal(playersCanSeeDifficulty({ settings: { playersSeeDifficulty: true } } as unknown as GameDoc), false);
 });
 
 test("encounters are library entries that are never shared, saved clean and searchable", () => {

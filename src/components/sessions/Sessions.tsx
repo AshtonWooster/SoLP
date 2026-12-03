@@ -3,7 +3,7 @@
 import { X } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { collection, deleteDoc, deleteField, doc, getDoc, limit, onSnapshot, orderBy, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { collection, deleteDoc, deleteField, doc, limit, onSnapshot, orderBy, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { getBytes, ref, uploadBytes } from "firebase/storage";
 import { newId } from "../../../shared/id.ts";
 import { newEntry, type LibraryEntry } from "../../../shared/library.ts";
@@ -33,7 +33,7 @@ import {
   type NextSession,
   type Rsvp,
 } from "../../../shared/sessions.ts";
-import { playersCanReadRecaps, playersCanSeeSchedule, type GameDoc, type GmPopup } from "../../../shared/types.ts";
+import { type GameDoc, type GmPopup } from "../../../shared/types.ts";
 import { auth, db, friendlyError, storage } from "../../firebase.ts";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 import { Markdown } from "../library/Markdown.tsx";
@@ -85,24 +85,16 @@ export function useNow(stepMs = 60_000): number {
 }
 
 /**
- * Keeps the front page's copy of the next session current: on the game doc while players see the
- * schedule, and in gm/schedule for the GM. Writes only what changed.
+ * Keeps the front page's copy of the next session current: on the game doc, where everyone in the
+ * game reads it, and in gm/schedule for the GM. Writes only what changed. A game that hid its
+ * schedule before it was always shown has none on the game doc: the GM's next visit puts it there.
  */
 export async function saveNextSession(gameId: string, game: GameDoc, sessions: Sessions, gmCopy: NextSession | null | undefined, now = Date.now()) {
   const next = nextSession(sessions, now);
-  const shown = playersCanSeeSchedule(game);
   const writes: Promise<unknown>[] = [];
   if (!sameNext(gmCopy, next)) writes.push(setDoc(scheduleRef(gameId), next ? { nextSession: next } : {}));
-  const onGame = shown ? next : undefined;
-  if (!sameNext(game.nextSession, onGame)) writes.push(updateDoc(doc(db, "games", gameId), { nextSession: onGame ?? deleteField() }));
+  if (!sameNext(game.nextSession, next)) writes.push(updateDoc(doc(db, "games", gameId), { nextSession: next ?? deleteField() }));
   await Promise.all(writes);
-}
-
-/** Moves the next session onto (or off) the game doc when the GM shows or hides the schedule. */
-export async function setScheduleShown(gameId: string, on: boolean) {
-  if (!on) return updateDoc(doc(db, "games", gameId), { "settings.playersSeeSchedule": false, nextSession: deleteField() });
-  const copy = (await getDoc(scheduleRef(gameId)).catch(() => undefined))?.data()?.nextSession as NextSession | undefined;
-  return updateDoc(doc(db, "games", gameId), { "settings.playersSeeSchedule": true, nextSession: stillNext(copy, Date.now()) ?? deleteField() });
 }
 
 /** The GM's copy of the next session, for their front page while players can't see the schedule. */
@@ -148,9 +140,9 @@ const zone = () => {
 
 /** Planning sessions (GM), answering them (players), and played sessions with their recaps. */
 export function SessionsPanel({ gameId, game, uid, isGm }: { gameId: string; game: GameDoc; uid: string; isGm: boolean }) {
-  const shown = isGm || playersCanSeeSchedule(game);
-  const sharedRecaps = useSharedRecaps(gameId, !isGm && playersCanReadRecaps(game));
-  const sessions = useSessions(gameId, shown);
+  // The schedule and shared recaps reach players in every game now (they were Game settings).
+  const sharedRecaps = useSharedRecaps(gameId, !isGm);
+  const sessions = useSessions(gameId, true);
   const gmCopy = useGmSchedule(gameId, isGm);
   const now = useNow();
   const [planning, setPlanning] = useState(false);
@@ -164,7 +156,6 @@ export function SessionsPanel({ gameId, game, uid, isGm }: { gameId: string; gam
     saveNextSession(gameId, game, sessions, gmCopy.data, now).catch(() => {});
   }, [isGm, sessions, gmCopy.loaded, gmCopy.data, game, gameId, now]);
 
-  if (!shown && !sharedRecaps?.length) return null;
   const upcoming = sessions ? upcomingSessions(sessions, now) : [];
   const played = sessions
     ? Object.entries(sessions)
@@ -204,7 +195,7 @@ export function SessionsPanel({ gameId, game, uid, isGm }: { gameId: string; gam
   return (
     <section className="panel sessions-panel" id="sessions" aria-label="Sessions">
       <div className="row-between">
-        <h2>{shown ? "Sessions" : "Session recaps"}</h2>
+        <h2>Sessions</h2>
         {isGm && !planning && (
           <button type="button" onClick={() => setPlanning(true)}>
             Plan a session
@@ -216,13 +207,8 @@ export function SessionsPanel({ gameId, game, uid, isGm }: { gameId: string; gam
           <strong>{next[1].title}</strong> · {reminder.toLowerCase().startsWith("happening") ? "Happening now" : reminder}, {formatWhen(sessionTime(next[1])!)}
         </p>
       )}
-      {isGm && !playersCanSeeSchedule(game) && (
-        <p className="muted small">
-          Players can't see the schedule yet. Turn on <strong>Show the session schedule to players</strong> in <Link to={`/games/${gameId}/settings`}>Game settings</Link> to let them answer.
-        </p>
-      )}
       {planning && <PlanForm gameId={gameId} count={nextNumber(sessions)} onDone={() => setPlanning(false)} />}
-      {shown && sessions === undefined && <InlineLoader />}
+      {sessions === undefined && <InlineLoader />}
       {sessions && !upcoming.length && !planning && <p className="muted">{isGm ? "Nothing planned. Propose a time, or a few for players to choose from." : "No session planned yet."}</p>}
       <ul className="plain session-list">
         {upcoming.map(([id, s]) => (
@@ -308,20 +294,6 @@ export function SessionsPanel({ gameId, game, uid, isGm }: { gameId: string; gam
             ))}
           </ul>
         </>
-      )}
-      {!shown && sharedRecaps && sharedRecaps.length > 0 && (
-        <ul className="plain session-list">
-          {sharedRecaps.map(([rid, e]) => (
-            <li key={rid} className="session-card played">
-              <div className="row-between">
-                <strong>{e.name}</strong>
-                <button type="button" onClick={() => setReading([rid, e])}>
-                  Read
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
       )}
       {error && <p className="error">{error}</p>}
       {reading && (

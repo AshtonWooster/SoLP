@@ -17,6 +17,7 @@ import * as workshop from "./workshop.ts";
 import { newTable } from "../../shared/engine.ts";
 import { afterWrongCode, type JoinAttempts, mayTryCode, minutesUntilRetry } from "../../shared/invites.ts";
 import { DEFAULT_STAT_FORMULAS } from "../../shared/formulas.ts";
+import { newGameSettings } from "../../shared/gameSettings.ts";
 import type { GameDoc, GameRole, GmMeta, UserDoc } from "../../shared/types.ts";
 
 initializeApp();
@@ -51,7 +52,8 @@ export const createGame = onCall(async (req) => {
       members: { [uid]: { displayName, role: "gm" } },
       createdAt: Date.now(),
       // New games use the standard stat formulas; older games keep their numbers (shared/formulas.ts).
-      settings: { statFormulas: { ...DEFAULT_STAT_FORMULAS } },
+      // Every Game settings switch starts off, approvals written out (shared/gameSettings.ts).
+      settings: { ...newGameSettings(), statFormulas: { ...DEFAULT_STAT_FORMULAS } },
     };
     tx.set(gameRef, game);
     tx.set(gameRef.collection("gm").doc("meta"), { inviteCode: code } satisfies GmMeta);
