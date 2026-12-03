@@ -8,6 +8,8 @@ import { newEntry } from "../shared/library.ts";
 import {
   buildPackage,
   findClashes,
+  importPath,
+  isAudioFileUrl,
   packageFiles,
   packageSummary,
   planImport,
@@ -164,4 +166,34 @@ test("a .solp zip carries its images, and old export files still import", () => 
   assert.equal(planImport(chars, {}, {}, opts).writes[0].doc.name, "Thug");
   assert.throws(() => upgradePackage({ format: "solp-package", version: 99, contents: {} }), /newer version/);
   assert.throws(() => unpackZip(new TextEncoder().encode("hello")), /isn't a SoLP package/);
+});
+
+const AUDIO = "https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/games%2Fg1%2Flibrary%2Ftheme.mp3?alt=media&token=y";
+
+test("audio stays a link: it isn't packed into a .solp, and an older package's audio files aren't uploaded", () => {
+  assert.equal(isAudioFileUrl(AUDIO), true);
+  assert.equal(isAudioFileUrl(IMG), false);
+  assert.equal(isAudioFileUrl("https://example.com/a.mp3"), false, "only Storage files are packed at all");
+  const g = sourceGame();
+  g.library!.lTheme = newEntry("audio", { name: "Theme", url: AUDIO, now: 1 });
+  const { pkg } = buildPackage(g, [{ kind: "library", id: "lTheme" }, { kind: "maps", id: "mWarehouse" }], { name: "Both", now: 1 });
+  assert.deepEqual(packageFiles(pkg), [IMG], "the map's image is packed, the track isn't");
+  assert.equal(importPath("g2", "files/1.mp3", "x"), undefined);
+  assert.equal(importPath("g2", "files/2.pdf", "x"), "games/g2/library/imports/x.pdf");
+  assert.equal(importPath("g2", "files/3.png", "x"), "games/g2/assets/imports/x.png");
+});
+
+test("an import leaves out library audio, images and PDFs whose file didn't come along, and audio that isn't a secure link", () => {
+  const g = sourceGame();
+  g.library = {
+    lOld: newEntry("audio", { name: "Left out", url: "", now: 1 }),
+    lHttp: newEntry("audio", { name: "Insecure", url: "http://example.com/a.mp3", now: 1 }),
+    lLink: newEntry("audio", { name: "Rain", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", now: 1 }),
+    lPic: newEntry("image", { name: "No picture", now: 1 }),
+    lDoc: newEntry("doc", { name: "Notes", now: 1 }),
+  };
+  const { pkg } = buildPackage(g, Object.keys(g.library).map((id) => ({ kind: "library" as const, id })), { name: "Lib", now: 1 });
+  const plan = planImport(pkg, {}, {}, opts);
+  const names = plan.writes.filter((w) => w.kind === "library").map((w) => w.doc.name).sort();
+  assert.deepEqual(names, ["Notes", "Rain"]);
 });

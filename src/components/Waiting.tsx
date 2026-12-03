@@ -4,7 +4,7 @@ import type { ClientSnapshot } from "../net/client.ts";
 import { Loader } from "./feedback/Loader.tsx";
 
 /** Shown on a board or phone until it has the table from the GM's screen. */
-export function Waiting({ snapshot, gameId }: { snapshot: ClientSnapshot; gameId: string }) {
+export function Waiting({ snapshot, gameId, onRetry }: { snapshot: ClientSnapshot; gameId: string; onRetry?: () => void }) {
   const { status } = snapshot;
   const title = status === "waiting" ? "Waiting for the GM" : status === "closed" ? "Not connected" : status === "connecting" ? "Connecting" : "Reconnecting";
   const text =
@@ -23,6 +23,11 @@ export function Waiting({ snapshot, gameId }: { snapshot: ClientSnapshot; gameId
         <h2>{title}</h2>
         <p className={status === "closed" ? "error" : "muted"}>{text}</p>
         <div className="row waiting-actions">
+          {status === "unreachable" && onRetry && (
+            <button type="button" onClick={onRetry}>
+              <RefreshCw aria-hidden="true" /> Try now
+            </button>
+          )}
           {status === "closed" && (
             <button type="button" onClick={() => location.reload()}>
               <RefreshCw aria-hidden="true" /> Try again

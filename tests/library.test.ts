@@ -229,7 +229,7 @@ test("a document as a popup: plain text, cut to fit, with its first picture", ()
   assert.equal(canPopup({ kind: "folder" }), false);
 });
 
-test("uploads: images, PDFs and audio within their limits; anything else is turned away", () => {
+test("uploads: images and PDFs within their limits; audio is added by link; anything else is turned away", () => {
   assert.equal(fileKind("image/png"), "image");
   assert.equal(fileKind("image/svg+xml"), undefined, "SVG can carry scripts");
   assert.equal(fileKind("application/pdf"), "pdf");
@@ -237,6 +237,7 @@ test("uploads: images, PDFs and audio within their limits; anything else is turn
   assert.equal(fileKind("text/html"), undefined);
   assert.equal(fileProblem("application/pdf", 1000), "");
   assert.match(fileProblem("application/pdf", 21 * 1024 * 1024), /20 MB/);
-  assert.match(fileProblem("audio/ogg", 26 * 1024 * 1024), /25 MB/);
+  assert.match(fileProblem("audio/ogg", 1000), /link/, "even a small audio file goes in by link");
+  assert.match(fileProblem("audio/x-something", 10), /link/);
   assert.match(fileProblem("application/zip", 10), /holds/);
 });

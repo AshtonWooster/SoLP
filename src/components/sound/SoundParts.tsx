@@ -6,7 +6,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { collection, getDocs, query, where } from "firebase/firestore";
 import type { LibraryEntry } from "../../../shared/library.ts";
 import {
+  audioLink,
   cleanTrack,
+  linkSite,
+  screenLoadsSound,
   EFFECT_FRESH_MS,
   embedUrl,
   layerGain,
@@ -26,6 +29,7 @@ import { newId } from "../../../shared/id.ts";
 import type { TableAction, TableState } from "../../../shared/types.ts";
 import { db } from "../../firebase.ts";
 import { useHostNow } from "../clocks/Clocks.tsx";
+import { createEntry } from "../library/LibraryParts.tsx";
 import { RangeInput } from "../RangeInput.tsx";
 
 const LAYER_LABEL: Record<SoundLayer, string> = { music: "Music", ambience: "Ambience" };
@@ -84,27 +88,30 @@ export function SoundPlayer({ sound, offset = 0, volume = 1, muted = false }: { 
   useEffect(() => {
     if (!effect || played.current.has(effect.id)) return;
     played.current.add(effect.id);
-    if (Date.now() + offset - effect.at > EFFECT_FRESH_MS || muted || linkKind(effect.track.url) !== "file") return;
+    if (Date.now() + offset - effect.at > EFFECT_FRESH_MS || !screenLoadsSound(muted, volume) || linkKind(effect.track.url) !== "file") return;
     const a = new Audio(effect.track.url);
     a.volume = Math.max(0, Math.min(1, (sound?.volume.effects ?? 0.8) * volume));
     a.play().catch(() => setBlocked(true));
   }, [effect?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!sound) return null;
+  const silent = !screenLoadsSound(muted, volume);
   return (
     <>
-      {SOUND_LAYERS.map((layer) =>
+      {/* A muted screen loads nothing: each track is a download (or an outside player) per screen. */}
+      {!silent &&
+        SOUND_LAYERS.map((layer) =>
         sound[layer] ? (
           <LayerPlayer
             key={layer}
             layer={sound[layer]!}
             now={now}
-            volume={muted ? 0 : sound.volume[layer] * volume}
+            volume={sound.volume[layer] * volume}
             unlock={unlock}
             onBlocked={() => setBlocked(true)}
           />
         ) : null,
       )}
-      {blocked && live && !muted && (
+      {blocked && live && !silent && (
         <button type="button" className="sound-unlock" onClick={() => (setBlocked(false), setUnlock((n) => n + 1))}>
           <Volume2 aria-hidden="true" /> Tap to hear the music
         </button>
@@ -170,17 +177,21 @@ export function PhoneSoundControls({ sound, local }: { sound: SoundState | undef
 
 type Act = (a: TableAction) => boolean;
 
-/** The library's audio files, read once when the GM wants to pick one. */
-function useLibraryAudio(gameId: string, on: boolean): [string, LibraryEntry][] | undefined {
+/** The library's audio (links, and files uploaded before uploads were turned off), read once when the GM wants to pick one. */
+function useLibraryAudio(gameId: string, on: boolean): [[string, LibraryEntry][] | undefined, (id: string, e: LibraryEntry) => void] {
   const [list, setList] = useState<[string, LibraryEntry][]>();
   useEffect(() => {
     if (!on || list) return;
     getDocs(query(collection(db, "games", gameId, "library"), where("kind", "==", "audio")))
-      .then((s) => setList(s.docs.map((d) => [d.id, d.data() as LibraryEntry] as [string, LibraryEntry]).sort((a, b) => a[1].name.localeCompare(b[1].name))))
+      .then((s) => setList(sortByName(s.docs.map((d) => [d.id, d.data() as LibraryEntry] as [string, LibraryEntry]))))
       .catch(() => setList([]));
   }, [gameId, on, list]);
-  return list;
+  // A link just saved joins the list here, without reading the library again.
+  const added = (id: string, e: LibraryEntry) => setList((l) => sortByName([...(l ?? []), [id, e]]));
+  return [list, added];
 }
+
+const sortByName = (l: [string, LibraryEntry][]) => l.sort((a, b) => a[1].name.localeCompare(b[1].name));
 
 /** A track's length, read from the file's header (needed to move through a playlist on time). */
 function measure(url: string): Promise<number | undefined> {
@@ -195,20 +206,37 @@ function measure(url: string): Promise<number | undefined> {
   });
 }
 
-/** Picks a track: an audio file from the library, or a link. */
+/** Picks a track: audio saved in the library, or a new link (saved to the library too, unless the GM unticks it). */
 function TrackPicker({ gameId, onPick, files = false }: { gameId: string; onPick: (t: Track) => void; files?: boolean }) {
-  const audio = useLibraryAudio(gameId, true);
+  const [audio, saved] = useLibraryAudio(gameId, true);
   const [link, setLink] = useState("");
+  const [keep, setKeep] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const add = async (raw: Partial<Track>) => {
+  const add = async (raw: Partial<Track>, save = false) => {
+    const url = audioLink(raw.url ?? "");
+    if (!url) return setError("That link can't be played. Use a secure (https) link to an audio file, a YouTube video or a SoundCloud track.");
+    if (files && linkKind(url) !== "file") return setError("Soundboard pads play audio files: link the file itself (its address ends in .mp3, .ogg and so on).");
     setBusy(true);
-    const durationMs = await measure(raw.url ?? "");
-    setBusy(false);
-    const t = cleanTrack({ ...raw, id: newId(), durationMs });
-    if (!t) return setError("That link can't be played. Use an audio file, YouTube or SoundCloud link.");
-    if (files && linkKind(t.url) !== "file") return setError("Soundboard pads play audio files: upload it to the library, or link the file itself.");
     setError("");
+    const durationMs = await measure(url);
+    let entryId = raw.entryId;
+    // Saved once, picked from the library from then on. The same link isn't saved twice.
+    const known = audio?.find(([, e]) => e.url === url);
+    if (save && !entryId && known) entryId = known[0];
+    if (save && !entryId) {
+      try {
+        const now = Date.now();
+        const name = raw.name || linkName(url);
+        entryId = await createEntry(gameId, "audio", { name, url, now });
+        saved(entryId, { kind: "audio", name, url, visibility: "gm", sharedWith: [], createdAt: now, updatedAt: now });
+      } catch {
+        setError("Couldn't save the link to the library, but it's added here.");
+      }
+    }
+    setBusy(false);
+    const t = cleanTrack({ ...raw, url, entryId, id: newId(), durationMs });
+    if (!t) return setError("That link can't be played.");
     onPick(t);
   };
   return (
@@ -222,25 +250,29 @@ function TrackPicker({ gameId, onPick, files = false }: { gameId: string; onPick
           if (hit?.[1].url) void add({ name: hit[1].name, url: hit[1].url, entryId: hit[0] });
         }}
       >
-        <option value="">{audio === undefined ? "Loading the library…" : audio.length ? "+ From the library" : "No audio in the library yet"}</option>
+        <option value="">{audio === undefined ? "Loading the library…" : audio.length ? "+ From the library" : "No audio links in the library yet"}</option>
         {audio?.map(([id, e]) => (
           <option key={id} value={id}>
             {e.name}
+            {e.url ? ` · ${linkSite(e.url)}` : ""}
           </option>
         ))}
       </select>
       <form
-        className="row"
+        className="row wrap"
         onSubmit={(e) => {
           e.preventDefault();
           if (!link.trim()) return;
-          void add({ name: linkName(link), url: link.trim() }).then(() => setLink(""));
+          void add({ name: linkName(link), url: link.trim() }, keep).then(() => setLink(""));
         }}
       >
         <input aria-label="Or paste a link" placeholder={files ? "Or an audio file's link" : "Or a link: audio file, YouTube, SoundCloud"} value={link} onChange={(e) => setLink(e.target.value)} disabled={busy} />
         <button type="submit" disabled={busy || !link.trim()}>
           {busy ? "…" : "Add"}
         </button>
+        <label className="inline small">
+          <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Save to the library
+        </label>
       </form>
       {error && <p className="small enc-warn">{error}</p>}
     </div>
@@ -292,7 +324,7 @@ export function GmSoundMenu({ gameId, table, act, phonesOn, settingsHref, here }
             </button>
           )}
         </div>
-        {!playlists.length && <p className="muted small">Make a playlist of library audio or links, for music or an ambience loop.</p>}
+        {!playlists.length && <p className="muted small">Make a playlist of links (YouTube, SoundCloud or an audio file's own link), for music or an ambience loop. Links you add are saved to the library for next time.</p>}
         <ul className="plain sound-playlists">
           {playlists.map((p) => {
             const layer = p.layer ?? "music";

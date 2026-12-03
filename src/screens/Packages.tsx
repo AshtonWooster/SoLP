@@ -18,6 +18,7 @@ import {
   packageSummary,
   planImport,
   swapStrings,
+  typeOfFile,
   type ClashChoice,
   type GameAssets,
   type PackageKind,
@@ -228,7 +229,7 @@ function ExportPanel({ gameId, uid, game, assets }: { gameId: string; uid: strin
       {added.length > 0 && <p className="muted small">Also included because something you picked uses it: {added.map((p) => assetName(p.kind, assets[p.kind]?.[p.id])).join(", ")}.</p>}
       <label className="row">
         <input type="checkbox" checked={withFiles} onChange={(e) => setWithFiles(e.target.checked)} />
-        Put images and audio in the file ({files.length}), so it works on its own
+        Put images and PDFs in the file ({files.length}), so it works on its own
       </label>
       <div className="row wrap">
         <span className="muted">{picks.length ? packageSummary(pkg) : "Tick what to export."}</span>
@@ -290,6 +291,8 @@ function ImportPanel({ gameId, uid, assets, onDone }: { gameId: string; uid: str
       // Files first: each lands in this game's Storage, and the package points at the copy.
       const names = Object.keys(opened.files);
       const to: Record<string, string> = {};
+      // Audio isn't uploaded (games add it by link): an older package's audio files are left out.
+      const audioLeft = names.filter((n) => typeOfFile(n)?.startsWith("audio/")).length;
       for (const [i, name] of names.entries()) {
         setBusy(`Uploading files (${i + 1} of ${names.length})…`);
         const path = importPath(gameId, name, newId());
@@ -315,7 +318,10 @@ function ImportPanel({ gameId, uid, assets, onDone }: { gameId: string; uid: str
         await setDoc(doc(db, "games", gameId, "inbox", newId()), { parts: t, from: pkg.name.slice(0, 80), createdAt: Date.now() });
       }
       const parts = [plan.counts.added && `added ${plan.counts.added}`, plan.counts.replaced && `replaced ${plan.counts.replaced}`, plan.counts.skipped && `skipped ${plan.counts.skipped}`].filter(Boolean);
-      setNote(`Imported ${pkg.name}: ${parts.join(", ")}.${t.maps?.length || t.scenes?.length || t.playlists?.length ? " Maps, scenes and playlists join the table when the GM screen is open." : ""}`);
+      setNote(
+        `Imported ${pkg.name}: ${parts.join(", ")}.${t.maps?.length || t.scenes?.length || t.playlists?.length ? " Maps, scenes and playlists join the table when the GM screen is open." : ""}` +
+          (audioLeft ? ` ${audioLeft} audio file${audioLeft === 1 ? " was" : "s were"} left out: audio is added by link now, from the library's + Audio link.` : ""),
+      );
       setOpened(null);
       onDone();
     } catch (err) {

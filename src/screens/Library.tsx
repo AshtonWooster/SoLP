@@ -17,6 +17,7 @@ import {
   LibraryTree,
   moveEntry,
   type PlayerName,
+  createAudioLink,
   uploadLibraryFile,
   useGmLibrary,
   usePlayerLibrary,
@@ -92,6 +93,8 @@ function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
   const [kind, setKind] = useState<LibraryKind | "">("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  /** The "+ Audio link" form, while it's open. */
+  const [audioForm, setAudioForm] = useState<{ url: string; name: string } | null>(null);
 
   const players: PlayerName[] = useMemo(
     () => playerList(gameId, game, characters, true).map((p) => ({ uid: p.uid, name: p.character?.name || p.username })),
@@ -138,6 +141,13 @@ function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
         if (here) setOpen(new Set(open).add(here));
         select(last);
       }
+    });
+  const addAudioLink = (url: string, name: string) =>
+    run("Saving the link…", async () => {
+      const id = await createAudioLink(gameId, url, { name, parent: here });
+      setAudioForm(null);
+      if (here) setOpen(new Set(open).add(here));
+      select(id);
     });
   const results = search.trim() || kind ? searchLibrary(entries, search, kind || undefined) : undefined;
   const count = Object.values(entries).filter((e) => e.kind !== "folder").length;
@@ -190,6 +200,9 @@ function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
               <button type="button" onClick={() => add("folder")} disabled={!!busy}>
                 + Folder
               </button>
+              <button type="button" onClick={() => setAudioForm(audioForm ? null : { url: "", name: "" })} disabled={!!busy} aria-expanded={!!audioForm}>
+                + Audio link
+              </button>
               <label className={"button-like" + (busy ? " disabled" : "")}>
                 Upload
                 <input
@@ -197,7 +210,7 @@ function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
                   multiple
                   hidden
                   disabled={!!busy}
-                  accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,audio/*"
+                  accept="image/png,image/jpeg,image/gif,image/webp,application/pdf"
                   onChange={(e) => {
                     const f = e.target.files;
                     void upload(f).finally(() => (e.target.value = ""));
@@ -205,6 +218,27 @@ function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
                 />
               </label>
             </div>
+            {audioForm && (
+              <form
+                className="lib-audio-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void addAudioLink(audioForm.url, audioForm.name);
+                }}
+              >
+                <input type="url" required aria-label="Audio link" placeholder="https://… (YouTube, SoundCloud or an audio file)" value={audioForm.url} onChange={(e) => setAudioForm({ ...audioForm, url: e.target.value })} disabled={!!busy} />
+                <input aria-label="Name" placeholder="Name (optional)" maxLength={80} value={audioForm.name} onChange={(e) => setAudioForm({ ...audioForm, name: e.target.value })} disabled={!!busy} />
+                <div className="row">
+                  <button type="submit" disabled={!!busy || !audioForm.url.trim()}>
+                    Save link
+                  </button>
+                  <button type="button" className="link" onClick={() => setAudioForm(null)}>
+                    Cancel
+                  </button>
+                </div>
+                <p className="muted small">Music and sounds are added by link, so they cost the game nothing to play. Linked audio shows up in the Sound menu.</p>
+              </form>
+            )}
             {(busy || error) && (
               <p className={error ? "error small" : "muted small"} role="status">
                 {error || busy}
