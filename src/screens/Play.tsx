@@ -742,6 +742,7 @@ export function Play() {
             if ((await act({ type: "popupRoll", popupId: popup.id, stat })) && !popup.deal) closeGmPopup(popup.id);
           }}
           onBuy={() => void act({ type: "popupBuy", popupId: gmPopups[0].id })}
+          onTake={(itemId) => void act({ type: "takeLoot", popupId: gmPopups[0].id, itemId })}
           ahn={characterDoc.data?.ahn ?? 0}
           onClose={() => closeGmPopup(gmPopups[0].id)}
         />

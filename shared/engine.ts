@@ -50,7 +50,8 @@ import {
   updateMapItem,
 } from "./maps.ts";
 import { newId } from "./id.ts";
-import { clearPopups, closePopup, popupBuy, popupRoll, removePopup, sendPopup } from "./popups.ts";
+import { addPopup, clearPopups, closePopup, popupBuy, popupRoll, popupTakeLoot, removePopup, sendPopup } from "./popups.ts";
+import { lootPopup, lootSummary } from "./loot.ts";
 import { payQuest } from "./quests.ts";
 import { postTableRoll } from "./randomTables.ts";
 import { importTableParts } from "./packageTable.ts";
@@ -187,8 +188,10 @@ function spawnCopy(table: TableState, s: EncounterSpawn, template: SpawnData, ma
 function encounterAfter(table: TableState, before: { combat: boolean; round: number }, ctx?: EngineContext): boolean {
   return encounterAfterAction(table, before, {
     spawn: (s, template) => spawnCopy(table, s, template, undefined, ctx),
-    payReward: (title, reward, text) =>
-      sendPopup(table, { type: "sendPopup", title, text, deal: { kind: "reward", when: "now", ...reward } }, ctx),
+    payReward: (title, { pile: _p, ...reward }, text, to) =>
+      sendPopup(table, { type: "sendPopup", title, text, deal: { kind: "reward", when: "now", ...reward }, ...(to?.length ? { to } : {}) }, ctx),
+    payPile: (title, items, ahn, text, to) =>
+      addPopup(table, lootPopup({ title, text: [text, `Spoils to share: ${lootSummary(items, ahn)}. Take what you want.`].filter(Boolean).join("\n\n"), items, ahn, ...(to?.length ? { to } : {}) }, ctx)),
     postRoll: (lines) => postTableRoll(table, { lines, by: "The GM" }, now(ctx)),
   }, ctx);
 }
@@ -568,6 +571,10 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       if (isGm) throw new ActionError("Players buy from their own popups.");
       popupBuy(table, actor, action.popupId, ctx);
       return true;
+    case "takeLoot":
+      if (isGm) throw new ActionError("Players take from the loot themselves.");
+      popupTakeLoot(table, actor, action.popupId, action.itemId, ctx);
+      return true;
     // Ahn lives on the character sheet, not the table: nothing here changes.
     case "setAhn":
       gmOnly();
@@ -679,7 +686,7 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
           if (id) placed.push(id);
         }
       }
-      table.encounter = placedRecord({ encounterId: action.encounterId, name: action.name, mapId, waiting, templates, reward: action.reward, rewardTables: action.rewardTables, difficulty: action.difficulty }, now(ctx));
+      table.encounter = placedRecord({ encounterId: action.encounterId, name: action.name, mapId, waiting, templates, reward: action.reward, rewardTables: action.rewardTables, difficulty: action.difficulty, rewardTo: action.rewardTo }, now(ctx));
       if (combat) {
         table.encounter.fought = true;
         if (onTable)

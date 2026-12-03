@@ -18,6 +18,8 @@ import {
   type PublicQuest,
   publicQuest,
   QUEST_BODY_MAX,
+  recipientsLabel,
+  MAX_MORE_ITEMS,
   QUEST_STATUSES,
   QUEST_TITLE_MAX,
   type Quest,
@@ -34,6 +36,7 @@ import { db, friendlyError } from "../../firebase.ts";
 import { uploadImage } from "../ImageUpload.tsx";
 import { type Entries, type PlayerName, SharingPicker, useGmLibrary } from "../library/LibraryParts.tsx";
 import { Markdown } from "../library/Markdown.tsx";
+import { RewardTargets } from "../rewards/RewardTargets.tsx";
 
 const gmDoc = (gameId: string, id: string) => doc(db, "games", gameId, "questsGm", id);
 const pubDoc = (gameId: string, id: string) => doc(db, "games", gameId, "quests", id);
@@ -423,12 +426,57 @@ export function QuestEditor({
             <input type="number" min={0} max={MAX_AHN} value={quest.reward?.ahn ?? 0} onChange={(e) => setReward({ ahn: Number(e.target.value) })} />
           </label>
         </div>
+        {quest.reward?.itemId && (
+          <ul className="plain quest-more-items">
+            {(quest.reward.more ?? []).map((m, i) => (
+              <li key={i} className="row wrap">
+                <span className="muted small">and</span>
+                <span>{m.itemName}</span>
+                <label className="row">
+                  <span className="muted small">How many</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={MAX_DEAL_COUNT}
+                    value={m.count}
+                    onChange={(e) => setReward({ more: quest.reward!.more!.map((x, j) => (j === i ? { ...x, count: Number(e.target.value) } : x)) })}
+                  />
+                </label>
+                <button type="button" className="icon" aria-label={`Remove ${m.itemName}`} onClick={() => setReward({ more: quest.reward!.more!.filter((_, j) => j !== i) })}>
+                  <X aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+            {(quest.reward.more?.length ?? 0) < MAX_MORE_ITEMS && (
+              <li>
+                <select
+                  aria-label="Add another item"
+                  value=""
+                  onChange={(e) => {
+                    const t = items?.[e.target.value];
+                    if (t) setReward({ more: [...(quest.reward?.more ?? []), { itemId: e.target.value, itemName: t.name || "Item", count: 1 }] });
+                  }}
+                >
+                  <option value="">+ Another item</option>
+                  {Object.entries(items ?? {})
+                    .filter(([, t]) => !t.pending)
+                    .sort(([, a], [, b]) => (a.name ?? "").localeCompare(b.name ?? ""))
+                    .map(([tid, t]) => (
+                      <option key={tid} value={tid}>
+                        {t.name || "Unnamed item"}
+                      </option>
+                    ))}
+                </select>
+              </li>
+            )}
+          </ul>
+        )}
         <p className="muted small">
           {quest.paidAt
             ? `Paid: ${rewardSummary(quest.reward)} went to the party.`
             : quest.reward
-              ? `Each player gets ${rewardSummary(quest.reward)}. Mark the quest done, then pay it once from the Quests menu on the GM screen.`
-              : "Pick an item and/or Ahn to pay each player when the quest is done."}
+              ? `${rewardSummary(quest.reward)}. Mark the quest done, then pay it once from the Quests menu on the GM screen: to everyone or the players you pick, each getting all of it or splitting it as a loot pile.`
+              : "Pick items and/or Ahn to pay when the quest is done."}
         </p>
       </section>
 
@@ -577,10 +625,12 @@ export function GmQuestsMenu({ gameId, act, players }: { gameId: string; act: (a
   const [selected, setSelected] = useState<string>();
   const [editing, setEditing] = useState(false);
   const [note, setNote] = useState("");
+  const [payPick, setPayPick] = useState<string[]>();
+  const [pile, setPile] = useState(false);
   const libraryHref = (id?: string) => `/library/${gameId}?section=quests${id ? `&quest=${encodeURIComponent(id)}` : ""}`;
   if (!quests) return <p className="muted">Loading quests…</p>;
   const q = selected ? quests[selected] : undefined;
-  const open = (i: string | undefined, edit = false) => (setSelected(i), setEditing(edit), setNote(""));
+  const open = (i: string | undefined, edit = false) => (setSelected(i), setEditing(edit), setNote(""), setPayPick(undefined), setPile(false));
   if (!q || !selected) {
     return (
       <div className="lib-menu">
@@ -634,6 +684,9 @@ export function GmQuestsMenu({ gameId, act, players }: { gameId: string; act: (a
   };
   const to = q.visibility === "some" ? q.sharedWith : undefined;
   const problem = payProblem(q);
+  // Who gets the reward: the players the quest is shared with, unless the GM picks others.
+  const payTo = payPick ?? to ?? [];
+  const nameOf = (uid: string) => players.find((p) => p.uid === uid)?.name ?? "a player";
   return (
     <div className="lib-menu quest-menu">
       <div className="row-between">
@@ -697,23 +750,29 @@ export function GmQuestsMenu({ gameId, act, players }: { gameId: string; act: (a
         <div className="quest-pay">
           <p className="small">
             <span className="muted">Reward: </span>
-            {rewardSummary(q.reward)} each{q.paidAt ? " (paid)" : ""}
+            {rewardSummary(q.reward)}
+            {q.paidAt ? " (paid)" : ""}
           </p>
           {!q.paidAt && (
-            <button
-              type="button"
-              className="big-button"
-              disabled={!!problem}
-              title={problem || undefined}
-              onClick={() => {
-                if (act({ type: "payQuest", questId: selected, title: q.title, reward: q.reward!, ...(to ? { to } : {}) })) {
-                  void save({ paidAt: Date.now(), log: [...q.log, { at: Date.now(), text: `Reward paid: ${rewardSummary(q.reward)} each` }] });
-                  setNote("Paid. Each player gets a popup with their reward.");
-                }
-              }}
-            >
-              Pay the reward
-            </button>
+            <>
+              <RewardTargets players={players} to={payTo} setTo={setPayPick} pile={pile} setPile={setPile} />
+              <button
+                type="button"
+                className="big-button"
+                disabled={!!problem}
+                title={problem || undefined}
+                onClick={() => {
+                  const who = recipientsLabel(payTo, nameOf);
+                  if (act({ type: "payQuest", questId: selected, title: q.title, reward: q.reward!, ...(payTo.length ? { to: payTo } : {}), ...(pile ? { pile: true } : {}) })) {
+                    const what = pile ? `${rewardSummary(q.reward)}, as a loot pile for ${who}` : `${rewardSummary(q.reward)} each, to ${who}`;
+                    void save({ paidAt: Date.now(), log: [...q.log, { at: Date.now(), text: `Reward paid: ${what}` }] });
+                    setNote(pile ? "Paid. The players get a popup to pick from the pile." : "Paid. Each player gets a popup with their reward.");
+                  }
+                }}
+              >
+                {pile ? "Share out the loot" : "Pay the reward"}
+              </button>
+            </>
           )}
           {problem && !q.paidAt && <p className="muted small">{problem}</p>}
         </div>

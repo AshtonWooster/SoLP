@@ -119,7 +119,7 @@ export function GmLibraryMenu({
         )}
         {entry.kind === "encounter" ? (
           encounters ? (
-            <GmEncounterPlacer gameId={gameId} id={selected} entry={entry} entries={entries} table={encounters.table} templates={encounters.templates} party={encounters.party} act={act} />
+            <GmEncounterPlacer gameId={gameId} id={selected} entry={entry} entries={entries} table={encounters.table} templates={encounters.templates} party={encounters.party} act={act} players={players.map((p) => ({ uid: p.uid, name: p.character?.name || p.username }))} />
           ) : null
         ) : entry.kind === "table" ? (
           <GmTableRoller

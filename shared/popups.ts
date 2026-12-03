@@ -7,6 +7,7 @@
 import { storyRoll, type EngineContext } from "./combat.ts";
 import { ActionError, type Actor } from "./core.ts";
 import { newId } from "./id.ts";
+import { playerLoot, takeLoot } from "./loot.ts";
 import { buyDeal, cleanDeal, dealRecipients, settleDeal, settleOnSend } from "./rewards.ts";
 import { PRIMARY_STATS, SECONDARY_STATS } from "./ruleset.ts";
 import type { GmPopup, PlayerPopup, TableAction, TableState } from "./types.ts";
@@ -68,6 +69,7 @@ export function popupsFor(table: TableState, uid: string): PlayerPopup[] {
       ...(p.rolls?.[uid] !== undefined ? { rolled: p.rolls[uid] } : {}),
       ...(p.deal ? { deal: { ...p.deal } } : {}),
       ...(p.outcomes?.[uid] ? { outcome: p.outcomes[uid] } : {}),
+      ...(p.loot ? { loot: playerLoot(p, uid) } : {}),
     }));
 }
 
@@ -114,10 +116,22 @@ function trim(list: GmPopup[]): GmPopup[] {
 export function sendPopup(table: TableState, action: Extract<TableAction, { type: "sendPopup" }>, ctx?: EngineContext): GmPopup {
   const popup = cleanPopup(action, ctx);
   settleOnSend(popup, ctx);
+  return addPopup(table, popup);
+}
+
+/** Puts a popup made elsewhere (a loot pile, shared/loot.ts) on the table, replacing one with its id. */
+export function addPopup(table: TableState, popup: GmPopup): GmPopup {
   const list = (table.popups ?? []).filter((p) => p.id !== popup.id);
   list.push(popup);
   table.popups = trim(list);
   return popup;
+}
+
+/** A player takes one of an item from a loot pile sent to them. */
+export function popupTakeLoot(table: TableState, actor: Actor, popupId: unknown, itemId: unknown, ctx?: EngineContext): void {
+  const p = find(table, popupId);
+  if (!popupIsFor(p, actor.uid)) throw new ActionError("That popup isn't for you.");
+  takeLoot(table, p, actor, itemId, ctx);
 }
 
 /** The GM takes a popup down from every screen. Its results stay in the GM's finished list. */

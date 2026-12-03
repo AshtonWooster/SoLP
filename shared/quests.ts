@@ -10,8 +10,9 @@
 import { ActionError } from "./core.ts";
 import type { EngineContext } from "./combat.ts";
 import { newId } from "./id.ts";
-import { sendPopup } from "./popups.ts";
-import { dealSummary, MAX_AHN, MAX_DEAL_COUNT } from "./rewards.ts";
+import { lootPopup, lootSummary } from "./loot.ts";
+import { addPopup, sendPopup } from "./popups.ts";
+import { MAX_AHN, MAX_DEAL_COUNT } from "./rewards.ts";
 import type { LibraryVisibility } from "./library.ts";
 import type { PopupDeal, TableAction, TableState } from "./types.ts";
 
@@ -41,13 +42,28 @@ export interface Clue {
   revealed: boolean;
 }
 
-/** What finishing the quest pays each player: an item from the item library and/or Ahn. */
+/** One more item a quest's reward holds, beyond the first. */
+export interface RewardItem {
+  itemId: string;
+  itemName: string;
+  count: number;
+}
+
+/**
+ * What finishing the quest pays: items from the item library and/or Ahn. Paid to each player, or
+ * as one loot pile the party splits (shared/loot.ts), as the GM picks when paying it.
+ */
 export interface QuestReward {
   itemId?: string;
   itemName?: string;
   count?: number;
   ahn?: number;
+  /** More items, beyond the first. */
+  more?: RewardItem[];
 }
+
+/** Items a reward holds beyond the first. */
+export const MAX_MORE_ITEMS = 9;
 
 /** One line of a quest's history: "Became active", "New clue", "Reward paid". */
 export interface QuestLogLine {
@@ -129,7 +145,20 @@ export function cleanReward(raw: unknown): QuestReward | undefined {
   if (id(r.itemId)) Object.assign(out, { itemId: id(r.itemId), itemName: line(r.itemName, 60) || "Item", count: whole(r.count ?? 1, 1, MAX_DEAL_COUNT) });
   const ahn = whole(r.ahn, 0, MAX_AHN);
   if (ahn) out.ahn = ahn;
+  const more = (Array.isArray(r.more) ? r.more : [])
+    .map((m: Record<string, unknown>) => ({ itemId: id(m?.itemId), itemName: line(m?.itemName, 60) || "Item", count: whole(m?.count ?? 1, 1, MAX_DEAL_COUNT) }))
+    .filter((m) => m.itemId)
+    .slice(0, MAX_MORE_ITEMS);
+  // The first item leads: extra items only ever follow one.
+  if (more.length && !out.itemId) Object.assign(out, more.shift());
+  if (more.length) out.more = more;
   return out.itemId || out.ahn ? out : undefined;
+}
+
+/** Every item a reward holds, the first one included. */
+export function rewardItems(r: QuestReward | undefined): RewardItem[] {
+  if (!r?.itemId) return [];
+  return [{ itemId: r.itemId, itemName: r.itemName || "Item", count: r.count ?? 1 }, ...(r.more ?? [])];
 }
 
 /** A saved quest, made whole and within its limits. */
@@ -176,7 +205,7 @@ export function cleanQuest(raw: unknown, now = 0): Quest {
 
 /** The reward in words: "2 Bandage and 50 Ahn". */
 export function rewardSummary(r: QuestReward | undefined): string {
-  return r ? dealSummary({ kind: "reward", when: "now", ...r }) : "";
+  return r ? lootSummary(rewardItems(r), r.ahn) : "";
 }
 
 /**
@@ -242,6 +271,13 @@ export function rewardDeal(r: QuestReward): PopupDeal {
   return { kind: "reward", when: "now", ...(r.itemId ? { itemId: r.itemId, itemName: r.itemName, count: r.count ?? 1 } : {}), ...(r.ahn ? { ahn: r.ahn } : {}) };
 }
 
+/** Who a reward goes to, in words: "the party" or "Ann and Bo". */
+export function recipientsLabel(to: string[] | undefined, name: (uid: string) => string): string {
+  if (!to?.length) return "every player";
+  const names = to.map(name);
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
+}
+
 /**
  * The host pays a quest's reward: a popup tells the players and hands it out, the way popup rewards
  * do (shared/rewards.ts). The table remembers each quest it paid, so the same quest never pays twice,
@@ -254,11 +290,22 @@ export function payQuest(table: TableState, action: Extract<TableAction, { type:
   const reward = cleanReward(action.reward);
   if (!reward) throw new ActionError("This quest has no reward.");
   const title = line(action.title, QUEST_TITLE_MAX) || "Quest";
-  const popup = sendPopup(
-    table,
-    { type: "sendPopup", id: `quest-${questId}`, title: `Quest complete: ${title}`, text: `Your reward: ${rewardSummary(reward)}.`, deal: rewardDeal(reward), ...(action.to?.length ? { to: action.to } : {}) },
-    ctx,
-  );
+  const to = action.to?.length ? { to: action.to } : {};
+  let popup;
+  if (action.pile) {
+    // One pile for the party to split.
+    popup = addPopup(
+      table,
+      lootPopup({ id: `quest-${questId}`, title: `Quest complete: ${title}`, text: `Your reward, to share: ${rewardSummary(reward)}. Take what you want.`, items: rewardItems(reward), ahn: reward.ahn, ...to }, ctx),
+    );
+  } else {
+    // The whole reward for each player: the first item and the Ahn in one popup, any more items in their own.
+    const first = { ...reward, more: undefined };
+    popup = sendPopup(table, { type: "sendPopup", id: `quest-${questId}`, title: `Quest complete: ${title}`, text: `Your reward: ${rewardSummary(reward)}.`, deal: rewardDeal(first), ...to }, ctx);
+    (reward.more ?? []).forEach((m, i) =>
+      sendPopup(table, { type: "sendPopup", id: `quest-${questId}-${i + 1}`, title: `Quest complete: ${title}`, deal: { kind: "reward", when: "now", itemId: m.itemId, itemName: m.itemName, count: m.count }, ...to }, ctx),
+    );
+  }
   table.questsPaid = { ...table.questsPaid, [questId]: popup.sentAt };
   return popup;
 }

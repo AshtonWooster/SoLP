@@ -340,7 +340,7 @@ function dealLine(d: PopupDeal): string {
 function SentPopup({ popup: p, players, name, onRemove }: { popup: GmPopup; players: string[]; name: (uid: string) => string; onRemove: () => void }) {
   const up = popupIsUp(p);
   const waiting = popupWaitingOn(p, players) ?? [];
-  const parts = [p.text && "text", p.image && "image", p.roll && `${statLabel(p.roll.stat)} roll`, p.deal && dealLine(p.deal)].filter(Boolean).join(" · ");
+  const parts = [p.loot && "loot pile", p.text && "text", p.image && "image", p.roll && `${statLabel(p.roll.stat)} roll`, p.deal && dealLine(p.deal)].filter(Boolean).join(" · ");
   const outcomes = Object.entries(p.outcomes ?? {});
   const status = up
     ? waiting.length
@@ -374,6 +374,16 @@ function SentPopup({ popup: p, players, name, onRemove }: { popup: GmPopup; play
         </span>
       )}
       {outcomes.length > 0 && <span className="small">{outcomes.map(([uid, o]) => `${name(uid)} ${OUTCOME_LABELS[o]}`).join(", ")}</span>}
+      {p.loot && (
+        <span className="small">
+          Loot: {p.loot.items.map((i) => `${i.itemName} ${i.left}/${i.count} left`).join(", ") || "Ahn only"}
+          {p.loot.ahnEach ? ` · ${p.loot.ahnEach} Ahn each` : ""}
+          {Object.keys(p.loot.taken ?? {}).length > 0 &&
+            ` · Taken: ${Object.entries(p.loot.taken!)
+              .map(([uid, got]) => `${name(uid)} ${Object.entries(got).map(([iid, n]) => `${n} ${p.loot!.items.find((i) => i.itemId === iid)?.itemName ?? "item"}`).join(", ")}`)
+              .join("; ")}`}
+        </span>
+      )}
       <span className="muted small">{status}</span>
     </li>
   );

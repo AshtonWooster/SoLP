@@ -31,7 +31,8 @@ import { useCollection, useStatFormulas } from "../../api.ts";
 import { db, friendlyError } from "../../firebase.ts";
 import { useEffectLibrary } from "../effects/library.tsx";
 import { NumberInput } from "../Fields.tsx";
-import { type Entries, updateEntry } from "./LibraryParts.tsx";
+import { type Entries, type PlayerName, updateEntry } from "./LibraryParts.tsx";
+import { RewardTargets } from "../rewards/RewardTargets.tsx";
 import { libraryLookup } from "./RollTableParts.tsx";
 
 /** Colors that tell the groups apart on the map picker. */
@@ -316,7 +317,16 @@ export function EncounterEditor({
             </select>
           </label>
         </div>
-        <p className="muted small">Each player gets it in a popup, once, when you end the combat that follows placing it.</p>
+        <label className="inline small">
+          <input type="checkbox" checked={!!reward.pile} onChange={(e) => setReward({ pile: e.target.checked || undefined })} />
+          One loot pile the party splits
+        </label>
+        <p className="muted small">
+          {reward.pile
+            ? "When you end the combat that follows placing it, the players get one pile to pick from, once. Ahn is split evenly."
+            : "Each player gets it in a popup, once, when you end the combat that follows placing it."}{" "}
+          You can change who gets it, and how, when you place it from the GM screen.
+        </p>
       </section>
 
       <label className="enc-notes">
@@ -459,6 +469,7 @@ export function GmEncounterPlacer({
   templates,
   party,
   act,
+  players = [],
 }: {
   gameId: string;
   id: string;
@@ -468,17 +479,22 @@ export function GmEncounterPlacer({
   templates: Record<string, NpcTemplate> | undefined;
   party: { rank: number }[];
   act: (a: TableAction) => boolean;
+  /** For picking who gets the spoils. */
+  players?: PlayerName[];
 }) {
   const formulas = useStatFormulas(gameId);
   const ready = useMemo(() => placeable(templates, formulas), [templates, formulas]);
   const [done, setDone] = useState("");
   const enc = cleanEncounter(entry.encounter);
+  const [rewardTo, setRewardTo] = useState<string[]>([]);
+  const [pileChoice, setPile] = useState<boolean>();
+  const pile = pileChoice ?? !!enc.reward?.pile;
   const plan = encounterPlacement(enc, { entryId: id, name: entry.name, table, templates: ready, lookup: libraryLookup(entries), party });
   const size = encounterSize(enc);
   const placed = table.encounter;
   const onThisMap = plan.map.current;
   const place = (startCombat: boolean) => {
-    const { action } = encounterPlacement(enc, { entryId: id, name: entry.name, table, templates: ready, lookup: libraryLookup(entries), party, startCombat });
+    const { action } = encounterPlacement(enc, { entryId: id, name: entry.name, table, templates: ready, lookup: libraryLookup(entries), party, startCombat, rewardTo, pile });
     if (act(action)) setDone(startCombat ? "Placed. Combat has started." : onThisMap ? "Placed on the map." : `Placed on ${plan.map.name}. It's there when you switch to it.`);
   };
   if (!templates) return <p className="muted small">Loading your characters…</p>;
@@ -488,6 +504,14 @@ export function GmEncounterPlacer({
         {size.now} on {plan.map.name}
         {size.later ? `, ${size.later} more as reinforcements` : ""}. {plan.difficulty && <DifficultyBadge level={plan.difficulty} />}
       </p>
+      {enc.reward && players.length > 0 && (
+        <details className="enc-spoils">
+          <summary className="small">
+            Spoils: {pile ? "one loot pile" : "the whole reward each"}, to {rewardTo.length ? rewardTo.map((u) => players.find((p) => p.uid === u)?.name ?? "a player").join(", ") : "everyone"}
+          </summary>
+          <RewardTargets players={players} to={rewardTo} setTo={setRewardTo} pile={pile} setPile={setPile} />
+        </details>
+      )}
       {plan.missing.length > 0 && <p className="small enc-warn"><TriangleAlert aria-hidden="true" /> Left out (character deleted): {plan.missing.join(", ")}.</p>}
       <div className="row wrap">
         <button type="button" className="big-button" disabled={!plan.action.spawns.length} onClick={() => place(false)}>
