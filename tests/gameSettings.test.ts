@@ -55,6 +55,7 @@ test("one list of switches, each once, with the retired ones gone", () => {
   assert.equal(new Set(keys).size, keys.length);
   assert.deepEqual(keys, [
     "approvePlayerEdits",
+    "approveTransfers",
     "playersAddWorkshopCharacters",
     "playersReadLibrary",
     "playersEditLibrary",

@@ -102,6 +102,29 @@ export function GmPopups({
   const uids = players.map((p) => p.uid);
   return (
     <div className="gm-popups">
+      {(table.transfers?.length ?? 0) > 0 && (
+        <section className="gm-transfers" aria-label="Item trades waiting for you">
+          <h4>Item trades waiting for you</h4>
+          <ul className="plain">
+            {table.transfers!.map((t) => (
+              <li key={t.id} className="row-between">
+                <span className="small">
+                  <strong>{name(t.from)}</strong> gives {t.count > 1 ? `${t.count} ` : ""}
+                  {t.itemName} to <strong>{name(t.to)}</strong>
+                </span>
+                <span className="row">
+                  <button type="button" className="small" onClick={() => act({ type: "settleTransfer", transferId: t.id, approve: false })}>
+                    Decline
+                  </button>
+                  <button type="button" className="small" onClick={() => act({ type: "settleTransfer", transferId: t.id, approve: true })}>
+                    Approve
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <p className="muted small">Shows on players' phones until they close it, then takes itself down. Use any mix of text, an image, a Story Roll and a reward or cost.</p>
       <label className="field">
         <span>Title</span>

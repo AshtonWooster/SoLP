@@ -3046,3 +3046,18 @@ svg.tool-icon { grid-row: 1 / span 2; width: 1.35rem; height: 1.35rem; margin-to
 .settings-gm { display: flex; align-items: center; gap: 0.5rem 0.75rem; flex-wrap: wrap; min-height: 2.5rem; padding: 0.25rem 0; border-bottom: 1px solid var(--line); }
 .settings-gm:last-child { border-bottom: 0; }
 .settings-gm .settings-player-actions { margin-left: auto; }
+
+/* Rewards to chosen players and loot piles (shared/loot.ts). */
+.reward-targets { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.loot-list { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.loot-list li { gap: 8px; }
+.quest-more-items { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.enc-spoils { margin: 6px 0; }
+.enc-spoils summary { cursor: pointer; }
+.enc-gm-edit { display: flex; flex-direction: column; gap: 6px; }
+.enc-gm-edit > .save-state { align-self: flex-end; }
+/* Item trades between players (shared/transfers.ts). */
+.gm-transfers { border: 1px solid var(--line); border-radius: var(--r-panel); padding: 8px 10px; margin-bottom: 10px; }
+.gm-transfers h4 { margin: 0 0 6px; }
+.gm-transfers li { gap: 8px; padding: 4px 0; }
+.give-item { display: flex; flex-direction: column; gap: 10px; }

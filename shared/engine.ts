@@ -52,6 +52,7 @@ import {
 import { newId } from "./id.ts";
 import { addPopup, clearPopups, closePopup, popupBuy, popupRoll, popupTakeLoot, removePopup, sendPopup } from "./popups.ts";
 import { lootPopup, lootSummary } from "./loot.ts";
+import { giveItem, settleTransfer } from "./transfers.ts";
 import { payQuest } from "./quests.ts";
 import { postTableRoll } from "./randomTables.ts";
 import { importTableParts } from "./packageTable.ts";
@@ -570,6 +571,14 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
     case "popupBuy":
       if (isGm) throw new ActionError("Players buy from their own popups.");
       popupBuy(table, actor, action.popupId, ctx);
+      return true;
+    case "giveItem":
+      if (isGm) throw new ActionError("Change players' inventories on their sheets instead.");
+      giveItem(table, actor, action, ctx, ctx?.approveTransfers?.() === true);
+      return true;
+    case "settleTransfer":
+      gmOnly();
+      settleTransfer(table, action.transferId, action.approve === true, ctx);
       return true;
     case "takeLoot":
       if (isGm) throw new ActionError("Players take from the loot themselves.");

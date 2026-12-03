@@ -182,6 +182,11 @@ export interface GameSettings {
    * Off unless the GM turns it on; the GM can always add one for a player.
    */
   playersAddWorkshopCharacters?: boolean;
+  /**
+   * An item a player gives another player (shared/transfers.ts) waits for the GM's approval. Off
+   * unless the GM turns it on: then trades happen right away. Either way, each goes in the log.
+   */
+  approveTransfers?: boolean;
 }
 
 export function playersCanReadLibrary(game: GameDoc | undefined): boolean {
@@ -220,6 +225,10 @@ export function playersCanSeeSchedule(_game?: GameDoc): boolean {
 /** Always on now (shared/gameSettings.ts RETIRED_SETTINGS), whatever a saved game holds. */
 export function playersCanMessageGm(_game?: GameDoc): boolean {
   return true;
+}
+
+export function transfersNeedApproval(game: GameDoc | undefined): boolean {
+  return game?.settings?.approveTransfers === true;
 }
 
 export function playersCanAddWorkshopCharacters(game: GameDoc | undefined): boolean {
@@ -736,6 +745,8 @@ export interface TableState {
   combat?: CombatState;
   /** Popups the GM sent to players: text, an image, a Story Roll prompt (shared/popups.ts). Newest last. Finished ones stay for the GM's record. */
   popups?: GmPopup[];
+  /** Item trades between players waiting for the GM's approval (shared/transfers.ts). GM only. */
+  transfers?: PendingTransfer[];
   /** Quests whose reward the host paid, by quest id, with when (shared/quests.ts): none pays twice. */
   questsPaid?: Record<string, number>;
   /** The latest Story Roll, for screens to play its dice (shared/combat.ts). */
@@ -817,6 +828,19 @@ export interface PopupDeal {
   when: "now" | "roll" | "buy";
   need?: number;
   price?: number;
+}
+
+/** An item one player offered another, waiting for the GM (Game setting "Approve item trades"). */
+export interface PendingTransfer {
+  id: string;
+  /** The giver and the receiver (user ids). */
+  from: string;
+  to: string;
+  /** The item in the giver's inventory (its inventory id), with its name when offered. */
+  itemId: string;
+  itemName: string;
+  count: number;
+  at: number;
 }
 
 /** One item in a loot pile: how many there were, and how many are left to take. */
@@ -996,6 +1020,10 @@ export type TableAction =
     }
   /** A player takes one of an item from a loot pile sent to them. */
   | { type: "takeLoot"; popupId: string; itemId: string }
+  /** A player gives another player `count` of an item in their inventory (its inventory id). */
+  | { type: "giveItem"; itemId: string; to: string; count?: number }
+  /** GM: approve or decline an item trade waiting for them. */
+  | { type: "settleTransfer"; transferId: string; approve: boolean }
   /** GM: set a player's Ahn (Game setting "Rewards and costs in popups"). */
   | { type: "setAhn"; uid: string; ahn: number }
   | { type: "setEffects"; tokenId: string; effects: Effect[] }

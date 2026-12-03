@@ -24,6 +24,8 @@ interface Props {
   onRaiseStat?: (group: "primary" | "secondary", key: string) => void;
   /** With "Switch Ammo from the inventory" on: clicking Ammo in the inventory asks to switch to it. */
   onPickAmmo?: (item: InventoryItem) => void;
+  /** Gives an item to another player (shared/transfers.ts); only while connected to the table. */
+  onGiveItem?: (item: InventoryItem) => void;
 }
 
 function NameDescription({ rows, empty }: { rows: { id: string; name: string; description: string; extra?: React.ReactNode; onPick?: () => void; pickHint?: string }[]; empty: string }) {
@@ -78,7 +80,7 @@ function PageRow({ name, pages, onOpenPage }: { name: string; pages: Page[]; onO
 }
 
 /** The body of one information panel, driven by the character sheet. */
-export function InfoPanel({ panel, c, sheetUrl, onOpenPage, onUseItem, onRaiseStat, onPickAmmo }: Props & { panel: PanelKey }) {
+export function InfoPanel({ panel, c, sheetUrl, onOpenPage, onUseItem, onRaiseStat, onPickAmmo, onGiveItem }: Props & { panel: PanelKey }) {
   const edit = (tab?: string) => (
     <Link className="small" to={`${sheetUrl}${tab ? `?tab=${tab}` : ""}`}>
       Edit on character sheet
@@ -104,6 +106,11 @@ export function InfoPanel({ panel, c, sheetUrl, onOpenPage, onUseItem, onRaiseSt
               {onUseItem && i.consumable && isUsable(i) && (
                 <button type="button" onClick={() => onUseItem(i.id)}>
                   Use
+                </button>
+              )}
+              {onGiveItem && (
+                <button type="button" className="small" title="Give it to another player" onClick={() => onGiveItem(i)}>
+                  Give
                 </button>
               )}
             </span>
