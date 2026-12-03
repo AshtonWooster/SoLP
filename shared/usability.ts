@@ -141,7 +141,10 @@ export function undoLabel(type: string): string {
 /** The GM's last few table states, newest last, held in the hosting tab's memory only. */
 export class UndoStack<T> {
   private items: { label: string; state: T }[] = [];
-  constructor(private max = 10) {}
+  private max: number;
+  constructor(max = 10) {
+    this.max = max;
+  }
   push(label: string, state: T) {
     this.items.push({ label, state });
     if (this.items.length > this.max) this.items.shift();
