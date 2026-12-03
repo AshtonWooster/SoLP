@@ -413,7 +413,7 @@ export function Gm() {
             <span className="rail-sep" aria-hidden="true" />
             <RulesButton className="rail-btn" icon rail />
             <ToolbarMenu icon={ScrollText} title="Quests" label="Quests" wide>
-              {() => <GmQuestsMenu gameId={id} act={act} />}
+              {() => <GmQuestsMenu gameId={id} act={act} players={players.map((p) => ({ uid: p.uid, name: p.character?.name || p.username }))} />}
             </ToolbarMenu>
             <ToolbarMenu icon={LibraryIcon} title="Campaign library" label="Library" wide>
               {(close) => (

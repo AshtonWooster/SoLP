@@ -32,7 +32,7 @@ import type { TableAction } from "../../../shared/types.ts";
 import { useCollection } from "../../api.ts";
 import { db, friendlyError } from "../../firebase.ts";
 import { uploadImage } from "../ImageUpload.tsx";
-import { type Entries, type PlayerName, SharingPicker } from "../library/LibraryParts.tsx";
+import { type Entries, type PlayerName, SharingPicker, useGmLibrary } from "../library/LibraryParts.tsx";
 import { Markdown } from "../library/Markdown.tsx";
 
 const gmDoc = (gameId: string, id: string) => doc(db, "games", gameId, "questsGm", id);
@@ -560,24 +560,68 @@ export function QuestLog({ quests, entries, onOpenEntry }: { quests: Record<stri
   );
 }
 
+/** The whole quest editor, inside the GM screen's Quests menu. Reads the library for givers and [[links]]. */
+function GmQuestEdit({ gameId, id, quest, players, onDeleted }: { gameId: string; id: string; quest: Quest; players: PlayerName[]; onDeleted: () => void }) {
+  const entries = useGmLibrary(gameId);
+  if (!entries) return <p className="muted small">Loading the library…</p>;
+  return <QuestEditor key={id} gameId={gameId} id={id} saved={quest} entries={entries} players={players} onDeleted={onDeleted} />;
+}
+
 /**
  * The Quests menu on the GM screen, while the game runs: tick objectives, reveal clues (and show
- * them as popups), change a quest's status, and pay its reward once.
+ * them as popups), change a quest's status, and pay its reward once. Edit opens the whole quest
+ * editor right here, and New quest starts one, so the GM never has to leave the table.
  */
-export function GmQuestsMenu({ gameId, act }: { gameId: string; act: (a: TableAction) => boolean }) {
+export function GmQuestsMenu({ gameId, act, players }: { gameId: string; act: (a: TableAction) => boolean; players: PlayerName[] }) {
   const quests = useGmQuests(gameId);
   const [selected, setSelected] = useState<string>();
+  const [editing, setEditing] = useState(false);
   const [note, setNote] = useState("");
   const libraryHref = (id?: string) => `/library/${gameId}?section=quests${id ? `&quest=${encodeURIComponent(id)}` : ""}`;
   if (!quests) return <p className="muted">Loading quests…</p>;
   const q = selected ? quests[selected] : undefined;
+  const open = (i: string | undefined, edit = false) => (setSelected(i), setEditing(edit), setNote(""));
   if (!q || !selected) {
     return (
       <div className="lib-menu">
-        <QuestList quests={Object.fromEntries(Object.entries(quests).filter(([, x]) => x.status !== "failed"))} onSelect={(i) => (setSelected(i), setNote(""))} />
-        <a href={libraryHref()} target="_blank" rel="noreferrer" className="small">
-          Write quests in the library
-        </a>
+        <div className="row-between">
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                open(await createQuest(gameId), true);
+              } catch (err) {
+                setNote(friendlyError(err));
+              }
+            }}
+          >
+            + New quest
+          </button>
+          <a href={libraryHref()} target="_blank" rel="noreferrer" className="small">
+            Open in the library
+          </a>
+        </div>
+        <QuestList quests={Object.fromEntries(Object.entries(quests).filter(([, x]) => x.status !== "failed"))} onSelect={(i) => open(i)} />
+        {note && (
+          <p className="muted small" role="status">
+            {note}
+          </p>
+        )}
+      </div>
+    );
+  }
+  if (editing) {
+    return (
+      <div className="lib-menu quest-menu">
+        <div className="row-between">
+          <button type="button" className="link" onClick={() => open(undefined)}>
+            ← Quests
+          </button>
+          <button type="button" className="link small" onClick={() => setEditing(false)}>
+            Done editing
+          </button>
+        </div>
+        <GmQuestEdit gameId={gameId} id={selected} quest={q} players={players} onDeleted={() => open(undefined)} />
       </div>
     );
   }
@@ -596,9 +640,9 @@ export function GmQuestsMenu({ gameId, act }: { gameId: string; act: (a: TableAc
         <button type="button" className="link" onClick={() => setSelected(undefined)}>
           ← Quests
         </button>
-        <a href={libraryHref(selected)} target="_blank" rel="noreferrer" className="small">
-          Edit in the library
-        </a>
+        <button type="button" className="link small" onClick={() => setEditing(true)}>
+          Edit quest
+        </button>
       </div>
       <h3>{q.title}</h3>
       {q.visibility === "gm" && <p className="muted small">Players can't see this quest yet: share it from the library.</p>}
