@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, Crown, DoorOpen, Hammer, LibraryBig, LifeBuo
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
-import { playersCanSeeSchedule, type GameDoc, type GameRole, type UserDoc } from "../../shared/types.ts";
+import { type GameDoc, type GameRole, type UserDoc } from "../../shared/types.ts";
 import type { NextSession } from "../../shared/sessions.ts";
 import { useAuth, useDoc } from "../api.ts";
 import { visibleGames } from "../../shared/usability.ts";
@@ -10,7 +10,7 @@ import { createGameFn, db, friendlyError } from "../firebase.ts";
 import { TopBar } from "../components/TopBar.tsx";
 import { Footer } from "../components/Footer.tsx";
 import { StableLabel } from "../components/StableLabel.tsx";
-import { NextSessionLine, useGmSchedule, useNow } from "../components/sessions/Sessions.tsx";
+import { NextSessionLine, useNow } from "../components/sessions/Sessions.tsx";
 import { PageLoader, Skeleton } from "../components/feedback/Loader.tsx";
 import { Overlay } from "../components/player/Overlay.tsx";
 
@@ -43,14 +43,6 @@ interface GameSummary {
   playerCount: number;
   createdAt: number;
   nextSession?: NextSession;
-  /** The GM's own game with the schedule hidden from players: its next session is in gm/schedule. */
-  gmSchedule: boolean;
-}
-
-/** A hidden schedule's next session, for the GM's own box only. */
-function GmNextSession({ gameId, now }: { gameId: string; now: number }) {
-  const s = useGmSchedule(gameId, true);
-  return <NextSessionLine next={s.data ?? undefined} now={now} />;
 }
 
 /** The top bar's places, shown again as the front page's three doors. */
@@ -90,7 +82,6 @@ function Dashboard({ uid, name }: { uid: string; name: string }) {
                   playerCount: Object.values(g.members).filter((m) => m.role === "player").length,
                   createdAt: g.createdAt,
                   nextSession: g.nextSession,
-                  gmSchedule: g.gmId === uid && !playersCanSeeSchedule(g),
                 };
               })
               .sort((a, b) => b.createdAt - a.createdAt),
@@ -147,7 +138,7 @@ function Dashboard({ uid, name }: { uid: string; name: string }) {
                       <span className="muted">
                         GM: {g.gmName} · {g.playerCount} player{g.playerCount === 1 ? "" : "s"}
                       </span>
-                      {g.gmSchedule ? <GmNextSession gameId={g.id} now={now} /> : <NextSessionLine next={g.nextSession} now={now} />}
+                      <NextSessionLine next={g.nextSession} now={now} />
                     </span>
                   </Link>
                 </li>

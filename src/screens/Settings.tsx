@@ -17,7 +17,7 @@ import {
 import { pendingCount } from "../../shared/permissions.ts";
 import { type GameDoc, type GmMeta, weaponPropertiesOn } from "../../shared/types.ts";
 import {
-  groupSummary,
+  approvalState,
   matchingPreset,
   presetPatch,
   SETTINGS_PRESETS,
@@ -25,10 +25,10 @@ import {
   settingsTabOf,
   type SettingsPreset,
   type SettingsTab,
-  type SwitchGroup,
   type SwitchKey,
-  SWITCH_GROUPS,
+  SWITCHES,
   switchOn,
+  switchPatch,
   switchShown,
 } from "../../shared/gameSettings.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
@@ -39,7 +39,6 @@ import { TopBar } from "../components/TopBar.tsx";
 import { db, deleteGameFn, friendlyError, handOverFn, newInviteCodeFn, removePlayerFn } from "../firebase.ts";
 import { toast } from "../components/feedback/toastStore.ts";
 import { StableLabel } from "../components/StableLabel.tsx";
-import { setScheduleShown } from "../components/sessions/Sessions.tsx";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 
 /** One player: their character at a glance, a link to the sheet, and Kick. */
@@ -142,7 +141,7 @@ function GameSection({ gameId, game }: { gameId: string; game: GameDoc }) {
 }
 
 /** A labelled on/off switch, with a one-line hint and the whole story behind "More". */
-function Toggle({ label, hint, more, nested, on, onChange }: { label: string; hint: string; more?: string; nested?: boolean; on: boolean; onChange: (on: boolean) => void }) {
+function Toggle({ label, hint, more, note, nested, on, onChange }: { label: string; hint: string; more?: string; note?: string; nested?: boolean; on: boolean; onChange: (on: boolean) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <div className={nested ? "toggle-item nested" : "toggle-item"}>
@@ -161,6 +160,7 @@ function Toggle({ label, hint, more, nested, on, onChange }: { label: string; hi
             )}
           </span>
           {open && <span className="muted small toggle-more-text">{more}</span>}
+          {note && <span className="chip static warn toggle-note">{note}</span>}
         </span>
         <input type="checkbox" role="switch" className="switch" aria-label={label} checked={on} onChange={(e) => onChange(e.target.checked)} />
       </label>
@@ -169,16 +169,6 @@ function Toggle({ label, hint, more, nested, on, onChange }: { label: string; hi
 }
 
 const sameFormulas = (a: StatFormulas, b: StatFormulas) => STAT_FORMULA_FIELDS.every(({ key }) => a[key].trim() === b[key].trim());
-
-/** Lays sections out in two fixed columns (alternating), one on narrow screens. */
-function SettingsColumns({ children }: { children: React.ReactNode[] }) {
-  return (
-    <div className="settings-cols">
-      <div className="settings-col">{children.filter((_, i) => i % 2 === 0)}</div>
-      <div className="settings-col">{children.filter((_, i) => i % 2 === 1)}</div>
-    </div>
-  );
-}
 
 /** The GM edits how Rank and Stats set max Health, Stagger Resist, Sanity and Light, with a preview by Rank. */
 function StatFormulasSection({ game, note, onSave }: { game: GameDoc; note: string; onSave: (f: StatFormulas) => Promise<void> }) {
@@ -431,53 +421,72 @@ function DeleteGameSection({ gameId, name }: { gameId: string; name: string }) {
   );
 }
 
-type Area = "invite" | "players" | "formulas" | "players-tab" | "rules-tab";
+type Area = "invite" | "players" | "formulas" | "settings";
 
-/** A group of switches, folded to its title and a count until the GM opens it. */
-function SwitchGroupSection({ game, group, onSet }: { game: GameDoc; group: SwitchGroup; onSet: (key: SwitchKey, on: boolean) => void }) {
-  return (
-    <details className="panel settings-section settings-group" aria-label={group.title}>
-      <summary>
-        <h2>{group.title}</h2>
-        <span className="muted small settings-group-count">{groupSummary(game, group)}</span>
-      </summary>
-      {group.intro && <p className="muted small">{group.intro}</p>}
-      {group.switches
-        .filter((s) => switchShown(game, s))
-        .map((s) => (
-          <Toggle key={s.key} label={s.label} hint={s.hint} more={s.more} nested={!!s.parent} on={switchOn(game, s.key)} onChange={(on) => onSet(s.key, on)} />
-        ))}
-    </details>
-  );
-}
+/** Shown under "Approve player edits" while a game's older settings approve only some of it. */
+const MIXED_APPROVAL = "Right now only some of this waits for you, from this game's older settings. Turn it on or off to set it all at once.";
 
-/** One-click presets for a tab, with the one the game matches marked (or Custom). */
-function Presets({ game, tab, onApply }: { game: GameDoc; tab: "players" | "rules"; onApply: (p: SettingsPreset) => void }) {
-  const current = matchingPreset(game, tab);
-  const presets = SETTINGS_PRESETS.filter((p) => p.tab === tab);
+/** Every switch in one list; one that needs another tucks under it while that one is on. */
+function SwitchList({ game, onSet }: { game: GameDoc; onSet: (key: SwitchKey, on: boolean) => void }) {
   return (
-    <section className="panel settings-section" aria-label="Presets">
-      <h2>Presets</h2>
-      <div className="settings-presets" role="radiogroup" aria-label="Presets">
-        {presets.map((p) => (
-          <button key={p.id} type="button" role="radio" aria-checked={current?.id === p.id} className={current?.id === p.id ? "settings-preset active" : "settings-preset"} onClick={() => onApply(p)}>
-            <strong>{p.label}</strong>
-            <span className="muted small">{p.hint}</span>
-          </button>
+    <section className="panel settings-section settings-switches" aria-label="Settings">
+      <h2>Settings</h2>
+      <div className="settings-switch-list">
+        {SWITCHES.filter((s) => switchShown(game, s)).map((s) => (
+          <Toggle
+            key={s.key}
+            label={s.label}
+            hint={s.hint}
+            more={s.more}
+            note={s.key === "approvePlayerEdits" && approvalState(game) === "some" ? MIXED_APPROVAL : undefined}
+            nested={!!s.parent}
+            on={switchOn(game, s.key)}
+            onChange={(on) => onSet(s.key, on)}
+          />
         ))}
-        <div role="radio" aria-checked={!current} aria-disabled="true" className={!current ? "settings-preset custom active" : "settings-preset custom"}>
-          <strong>Custom</strong>
-          <span className="muted small">{current ? "Change any switch below to make your own mix." : "Your own mix of the switches below."}</span>
-        </div>
       </div>
     </section>
   );
 }
 
+const PRESET_ROWS: { kind: "players" | "rules"; title: string }[] = [
+  { kind: "players", title: "Players" },
+  { kind: "rules", title: "Combat rules" },
+];
+
+/** One-click presets for players and for combat rules, with the one the game matches marked (or Custom). */
+function Presets({ game, onApply }: { game: GameDoc; onApply: (p: SettingsPreset) => void }) {
+  return (
+    <section className="panel settings-section" aria-label="Presets">
+      <h2>Presets</h2>
+      {PRESET_ROWS.map(({ kind, title }) => {
+        const current = matchingPreset(game, kind);
+        return (
+          <div key={kind} className="settings-preset-row">
+            <h3 className="small">{title}</h3>
+            <div className="settings-presets" role="radiogroup" aria-label={`${title} presets`}>
+              {SETTINGS_PRESETS.filter((p) => p.kind === kind).map((p) => (
+                <button key={p.id} type="button" role="radio" aria-checked={current?.id === p.id} className={current?.id === p.id ? "settings-preset active" : "settings-preset"} onClick={() => onApply(p)}>
+                  <strong>{p.label}</strong>
+                  <span className="muted small">{p.hint}</span>
+                </button>
+              ))}
+              <div role="radio" aria-checked={!current} aria-disabled="true" className={!current ? "settings-preset custom active" : "settings-preset custom"}>
+                <strong>Custom</strong>
+                <span className="muted small">{current ? "Change any switch below to make your own mix." : "Your own mix of the switches below."}</span>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 /**
- * The GM's game settings, in four tabs: the game and its players, what players can do, the rules,
- * and the log and deleting the game. Switches sit in folded groups with presets on top
- * (shared/gameSettings.ts).
+ * The GM's game settings, in three tabs: the game and its players, the settings (presets on top of
+ * one list of switches, then the stat formulas; shared/gameSettings.ts), and the log and deleting
+ * the game.
  */
 export function Settings() {
   const { id = "" } = useParams();
@@ -540,24 +549,20 @@ export function Settings() {
       setMessage({ at: "invite", text: friendlyError(err) });
     }
   };
-  const area: Area = tab === "rules" ? "rules-tab" : "players-tab";
   const setSwitch = async (key: SwitchKey, on: boolean) => {
     try {
-      // The schedule also moves the next session where players can read it (shared/sessions.ts).
-      if (key === "playersSeeSchedule") await setScheduleShown(id, on);
-      else await updateDoc(ref, { [`settings.${key}`]: on });
+      await updateDoc(ref, switchPatch(key, on));
     } catch (err) {
-      setMessage({ at: area, text: friendlyError(err) });
+      setMessage({ at: "settings", text: friendlyError(err) });
     }
   };
   const applyPreset = async (p: SettingsPreset) => {
-    const { patch, schedule } = presetPatch(g, p);
+    const patch = presetPatch(g, p);
     try {
       if (Object.keys(patch).length) await updateDoc(ref, patch);
-      if (schedule !== undefined) await setScheduleShown(id, schedule);
-      setMessage({ at: area, text: `${p.label} set.` });
+      setMessage({ at: "settings", text: `${p.label} set.` });
     } catch (err) {
-      setMessage({ at: area, text: friendlyError(err) });
+      setMessage({ at: "settings", text: friendlyError(err) });
     }
   };
   const note = (at: Area) => message?.at === at && <p className="muted settings-note" role="status">{message.text}</p>;
@@ -625,33 +630,23 @@ export function Settings() {
             </>
           )}
 
-          {(tab === "players" || tab === "rules") && (
+          {tab === "settings" && (
             <>
-              <Presets game={g} tab={tab} onApply={applyPreset} />
-              {note(area)}
-              {/* Two fixed columns: opening a group grows it in place instead of reflowing the others. */}
-              <SettingsColumns>
-                {[
-                  ...SWITCH_GROUPS.filter((gr) => gr.tab === tab).map((gr) => <SwitchGroupSection key={gr.id} game={g} group={gr} onSet={setSwitch} />),
-                  ...(tab === "rules"
-                    ? [
-                        <StatFormulasSection
-                          key="formulas"
-                          game={g}
-                          note={message?.at === "formulas" ? message.text : ""}
-                          onSave={async (f) => {
-                            try {
-                              await updateDoc(ref, { "settings.statFormulas": Object.fromEntries(STAT_FORMULA_FIELDS.map(({ key }) => [key, f[key].trim()])) });
-                              setMessage({ at: "formulas", text: "Stat formulas saved. Characters at the table update right away." });
-                            } catch (err) {
-                              setMessage({ at: "formulas", text: friendlyError(err) });
-                            }
-                          }}
-                        />,
-                      ]
-                    : []),
-                ]}
-              </SettingsColumns>
+              <Presets game={g} onApply={applyPreset} />
+              {note("settings")}
+              <SwitchList game={g} onSet={setSwitch} />
+              <StatFormulasSection
+                game={g}
+                note={message?.at === "formulas" ? message.text : ""}
+                onSave={async (f) => {
+                  try {
+                    await updateDoc(ref, { "settings.statFormulas": Object.fromEntries(STAT_FORMULA_FIELDS.map(({ key }) => [key, f[key].trim()])) });
+                    setMessage({ at: "formulas", text: "Stat formulas saved. Characters at the table update right away." });
+                  } catch (err) {
+                    setMessage({ at: "formulas", text: friendlyError(err) });
+                  }
+                }}
+              />
             </>
           )}
 

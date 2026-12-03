@@ -10,8 +10,8 @@ export function useVfxLibrary(gameId: string | null): Record<string, VfxDef> | u
 }
 
 /**
- * The game's VFX by the status Effect they play on, for the map. Only loaded while "Status effect VFX"
- * is on in Game settings: off, the map reads nothing more than it did before VFX.
+ * The game's VFX by the status Effect they play on, for the map. Status effect VFX are always on now,
+ * so every map screen loads them: one read when the game has none.
  */
 export function useStatusVfx(gameId: string, game: GameDoc | undefined): VfxByStatus | undefined {
   const library = useVfxLibrary(gameId && statusVfxOn(game) ? gameId : null);

@@ -116,12 +116,7 @@ export class Host {
 
   /** Keeps the member list current, e.g. when someone joins mid-session. */
   setGame(game: GameDoc) {
-    const calendarWas = playersCanSeeCalendar(this.game);
-    const difficultyWas = playersCanSeeDifficulty(this.game);
-    const musicWas = playersCanHearMusic(this.game);
     this.game = game;
-    // The GM showed or hid the calendar: players' screens follow now.
-    if (calendarWas !== playersCanSeeCalendar(game) || difficultyWas !== playersCanSeeDifficulty(game) || musicWas !== playersCanHearMusic(game)) this.publish();
     // Hang up on anyone the GM removed from the game.
     for (const peer of this.peers) {
       if (!game.members[peer.actor.uid]) this.refuse(peer, "The GM removed you from this game.");

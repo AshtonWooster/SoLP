@@ -985,7 +985,6 @@ const pubQuest = (over: Record<string, unknown> = {}) => ({
 });
 const questDoc = (who: string, id: string) => doc(as(who), "games", GAME, "quests", id);
 const questGmDoc = (who: string, id: string) => doc(as(who), "games", GAME, "questsGm", id);
-const questsOn = () => env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "games", GAME), { "settings.playersSeeQuests": true }));
 
 async function seedQuests() {
   await env.withSecurityRulesDisabled(async (ctx) => {
@@ -997,16 +996,14 @@ async function seedQuests() {
   });
 }
 
-test("quests: players read none while Players can see the quest log is off (the default)", async () => {
+test("quests: players read the quests shared with them in every game, even one saved with the old setting off", async () => {
   await seedQuests();
-  await assertSucceeds(getDocs(collection(as("gm"), "games", GAME, "quests")));
-  await assertFails(getDoc(questDoc("p1", "open")));
-  await assertFails(getDocs(query(collection(as("p1"), "games", GAME, "quests"), where("visibility", "==", "all"))));
+  await setSetting("playersSeeQuests", false);
+  await assertSucceeds(getDoc(questDoc("p1", "open")));
 });
 
-test("quests: with it on, players read the quests shared with them, never the GM's half", async () => {
+test("quests: players read the quests shared with them, never the GM's half", async () => {
   await seedQuests();
-  await questsOn();
   await assertSucceeds(getDoc(questDoc("p1", "open")));
   await assertSucceeds(getDoc(questDoc("p1", "p1only")));
   await assertFails(getDoc(questDoc("p1", "secret")));
@@ -1071,21 +1068,21 @@ const addP2 = () =>
     updateDoc(doc(ctx.firestore(), "games", GAME), { memberIds: ["gm", "p1", "p2"], "members.p2": { displayName: "P2", role: "player" } }),
   );
 
-test("sessions: the GM plans them; players see none while the schedule setting is off (the default)", async () => {
+test("sessions: the GM plans them; players read them in every game, even one saved with the old setting off", async () => {
   await assertSucceeds(setDoc(sessionDoc("gm"), planned()));
   await assertFails(setDoc(sessionDoc("p1", "s2"), planned()), "players can't plan sessions");
-  await assertFails(getDoc(sessionDoc("p1")));
-  await assertFails(getDocs(collection(as("p1"), "games", GAME, "sessions")));
-  await assertFails(updateDoc(sessionDoc("p1"), { "rsvps.p1": { a: "yes" } }), "no answering a hidden schedule");
+  await setSetting("playersSeeSchedule", false);
+  await assertSucceeds(getDoc(sessionDoc("p1")));
+  await assertSucceeds(updateDoc(sessionDoc("p1"), { "rsvps.p1": { a: "yes" } }));
+  await assertFails(getDoc(sessionDoc("stranger")));
   // Checked for shape.
   await assertFails(setDoc(sessionDoc("gm", "s3"), planned({ status: "lost" })));
   await assertFails(setDoc(sessionDoc("gm", "s3"), planned({ options: [1, 2, 3, 4, 5] })));
   await assertFails(setDoc(sessionDoc("gm", "s3"), planned({ secret: true })));
 });
 
-test("sessions: with the schedule on, only members RSVP, and only to their own answers", async () => {
+test("sessions: only members RSVP, and only to their own answers", async () => {
   await assertSucceeds(setDoc(sessionDoc("gm"), planned()));
-  await setSetting("playersSeeSchedule", true);
   await addP2();
   await assertSucceeds(getDocs(collection(as("p1"), "games", GAME, "sessions")));
   await assertSucceeds(updateDoc(sessionDoc("p1"), { "rsvps.p1": { a: "yes", b: "maybe" } }));
@@ -1119,26 +1116,18 @@ const recapEntry = (over: Record<string, unknown> = {}) => ({
   kind: "doc", name: "Session 5 recap (4 Dec)", visibility: "gm", sharedWith: [], body: "Notes", recap: true, sessionId: "s1", createdAt: 1, updatedAt: 1, ...over,
 });
 
-test("recaps: players read a recap only once it's shared with everyone and the recap setting is on", async () => {
+test("recaps: players read a recap once it's shared with everyone, even in a game saved with the old setting off", async () => {
   await assertSucceeds(setDoc(libDoc("gm", "r1"), recapEntry()));
   await assertSucceeds(setDoc(libDoc("gm", "r2"), recapEntry({ visibility: "all" })));
   await assertSucceeds(setDoc(libDoc("gm", "lore"), recapEntry({ recap: false, sessionId: "", visibility: "all", name: "Lore" })));
   await assertFails(setDoc(libDoc("gm", "bad"), recapEntry({ kind: "image" })), "only documents are recaps");
-  await assertFails(getDoc(libDoc("p1", "r2")), "setting off");
-  await setSetting("playersReadRecaps", true);
+  await setSetting("playersReadRecaps", false);
   await assertSucceeds(getDoc(libDoc("p1", "r2")));
   await assertFails(getDoc(libDoc("p1", "r1")), "not shared yet");
   await assertFails(getDoc(libDoc("p1", "lore")), "the rest of the library stays closed");
   await assertSucceeds(getDocs(query(collection(as("p1"), "games", GAME, "library"), where("recap", "==", true), where("visibility", "==", "all"))));
   await assertFails(getDoc(libDoc("stranger", "r2")));
   await assertFails(updateDoc(libDoc("p1", "r2"), { body: "edited" }));
-});
-
-test("Show the session schedule and Players can read session recaps are Game settings only the GM changes", async () => {
-  for (const key of ["playersSeeSchedule", "playersReadRecaps"]) {
-    await assertFails(updateDoc(doc(as("p1"), "games", GAME), { [`settings.${key}`]: true }));
-    await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { [`settings.${key}`]: true }));
-  }
 });
 
 test("storage: the GM saves a session's log as JSON; only the GM reads it (it keeps what the GM hid)", async () => {
@@ -1179,17 +1168,9 @@ test("messages: the GM messages any player; only the people in a thread read it"
   await assertFails(setDoc(postDoc("gm", "m2"), post("p1")), "signed as someone else");
 });
 
-test("messages: with Players can message the GM off (the default), players only read and mark read", async () => {
-  await assertSucceeds(setDoc(threadDoc("gm"), newThread(["gm", "p1"])));
-  await assertFails(setDoc(postDoc("p1", "m1"), post("p1")));
-  await assertFails(setDoc(threadDoc("p1", "t2"), newThread(["gm", "p1"], "p1")));
-  await assertSucceeds(updateDoc(threadDoc("p1"), { "readAt.p1": 5 }));
-  await assertFails(updateDoc(threadDoc("p1"), { last: { by: "p1", text: "hi", at: 3 } }));
-});
-
-test("messages: with it on, players write to the GM, never player to player, and kicked players lose access", async () => {
+test("messages: players write to the GM in every game, never player to player, and kicked players lose access", async () => {
   await addP2();
-  await setSetting("playersMessageGm", true);
+  await setSetting("playersMessageGm", false);
   await assertSucceeds(setDoc(threadDoc("p1"), newThread(["gm", "p1"], "p1")));
   await assertSucceeds(setDoc(postDoc("p1", "m1"), post("p1")));
   await assertSucceeds(updateDoc(threadDoc("p1"), { last: { by: "p1", text: "hello", at: 2 }, "readAt.p1": 2, updatedAt: 2 }));
@@ -1207,11 +1188,6 @@ test("messages: with it on, players write to the GM, never player to player, and
 
 test("messages: the host can't save them in the table, so they never reach the board or the log", async () => {
   await assertFails(setDoc(doc(as("gm"), "games", GAME, "table", "state"), { map: { name: "m", width: 4, height: 4 }, tokens: {}, log: [], messages: [] }));
-});
-
-test("Players can message the GM is a Game setting only the GM changes", async () => {
-  await assertFails(updateDoc(doc(as("p1"), "games", GAME), { "settings.playersMessageGm": true }));
-  await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { "settings.playersMessageGm": true }));
 });
 
 // ---- Package imports (shared/packages.ts) ----
