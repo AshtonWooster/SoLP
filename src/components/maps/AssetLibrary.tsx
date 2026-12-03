@@ -48,7 +48,10 @@ export function AssetLibrary({
   maps,
   onPlace,
   onUploaded,
+  embedded,
 }: {
+  /** Inside a rail menu, which has its own title and close button. */
+  embedded?: boolean;
   gameId: string;
   /** All of the game's maps, to count where each image is used and include images placed before the library. */
   maps: Pick<MapInfo, "items">[];
@@ -77,7 +80,7 @@ export function AssetLibrary({
     setDoc(doc(db, "games", gameId, "mapAssets", e.id), removedAsset(e)).catch((err) => setError(friendlyError(err)));
   };
 
-  if (!open) {
+  if (!open && !embedded) {
     return (
       <aside className="me-library closed" aria-label="Asset library">
         <button className="me-library-rail" onClick={() => setOpen(true)} title="Show the asset library" aria-label="Show the asset library" aria-expanded={false}>
@@ -89,13 +92,15 @@ export function AssetLibrary({
   }
 
   return (
-    <aside className="me-library" aria-label="Asset library">
-      <div className="me-library-head">
-        <h4>Asset library</h4>
-        <button className="icon" onClick={() => setOpen(false)} title="Hide the asset library" aria-label="Hide the asset library" aria-expanded>
-          «
-        </button>
-      </div>
+    <aside className={"me-library" + (embedded ? " embedded" : "")} aria-label="Asset library">
+      {!embedded && (
+        <div className="me-library-head">
+          <h4>Asset library</h4>
+          <button className="icon" onClick={() => setOpen(false)} title="Hide the asset library" aria-label="Hide the asset library" aria-expanded>
+            «
+          </button>
+        </div>
+      )}
       <label className={"button-like me-library-upload" + (busy ? " disabled" : "")} title="Upload an image to the library and place it on this map">
         <StableLabel labels={["＋ Upload image", "Uploading…"]} show={busy ? 1 : 0} />
         <input

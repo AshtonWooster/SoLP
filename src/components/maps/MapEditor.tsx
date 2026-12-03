@@ -1,5 +1,5 @@
-import { Eye, EyeOff, ImagePlus, Lock, LockOpen, MapPin, MousePointer2, Redo2, Undo2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { CloudFog, Eye, EyeOff, Grid3x3, ImagePlus, Images, Layers as LayersIcon, Lock, LockOpen, MapPin, MousePointer2, Redo2, RotateCcw, SlidersHorizontal, Undo2, Users, ZoomIn, ZoomOut } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { NpcTemplate } from "../../../shared/character.ts";
 import { newId } from "../../../shared/engine.ts";
 import { arrivalSpot, type Corner, MAP_MAX, MAP_MIN, movePin, moveRect, type Rect, resizeRect, snapValue, travels } from "../../../shared/maps.ts";
@@ -13,7 +13,8 @@ import { FogDraw, FogLayer, FogTools, type FogMode } from "./Fog.tsx";
 import { fogMask, itemInView, tokenInView } from "../../../shared/fog.ts";
 import { assetName } from "../../../shared/mapAssets.ts";
 import { ASSET_DRAG_TYPE, AssetLibrary, saveToLibrary } from "./AssetLibrary.tsx";
-import { StableLabel } from "../StableLabel.tsx";
+import { Rail, RailButton, ToolbarMenu } from "../RailMenu.tsx";
+import { EDITOR_CELL, fitZoom } from "../gmScreen.ts";
 
 type Act = (a: TableAction) => boolean;
 type LayerKey = "pins" | "tokens" | "assets" | "background";
@@ -27,7 +28,7 @@ const LAYERS: { key: LayerKey; label: string; hint: string }[] = [
   { key: "assets", label: "Assets", hint: "Images over the background" },
   { key: "background", label: "Background", hint: "The map image" },
 ];
-const BASE_CELL = 44;
+const BASE_CELL = EDITOR_CELL;
 const HISTORY_LIMIT = 60;
 
 /** The GM's choice to snap to the grid, remembered on this device. */
@@ -83,6 +84,8 @@ export function MapEditor({
   mapId,
   act,
   onEditToken,
+  railStart,
+  banner,
 }: {
   gameId: string;
   table: TableState;
@@ -90,6 +93,10 @@ export function MapEditor({
   act: Act;
   /** Open a token's stats on the table screen (tokens on the players' map only). */
   onEditToken?: (tokenId: string) => void;
+  /** Tools at the top of the rail, before the editor's own (the Maps menu). */
+  railStart?: ReactNode;
+  /** Shown over the map: whether the players are on it. */
+  banner?: ReactNode;
 }) {
   const scope = editedMap(table, mapId);
   const [sel, setSel] = useState<Selection>(null);
@@ -114,6 +121,15 @@ export function MapEditor({
   const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => setSel(null), [mapId]);
+  // Each map opens zoomed to fill the space it has; Reset view comes back to that.
+  const fit = () => {
+    const w = wrapRef.current;
+    const m = scopeMap.current;
+    return w && m ? fitZoom(w.clientWidth - 48, w.clientHeight - 48, m.width, m.height) : 1;
+  };
+  const scopeMap = useRef<MapInfo | undefined>(undefined);
+  scopeMap.current = scope?.map;
+  useLayoutEffect(() => setZoom(fit()), [mapId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const map = scope?.map;
   const items = map?.items ?? [];
@@ -285,269 +301,304 @@ export function MapEditor({
   const allMaps = [table.map, ...Object.values(table.maps ?? {})];
   const hiddenCount = items.filter((i) => i.hidden).length + scope.tokens.filter((t) => t.hidden).length + (map.background && map.backgroundHidden ? 1 : 0);
 
+  const layerRows = (
+    <ul className="plain me-layers">
+      {LAYERS.map((l) => (
+        <li key={l.key}>
+          <span>
+            <strong>{l.label}</strong> <span className="muted small">{l.hint}</span>
+          </span>
+          <button
+            className={"icon" + (layers[l.key].show ? "" : " off")}
+            aria-label={`${layers[l.key].show ? "Hide" : "Show"} the ${l.label} layer while editing`}
+            title="Show or hide while you edit (players aren't affected)"
+            onClick={() => setLayers({ ...layers, [l.key]: { ...layers[l.key], show: !layers[l.key].show } })}
+          >
+            {layers[l.key].show ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
+          </button>
+          {l.key === "background" ? (
+            // The background can't be locked; an empty slot keeps its eye in line with the others.
+            <span className="me-layer-slot" aria-hidden="true" />
+          ) : (
+            <button
+              className={"icon" + (layers[l.key].lock ? " on" : "")}
+              aria-label={`${layers[l.key].lock ? "Unlock" : "Lock"} the ${l.label} layer`}
+              title="Lock: clicks go through to the layers below"
+              onClick={() => setLayers({ ...layers, [l.key]: { ...layers[l.key], lock: !layers[l.key].lock } })}
+            >
+              {layers[l.key].lock ? <Lock aria-hidden="true" /> : <LockOpen aria-hidden="true" />}
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+  const zoomBy = (d: number) => setZoom((z) => Math.max(0.4, Math.min(2.4, +(z + d).toFixed(1))));
+
+  // Laid out like Game Mode: the tools down a rail on the left (menus open beside it), the map in
+  // the middle, and what's selected on the right.
   return (
     <div className="map-editor-screen">
-      <MapName map={map} act={act} />
-      <div className="me-toolbar" role="toolbar" aria-label="Map editor tools">
-        <div className="seg">
-          <button className={tool === "select" ? "on" : ""} onClick={() => setTool("select")} title="Select, drag and resize (Esc)">
-            <MousePointer2 aria-hidden="true" /> Select
-          </button>
-          <button
-            className={tool === "pin" ? "on" : ""}
-            onClick={() => {
-              setTool("pin");
-              setFogMode(null);
-            }} title="Click the map to drop a pin with a note">
-            <MapPin aria-hidden="true" /> Pin
-          </button>
-        </div>
-        <UploadButton gameId={gameId} onUploaded={(url, file) => (saveToLibrary(gameId, url, file).catch(() => {}), addImage(url, assetName(file)))} onError={setError} />
-        <FogTools
-          mode={fogMode}
-          setMode={(m) => {
-            setFogMode(m);
-            if (m) setTool("select");
+      <Rail label="Map editor tools" className="edit-rail">
+        {railStart}
+        {railStart && <span className="rail-sep" aria-hidden="true" />}
+        <RailButton icon={MousePointer2} label="Select" pressed={tool === "select" && !fogMode} title="Select, drag and resize (Esc)" onClick={() => (setTool("select"), setFogMode(null))} />
+        <RailButton
+          icon={MapPin}
+          label="Pin"
+          pressed={tool === "pin"}
+          title="Click the map to drop a pin with a note"
+          onClick={() => {
+            setTool("pin");
+            setFogMode(null);
           }}
-          onAll={(hidden) => act({ type: "fogAll", mapId, hidden })}
         />
-        <label className="me-check">
-          <input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} /> Snap to grid
-        </label>
-        <label className="me-check" title="Leave out everything hidden, the way players see this map">
-          <input type="checkbox" checked={asPlayers} onChange={(e) => setAsPlayers(e.target.checked)} /> View as players
-        </label>
-        <span className="seg">
-          <button onClick={undo} disabled={!hist.undo.length} title="Undo (Ctrl+Z)" aria-label="Undo">
-            <Undo2 aria-hidden="true" />
-          </button>
-          <button onClick={redo} disabled={!hist.redo.length} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
-            <Redo2 aria-hidden="true" />
-          </button>
-        </span>
-        <span className="seg">
-          <button onClick={() => setZoom((z) => Math.max(0.4, +(z - 0.2).toFixed(1)))} aria-label="Zoom out">
-            −
-          </button>
-          <span className="zoom-label">{Math.round(zoom * 100)}%</span>
-          <button onClick={() => setZoom((z) => Math.min(2.4, +(z + 0.2).toFixed(1)))} aria-label="Zoom in">
-            +
-          </button>
-        </span>
-        {error && <span className="error small">{error}</span>}
-      </div>
+        <ToolbarMenu icon={CloudFog} title="Fog of war" label="Fog" badge={fogMode ? <span className="count-badge" aria-label="Fog brush on">on</span> : null}>
+          {() => (
+            <FogTools
+              mode={fogMode}
+              setMode={(m) => {
+                setFogMode(m);
+                if (m) setTool("select");
+              }}
+              onAll={(hidden) => act({ type: "fogAll", mapId, hidden })}
+            />
+          )}
+        </ToolbarMenu>
+        <span className="rail-sep" aria-hidden="true" />
+        <UploadButton gameId={gameId} onUploaded={(url, file) => (saveToLibrary(gameId, url, file).catch(() => {}), addImage(url, assetName(file)))} onError={setError} />
+        <ToolbarMenu icon={Images} title="Asset library" label="Assets" wide>
+          {() => <AssetLibrary embedded gameId={gameId} maps={allMaps} onPlace={(url, name) => addImage(url, name)} onUploaded={(url, file) => addImage(url, assetName(file))} />}
+        </ToolbarMenu>
+        <ToolbarMenu icon={Users} title="Add tokens" label="Tokens">
+          {() => <PlaceCharacters gameId={gameId} map={map} act={act} />}
+        </ToolbarMenu>
+        <span className="rail-sep" aria-hidden="true" />
+        <ToolbarMenu icon={LayersIcon} title="Layers" label="Layers">
+          {() => (
+            <>
+              {layerRows}
+              {hiddenCount > 0 && <p className="muted small">{hiddenCount} hidden from players. They show faded here.</p>}
+            </>
+          )}
+        </ToolbarMenu>
+        <ToolbarMenu icon={SlidersHorizontal} title="Map settings" label="Map">
+          {() => <MapSettings gameId={gameId} map={map} act={act} />}
+        </ToolbarMenu>
+        <RailButton icon={Grid3x3} label="Snap to grid" pressed={snap} title="Snap to the grid while dragging (hold Alt to flip it for one drag)" onClick={() => setSnap(!snap)} />
+        <RailButton icon={asPlayers ? EyeOff : Eye} label="As players" ariaLabel="View as players" pressed={asPlayers} title="Leave out everything hidden, the way players see this map" onClick={() => setAsPlayers(!asPlayers)} />
+        <span className="rail-sep" aria-hidden="true" />
+        <RailButton icon={Undo2} label="Undo" disabled={!hist.undo.length} title="Undo (Ctrl+Z)" onClick={undo} />
+        <RailButton icon={Redo2} label="Redo" disabled={!hist.redo.length} title="Redo (Ctrl+Shift+Z)" onClick={redo} />
+      </Rail>
 
-      <div className="me-body">
-        <AssetLibrary gameId={gameId} maps={allMaps} onPlace={(url, name) => addImage(url, name)} onUploaded={(url, file) => addImage(url, assetName(file))} />
-        <div
-          className="me-canvas-wrap"
-          ref={wrapRef}
-          onWheel={(e) => {
-            if (!e.ctrlKey) return;
-            e.preventDefault();
-            setZoom((z) => Math.max(0.4, Math.min(2.4, +(z - Math.sign(e.deltaY) * 0.1).toFixed(1))));
-          }}
-        >
+      <div className="me-center">
+        {banner}
+        <div className="me-title-row">
+          <MapName map={map} act={act} />
+          {error && <span className="error small">{error}</span>}
+          <span className="muted small me-hint">
+            {fogMode ? `Drag across the map to ${fogMode} an area.` : tool === "pin" ? "Click the map to drop a pin. Esc to stop." : "Drag to move; drag a corner to resize. Ctrl+scroll zooms."}
+          </span>
+        </div>
+        <div className="me-canvas-box">
           <div
-            ref={canvasRef}
-            className={"me-canvas" + (tool === "pin" ? " placing" : "") + (drag ? " dragging" : "")}
-            style={{ width: px(map.width), height: px(map.height) }}
-            onDragOver={(e) => {
-              if (!e.dataTransfer.types.includes(ASSET_DRAG_TYPE)) return;
+            className="me-canvas-wrap"
+            ref={wrapRef}
+            onWheel={(e) => {
+              if (!e.ctrlKey) return;
               e.preventDefault();
-              e.dataTransfer.dropEffect = "copy";
-            }}
-            onDrop={(e) => {
-              const raw = e.dataTransfer.getData(ASSET_DRAG_TYPE);
-              if (!raw) return;
-              e.preventDefault();
-              const { url, name } = JSON.parse(raw) as { url: string; name: string };
-              const r = canvasRef.current!.getBoundingClientRect();
-              addImage(url, name, { x: (e.clientX - r.left) / cell, y: (e.clientY - r.top) / cell });
-            }}
-            onPointerDown={(e) => {
-              if (e.button !== 0) return;
-              if (tool !== "pin") return setSel(null);
-              const r = canvasRef.current!.getBoundingClientRect();
-              const x = (e.clientX - r.left) / cell;
-              const y = (e.clientY - r.top) / cell;
-              const pin: Partial<MapItem> = { id: newId(), kind: "pin", x: snap ? Math.floor(x) + 0.5 : snapValue(x, false), y: snap ? Math.floor(y) + 0.5 : snapValue(y, false), name: "Note" };
-              if (change({ type: "addMapItem", mapId, item: pin })) {
-                setSel({ type: "item", id: pin.id! });
-                setTool("select");
-                setLayers((l) => ({ ...l, pins: { ...l.pins, show: true } }));
-              }
+              setZoom((z) => Math.max(0.4, Math.min(2.4, +(z - Math.sign(e.deltaY) * 0.1).toFixed(1))));
             }}
           >
-            {layers.background.show && map.background && shown(map.backgroundHidden) && (
-              <img className={"me-bg" + (map.backgroundHidden ? " is-hidden" : "")} src={map.background} alt="" draggable={false} />
-            )}
-            {layers.assets.show && (
-              <div className={"me-layer" + (layers.assets.lock ? " locked" : "")}>
-                {images.map((i) => (
-                  <div
-                    key={i.id}
-                    className={"me-asset" + (i.hidden ? " is-hidden" : "") + (i.locked ? " is-locked" : "") + (selectedItem?.id === i.id ? " selected" : "")}
-                    style={{ left: px(i.x), top: px(i.y), width: px(i.w!), height: px(i.h!) }}
-                    onPointerDown={(e) => {
-                      if (tool === "pin") return;
-                      setSel({ type: "item", id: i.id });
-                      if (i.locked) return e.stopPropagation();
-                      startDrag(e, { kind: "move", id: i.id, from: { x: i.x, y: i.y, w: i.w!, h: i.h! }, to: { x: i.x, y: i.y, w: i.w!, h: i.h! } });
-                    }}
-                    title={i.name ?? "Asset"}
-                  >
-                    <img src={i.url} alt={i.name ?? ""} draggable={false} style={{ rotate: i.rotation ? `${i.rotation}deg` : undefined }} />
-                    {i.hidden && <span className="hidden-tag">Hidden</span>}
-                    {selectedItem?.id === i.id &&
-                      !i.locked &&
-                      (["nw", "ne", "sw", "se"] as Corner[]).map((c) => (
-                        <span
-                          key={c}
-                          className={`me-handle ${c}`}
-                          onPointerDown={(e) => startDrag(e, { kind: "resize", id: i.id, corner: c, from: { x: i.x, y: i.y, w: i.w!, h: i.h! }, to: { x: i.x, y: i.y, w: i.w!, h: i.h! } })}
-                        />
-                      ))}
-                  </div>
-                ))}
-              </div>
-            )}
-            {!map.hideGrid && <div className="me-gridlines" style={{ backgroundSize: `${cell}px ${cell}px` }} />}
-            <FogLayer map={map} gm={!asPlayers} />
-            {layers.tokens.show && (
-              <div className={"me-layer" + (layers.tokens.lock ? " locked" : "")}>
-                {tokens.map((t) => {
-                  const at = drag?.kind === "token" && drag.id === t.id ? drag.to : t;
-                  return (
-                    <button
-                      key={t.id}
-                      className={`me-token ${t.side}` + (t.hidden ? " is-hidden" : "") + (t.ghost ? " ghost" : "") + (selectedToken?.id === t.id ? " selected" : "")}
-                      style={{
-                        left: px(at.x + 0.08),
-                        top: px(at.y + 0.08),
-                        width: px(0.84),
-                        height: px(0.84),
-                        background: t.portrait ? `center / cover no-repeat url("${t.portrait}"), ${t.color}` : t.color,
-                      }}
-                      title={t.ghost ? `${t.name} arrives here` : t.hidden ? `${t.name} (hidden from players)` : t.name}
+            <div
+              ref={canvasRef}
+              className={"me-canvas" + (tool === "pin" ? " placing" : "") + (drag ? " dragging" : "")}
+              style={{ width: px(map.width), height: px(map.height) }}
+              onDragOver={(e) => {
+                if (!e.dataTransfer.types.includes(ASSET_DRAG_TYPE)) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "copy";
+              }}
+              onDrop={(e) => {
+                const raw = e.dataTransfer.getData(ASSET_DRAG_TYPE);
+                if (!raw) return;
+                e.preventDefault();
+                const { url, name } = JSON.parse(raw) as { url: string; name: string };
+                const r = canvasRef.current!.getBoundingClientRect();
+                addImage(url, name, { x: (e.clientX - r.left) / cell, y: (e.clientY - r.top) / cell });
+              }}
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                if (tool !== "pin") return setSel(null);
+                const r = canvasRef.current!.getBoundingClientRect();
+                const x = (e.clientX - r.left) / cell;
+                const y = (e.clientY - r.top) / cell;
+                const pin: Partial<MapItem> = { id: newId(), kind: "pin", x: snap ? Math.floor(x) + 0.5 : snapValue(x, false), y: snap ? Math.floor(y) + 0.5 : snapValue(y, false), name: "Note" };
+                if (change({ type: "addMapItem", mapId, item: pin })) {
+                  setSel({ type: "item", id: pin.id! });
+                  setTool("select");
+                  setLayers((l) => ({ ...l, pins: { ...l.pins, show: true } }));
+                }
+              }}
+            >
+              {layers.background.show && map.background && shown(map.backgroundHidden) && (
+                <img className={"me-bg" + (map.backgroundHidden ? " is-hidden" : "")} src={map.background} alt="" draggable={false} />
+              )}
+              {layers.assets.show && (
+                <div className={"me-layer" + (layers.assets.lock ? " locked" : "")}>
+                  {images.map((i) => (
+                    <div
+                      key={i.id}
+                      className={"me-asset" + (i.hidden ? " is-hidden" : "") + (i.locked ? " is-locked" : "") + (selectedItem?.id === i.id ? " selected" : "")}
+                      style={{ left: px(i.x), top: px(i.y), width: px(i.w!), height: px(i.h!) }}
                       onPointerDown={(e) => {
                         if (tool === "pin") return;
-                        setSel({ type: "token", id: t.id });
-                        startDrag(e, { kind: "token", id: t.id, from: { x: t.x, y: t.y }, to: { x: t.x, y: t.y } });
+                        setSel({ type: "item", id: i.id });
+                        if (i.locked) return e.stopPropagation();
+                        startDrag(e, { kind: "move", id: i.id, from: { x: i.x, y: i.y, w: i.w!, h: i.h! }, to: { x: i.x, y: i.y, w: i.w!, h: i.h! } });
+                      }}
+                      title={i.name ?? "Asset"}
+                    >
+                      <img src={i.url} alt={i.name ?? ""} draggable={false} style={{ rotate: i.rotation ? `${i.rotation}deg` : undefined }} />
+                      {i.hidden && <span className="hidden-tag">Hidden</span>}
+                      {selectedItem?.id === i.id &&
+                        !i.locked &&
+                        (["nw", "ne", "sw", "se"] as Corner[]).map((c) => (
+                          <span
+                            key={c}
+                            className={`me-handle ${c}`}
+                            onPointerDown={(e) => startDrag(e, { kind: "resize", id: i.id, corner: c, from: { x: i.x, y: i.y, w: i.w!, h: i.h! }, to: { x: i.x, y: i.y, w: i.w!, h: i.h! } })}
+                          />
+                        ))}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {!map.hideGrid && <div className="me-gridlines" style={{ backgroundSize: `${cell}px ${cell}px` }} />}
+              <FogLayer map={map} gm={!asPlayers} />
+              {layers.tokens.show && (
+                <div className={"me-layer" + (layers.tokens.lock ? " locked" : "")}>
+                  {tokens.map((t) => {
+                    const at = drag?.kind === "token" && drag.id === t.id ? drag.to : t;
+                    return (
+                      <button
+                        key={t.id}
+                        className={`me-token ${t.side}` + (t.hidden ? " is-hidden" : "") + (t.ghost ? " ghost" : "") + (selectedToken?.id === t.id ? " selected" : "")}
+                        style={{
+                          left: px(at.x + 0.08),
+                          top: px(at.y + 0.08),
+                          width: px(0.84),
+                          height: px(0.84),
+                          background: t.portrait ? `center / cover no-repeat url("${t.portrait}"), ${t.color}` : t.color,
+                        }}
+                        title={t.ghost ? `${t.name} arrives here` : t.hidden ? `${t.name} (hidden from players)` : t.name}
+                        onPointerDown={(e) => {
+                          if (tool === "pin") return;
+                          setSel({ type: "token", id: t.id });
+                          startDrag(e, { kind: "token", id: t.id, from: { x: t.x, y: t.y }, to: { x: t.x, y: t.y } });
+                        }}
+                      >
+                        <span className="token-name">{t.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {layers.pins.show && (
+                <div className={"me-layer" + (layers.pins.lock ? " locked" : "")} style={{ ["--cell" as string]: `${cell}px` }}>
+                  {pins.map((p) => (
+                    <div
+                      key={p.id}
+                      className="me-pin-wrap"
+                      style={{ left: px(p.x), top: px(p.y) }}
+                      title="Double-click to type its label and note here"
+                      onDoubleClick={() => setEditingPin(p.id)}
+                      onPointerDown={(e) => {
+                        if (tool === "pin") return;
+                        setSel({ type: "item", id: p.id });
+                        if (p.locked) return e.stopPropagation();
+                        startDrag(e, { kind: "pin", id: p.id, from: { x: p.x, y: p.y }, to: { x: p.x, y: p.y } });
                       }}
                     >
-                      <span className="token-name">{t.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            {layers.pins.show && (
-              <div className={"me-layer" + (layers.pins.lock ? " locked" : "")} style={{ ["--cell" as string]: `${cell}px` }}>
-                {pins.map((p) => (
-                  <div
-                    key={p.id}
-                    className="me-pin-wrap"
-                    style={{ left: px(p.x), top: px(p.y) }}
-                    title="Double-click to type its label and note here"
-                    onDoubleClick={() => setEditingPin(p.id)}
-                    onPointerDown={(e) => {
-                      if (tool === "pin") return;
-                      setSel({ type: "item", id: p.id });
-                      if (p.locked) return e.stopPropagation();
-                      startDrag(e, { kind: "pin", id: p.id, from: { x: p.x, y: p.y }, to: { x: p.x, y: p.y } });
-                    }}
-                  >
-                    <Pin map={{ ...map, width: 1, height: 1 }} pin={{ ...p, x: 0, y: 0 }} selected={selectedItem?.id === p.id} />
-                    {editingPin === p.id && <PinBubble pin={p} onChange={(patch) => updateItem(p.id, patch)} onClose={() => setEditingPin(null)} />}
-                  </div>
-                ))}
-              </div>
-            )}
-            {fogMode && <FogDraw map={map} mode={fogMode} onDraw={(r) => act({ type: "drawFog", mapId, ...r })} />}
+                      <Pin map={{ ...map, width: 1, height: 1 }} pin={{ ...p, x: 0, y: 0 }} selected={selectedItem?.id === p.id} />
+                      {editingPin === p.id && <PinBubble pin={p} onChange={(patch) => updateItem(p.id, patch)} onClose={() => setEditingPin(null)} />}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {fogMode && <FogDraw map={map} mode={fogMode} onDraw={(r) => act({ type: "drawFog", mapId, ...r })} />}
+            </div>
+          </div>
+          <div className="map-overlay-tools">
+            <div className="map-zoom-icons" role="toolbar" aria-label="Zoom">
+              <button type="button" className="icon" onClick={() => zoomBy(-0.2)} disabled={zoom <= 0.4} aria-label="Zoom out" title="Zoom out (or Ctrl+scroll)">
+                <ZoomOut aria-hidden="true" />
+              </button>
+              <span className="map-zoom-level">{Math.round(zoom * 100)}%</span>
+              <button type="button" className="icon" onClick={() => zoomBy(0.2)} disabled={zoom >= 2.4} aria-label="Zoom in" title="Zoom in (or Ctrl+scroll)">
+                <ZoomIn aria-hidden="true" />
+              </button>
+              <button type="button" className="icon" onClick={() => setZoom(fit())} aria-label="Reset view" title="Reset view: fit the whole map">
+                <RotateCcw aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </div>
-
-        <aside className="me-side">
-          <section className="me-section">
-            <h4>Layers</h4>
-            <ul className="plain me-layers">
-              {LAYERS.map((l) => (
-                <li key={l.key}>
-                  <span>
-                    <strong>{l.label}</strong> <span className="muted small">{l.hint}</span>
-                  </span>
-                  <button
-                    className={"icon" + (layers[l.key].show ? "" : " off")}
-                    aria-label={`${layers[l.key].show ? "Hide" : "Show"} the ${l.label} layer while editing`}
-                    title="Show or hide while you edit (players aren't affected)"
-                    onClick={() => setLayers({ ...layers, [l.key]: { ...layers[l.key], show: !layers[l.key].show } })}
-                  >
-                    {layers[l.key].show ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
-                  </button>
-                  {l.key === "background" ? (
-                    // The background can't be locked; an empty slot keeps its eye in line with the others.
-                    <span className="me-layer-slot" aria-hidden="true" />
-                  ) : (
-                    <button
-                      className={"icon" + (layers[l.key].lock ? " on" : "")}
-                      aria-label={`${layers[l.key].lock ? "Unlock" : "Lock"} the ${l.label} layer`}
-                      title="Lock: clicks go through to the layers below"
-                      onClick={() => setLayers({ ...layers, [l.key]: { ...layers[l.key], lock: !layers[l.key].lock } })}
-                    >
-                      {layers[l.key].lock ? <Lock aria-hidden="true" /> : <LockOpen aria-hidden="true" />}
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-            {hiddenCount > 0 && <p className="muted small">{hiddenCount} hidden from players. They show faded here.</p>}
-          </section>
-
-          {selectedItem?.kind === "image" && (
-            <AssetInspector
-              key={selectedItem.id}
-              item={selectedItem}
-              onChange={(patch) => updateItem(selectedItem.id, patch)}
-              onArrange={(to) => change({ type: "arrangeMapItem", mapId, itemId: selectedItem.id, to })}
-              onDuplicate={() => duplicate(selectedItem)}
-              onRemove={() => removeItem(selectedItem.id)}
-            />
-          )}
-          {selectedItem?.kind === "pin" && (
-            <PinInspector key={selectedItem.id} pin={selectedItem} onChange={(patch) => updateItem(selectedItem.id, patch)} onRemove={() => removeItem(selectedItem.id)} />
-          )}
-          {selectedToken && (
-            <TokenInspector
-              token={selectedToken}
-              onHide={(hidden) => act({ type: "setTokenHidden", mapId, tokenId: selectedToken.id, hidden })}
-              onRemove={() => act({ type: "removeToken", tokenId: selectedToken.id, mapId }) && setSel(null)}
-              onEdit={scope.current && onEditToken ? () => onEditToken(selectedToken.id) : undefined}
-            />
-          )}
-
-          <MapSettings gameId={gameId} map={map} act={act} />
-          <PlaceCharacters gameId={gameId} map={map} act={act} />
-
-          <p className="muted small me-help">
-            Drag to move; drag a corner to resize (Shift keeps the shape, Alt flips snapping). Arrows nudge, Delete removes, Ctrl+D duplicates, H hides. Ctrl+scroll zooms.
-          </p>
-        </aside>
       </div>
+
+      <aside className="me-side" aria-label="Selected">
+        {selectedItem?.kind === "image" && (
+          <AssetInspector
+            key={selectedItem.id}
+            item={selectedItem}
+            onChange={(patch) => updateItem(selectedItem.id, patch)}
+            onArrange={(to) => change({ type: "arrangeMapItem", mapId, itemId: selectedItem.id, to })}
+            onDuplicate={() => duplicate(selectedItem)}
+            onRemove={() => removeItem(selectedItem.id)}
+          />
+        )}
+        {selectedItem?.kind === "pin" && (
+          <PinInspector key={selectedItem.id} pin={selectedItem} onChange={(patch) => updateItem(selectedItem.id, patch)} onRemove={() => removeItem(selectedItem.id)} />
+        )}
+        {selectedToken && (
+          <TokenInspector
+            token={selectedToken}
+            onHide={(hidden) => act({ type: "setTokenHidden", mapId, tokenId: selectedToken.id, hidden })}
+            onRemove={() => act({ type: "removeToken", tokenId: selectedToken.id, mapId }) && setSel(null)}
+            onEdit={scope.current && onEditToken ? () => onEditToken(selectedToken.id) : undefined}
+          />
+        )}
+        {!selectedItem && !selectedToken && (
+          <section className="me-section me-empty">
+            <h4>Nothing selected</h4>
+            <p className="muted small">Click an asset, pin or token on the map to change it here.</p>
+            {hiddenCount > 0 && <p className="muted small">{hiddenCount} thing{hiddenCount === 1 ? " is" : "s are"} hidden from players. They show faded.</p>}
+          </section>
+        )}
+        <p className="muted small me-help">
+          Drag to move; drag a corner to resize (Shift keeps the shape, Alt flips snapping). Arrows nudge, Delete removes, Ctrl+D duplicates, H hides. Ctrl+scroll zooms.
+        </p>
+      </aside>
     </div>
   );
 }
 
 function UploadButton({ gameId, onUploaded, onError }: { gameId: string; onUploaded: (url: string, name: string) => void; onError: (m: string) => void }) {
   const { busy, pick, editor } = useImageUpload(`games/${gameId}/assets/maps`, "mapImage", (url, file) => onUploaded(url, file.name), onError);
+  const label = busy ? "Uploading…" : "Add image";
   return (
     <>
-      <label className={"button-like" + (busy ? " disabled" : "")} title="Add an image to the asset layer">
-        <StableLabel labels={[<><ImagePlus aria-hidden="true" /> Add image</>, "Uploading…"]} show={busy ? 1 : 0} />
+      <label className={"button-like rail-btn" + (busy ? " disabled" : "")} title="Upload an image onto the asset layer">
+        <ImagePlus aria-hidden="true" />
+        <span className="rail-tip" aria-hidden="true">
+          {label}
+        </span>
         <input
           type="file"
           accept={IMAGE_ACCEPT}
-          hidden
+          aria-label={label}
+          className="sr-only"
           disabled={busy}
           onChange={(e) => {
             const file = e.target.files?.[0];

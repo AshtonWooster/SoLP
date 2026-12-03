@@ -1,10 +1,9 @@
-import { ArrowDown, ArrowUp, CalendarDays, Clapperboard, CloudFog, Dices, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, ScrollText, Swords, Tent, Undo2, Users, X, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, CalendarDays, Clapperboard, CloudFog, Dices, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, PencilRuler, Play, ScrollText, Swords, Tent, Undo2, Users, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useTakeoverCheck } from "../net/takeover.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { inviteLink } from "../../shared/invites.ts";
 import { GmDiceMenu, type GmRollEntry } from "../components/dice/GmDice.tsx";
-import { useDialogFocus } from "../components/useDialogFocus.ts";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { RoundCard } from "../motion/RoundCard.tsx";
 import type { GameDoc, GmMeta, TableAction, TableState, Token } from "../../shared/types.ts";
@@ -25,10 +24,13 @@ import { PlayerPreview } from "../components/PlayerPreview.tsx";
 import { TokenPopup } from "../components/TokenPopup.tsx";
 import { TurnOrder } from "../components/TurnOrder.tsx";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
-import { MapEditor, useSnap } from "../components/maps/MapEditor.tsx";
+import { useSnap } from "../components/maps/MapEditor.tsx";
+import { MapWorkspace } from "../components/maps/EditMode.tsx";
+import { Rail, ToolbarMenu } from "../components/RailMenu.tsx";
+import { gmMode, type GmMode } from "../components/gmScreen.ts";
 import { LayerSwitch } from "../components/maps/LayerSwitch.tsx";
 import type { TableLayer } from "../../shared/maps.ts";
-import { MapList, MapPreview, NewMapForm } from "../components/maps/MapsList.tsx";
+import { MapList, MapPreview } from "../components/maps/MapsList.tsx";
 import { MapView } from "../components/maps/MapView.tsx";
 import { FogDraw, FogTools, type FogMode } from "../components/maps/Fog.tsx";
 import { ConnectionBadge } from "../components/Status.tsx";
@@ -75,11 +77,11 @@ export function Gm() {
   const online = new Set(snapshot.online);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
-  // The map editor is its own tab. The GM's view there is theirs alone: players stay on the
-  // table's map until the GM moves them.
+  // Game Mode runs the table; Edit Mode (?mode=edit) opens the map editor on this same screen. The
+  // GM's view there is theirs alone: players stay on the table's map until the GM moves them.
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "maps" ? "maps" : "table";
-  // ?map=<id> (from the Campaign library) opens that map in the map editor.
+  const mode = gmMode(params);
+  // ?map=<id> opens that map in Edit Mode.
   const [editingId, setEditingId] = useState<string | null>(() => params.get("map"));
   const [previewId, setPreviewId] = useState<string | null>(null);
   // Drawing fog of war over the table's map, when it's on in Game settings.
@@ -132,7 +134,7 @@ export function Gm() {
       if (e.key.toLowerCase() !== "z" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
-      if (params.get("tab") === "maps") return; // the map editor has its own undo
+      if (gmMode(params) === "edit") return; // the map editor has its own undo
       if (hostForKeys.undo()) e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
@@ -186,15 +188,16 @@ export function Gm() {
   // Finished popups stay in the menu's record but don't count as up.
   const popupsUp = table ? upPopups(table).length : 0;
   const clockCount = (table?.clocks?.length ?? 0) + (table?.timers?.length ?? 0);
-  const setTab = (next: "table" | "maps") => {
+  const setMode = (next: GmMode) => {
     setActionError("");
-    setParams(next === "maps" ? { tab: "maps" } : {}, { replace: true });
+    setFogMode(null);
+    setPlacing(null);
+    setParams(next === "edit" ? { mode: "edit" } : {}, { replace: true });
   };
-  const editing = table && editingId && (editingId === table.map.id || table.maps?.[editingId]) ? editingId : (table?.map.id ?? "");
   const openInEditor = (mapId: string) => {
     setEditingId(mapId);
     setPreviewId(null);
-    setTab("maps");
+    setMode("edit");
   };
 
   const header = (
@@ -202,15 +205,8 @@ export function Gm() {
       <Link to={`/games/${id}`} className="muted">
         ← {game.data!.name}
       </Link>
-      <nav className="gm-tabs" aria-label="GM screen">
-        <button className={tab === "table" ? "on" : ""} aria-current={tab === "table" ? "page" : undefined} onClick={() => setTab("table")}>
-          Table
-        </button>
-        <button className={tab === "maps" ? "on" : ""} aria-current={tab === "maps" ? "page" : undefined} onClick={() => setTab("maps")}>
-          Map editor
-        </button>
-      </nav>
-      {tab === "table" && (
+      <ModeToggle mode={mode} onMode={setMode} />
+      {mode === "game" && (
         <button
           type="button"
           className="small undo-btn"
@@ -235,52 +231,26 @@ export function Gm() {
     <MapPreview table={table} mapId={previewId} act={act} onClose={() => setPreviewId(null)} onEdit={() => openInEditor(previewId)} />
   );
 
-  if (tab === "maps") {
-    const onTable = editing === table?.map.id;
+  if (mode === "edit") {
     return (
-      <main className="gm gm-maps">
+      <main className="gm gm-edit">
         {header}
+        {hearHere && <SoundPlayer sound={table?.sound} />}
         {!table ? (
           <p className="muted">Opening the table…</p>
         ) : (
-          <>
-            <aside className="gm-maps-list">
-              <h3>Maps</h3>
-              <MapList table={table} editingId={editing} onPick={setPreviewId} act={act} />
-              <NewMapForm act={act} onCreated={setEditingId} />
-            </aside>
-            <section className="gm-maps-editor">
-              <div className={"me-banner" + (onTable ? " live" : "")}>
-                {onTable ? (
-                  <span>
-                    <strong>Players are on this map.</strong> They see your changes as you make them, except anything hidden.
-                  </span>
-                ) : (
-                  <>
-                    <span>
-                      Players are on <strong>{table.map.name}</strong>. You're getting <strong>{table.maps?.[editing]?.name}</strong> ready; they can't see it
-                      until you move them.
-                    </span>
-                    <button className="big-button" onClick={() => setPreviewId(editing)}>
-                      Move players here…
-                    </button>
-                  </>
-                )}
-              </div>
-              <MapEditor
-                gameId={id}
-                table={table}
-                mapId={editing}
-                act={act}
-                onEditToken={(tokenId) => {
-                  setSelectedId(tokenId);
-                  setTab("table");
-                }}
-              />
-            </section>
-          </>
+          <MapWorkspace
+            gameId={id}
+            table={table}
+            act={act}
+            mapId={editingId}
+            onMapId={setEditingId}
+            onEditToken={(tokenId) => {
+              setSelectedId(tokenId);
+              setMode("game");
+            }}
+          />
         )}
-        {preview}
       </main>
     );
   }
@@ -306,7 +276,7 @@ export function Gm() {
       <section className="gm-main">
         {table && (
           <>
-          <nav className="gm-toolbar" aria-label="Table tools">
+          <Rail label="Table tools">
             <ToolbarMenu icon={MapIcon}
               title="Maps"
               label={
@@ -328,7 +298,7 @@ export function Gm() {
                       close();
                     }}
                   />
-                  <button onClick={() => setTab("maps")}>Open the map editor</button>
+                  <button onClick={() => openInEditor(table.map.id ?? "")}>Edit this map</button>
                 </>
               )}
             </ToolbarMenu>
@@ -365,7 +335,7 @@ export function Gm() {
             {/* Stays put during combat (greyed out), so the fog tools beside it don't jump. */}
             <ToolbarMenu icon={Swords}
               title="Start combat"
-              label={<StableLabel labels={["Start combat", "In combat"]} show={table.combat ? 1 : 0} />}
+              label={<StableLabel labels={["Combat", "In combat"]} show={table.combat ? 1 : 0} />}
               disabled={!!table.combat}
               disabledTitle="End combat from the combat panel on the right"
             >
@@ -469,7 +439,7 @@ export function Gm() {
                 />
               )}
             </ToolbarMenu>
-          </nav>
+          </Rail>
           <span className="muted small gm-hint">
             {fogMode
               ? `Drag across the map to ${fogMode} an area. Esc to stop.`
@@ -483,9 +453,26 @@ export function Gm() {
         )}
         <div className={"gm-map-area" + (placing ? " placing" : "")} style={table ? ({ "--map-ratio": `${table.map.width / table.map.height}` } as React.CSSProperties) : undefined}>
           {table && (
-            // The map and its layer switch, which sits on the map's bottom-left corner.
+            // The map, with its layer switch and view buttons over its bottom-left corner.
             <div className="gm-map-frame">
-              <MapView key={(mapTable ?? table).map.id ?? ""}>
+              <MapView
+                key={(mapTable ?? table).map.id ?? ""}
+                overlay
+                corner={
+                  <LayerSwitch
+                    layer={layer}
+                    onLayer={(l) => {
+                      setLayer(l);
+                      if (l !== "tokens") {
+                        setSelectedId(null);
+                        setPlacing(null);
+                      }
+                    }}
+                    snap={snap}
+                    onSnap={setSnap}
+                  />
+                }
+              >
                 <Grid
                   state={mapTable ?? table}
                   fx={fx}
@@ -520,18 +507,6 @@ export function Gm() {
                   {fogMode && <FogDraw map={table.map} mode={fogMode} onDraw={(r) => act({ type: "drawFog", mapId: table.map.id!, ...r })} />}
                 </Grid>
               </MapView>
-              <LayerSwitch
-                layer={layer}
-                onLayer={(l) => {
-                  setLayer(l);
-                  if (l !== "tokens") {
-                    setSelectedId(null);
-                    setPlacing(null);
-                  }
-                }}
-                snap={snap}
-                onSnap={setSnap}
-              />
             </div>
           )}
           {table?.combat && !(speed?.whole && speed.stage === "roll") && <EnemyTurnPopup table={table} act={act} />}
@@ -585,72 +560,16 @@ export function Gm() {
   );
 }
 
-/** A button on the rail beside the map that opens a dropdown; clicking outside closes it. */
-function ToolbarMenu({
-  icon: Icon,
-  title,
-  label,
-  badge,
-  wide,
-  disabled,
-  disabledTitle,
-  children,
-}: {
-  /** Its icon on the rail beside the map; the label shows beside it on hover. */
-  icon: LucideIcon;
-  title: string;
-  label: React.ReactNode;
-  /** A count or mark on the button's corner (popups up, unread messages). */
-  badge?: React.ReactNode;
-  wide?: boolean;
-  disabled?: boolean;
-  disabledTitle?: string;
-  children: (close: () => void) => React.ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const drag = useDrag<HTMLDivElement>();
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.(".overlay") && setOpen(false);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+/** The switch in the GM header between running the table (Game Mode) and editing maps (Edit Mode). */
+function ModeToggle({ mode, onMode }: { mode: GmMode; onMode: (m: GmMode) => void }) {
   return (
-    <div className="toolbar-menu" ref={ref}>
-      <button className={"rail-btn" + (open ? " on" : "")} aria-expanded={open} aria-label={title} disabled={disabled} title={disabled ? disabledTitle : undefined} onClick={() => setOpen((o) => !o)}>
-        <Icon aria-hidden="true" />
-        <span className="rail-tip" aria-hidden="true">
-          {label}
-        </span>
-        {badge}
+    <div className="mode-toggle" role="group" aria-label="Screen mode">
+      <button type="button" aria-pressed={mode === "game"} className={mode === "game" ? "on" : ""} onClick={() => onMode("game")} title="Run the table">
+        <Play aria-hidden="true" /> Game Mode
       </button>
-      {open && !disabled && (
-        <ToolbarDropdown wide={wide} title={title} drag={drag}>
-          <header className="popup-head" {...drag.handle}>
-            <strong>{title}</strong>
-            <button type="button" className="icon" aria-label="Close" onClick={() => setOpen(false)}>
-              <X aria-hidden="true" />
-            </button>
-          </header>
-          <div className="popup-body">{children(() => setOpen(false))}</div>
-        </ToolbarDropdown>
-      )}
-    </div>
-  );
-}
-
-/** A rail menu's box. Focus moves into it when it opens and back to its button when it closes; Tab isn't trapped, since the map stays usable beside it. */
-function ToolbarDropdown({ wide, title, drag, children }: { wide?: boolean; title: string; drag: ReturnType<typeof useDrag<HTMLDivElement>>; children: React.ReactNode }) {
-  useDialogFocus(drag.ref, false);
-  return (
-    <div className={"toolbar-dropdown" + (wide ? " wide" : "")} role="dialog" aria-label={title} ref={drag.ref} style={drag.style} tabIndex={-1}>
-      {children}
+      <button type="button" aria-pressed={mode === "edit"} className={mode === "edit" ? "on" : ""} onClick={() => onMode("edit")} title="Edit maps on this screen while the game keeps running">
+        <PencilRuler aria-hidden="true" /> Edit Mode
+      </button>
     </div>
   );
 }

@@ -20,6 +20,9 @@ const PREF_ROWS: [keyof Prefs, string, string][] = [
   ["ambient", "Ambient background", "Your theme's slow background: dust in the lamplight, scanlines, rain."],
   ["vibrate", "Vibrate on your turn", "A short buzz on your phone when your turn starts, where the phone allows it."],
 ];
+const GM_PREF_ROWS: [keyof Prefs, string, string][] = [
+  ["railLabels", "Labels under the GM tools", "Shows each tool's name under its icon on the rail beside the map, instead of only when you hover over it."],
+];
 
 /** Account settings, from the gear in the top bar: your display name, the app's look, and deleting your account. */
 export function Account() {
@@ -164,6 +167,22 @@ export function Account() {
               {prefsMsg}
             </p>
           )}
+        </section>
+
+        <section className="panel settings-section stack">
+          <h2>GM screen</h2>
+          <p className="muted small">How the screen you run your games from looks. Saved on your account too.</p>
+          <div>
+            {GM_PREF_ROWS.map(([key, label, hint]) => (
+              <label key={key} className="toggle-row">
+                <span>
+                  <strong>{label}</strong>
+                  <span className="muted small">{hint}</span>
+                </span>
+                <input type="checkbox" role="switch" className="switch" aria-label={label} checked={prefs[key]} onChange={(e) => setPref(key, e.target.checked)} />
+              </label>
+            ))}
+          </div>
         </section>
 
         <section className="panel settings-section stack">

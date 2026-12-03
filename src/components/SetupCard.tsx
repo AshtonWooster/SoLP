@@ -60,7 +60,7 @@ export function SetupCard({
     save(gameId, next);
   };
   const links: Partial<Record<SetupKey, string>> = {
-    map: `/games/${gameId}/gm?tab=maps`,
+    map: `/games/${gameId}/maps`,
     enemies: `/games/${gameId}/npcs`,
     run: `/games/${gameId}/gm`,
   };
