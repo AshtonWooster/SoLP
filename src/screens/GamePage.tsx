@@ -48,7 +48,7 @@ export function GamePage() {
       <TopBar />
       <main className="game-page">
         <div className="game-page-main">
-          <Link to="/" className="muted">
+          <Link to="/" className="muted game-back">
             ← Your games
           </Link>
           {game.data.image && <img className="game-cover" src={game.data.image} alt="" />}

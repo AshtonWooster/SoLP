@@ -55,9 +55,12 @@
 :root[data-theme="library"] .big-button.banner:not(.secondary)::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(105deg, transparent 35%, #ffe2a038 50%, transparent 65%);
-  translate: -100% 0; animation: menu-shimmer 5.5s ease-in-out infinite;
+  translate: -100% 0;
 }
+/* The shimmer crosses once when you point at the door, not on a loop. */
+:root[data-theme="library"] .big-button.banner:not(.secondary):is(:hover, :focus-visible)::after { animation: menu-shimmer-once 0.9s ease-in-out; }
 @keyframes menu-shimmer { 0%, 55% { translate: -100% 0; } 85%, 100% { translate: 100% 0; } }
+@keyframes menu-shimmer-once { to { translate: 100% 0; } }
 :root[data-theme="library"] .screen-links.tools {
   position: relative; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 56px; padding: 30px 32px;
   border: 1px solid #cfa64e4d; border-radius: 2px;
@@ -299,6 +302,8 @@
 :root[data-theme="limbus"] .home-preview-go:hover::before { translate: 0 0; }
 
 /* The game's menu: a title card, a split pair of doors that fill red, and the tools as an index. */
+/* The title's tall glyphs reach up over "Your games" when no cover image sits between them, so the link stays on top. */
+:root[data-theme="limbus"] .game-back { position: relative; z-index: 1; align-self: flex-start; }
 :root[data-theme="limbus"] .game-page-main > h1 {
   position: relative; margin: 6px 0 14px; font-size: clamp(3.2rem, 9vw, 8.5rem); font-style: normal; font-weight: 500; line-height: 0.88; letter-spacing: -0.03em;
   animation: menu-rise 1s var(--ease-out) both;

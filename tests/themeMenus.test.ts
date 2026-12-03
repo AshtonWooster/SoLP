@@ -56,3 +56,19 @@ test("the soonest session is the earliest one still ahead, across every game", (
   assert.equal(soonestSession([{}, { nextSession: at(5) }], 10), undefined, "past sessions don't count");
   assert.deepEqual(soonestSession([{ nextSession: at(40) }, { nextSession: at(20) }, {}, { nextSession: at(30) }], 10), at(20));
 });
+
+test("Limbus keeps the Your games link above the game's huge title", () => {
+  assert.match(read("../src/screens/GamePage.tsx"), /className="muted game-back"/);
+  assert.match(css, /:root\[data-theme="limbus"\] \.game-back \{[^}]*position: relative; z-index: 1;/);
+});
+
+test("Library Hall's shimmer on Run the game plays only when you point at it", () => {
+  const door = ':root[data-theme="library"] .big-button.banner:not(.secondary)';
+  const rules = [...css.matchAll(/^([^{}\n]+)\{([^}]*)\}/gm)].filter(([, sel]) => sel.includes(door));
+  for (const [, sel, body] of rules) {
+    if (!/animation:/.test(body)) continue;
+    assert.match(sel, /:hover/, "the shimmer waits for a hover");
+    assert.doesNotMatch(body, /infinite/, "and crosses once");
+  }
+  assert.ok(rules.some(([, sel, body]) => sel.includes(":hover") && body.includes("animation: menu-shimmer-once")), "a hover plays it");
+});
