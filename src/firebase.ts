@@ -58,7 +58,7 @@ export async function logOut(to = "/"): Promise<void> {
 export const createGameFn = httpsCallable<{ name: string }, { id: string }>(functions, "createGame");
 export const joinGameFn = httpsCallable<{ code: string }, { id: string }>(functions, "joinGame");
 export const newInviteCodeFn = httpsCallable<{ gameId: string }, { code: string }>(functions, "newGameInviteCode");
-export const removePlayerFn = httpsCallable<{ gameId: string; uid: string }, { ok: boolean }>(functions, "removePlayer");
+export const removePlayerFn = httpsCallable<{ gameId: string; uid: string }, { ok: boolean; inviteCode?: string }>(functions, "removePlayer");
 export const deleteGameFn = httpsCallable<{ gameId: string; name: string }, { ok: boolean }>(functions, "deleteGame");
 export const deleteAccountFn = httpsCallable<{ email: string }, { deletedGames: number }>(functions, "deleteAccount");
 

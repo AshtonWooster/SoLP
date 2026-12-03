@@ -31,6 +31,8 @@ test("only files nothing uses and older than a week are unused", () => {
     { name: "used.png", created: old, size: 1 },
     { name: "orphan.png", created: old, size: 2 },
     { name: "just-uploaded.png", created: now - 1000, size: 3 },
+    // A session's saved log: sessions keep no link to it, and it stays until the game is deleted.
+    { name: "games/g1/sessions/s1/log.json", created: old, size: 4 },
   ];
   assert.deepEqual(unusedFiles(files, new Set(["used.png"]), now).map((f) => f.name), ["orphan.png"]);
 });
