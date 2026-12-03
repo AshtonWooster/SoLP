@@ -41,6 +41,7 @@ export function GamePage() {
   if (!game.data) return <PageLoader />;
 
   const players = playerList(id, game.data, characters, isGm);
+  const mine = !isGm && user ? characters?.[user.id] : undefined;
 
   return (
     <>
@@ -55,6 +56,7 @@ export function GamePage() {
             {game.data.name} <span className={`role-badge role-${isGm ? "gm" : "player"}`}>{isGm ? "GM" : "Player"}</span>
           </h1>
           {game.data.description && <p className="game-description">{game.data.description}</p>}
+          {mine && <YouCard c={mine} status={characterStatus(mine, weaponPropertiesOn(game.data))} />}
 
           {isGm ? (
             <>
@@ -84,42 +86,42 @@ export function GamePage() {
               />
               </div>
               <div className="screen-links tools" data-tour="gm-tools">
-                <Link className="big-button secondary" to={`/games/${id}/maps`} onClick={() => markSetupVisited(id, "map")}>
+                <Link className="big-button secondary" data-kind="prep" to={`/games/${id}/maps`} onClick={() => markSetupVisited(id, "map")}>
                   <MapIcon className="tool-icon" aria-hidden="true" />
                   Map editor
                   <small>Build maps in layers: background, images, tokens, pins and notes. Hide anything from players.</small>
                 </Link>
-                <Link className="big-button secondary" to={`/library/${id}`}>
+                <Link className="big-button secondary" data-kind="prep" to={`/library/${id}`}>
                   <LibraryIcon className="tool-icon" aria-hidden="true" />
                   Campaign library
                   <small>Lore, handouts and notes in folders, plus every map, character, item and effect you've made, in one place</small>
                 </Link>
-                <Link className="big-button secondary" to={`/games/${id}/npcs`} onClick={() => markSetupVisited(id, "enemies")}>
+                <Link className="big-button secondary" data-kind="prep" to={`/games/${id}/npcs`} onClick={() => markSetupVisited(id, "enemies")}>
                   <Users className="tool-icon" aria-hidden="true" />
                   Character editor
                   <small>Build enemies, allies and other characters to place on the map</small>
                 </Link>
-                <Link className="big-button secondary" to={`/games/${id}/items`}>
+                <Link className="big-button secondary" data-kind="collection" to={`/games/${id}/items`}>
                   <Package className="tool-icon" aria-hidden="true" />
                   Item library
                   <small>Make the items players add to their inventories</small>
                 </Link>
-                <Link className="big-button secondary" to={`/games/${id}/effects`}>
+                <Link className="big-button secondary" data-kind="collection" to={`/games/${id}/effects`}>
                   <Sparkles className="tool-icon" aria-hidden="true" />
                   Effect library
                   <small>Automate Status effects like Burn and Poise, and Passives</small>
                 </Link>
-                <Link className="big-button secondary" to={`/games/${id}/vfx`}>
+                <Link className="big-button secondary" data-kind="collection" to={`/games/${id}/vfx`}>
                   <Flame className="tool-icon" aria-hidden="true" />
                   VFX editor
                   <small>Build glows, flames and other looks, and play them on status effects on the map</small>
                 </Link>
-                <Link className="big-button secondary" to={`/games/${id}/packages`}>
+                <Link className="big-button secondary" data-kind="system" to={`/games/${id}/packages`}>
                   <ArrowLeftRight className="tool-icon" aria-hidden="true" />
                   Export and import
                   <small>Move maps, characters, encounters and more between your games, or share them as a .solp file</small>
                 </Link>
-                <Link className="big-button secondary" data-tour="game-settings" to={`/games/${id}/settings`}>
+                <Link className="big-button secondary" data-kind="system" data-tour="game-settings" to={`/games/${id}/settings`}>
                   <Settings className="tool-icon" aria-hidden="true" />
                   Game settings
                   <small>Rename the game, set its image, invite players, kick them, and choose what players can edit</small>
@@ -145,7 +147,7 @@ export function GamePage() {
               </Link>
             </div>
             <div className="screen-links tools" data-tour="player-tools">
-              <Link className="big-button secondary" data-tour="my-character" to={`/games/${id}/characters/${user!.id}`}>
+              <Link className="big-button secondary" data-kind="prep" data-tour="my-character" to={`/games/${id}/characters/${user!.id}`}>
                   <UserPen className="tool-icon" aria-hidden="true" />
                 {characters?.[user!.id] ? "My character" : "Create my character"}
                 <small>
@@ -155,18 +157,18 @@ export function GamePage() {
                 </small>
               </Link>
               {playersCanReadLibrary(game.data) && (
-                <Link className="big-button secondary" to={`/library/${id}`}>
+                <Link className="big-button secondary" data-kind="prep" to={`/library/${id}`}>
                   <LibraryIcon className="tool-icon" aria-hidden="true" />
                   Library
                   <small>Lore, handouts and notes your GM has shared</small>
                 </Link>
               )}
-              <Link className="big-button secondary" to={`/games/${id}/items`}>
+              <Link className="big-button secondary" data-kind="collection" to={`/games/${id}/items`}>
                   <Package className="tool-icon" aria-hidden="true" />
                 Item library
                 <small>{playersCanCreateItems(game.data) ? "Your GM lets players make items" : "Make items for your GM to approve"}</small>
               </Link>
-              <Link className="big-button secondary" to={`/games/${id}/effects`}>
+              <Link className="big-button secondary" data-kind="collection" to={`/games/${id}/effects`}>
                   <Sparkles className="tool-icon" aria-hidden="true" />
                 Effect library
                 <small>{playersCanCreateEffects(game.data) ? "Your GM lets players make effects" : "Make effects for your GM to approve"}</small>
@@ -210,6 +212,36 @@ export function GamePage() {
       </main>
       <TourStop page="game" role={isGm ? "gm" : "player"} />
     </>
+  );
+}
+
+/**
+ * Your character, large, above a player's menu: a portrait in a gilt oval (Library Hall), an agent file
+ * (Reception) or a title card (Limbus). Other themes hide it (themes-menus.css). Only data the page already has.
+ */
+function YouCard({ c, status }: { c: Character; status: string }) {
+  const name = c.name || "Unnamed";
+  return (
+    <section className="game-you" aria-label="Your character">
+      <span className="game-you-portrait">{c.portrait ? <img src={c.portrait} alt="" /> : <span aria-hidden="true">{name.charAt(0).toUpperCase()}</span>}</span>
+      <div className="game-you-text">
+        <span className="game-you-kicker">Your character</span>
+        <strong className="game-you-name">{name}</strong>
+        <dl className="game-you-stats">
+          <div>
+            <dt>Rank</dt>
+            <dd>{c.rank}</dd>
+          </div>
+          <div>
+            <dt>Sheet</dt>
+            <dd>{status === "ready" ? "Ready" : status}</dd>
+          </div>
+        </dl>
+      </div>
+      <span className="game-you-band" aria-hidden="true">
+        {Array.from({ length: 6 }, () => name).join("  ·  ")}
+      </span>
+    </section>
   );
 }
 

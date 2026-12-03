@@ -1,12 +1,16 @@
+import { useEffect, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { useAuth } from "../api.ts";
 import { logOut } from "../firebase.ts";
+import { useThemeId } from "../theme.ts";
 
 export function TopBar() {
   const { user } = useAuth();
+  const theme = useThemeId();
   return (
     <header className="topbar">
       <Link to="/" className="brand" title={`Build ${__APP_VERSION__}`}>SoLP</Link>
+      {theme === "reception" && <ConsoleClock />}
       <nav className="topbar-links" aria-label="Main">
         {user && (
           <>
@@ -45,5 +49,21 @@ export function TopBar() {
         </span>
       )}
     </header>
+  );
+}
+
+/** Reception's console clock in the top bar: the local time, ticking each second. Only that theme draws it. */
+function ConsoleClock() {
+  const [t, setT] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setT(new Date()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return (
+    <span className="topbar-clock" aria-hidden="true">
+      <small>Local time</small>
+      {pad(t.getHours())}:{pad(t.getMinutes())}:{pad(t.getSeconds())}
+    </span>
   );
 }

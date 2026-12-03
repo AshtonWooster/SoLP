@@ -54,3 +54,13 @@ export function applyTheme(theme: ThemeId) {
   }
   window.dispatchEvent(new CustomEvent(THEME_CHANGE_EVENT, { detail: { theme, light: tone === "light" } }));
 }
+
+/** The theme showing right now, read off <html data-theme>. */
+export function currentThemeId(): ThemeId {
+  return themeOf(document.documentElement.dataset.theme);
+}
+
+/** React hook: the theme showing right now, re-rendering when it changes. For the few touches only one theme draws. */
+export function useThemeId(): ThemeId {
+  return useSyncExternalStore(onThemeChange, currentThemeId, () => DEFAULT_THEME);
+}
