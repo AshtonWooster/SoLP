@@ -1,5 +1,10 @@
-import { ArrowDown, ArrowUp, CalendarDays, Clapperboard, CloudFog, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, ScrollText, Swords, Tent, Users, X, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarDays, Clapperboard, CloudFog, Dices, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, ScrollText, Swords, Tent, Undo2, Users, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useTakeoverCheck } from "../net/takeover.ts";
+import { CopyButton } from "../components/CopyButton.tsx";
+import { inviteLink } from "../../shared/invites.ts";
+import { GmDiceMenu, type GmRollEntry } from "../components/dice/GmDice.tsx";
+import { useDialogFocus } from "../components/useDialogFocus.ts";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { RoundCard } from "../motion/RoundCard.tsx";
 import type { GameDoc, GmMeta, TableAction, TableState, Token } from "../../shared/types.ts";
@@ -55,7 +60,9 @@ export function Gm() {
   const game = useDoc<GameDoc>(`games/${id}`);
   const isGm = !!user && game.data?.gmId === user.id;
   const meta = useDoc<GmMeta>(isGm ? `games/${id}/gm/meta` : null);
-  const { snapshot, host } = useHost(id, user, game.data);
+  // Already running on another GM screen? Ask before moving hosting here.
+  const takeover = useTakeoverCheck(id, isGm);
+  const { snapshot, host } = useHost(id, user, takeover.status === "go" ? game.data : undefined);
   // The map shows clash damage once its die has played; the panels show the live values.
   const { step: fx, table: mapTable } = useClashPlayback(snapshot.table);
   // Speed rolls tumble on the map and the turn order deals out once they land.
@@ -105,6 +112,9 @@ export function Gm() {
   };
   // A GM character picked from the Characters menu, waiting for the GM to click a tile for it.
   const [placing, setPlacing] = useState<{ templateId: string; template: NpcTemplate } | null>(null);
+  // The GM's dice rolls (usability 9C): hidden ones are kept here only, while this screen is open.
+  const [rolls, setRolls] = useState<GmRollEntry[]>([]);
+  const addRoll = (e: Omit<GmRollEntry, "id">) => setRolls((r) => [...r.slice(-30), { ...e, id: Date.now() + Math.random() }]);
   // A popup to players being written in the Popups menu, kept while the menu is closed.
   const [popupDraft, setPopupDraft] = useState<PopupDraft>(BLANK_DRAFT);
   useEffect(() => {
@@ -114,10 +124,45 @@ export function Gm() {
     return () => window.removeEventListener("keydown", onKey);
   }, [placing]);
 
+  // Ctrl+Z (or Cmd+Z) takes back the GM's last table action, unless they're typing in a field.
+  const hostForKeys = host;
+  useEffect(() => {
+    if (!hostForKeys) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "z" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      if (params.get("tab") === "maps") return; // the map editor has its own undo
+      if (hostForKeys.undo()) e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [hostForKeys, params]);
+
   if (game.error) return <TableError error={game.error} gameId={id} />;
   if (game.loading) return <PageLoader />;
   if (!isGm) return <TableError error="Only the GM can open this screen." gameId={id} />;
 
+  if (takeover.status === "checking") return <PageLoader />;
+  if (takeover.status === "ask") {
+    return (
+      <main className="center waiting-screen">
+        <div className="waiting-card panel" role="alertdialog" aria-labelledby="takeover-title">
+          <h2 id="takeover-title">Your table may be open on another screen</h2>
+          <p className="muted">
+            A GM screen for this game opened {takeover.since ? new Date(takeover.since).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }) : "earlier"}. If it's still open, running the game here moves hosting to
+            this screen, and that one stops. Phones and the board reconnect on their own.
+          </p>
+          <div className="row waiting-actions">
+            <button type="button" className="big-button" autoFocus onClick={takeover.takeOver}>
+              Run it here
+            </button>
+            <Link to={`/games/${id}`}>← Back to the game</Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
   if (snapshot.status === "replaced") {
     return <TableError error="This game is now being run from another GM screen. Close this one, or reload to take over here." gameId={id} />;
   }
@@ -165,6 +210,18 @@ export function Gm() {
           Map editor
         </button>
       </nav>
+      {tab === "table" && (
+        <button
+          type="button"
+          className="small undo-btn"
+          disabled={!snapshot.undo}
+          title={snapshot.undo ? `Undo ${snapshot.undo} (Ctrl+Z)` : "Nothing to undo"}
+          aria-label={snapshot.undo ? `Undo ${snapshot.undo}` : "Undo"}
+          onClick={() => host?.undo()}
+        >
+          <Undo2 aria-hidden="true" /> Undo
+        </button>
+      )}
       <a href={`/games/${id}/board`} target="_blank" rel="noreferrer">
         Open board
       </a>
@@ -324,6 +381,9 @@ export function Gm() {
               wide
             >
               {() => <GmClocksMenu table={table} act={act} calendarShown={playersCanSeeCalendar(game.data)} settingsHref={`/games/${id}/settings`} />}
+            </ToolbarMenu>
+            <ToolbarMenu icon={Dices} title="Dice" label="Dice">
+              {() => <GmDiceMenu act={act} history={rolls} addHistory={addRoll} />}
             </ToolbarMenu>
             <span className="rail-sep" aria-hidden="true" />
             <ToolbarMenu icon={Maximize}
@@ -486,7 +546,12 @@ export function Gm() {
           )}
         </div>
         <ul className="gm-players plain" aria-label="Players">
-          {players.length === 0 && <li className="muted">No players yet.</li>}
+          {players.length === 0 && (
+            <li className="muted row">
+              No players yet.
+              {meta.data?.inviteCode && <CopyButton text={inviteLink(location.origin, meta.data.inviteCode)} label="Copy invite link" />}
+            </li>
+          )}
           {players.map((p) => (
             <li key={p.uid} className="gm-player">
               <span className="game-player-name">
@@ -566,7 +631,7 @@ function ToolbarMenu({
         {badge}
       </button>
       {open && !disabled && (
-        <div className={"toolbar-dropdown" + (wide ? " wide" : "")} role="dialog" aria-label={title} ref={drag.ref} style={drag.style}>
+        <ToolbarDropdown wide={wide} title={title} drag={drag}>
           <header className="popup-head" {...drag.handle}>
             <strong>{title}</strong>
             <button type="button" className="icon" aria-label="Close" onClick={() => setOpen(false)}>
@@ -574,8 +639,18 @@ function ToolbarMenu({
             </button>
           </header>
           <div className="popup-body">{children(() => setOpen(false))}</div>
-        </div>
+        </ToolbarDropdown>
       )}
+    </div>
+  );
+}
+
+/** A rail menu's box. Focus moves into it when it opens and back to its button when it closes; Tab isn't trapped, since the map stays usable beside it. */
+function ToolbarDropdown({ wide, title, drag, children }: { wide?: boolean; title: string; drag: ReturnType<typeof useDrag<HTMLDivElement>>; children: React.ReactNode }) {
+  useDialogFocus(drag.ref, false);
+  return (
+    <div className={"toolbar-dropdown" + (wide ? " wide" : "")} role="dialog" aria-label={title} ref={drag.ref} style={drag.style} tabIndex={-1}>
+      {children}
     </div>
   );
 }

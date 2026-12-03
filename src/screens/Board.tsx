@@ -1,3 +1,4 @@
+import { NOT_MEMBER } from "../../shared/usability.ts";
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { RoundCard } from "../motion/RoundCard.tsx";
@@ -68,7 +69,7 @@ export function Board() {
 
   if (game.error) return <TableError error={game.error} gameId={id} />;
   if (game.loading) return <PageLoader />;
-  if (!isMember) return <TableError error="You're not in this game." gameId={id} />;
+  if (!isMember) return <TableError error={NOT_MEMBER} gameId={id} />;
   if (!table || snapshot.status === "closed") return <Waiting snapshot={snapshot} gameId={id} onRetry={() => client?.retryNow()} />;
 
   const send = (action: TableAction) =>

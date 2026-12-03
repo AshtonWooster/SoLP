@@ -2,6 +2,8 @@ import { Link } from "react-router-dom";
 import { ArrowLeft, MonitorOff, RefreshCw } from "lucide-react";
 import type { ClientSnapshot } from "../net/client.ts";
 import { Loader } from "./feedback/Loader.tsx";
+import { JoinWithCode } from "./JoinWithCode.tsx";
+import { NOT_MEMBER } from "../../shared/usability.ts";
 
 /** Shown on a board or phone until it has the table from the GM's screen. */
 export function Waiting({ snapshot, gameId, onRetry }: { snapshot: ClientSnapshot; gameId: string; onRetry?: () => void }) {
@@ -22,6 +24,12 @@ export function Waiting({ snapshot, gameId, onRetry }: { snapshot: ClientSnapsho
         {status === "closed" ? <MonitorOff className="waiting-icon" aria-hidden="true" /> : <Loader />}
         <h2>{title}</h2>
         <p className={status === "closed" ? "error" : "muted"}>{text}</p>
+        {snapshot.message === NOT_MEMBER ? (
+          <>
+            <p className="muted small">Got an invite code from the GM? Enter it to join.</p>
+            <JoinWithCode />
+          </>
+        ) : (
         <div className="row waiting-actions">
           {status === "unreachable" && onRetry && (
             <button type="button" onClick={onRetry}>
@@ -37,6 +45,7 @@ export function Waiting({ snapshot, gameId, onRetry }: { snapshot: ClientSnapsho
             <ArrowLeft aria-hidden="true" /> Back to the game
           </Link>
         </div>
+        )}
       </div>
     </main>
   );

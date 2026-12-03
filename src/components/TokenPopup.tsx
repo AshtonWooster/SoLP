@@ -18,6 +18,8 @@ import { Portrait } from "./player/CombatViews.tsx";
 import { PageCard } from "./player/PageCard.tsx";
 import { PageView } from "./player/PageView.tsx";
 import { useDrag } from "./drag.ts";
+import { hiddenStoryRoll } from "./dice/GmDice.tsx";
+import { PRIMARY_STATS, SECONDARY_STATS, storyOutcome } from "../../shared/ruleset.ts";
 
 /** What only the GM gets in the popup: quick adjustments, notes, and removing the token. */
 export interface GmControls {
@@ -191,6 +193,7 @@ export function TokenPopup({ token, gear, gm, onClose }: { token: Token; gear?: 
           </section>
         )}
 
+        {gm && <GmStoryRoll token={token} act={gm.act} />}
         {gm && <EffectsEditor token={token} act={gm.act} />}
 
         {gm && token.side !== "player" && <SecretsEditor token={token} act={gm.act} />}
@@ -363,5 +366,44 @@ function EffectsEditor({ token, act }: { token: Token; act: (action: TableAction
         </button>
       </div>
     </details>
+  );
+}
+
+/**
+ * The GM makes a Story Roll for any character (usability 9C): for everyone to see (the table log and
+ * the dice on the board), or hidden, shown only here. GM characters add only their Justice; a
+ * player's character uses their sheet, so their rolls are always open.
+ */
+function GmStoryRoll({ token, act }: { token: Token; act: (action: TableAction) => boolean }) {
+  const [stat, setStat] = useState<string>("justice");
+  const [hidden, setHidden] = useState<{ stat: string; roll: number; total: number } | null>(null);
+  const npc = token.side !== "player";
+  const bonus = npc ? (stat === "justice" ? (token.justice ?? 0) : 0) : undefined;
+  const label = [...PRIMARY_STATS, ...SECONDARY_STATS].find((x) => x.key === stat)?.label ?? stat;
+  return (
+    <div className="tp-story row wrap">
+      <span className="small muted">Story roll</span>
+      <select aria-label="Story Roll Stat" value={stat} onChange={(e) => (setStat(e.target.value), setHidden(null))}>
+        {[...PRIMARY_STATS, ...SECONDARY_STATS].map((x) => (
+          <option key={x.key} value={x.key}>
+            {x.label}
+          </option>
+        ))}
+      </select>
+      <button type="button" className="small" onClick={() => (setHidden(null), act({ type: "storyRoll", tokenId: token.id, stat }))}>
+        Roll
+      </button>
+      {npc && (
+        <button type="button" className="small" title="Only you see it" onClick={() => setHidden({ stat: label, ...hiddenStoryRoll(bonus ?? 0) })}>
+          Roll hidden
+        </button>
+      )}
+      {hidden && (
+        <span className="small" role="status">
+          <span className="chip static">only you</span> {hidden.stat}: {hidden.roll}
+          {bonus ? ` ${bonus >= 0 ? "+" : ""}${bonus} = ${hidden.total}` : ""} ({{ success: "success", failure: "failure", mixed: "in between" }[storyOutcome(hidden.total)]})
+        </span>
+      )}
+    </div>
   );
 }

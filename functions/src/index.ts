@@ -10,7 +10,7 @@ import { HttpsError, onCall, type CallableRequest } from "firebase-functions/v2/
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { deleteAccountData } from "./deleteAccount.ts";
 import { deleteGameAsGm } from "./deleteGame.ts";
-import { removePlayerAsGm } from "./removePlayer.ts";
+import { handOverGame, removePlayerAsGm } from "./removePlayer.ts";
 import { replaceInviteCode, unusedInviteCode } from "./inviteCodes.ts";
 import { sweepImages } from "./sweepImages.ts";
 import * as workshop from "./workshop.ts";
@@ -126,6 +126,13 @@ export const removePlayer = onCall(async (req) => {
   const uid = requireUid(req);
   const { inviteCode } = await removePlayerAsGm(db, getStorage().bucket(), uid, String(req.data?.gameId ?? ""), String(req.data?.uid ?? ""));
   return { ok: true, inviteCode };
+});
+
+/** A player leaves the game (removePlayer with their own uid). The GM hands the game to a player. */
+export const handOver = onCall(async (req) => {
+  const uid = requireUid(req);
+  await handOverGame(db, uid, String(req.data?.gameId ?? ""), String(req.data?.uid ?? ""));
+  return { ok: true };
 });
 
 /** Someone deletes their account and data, after typing their email and entering their password again. */
