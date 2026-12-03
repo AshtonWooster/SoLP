@@ -24,7 +24,10 @@ const GM_PREF_ROWS: [keyof Prefs, string, string][] = [
   ["railLabels", "Labels under the GM tools", "Shows each tool's name under its icon on the rail beside the map, instead of only when you hover over it."],
 ];
 
-/** Account settings, from the gear in the top bar: your display name, the app's look, and deleting your account. */
+/**
+ * Account settings, from the gear in the top bar, in one column of boxes: Theme, then Account (display name and
+ * password), then Preferences (every switch), then Data (privacy and deleting your account).
+ */
 export function Account() {
   const { user, setUser } = useAuth();
   const me = user!;
@@ -102,23 +105,7 @@ export function Account() {
           <h1>Settings</h1>
         </header>
 
-        <form className="panel settings-section stack" onSubmit={saveName}>
-          <h2>Display name</h2>
-          <p className="muted small">What GMs and other players see in every game you're in.</p>
-          <div className="row">
-            <input id="display-name" aria-label="Display name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
-            <button disabled={busy || cleanDisplayName(name) === me.displayName}><StableLabel labels={["Save", "Saving…"]} show={busy ? 1 : 0} /></button>
-            {nameMsg && (
-              <span className={nameMsg === "Saved." ? "muted small inline-note" : "error small inline-note"} role="status">
-                {nameMsg}
-              </span>
-            )}
-          </div>
-        </form>
-
-        <ChangePassword email={me.email} />
-
-        <section className="panel settings-section stack">
+        <section className="panel settings-section stack" aria-label="Theme">
           <h2>Theme</h2>
           <p className="muted small">Changes the look of every page on your devices. Other people keep their own.</p>
           <div className="theme-options" role="radiogroup" aria-label="Theme">
@@ -148,19 +135,55 @@ export function Account() {
           )}
         </section>
 
-        <section className="panel settings-section stack">
-          <h2>Motion and feedback</h2>
-          <p className="muted small">Saved on your account, so they follow you onto every device.</p>
-          <div>
-            {PREF_ROWS.map(([key, label, hint]) => (
-              <label key={key} className="toggle-row">
-                <span>
-                  <strong>{label}</strong>
-                  <span className="muted small">{hint}</span>
+        <section className="panel settings-section stack" aria-label="Account">
+          <h2>Account</h2>
+          <form className="account-part stack" onSubmit={saveName}>
+            <h3>Display name</h3>
+            <p className="muted small">What GMs and other players see in every game you're in.</p>
+            <div className="row">
+              <input id="display-name" aria-label="Display name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
+              <button disabled={busy || cleanDisplayName(name) === me.displayName}><StableLabel labels={["Save", "Saving…"]} show={busy ? 1 : 0} /></button>
+              {nameMsg && (
+                <span className={nameMsg === "Saved." ? "muted small inline-note" : "error small inline-note"} role="status">
+                  {nameMsg}
                 </span>
-                <input type="checkbox" role="switch" className="switch" aria-label={label} checked={prefs[key]} onChange={(e) => setPref(key, e.target.checked)} />
-              </label>
-            ))}
+              )}
+            </div>
+          </form>
+          <ChangePassword email={me.email} />
+        </section>
+
+        <section className="panel settings-section stack" aria-label="Preferences">
+          <h2>Preferences</h2>
+          <p className="muted small">Saved on your account, so they follow you onto every device.</p>
+          <div className="account-part stack">
+            <h3>Motion and feedback</h3>
+            <div>
+              {PREF_ROWS.map(([key, label, hint]) => (
+                <label key={key} className="toggle-row">
+                  <span>
+                    <strong>{label}</strong>
+                    <span className="muted small">{hint}</span>
+                  </span>
+                  <input type="checkbox" role="switch" className="switch" aria-label={label} checked={prefs[key]} onChange={(e) => setPref(key, e.target.checked)} />
+                </label>
+              ))}
+            </div>
+          </div>
+          <div className="account-part stack">
+            <h3>GM screen</h3>
+            <p className="muted small">How the screen you run your games from looks.</p>
+            <div>
+              {GM_PREF_ROWS.map(([key, label, hint]) => (
+                <label key={key} className="toggle-row">
+                  <span>
+                    <strong>{label}</strong>
+                    <span className="muted small">{hint}</span>
+                  </span>
+                  <input type="checkbox" role="switch" className="switch" aria-label={label} checked={prefs[key]} onChange={(e) => setPref(key, e.target.checked)} />
+                </label>
+              ))}
+            </div>
           </div>
           {prefsMsg && (
             <p className="error small" role="status">
@@ -169,30 +192,16 @@ export function Account() {
           )}
         </section>
 
-        <section className="panel settings-section stack">
-          <h2>GM screen</h2>
-          <p className="muted small">How the screen you run your games from looks. Saved on your account too.</p>
-          <div>
-            {GM_PREF_ROWS.map(([key, label, hint]) => (
-              <label key={key} className="toggle-row">
-                <span>
-                  <strong>{label}</strong>
-                  <span className="muted small">{hint}</span>
-                </span>
-                <input type="checkbox" role="switch" className="switch" aria-label={label} checked={prefs[key]} onChange={(e) => setPref(key, e.target.checked)} />
-              </label>
-            ))}
+        <section className="panel settings-section stack" aria-label="Data">
+          <h2>Data</h2>
+          <div className="account-part stack">
+            <h3>Privacy</h3>
+            <p className="muted small">
+              To download a copy of your data, see the <Link to="/privacy">Privacy Policy</Link>.
+            </p>
           </div>
+          <DeleteAccountSection me={me} />
         </section>
-
-        <section className="panel settings-section stack">
-          <h2>Privacy</h2>
-          <p className="muted small">
-            To download a copy of your data, see the <Link to="/privacy">Privacy Policy</Link>. To delete your account, use the section below.
-          </p>
-        </section>
-
-        <DeleteAccountSection me={me} />
       </main>
       <Footer />
     </>
@@ -242,8 +251,8 @@ function DeleteAccountSection({ me }: { me: User }) {
   };
   const ready = deleteEmailMatches(typed, me.email) && password !== "" && !busy;
   return (
-    <section className="panel settings-section delete-game" aria-label="Delete account">
-      <h2>Delete account</h2>
+    <div className="account-part account-danger stack" role="group" aria-label="Delete account">
+      <h3>Delete account</h3>
       <p className="muted small">
         Deletes your login and your data: your account settings, your characters and uploaded images in every game, your items and effects still waiting for approval, and every game you
         GM, for all its players. Items and effects a GM already approved stay in their game. This can't be undone.
@@ -317,7 +326,7 @@ function DeleteAccountSection({ me }: { me: User }) {
           </div>
         </form>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -350,8 +359,8 @@ function ChangePassword({ email }: { email: string }) {
     }
   };
   return (
-    <form className="panel settings-section stack" onSubmit={save}>
-      <h2>Password</h2>
+    <form className="account-part stack" onSubmit={save}>
+      <h3>Password</h3>
       <p className="muted small">
         Forgot it? Log out and use <strong>Forgot password?</strong> on the log in page.
       </p>
