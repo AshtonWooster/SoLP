@@ -146,6 +146,16 @@ test("the game's image: only the GM sets or removes it, as a link to an uploaded
   assert.equal(after.data()?.image, undefined);
 });
 
+test("game description: only the GM sets it, a string of up to 500 characters", async () => {
+  const game = (who: string) => doc(as(who), "games", GAME);
+  await assertSucceeds(updateDoc(game("gm"), { description: "A grim city.\n\nFridays." }));
+  await assertSucceeds(updateDoc(game("gm"), { description: "x".repeat(500) }));
+  await assertFails(updateDoc(game("gm"), { description: "x".repeat(501) }));
+  await assertFails(updateDoc(game("gm"), { description: 7 }));
+  await assertFails(updateDoc(game("p1"), { description: "Mine now" }));
+  await assertSucceeds(updateDoc(game("gm"), { description: deleteField() }));
+});
+
 test("account settings: you set your own display name and theme, within limits", async () => {
   const me = doc(as("p1"), "users", "p1");
   await assertSucceeds(setDoc(me, { displayName: "P1", email: "p1@x.test" }));

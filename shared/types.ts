@@ -65,6 +65,8 @@ export interface GameDoc {
   createdAt: number;
   /** The game's image (a download URL), set by the GM in Game settings: shown on the game's page and its box on the front page. */
   image?: string;
+  /** A few lines about the game (shared/newGame.ts), set when it's made or in Game settings, shown on its page. */
+  description?: string;
   /** Set by the GM on the game settings page. */
   settings?: GameSettings;
   /**

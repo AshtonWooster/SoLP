@@ -167,6 +167,28 @@ button:disabled { opacity: 0.6; cursor: default; }
 .new-game-choice:hover { border-color: var(--accent); }
 .new-game-choice > svg.new-game-icon { width: 32px; height: 32px; color: var(--accent); }
 .new-game-back { display: inline-flex; align-items: center; gap: 2px; }
+.overlay-box.wide { width: min(980px, 100%); }
+.new-game-create { display: flex; flex-direction: column; gap: 14px; }
+.new-game-steps { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0 0 10px; list-style: none; border-bottom: 1px solid var(--line); color: var(--muted); font-size: var(--fs-sm); }
+.new-game-steps li { display: inline-flex; align-items: center; gap: 6px; }
+.new-game-steps li.current { color: var(--text); font-weight: 600; }
+.new-game-step-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); font-size: 0.8em; }
+.new-game-steps li.current .new-game-step-n { border-color: var(--accent); background: var(--accent); color: var(--bg); }
+.new-game-steps li.done .new-game-step-n { border-color: var(--accent); color: var(--accent); }
+.new-game-about { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.new-game-about textarea { resize: vertical; min-height: 5.5em; }
+@media (min-width: 760px) {
+  .new-game-about { grid-template-columns: 1fr 1fr; align-items: start; }
+  .new-game-about > .new-game-image { grid-column: 2; grid-row: 1 / span 2; }
+}
+.new-game-settings { display: flex; flex-direction: column; gap: 12px; }
+.new-game-settings > .panel { margin: 0; }
+.new-game-invite { display: flex; flex-direction: column; gap: 12px; }
+.new-game-code { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--accent); border-radius: var(--r-panel); background: var(--accent-soft, transparent); }
+.new-game-code .invite-code { font-size: 1.8rem; letter-spacing: 0.18em; }
+.new-game-link a { word-break: break-all; }
+.new-game-foot { padding-top: 10px; border-top: 1px solid var(--line); }
+.game-description { margin: 0 0 12px; white-space: pre-line; color: var(--muted); max-width: 70ch; }
 .new-game-back svg { width: 16px; height: 16px; }
 .invite-code-input { text-transform: uppercase; letter-spacing: 0.3em; font-family: var(--f-num, inherit); }
 .invite-code-input::placeholder { text-transform: none; letter-spacing: normal; }
