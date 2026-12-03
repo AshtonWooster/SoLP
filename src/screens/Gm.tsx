@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, CalendarDays, Clapperboard, CloudFog, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, ScrollText, Swords, Tent, Users, X, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarDays, Clapperboard, CloudFog, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, ScrollText, Swords, Tent, Undo2, Users, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTakeoverCheck } from "../net/takeover.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
@@ -120,6 +120,21 @@ export function Gm() {
     return () => window.removeEventListener("keydown", onKey);
   }, [placing]);
 
+  // Ctrl+Z (or Cmd+Z) takes back the GM's last table action, unless they're typing in a field.
+  const hostForKeys = host;
+  useEffect(() => {
+    if (!hostForKeys) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "z" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      if (params.get("tab") === "maps") return; // the map editor has its own undo
+      if (hostForKeys.undo()) e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [hostForKeys, params]);
+
   if (game.error) return <TableError error={game.error} gameId={id} />;
   if (game.loading) return <PageLoader />;
   if (!isGm) return <TableError error="Only the GM can open this screen." gameId={id} />;
@@ -191,6 +206,18 @@ export function Gm() {
           Map editor
         </button>
       </nav>
+      {tab === "table" && (
+        <button
+          type="button"
+          className="small undo-btn"
+          disabled={!snapshot.undo}
+          title={snapshot.undo ? `Undo ${snapshot.undo} (Ctrl+Z)` : "Nothing to undo"}
+          aria-label={snapshot.undo ? `Undo ${snapshot.undo}` : "Undo"}
+          onClick={() => host?.undo()}
+        >
+          <Undo2 aria-hidden="true" /> Undo
+        </button>
+      )}
       <a href={`/games/${id}/board`} target="_blank" rel="noreferrer">
         Open board
       </a>

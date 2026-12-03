@@ -2755,3 +2755,5 @@ svg.tool-icon { grid-row: 1 / span 2; width: 1.35rem; height: 1.35rem; margin-to
 .setup-steps li.done .setup-text > :first-child { opacity: 0.65; text-decoration: line-through; text-decoration-thickness: 1px; }
 .setup-text { display: grid; gap: 1px; }
 .setup-text small { font-size: var(--fs-xs, 0.8rem); }
+.undo-btn { display: inline-flex; align-items: center; gap: 4px; }
+.undo-btn svg { width: 15px; height: 15px; }

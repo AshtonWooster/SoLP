@@ -87,3 +87,76 @@ export function setupSteps(game: { players: number; withCharacters: number; sess
     { key: "run", label: "Run the game, and open the board on the big screen", hint: "Keep the GM screen open during play: it hosts the table.", done: seen("run") },
   ];
 }
+
+/**
+ * GM actions undo can't take back cleanly, because they also change things outside the table
+ * (character sheets, players' popups, quest payouts) or bring in outside data.
+ */
+const NOT_UNDOABLE = new Set(["payQuest", "rest", "sendPopup", "clearPopups", "removePopup", "closePopup", "popupBuy", "popupRoll", "setAhn", "importTableParts", "aim", "aimTarget", "clearAim"]);
+
+export function undoable(type: string): boolean {
+  return !NOT_UNDOABLE.has(type);
+}
+
+const UNDO_LABELS: Record<string, string> = {
+  move: "move",
+  turnMove: "move",
+  setResources: "resource change",
+  setEffects: "effect change",
+  removeToken: "removed token",
+  spawnEnemy: "placed character",
+  placeToken: "placed token",
+  addToken: "added token",
+  renameToken: "rename",
+  endTurn: "End turn",
+  step: "combat step",
+  startCombat: "Start combat",
+  endCombat: "End combat",
+  addCombatant: "added combatant",
+  removeCombatant: "removed combatant",
+  reorderCombatant: "turn order change",
+  slot: "slotted Page",
+  drawFog: "fog",
+  fogAll: "fog",
+  switchMap: "map switch",
+  setTokenHidden: "show or hide",
+  setNote: "note",
+  storyRoll: "Story Roll",
+  placeEncounter: "placed encounter",
+  updateMapItem: "map change",
+  removeMapItem: "map change",
+  addMapItem: "map change",
+  setResistances: "Resistance change",
+  setSecret: "shown to players",
+  tickClock: "clock",
+  saveClock: "clock",
+  removeClock: "removed clock",
+};
+
+/** What Undo says it will take back, e.g. "Undo move". */
+export function undoLabel(type: string): string {
+  return UNDO_LABELS[type] ?? "last change";
+}
+
+/** The GM's last few table states, newest last, held in the hosting tab's memory only. */
+export class UndoStack<T> {
+  private items: { label: string; state: T }[] = [];
+  constructor(private max = 10) {}
+  push(label: string, state: T) {
+    this.items.push({ label, state });
+    if (this.items.length > this.max) this.items.shift();
+  }
+  pop(): { label: string; state: T } | undefined {
+    return this.items.pop();
+  }
+  clear() {
+    this.items = [];
+  }
+  /** The label of what Undo would take back now, if anything. */
+  get next(): string | undefined {
+    return this.items[this.items.length - 1]?.label;
+  }
+  get size() {
+    return this.items.length;
+  }
+}
