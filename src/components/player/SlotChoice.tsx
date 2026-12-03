@@ -1,5 +1,5 @@
 import type { Dice, Page } from "../../../shared/character.ts";
-import { guardDice } from "../../../shared/engine.ts";
+import { guardDice, threatDice, unopposedDice } from "../../../shared/engine.ts";
 import { isMassAttack, moveCost, pageRange } from "../../../shared/ruleset.ts";
 import type { TableState } from "../../../shared/types.ts";
 import { DiceIcon, dieRange } from "./DiceIcon.tsx";
@@ -42,8 +42,9 @@ export function ClashPreview({ mine, theirs, theirName }: { mine: Page; theirs: 
 }
 
 /**
- * Asked when slotting a single-target Page: Clash with the target (on which of their Speed Dice,
- * when they have more than one) or attack Unopposed. A die holding a Page shows a clash preview.
+ * Asked when slotting a single-target Page: one list of the target's Speed Dice. Pick a die, then
+ * Clash with its Page or (when it isn't aimed at you) hit it Unopposed. A die holding a Page shows a
+ * clash preview.
  * With the Game setting "Weapon properties": a Page from an Offensive Weapon can resolve the Clash
  * right away, and a Defensive Weapon's Page aimed at a target out of range can only Clash with
  * their Page aimed at an ally within range.
@@ -70,6 +71,9 @@ export function SlotChoice({
   // A Defensive Weapon guarding an ally: past the Page's range, only the dice whose Page is aimed at an ally within it.
   const guarding = !!me && !!target && moveCost(me, target) > pageRange(page);
   const guard = guarding && me ? guardDice(table, me, page, targetId) : [];
+  // Their dice whose Page is aimed at you can only be Clashed; the others can also be hit Unopposed.
+  const threats = me ? threatDice(table, me, targetId) : [];
+  const open = me ? unopposedDice(table, me, targetId) : [];
   const offensive = page.weaponStyle === "offensive";
   const held = (i: number) => c.slots.find((s) => s.ownerId === targetId && s.die === i && c.pages[s.pageId]?.type !== "instant");
   // Mirrors the engine: a free Page on that die clashes; a Mass Attack only if it's aimed at you.
@@ -87,55 +91,61 @@ export function SlotChoice({
     const at = s.targets.map((t) => table.tokens[t.tokenId]?.name).join(", ");
     return `${name}${at ? ` → ${at}` : ""}${s.clashWith ? " (already clashing)" : ""}`;
   };
-  const option = (i: number, label: string) => {
+  /**
+   * One of their Speed Dice, with what you can do against it: a die whose Page is aimed at you can
+   * only be Clashed; a die whose Page is aimed at someone else can be Clashed or hit Unopposed; an
+   * empty die is just attacked.
+   */
+  const dieCard = (i: number, label: string) => {
     const theirs = clashesWith(i);
-    const disabled = guarding && !guard.includes(i);
+    const aimedAtMe = threats.includes(i);
+    const blocked = guarding && !guard.includes(i);
+    const canUnopposed = !guarding && !aimedAtMe && open.includes(i) && !!theirs;
+    const note = blocked
+      ? "Not aimed at an ally within your range"
+      : aimedAtMe
+        ? "Aimed at you: you can only Clash with it"
+        : theirs
+          ? "Not aimed at you: Clash with it, or hit Unopposed"
+          : "";
     return (
-      <>
-        <button type="button" className="die-pick" disabled={disabled} onClick={() => onPick({ targetDie: i })}>
+      <div className={"die-card" + (blocked ? " disabled" : "")}>
+        <div className="die-card-head">
           <strong>{label}</strong>
-          <span className="muted small">{disabled ? `${describe(i)}: not aimed at an ally within your range` : describe(i)}</span>
-          {theirs && <ClashPreview mine={page} theirs={theirs} theirName={target?.name ?? "Their"} />}
-        </button>
-        {offensive && theirs && !isMassAttack(theirs.type) && !disabled && (
-          <button type="button" className="die-pick resolve-now" onClick={() => onPick({ targetDie: i, resolveNow: true })}>
-            <strong>{label}: Clash now</strong>
-            <span className="muted small">Offensive Weapon: resolve this Clash right away instead of waiting for your next turn.</span>
+          <span className="muted small">{describe(i)}</span>
+          {note && <span className="muted small">{note}</span>}
+        </div>
+        {theirs && <ClashPreview mine={page} theirs={theirs} theirName={target?.name ?? "Their"} />}
+        <div className="die-card-actions">
+          <button type="button" disabled={blocked} onClick={() => onPick({ targetDie: i })}>
+            {theirs ? "Clash" : "Attack"}
           </button>
-        )}
-      </>
+          {canUnopposed && (
+            <button type="button" onClick={() => onPick({ targetDie: i, unopposed: true })} title="Hits One-Sided on your turn without a Clash">
+              Unopposed
+            </button>
+          )}
+          {offensive && theirs && !isMassAttack(theirs.type) && !blocked && (
+            <button type="button" className="resolve-now" onClick={() => onPick({ targetDie: i, resolveNow: true })} title="Offensive Weapon: resolve this Clash right away instead of waiting for your next turn">
+              Clash now
+            </button>
+          )}
+        </div>
+      </div>
     );
   };
+  const dice = Math.max(1, count);
   return (
     <Overlay title={`Use ${page.name || "Page"} on ${target?.name ?? "target"}`} onClose={onClose}>
-      <h3 className="slot-choice-head">Clash</h3>
       {guarding && <p className="muted small">Defensive Weapon: {target?.name} is out of range, but you can Clash with their Page aimed at an ally within your range.</p>}
-      {count > 1 ? (
-        <>
-          <p className="muted small">{target?.name} has {count} Speed Dice. Pick the one to slot against.</p>
-          <ul className="plain dice-list">
-            {Array.from({ length: count }, (_, i) => (
-              <li key={i}>{option(i, `Speed Die ${i + 1}`)}</li>
-            ))}
-          </ul>
-        </>
-      ) : count === 1 ? (
-        option(0, "Clash")
-      ) : (
-        <button type="button" className="die-pick" onClick={() => onPick({ targetDie: 0 })}>
-          <strong>Clash</strong>
-          <span className="muted small">Slot against their Speed Die</span>
-        </button>
-      )}
-      {!guarding && (
-        <>
-          <h3 className="slot-choice-head">Unopposed</h3>
-          <button type="button" className="die-pick" onClick={() => onPick({ unopposed: true })}>
-            <strong>Unopposed attack</strong>
-            <span className="muted small">Hits One-Sided on your turn without clashing with their Page.</span>
-          </button>
-        </>
-      )}
+      <p className="muted small">
+        {dice > 1 ? `${target?.name} has ${dice} Speed Dice. Pick the one to target.` : `Target ${target?.name}'s Speed Die.`}
+      </p>
+      <ul className="plain dice-list">
+        {Array.from({ length: dice }, (_, i) => (
+          <li key={i}>{dieCard(i, `Speed Die ${i + 1}`)}</li>
+        ))}
+      </ul>
     </Overlay>
   );
 }

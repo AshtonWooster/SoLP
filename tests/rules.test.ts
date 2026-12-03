@@ -174,7 +174,7 @@ test("account settings: you set your own display name and theme, within limits",
   await assertFails(updateDoc(me, { displayName: "" }));
   await assertFails(updateDoc(me, { displayName: "x".repeat(33) }));
   await assertFails(updateDoc(me, { admin: true }));
-  // Games hidden from the front page: a list of ids, at most 200.
+  // The retired hidden-games list: saved profiles that hold one can still save.
   await assertSucceeds(updateDoc(me, { hiddenGames: ["g1", "g2"] }));
   await assertSucceeds(updateDoc(me, { hiddenGames: [] }));
   await assertFails(updateDoc(me, { hiddenGames: "g1" }));

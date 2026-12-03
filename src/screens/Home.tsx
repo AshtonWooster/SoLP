@@ -2,10 +2,9 @@ import { ChevronRight, Hammer, LibraryBig, LifeBuoy, Plus, type LucideIcon } fro
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
-import { type GameDoc, type GameRole, type UserDoc } from "../../shared/types.ts";
+import { type GameDoc, type GameRole } from "../../shared/types.ts";
 import type { NextSession } from "../../shared/sessions.ts";
-import { useAuth, useDoc } from "../api.ts";
-import { visibleGames } from "../../shared/usability.ts";
+import { useAuth } from "../api.ts";
 import { db, friendlyError } from "../firebase.ts";
 import { TopBar } from "../components/TopBar.tsx";
 import { Footer } from "../components/Footer.tsx";
@@ -57,10 +56,6 @@ function Dashboard({ uid, name }: { uid: string; name: string }) {
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
   const now = useNow();
-  // Games this person hid from their front page (usability 8B): still theirs, behind "Show hidden games".
-  const profile = useDoc<UserDoc>(`users/${uid}`);
-  const [showHidden, setShowHidden] = useState(false);
-  const split = visibleGames(games ?? [], profile.data?.hiddenGames);
 
   // Live list: a game you join or create on another device shows up here right away.
   useEffect(
@@ -112,7 +107,7 @@ function Dashboard({ uid, name }: { uid: string; name: string }) {
             <Skeleton rows={2} kind="card" />
           ) : (
             <ul className="game-grid">
-              {(showHidden ? [...split.shown, ...split.hidden] : split.shown).map((g) => (
+              {(games ?? []).map((g) => (
                 <li key={g.id}>
                   <Link to={`/games/${g.id}`} className={"game-card game-tile" + (g.image ? " has-image" : "")}>
                     {g.image ? <img className="game-card-image" src={g.image} alt="" /> : <span className="game-tile-mark" aria-hidden="true">{g.name.trim().charAt(0)}</span>}
@@ -137,11 +132,6 @@ function Dashboard({ uid, name }: { uid: string; name: string }) {
                 </button>
               </li>
             </ul>
-          )}
-          {split.hidden.length > 0 && (
-            <button type="button" className="link small" onClick={() => setShowHidden((v) => !v)}>
-              {showHidden ? "Hide hidden games" : `Show hidden games (${split.hidden.length})`}
-            </button>
           )}
           {games?.length === 0 && <p className="muted home-empty">You're not in any games yet. Press New Game to create one, or join with the invite code your GM sent you.</p>}
         </section>
