@@ -117,13 +117,19 @@ function RulesShell({ shell, onClose, children }: { shell: "float" | "overlay"; 
 }
 
 /** A button that opens (or closes) the reference; nothing when it's off. */
-export function RulesButton({ className, icon }: { className?: string; icon?: boolean }) {
+export function RulesButton({ className, icon, rail }: { className?: string; icon?: boolean; rail?: boolean }) {
   const rules = useRules();
   if (!rules) return null;
   return (
-    <button type="button" className={(className ?? "") + (rules.isOpen ? " on" : "")} aria-pressed={rules.isOpen} onClick={() => (rules.isOpen ? rules.close() : rules.open())}>
+    <button type="button" className={(className ?? "") + (rules.isOpen ? " on" : "")} aria-pressed={rules.isOpen} aria-label={rail ? "Rules" : undefined} onClick={() => (rules.isOpen ? rules.close() : rules.open())}>
       {icon && <BookOpen aria-hidden="true" />}
-      Rules
+      {rail ? (
+        <span className="rail-tip" aria-hidden="true">
+          Rules
+        </span>
+      ) : (
+        "Rules"
+      )}
     </button>
   );
 }

@@ -1,3 +1,4 @@
+import { ArrowLeftRight, Flame, Library as LibraryIcon, Map as MapIcon, MonitorPlay, Package, Settings, Smartphone, Sparkles, Swords, UserPen, Users } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import type { Character } from "../../shared/character.ts";
 import { characterChecks } from "../../shared/ruleset.ts";
@@ -51,60 +52,86 @@ export function GamePage() {
 
           {isGm ? (
             <>
-              <div className="screen-links">
-                <Link className="big-button" to={`/games/${id}/gm`}>
-                  Run the game
-                  <small>GM controls, for your laptop. Keep it open during play: it hosts the table.</small>
+              <div className="screen-banners">
+                <Link className="big-button banner" to={`/games/${id}/gm`}>
+                  <Swords className="banner-icon" aria-hidden="true" />
+                  <span>
+                    Run the game
+                    <small>GM controls, for your laptop. Keep it open during play: it hosts the table.</small>
+                  </span>
                 </Link>
-                <Link className="big-button secondary" to={`/games/${id}/board`}>
-                  Open the board
-                  <small>Shared map, for the iPad or TV. Log in there as yourself.</small>
+                <Link className="big-button banner secondary" to={`/games/${id}/board`}>
+                  <MonitorPlay className="banner-icon" aria-hidden="true" />
+                  <span>
+                    Open the board
+                    <small>Shared map, for the iPad or TV. Log in there as yourself.</small>
+                  </span>
                 </Link>
+              </div>
+              <div className="screen-links tools">
                 <Link className="big-button secondary" to={`/games/${id}/gm?tab=maps`}>
+                  <MapIcon className="tool-icon" aria-hidden="true" />
                   Map editor
                   <small>Build maps in layers: background, images, tokens, pins and notes. Hide anything from players.</small>
                 </Link>
                 <Link className="big-button secondary" to={`/library/${id}`}>
+                  <LibraryIcon className="tool-icon" aria-hidden="true" />
                   Campaign library
                   <small>Lore, handouts and notes in folders, plus every map, character, item and effect you've made, in one place</small>
                 </Link>
                 <Link className="big-button secondary" to={`/games/${id}/npcs`}>
+                  <Users className="tool-icon" aria-hidden="true" />
                   Character editor
                   <small>Build enemies, allies and other characters to place on the map</small>
                 </Link>
                 <Link className="big-button secondary" to={`/games/${id}/items`}>
+                  <Package className="tool-icon" aria-hidden="true" />
                   Item library
                   <small>Make the items players add to their inventories</small>
                 </Link>
                 <Link className="big-button secondary" to={`/games/${id}/effects`}>
+                  <Sparkles className="tool-icon" aria-hidden="true" />
                   Effect library
                   <small>Automate Status effects like Burn and Poise, and Passives</small>
                 </Link>
                 <Link className="big-button secondary" to={`/games/${id}/vfx`}>
+                  <Flame className="tool-icon" aria-hidden="true" />
                   VFX editor
                   <small>Build glows, flames and other looks, and play them on status effects on the map</small>
                 </Link>
                 <Link className="big-button secondary" to={`/games/${id}/packages`}>
+                  <ArrowLeftRight className="tool-icon" aria-hidden="true" />
                   Export and import
                   <small>Move maps, characters, encounters and more between your games, or share them as a .solp file</small>
                 </Link>
                 <Link className="big-button secondary" to={`/games/${id}/settings`}>
+                  <Settings className="tool-icon" aria-hidden="true" />
                   Game settings
                   <small>Rename the game, set its image, invite players, kick them, and choose what players can edit</small>
                 </Link>
               </div>
             </>
           ) : (
-            <div className="screen-links">
-              <Link className="big-button" to={`/games/${id}/play`}>
-                Open my table view
-                <small>Your character, hand and party, on your phone</small>
+            <>
+            <div className="screen-banners">
+              <Link className="big-button banner" to={`/games/${id}/play`}>
+                <Smartphone className="banner-icon" aria-hidden="true" />
+                <span>
+                  Open my table view
+                  <small>Your character, hand and party, on your phone</small>
+                </span>
               </Link>
-              <Link className="big-button secondary" to={`/games/${id}/board`}>
-                Open the board
-                <small>The shared map, on any screen</small>
+              <Link className="big-button banner secondary" to={`/games/${id}/board`}>
+                <MonitorPlay className="banner-icon" aria-hidden="true" />
+                <span>
+                  Open the board
+                  <small>The shared map, on any screen</small>
+                </span>
               </Link>
+            </div>
+            <div className="screen-links tools">
               <Link className="big-button secondary" to={`/games/${id}/characters/${user!.id}`}>
+                  <UserPen className="tool-icon" aria-hidden="true" />
                 {characters?.[user!.id] ? "My character" : "Create my character"}
                 <small>
                   {characters?.[user!.id]
@@ -114,19 +141,23 @@ export function GamePage() {
               </Link>
               {playersCanReadLibrary(game.data) && (
                 <Link className="big-button secondary" to={`/library/${id}`}>
+                  <LibraryIcon className="tool-icon" aria-hidden="true" />
                   Library
                   <small>Lore, handouts and notes your GM has shared</small>
                 </Link>
               )}
               <Link className="big-button secondary" to={`/games/${id}/items`}>
+                  <Package className="tool-icon" aria-hidden="true" />
                 Item library
                 <small>{playersCanCreateItems(game.data) ? "Your GM lets players make items" : "Make items for your GM to approve"}</small>
               </Link>
               <Link className="big-button secondary" to={`/games/${id}/effects`}>
+                  <Sparkles className="tool-icon" aria-hidden="true" />
                 Effect library
                 <small>{playersCanCreateEffects(game.data) ? "Your GM lets players make effects" : "Make effects for your GM to approve"}</small>
               </Link>
             </div>
+            </>
           )}
           {user && <SessionsPanel gameId={id} game={game.data} uid={user.id} isGm={isGm} />}
         </div>

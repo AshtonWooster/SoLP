@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ChevronDown, Music, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarDays, Clapperboard, CloudFog, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, ScrollText, Swords, Tent, Users, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { RoundCard } from "../motion/RoundCard.tsx";
@@ -140,6 +140,7 @@ export function Gm() {
   const players = playerList(id, game.data!, characters, true);
   // Finished popups stay in the menu's record but don't count as up.
   const popupsUp = table ? upPopups(table).length : 0;
+  const clockCount = (table?.clocks?.length ?? 0) + (table?.timers?.length ?? 0);
   const setTab = (next: "table" | "maps") => {
     setActionError("");
     setParams(next === "maps" ? { tab: "maps" } : {}, { replace: true });
@@ -247,8 +248,9 @@ export function Gm() {
 
       <section className="gm-main">
         {table && (
-          <div className="gm-toolbar">
-            <ToolbarMenu
+          <>
+          <nav className="gm-toolbar" aria-label="Table tools">
+            <ToolbarMenu icon={MapIcon}
               title="Maps"
               label={
                 <>
@@ -273,7 +275,7 @@ export function Gm() {
                 </>
               )}
             </ToolbarMenu>
-            <ToolbarMenu title="Characters" label="Characters">
+            <ToolbarMenu icon={Users} title="Characters" label="Characters">
               {(close) => (
                 <TemplateList
                   gameId={id}
@@ -288,18 +290,46 @@ export function Gm() {
                 />
               )}
             </ToolbarMenu>
-            <ToolbarMenu
+            <ToolbarMenu icon={Clapperboard} title="Scenes" label="Scenes" wide>
+              {() => (
+                <GmScenesMenu
+                  gameId={id}
+                  table={table}
+                  act={act}
+                  templates={templates}
+                  party={players.flatMap((p) => (characters?.[p.uid] ? [{ rank: characters[p.uid].rank }] : []))}
+                />
+              )}
+            </ToolbarMenu>
+            <ToolbarMenu icon={CloudFog} title="Fog of war" label="Fog" badge={fogMode ? <span className="count-badge" aria-label="Fog brush on">on</span> : null}>
+              {() => <FogTools mode={fogMode} setMode={setFogMode} onAll={(hidden) => act({ type: "fogAll", mapId: table.map.id!, hidden })} />}
+            </ToolbarMenu>
+            <span className="rail-sep" aria-hidden="true" />
+            {/* Stays put during combat (greyed out), so the fog tools beside it don't jump. */}
+            <ToolbarMenu icon={Swords}
+              title="Start combat"
+              label={<StableLabel labels={["Start combat", "In combat"]} show={table.combat ? 1 : 0} />}
+              disabled={!!table.combat}
+              disabledTitle="End combat from the combat panel on the right"
+            >
+              {(close) => <CombatStart table={table} act={act} onStarted={close} />}
+            </ToolbarMenu>
+            <ToolbarMenu icon={Tent} title="Rest" label="Rest" disabled={!!table.combat} disabledTitle="Characters can't rest during combat">
+              {(close) => <RestMenu table={table} characters={characters} act={act} onDone={close} />}
+            </ToolbarMenu>
+            <ToolbarMenu icon={Hourglass}
+              title="Clocks and calendar"
+              label="Clocks"
+              badge={clockCount ? <span className="count-badge" aria-label={`${clockCount} clocks and timers`}>{clockCount}</span> : null}
+              wide
+            >
+              {() => <GmClocksMenu table={table} act={act} calendarShown={playersCanSeeCalendar(game.data)} settingsHref={`/games/${id}/settings`} />}
+            </ToolbarMenu>
+            <span className="rail-sep" aria-hidden="true" />
+            <ToolbarMenu icon={Maximize}
               title="Popups for players"
-              label={
-                <>
-                  Popups
-                  {popupsUp ? (
-                    <span className="count-badge" aria-label={`${popupsUp} up`}>
-                      {popupsUp}
-                    </span>
-                  ) : null}
-                </>
-              }
+              label="Popups"
+              badge={popupsUp ? <span className="count-badge" aria-label={`${popupsUp} up`}>{popupsUp}</span> : null}
               wide
             >
               {() => (
@@ -314,84 +344,20 @@ export function Gm() {
                 />
               )}
             </ToolbarMenu>
-            <RulesButton />
-            <ToolbarMenu title="Quests" label="Quests" wide>
-              {() => <GmQuestsMenu gameId={id} act={act} />}
-            </ToolbarMenu>
-            <ToolbarMenu
-              title="Clocks and calendar"
-              label={
-                <>
-                  Clocks
-                  {(table.clocks?.length ?? 0) + (table.timers?.length ?? 0) ? (
-                    <span className="count-badge" aria-label={`${(table.clocks?.length ?? 0) + (table.timers?.length ?? 0)} clocks and timers`}>
-                      {(table.clocks?.length ?? 0) + (table.timers?.length ?? 0)}
-                    </span>
-                  ) : null}
-                </>
-              }
-              wide
-            >
-              {() => <GmClocksMenu table={table} act={act} calendarShown={playersCanSeeCalendar(game.data)} settingsHref={`/games/${id}/settings`} />}
-            </ToolbarMenu>
-            <ToolbarMenu title="Scenes" label="Scenes" wide>
-              {() => (
-                <GmScenesMenu
-                  gameId={id}
-                  table={table}
-                  act={act}
-                  templates={templates}
-                  party={players.flatMap((p) => (characters?.[p.uid] ? [{ rank: characters[p.uid].rank }] : []))}
-                />
-              )}
-            </ToolbarMenu>
-            <ToolbarMenu
-              title="Music and soundboard"
-              label={
-                <>
-                  Sound{table.sound?.music || table.sound?.ambience ? <span className="count-badge" aria-label="Playing"><Music aria-hidden="true" /></span> : null}
-                </>
-              }
-              wide
-            >
-              {() => (
-                <GmSoundMenu
-                  gameId={id}
-                  table={table}
-                  act={act}
-                  phonesOn={playersCanHearMusic(game.data)}
-                  settingsHref={`/games/${id}/settings`}
-                  here={{ on: hearHere, set: setHear }}
-                />
-              )}
-            </ToolbarMenu>
-            <ToolbarMenu
+            <ToolbarMenu icon={Mail}
               title="Messages"
-              label={
-                <>
-                  Messages
-                  {unread > 0 && (
-                    <span className="count-badge" aria-label={`${unread} unread`}>
-                      {unread}
-                    </span>
-                  )}
-                </>
-              }
+              label="Messages"
+              badge={unread > 0 ? <span className="count-badge" aria-label={`${unread} unread`}>{unread}</span> : null}
               wide
             >
               {() => <GmMessagesMenu gameId={id} game={game.data!} uid={user!.id} threads={threads} />}
             </ToolbarMenu>
-            <ToolbarMenu title="End the session" label="Session" wide>
-              {() => (
-                <GmSessionMenu
-                  gameId={id}
-                  game={game.data!}
-                  soFar={() => host?.sessionSoFar() ?? { lines: table.log, attended: [], popups: table.popups ?? [] }}
-                  onEnded={() => host?.startNextSession()}
-                />
-              )}
+            <span className="rail-sep" aria-hidden="true" />
+            <RulesButton className="rail-btn" icon rail />
+            <ToolbarMenu icon={ScrollText} title="Quests" label="Quests" wide>
+              {() => <GmQuestsMenu gameId={id} act={act} />}
             </ToolbarMenu>
-            <ToolbarMenu title="Campaign library" label="Library" wide>
+            <ToolbarMenu icon={LibraryIcon} title="Campaign library" label="Library" wide>
               {(close) => (
                 <GmLibraryMenu
                   gameId={id}
@@ -414,29 +380,46 @@ export function Gm() {
                 />
               )}
             </ToolbarMenu>
-            {/* Stays put during combat (greyed out), so the fog tools beside it don't jump. */}
-            <ToolbarMenu
-              title="Start combat"
-              label={<StableLabel labels={["Start combat", "In combat"]} show={table.combat ? 1 : 0} />}
-              disabled={!!table.combat}
-              disabledTitle="End combat from the combat panel on the right"
+            <span className="rail-sep" aria-hidden="true" />
+            <ToolbarMenu icon={Music}
+              title="Music and soundboard"
+              label="Sound"
+              badge={table.sound?.music || table.sound?.ambience ? <span className="count-badge" aria-label="Playing"><Music aria-hidden="true" /></span> : null}
+              wide
             >
-              {(close) => <CombatStart table={table} act={act} onStarted={close} />}
+              {() => (
+                <GmSoundMenu
+                  gameId={id}
+                  table={table}
+                  act={act}
+                  phonesOn={playersCanHearMusic(game.data)}
+                  settingsHref={`/games/${id}/settings`}
+                  here={{ on: hearHere, set: setHear }}
+                />
+              )}
             </ToolbarMenu>
-            <ToolbarMenu title="Rest" label="Rest" disabled={!!table.combat} disabledTitle="Characters can't rest during combat">
-              {(close) => <RestMenu table={table} characters={characters} act={act} onDone={close} />}
+            <span className="rail-sep" aria-hidden="true" />
+            <ToolbarMenu icon={CalendarDays} title="End the session" label="Session" wide>
+              {() => (
+                <GmSessionMenu
+                  gameId={id}
+                  game={game.data!}
+                  soFar={() => host?.sessionSoFar() ?? { lines: table.log, attended: [], popups: table.popups ?? [] }}
+                  onEnded={() => host?.startNextSession()}
+                />
+              )}
             </ToolbarMenu>
-            <FogTools mode={fogMode} setMode={setFogMode} onAll={(hidden) => act({ type: "fogAll", mapId: table.map.id!, hidden })} />
-            <span className="muted small gm-hint">
-              {fogMode
-                ? `Drag across the map to ${fogMode} an area. Esc to stop.`
-                : layer === "assets"
-                  ? "Drag an asset to move it. Hold Alt to flip snapping."
-                  : layer === "pins"
-                    ? "Drag a pin to move it, or click it to read its note."
-                    : "Click a token to see it; with it open, click a tile to move it."}
-            </span>
-          </div>
+          </nav>
+          <span className="muted small gm-hint">
+            {fogMode
+              ? `Drag across the map to ${fogMode} an area. Esc to stop.`
+              : layer === "assets"
+                ? "Drag an asset to move it. Hold Alt to flip snapping."
+                : layer === "pins"
+                  ? "Drag a pin to move it, or click it to read its note."
+                  : "Click a token to see it; with it open, click a tile to move it."}
+          </span>
+          </>
         )}
         <div className={"gm-map-area" + (placing ? " placing" : "")} style={table ? ({ "--map-ratio": `${table.map.width / table.map.height}` } as React.CSSProperties) : undefined}>
           {table && (
@@ -537,17 +520,23 @@ export function Gm() {
   );
 }
 
-/** A button above the map that opens a dropdown; clicking outside closes it. */
+/** A button on the rail beside the map that opens a dropdown; clicking outside closes it. */
 function ToolbarMenu({
+  icon: Icon,
   title,
   label,
+  badge,
   wide,
   disabled,
   disabledTitle,
   children,
 }: {
+  /** Its icon on the rail beside the map; the label shows beside it on hover. */
+  icon: LucideIcon;
   title: string;
   label: React.ReactNode;
+  /** A count or mark on the button's corner (popups up, unread messages). */
+  badge?: React.ReactNode;
   wide?: boolean;
   disabled?: boolean;
   disabledTitle?: string;
@@ -569,8 +558,12 @@ function ToolbarMenu({
   }, [open]);
   return (
     <div className="toolbar-menu" ref={ref}>
-      <button className={open ? "on" : ""} aria-expanded={open} disabled={disabled} title={disabled ? disabledTitle : undefined} onClick={() => setOpen((o) => !o)}>
-        {label} <ChevronDown aria-hidden="true" />
+      <button className={"rail-btn" + (open ? " on" : "")} aria-expanded={open} aria-label={title} disabled={disabled} title={disabled ? disabledTitle : undefined} onClick={() => setOpen((o) => !o)}>
+        <Icon aria-hidden="true" />
+        <span className="rail-tip" aria-hidden="true">
+          {label}
+        </span>
+        {badge}
       </button>
       {open && !disabled && (
         <div className={"toolbar-dropdown" + (wide ? " wide" : "")} role="dialog" aria-label={title} ref={drag.ref} style={drag.style}>
