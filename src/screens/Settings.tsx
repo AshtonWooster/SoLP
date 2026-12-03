@@ -36,14 +36,15 @@ import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { ImageUpload } from "../components/ImageUpload.tsx";
 import { TopBar } from "../components/TopBar.tsx";
-import { db, deleteGameFn, friendlyError, handOverFn, newInviteCodeFn, removePlayerFn } from "../firebase.ts";
+import { db, deleteGameFn, friendlyError, handOverFn, newInviteCodeFn, removePlayerFn, setRoleFn } from "../firebase.ts";
+import { coGms, isGameGm } from "../../shared/gms.ts";
 import { toast } from "../components/feedback/toastStore.ts";
 import { StableLabel } from "../components/StableLabel.tsx";
 import { setScheduleShown } from "../components/sessions/Sessions.tsx";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 
 /** One player: their character at a glance, a link to the sheet, and Kick. */
-function PlayerCard({ gameId, uid, displayName, character, formulas, weaponProperties, onKick, onHandOver }: { gameId: string; uid: string; displayName: string; character?: Character; formulas: StatFormulas; weaponProperties: boolean; onKick: () => void; onHandOver: () => void }) {
+function PlayerCard({ gameId, uid, displayName, character, formulas, weaponProperties, onKick, owner }: { gameId: string; uid: string; displayName: string; character?: Character; formulas: StatFormulas; weaponProperties: boolean; onKick: () => void; owner?: { onCoGm: () => void; onHandOver: () => void } }) {
   const c = character ? { ...blankCharacter(uid, displayName), ...character } : undefined;
   const todo = c ? characterChecks(c, { weaponProperties }).filter((ch) => !ch.ok).length : 0;
   const waiting = pendingCount(c);
@@ -68,9 +69,16 @@ function PlayerCard({ gameId, uid, displayName, character, formulas, weaponPrope
             Open sheet
           </Link>
         )}
-        <ConfirmButton confirmLabel="Hand over?" confirmHint={`${displayName} becomes the GM. You stay on as a player.`} ms={4000} aria-label={`Make ${displayName} the GM`} onConfirm={onHandOver}>
-          Make GM
-        </ConfirmButton>
+        {owner && (
+          <>
+            <ConfirmButton confirmLabel="Make GM?" confirmHint={`${displayName} runs the game with you. You stay the owner.`} ms={4000} aria-label={`Make ${displayName} a co-GM`} onConfirm={owner.onCoGm}>
+              Make co-GM
+            </ConfirmButton>
+            <ConfirmButton confirmLabel="Hand over?" confirmHint={`${displayName} becomes the owner. You stay on as a player.`} ms={4000} aria-label={`Hand the game to ${displayName}`} onConfirm={owner.onHandOver}>
+              Hand over
+            </ConfirmButton>
+          </>
+        )}
         <ConfirmButton className="danger" confirmLabel="Kick?" confirmHint={`Removes ${displayName} and deletes their sheet`} ms={3000} aria-label={`Kick ${displayName}`} onConfirm={onKick}>
           Kick
         </ConfirmButton>
@@ -431,7 +439,7 @@ function DeleteGameSection({ gameId, name }: { gameId: string; name: string }) {
   );
 }
 
-type Area = "invite" | "players" | "formulas" | "players-tab" | "rules-tab";
+type Area = "invite" | "players" | "gms" | "formulas" | "players-tab" | "rules-tab";
 
 /** A group of switches, folded to its title and a count until the GM opens it. */
 function SwitchGroupSection({ game, group, onSet }: { game: GameDoc; group: SwitchGroup; onSet: (key: SwitchKey, on: boolean) => void }) {
@@ -485,7 +493,8 @@ export function Settings() {
   const [params, setParams] = useSearchParams();
   const tab = settingsTabOf(params.get("tab"));
   const game = useDoc<GameDoc>(`games/${id}`);
-  const isGm = !!user && game.data?.gmId === user.id;
+  const isGm = isGameGm(game.data, user?.id);
+  const isOwner = !!user && game.data?.gmId === user.id;
   const meta = useDoc<GmMeta>(isGm ? `games/${id}/gm/meta` : null);
   const characters = useCollection<Character>(isGm && tab === "game" ? `games/${id}/characters` : null);
   const navigate = useNavigate();
@@ -526,12 +535,22 @@ export function Settings() {
   const handOver = async (uid: string, name: string) => {
     try {
       await handOverFn({ gameId: id, uid });
-      toast(`${name} is now the GM. You're a player in this game.`, "ok");
+      toast(`${name} now owns the game. You're a player in it.`, "ok");
       navigate(`/games/${id}`);
     } catch (err) {
       setMessage({ at: "players", text: friendlyError(err) });
     }
   };
+  // Co-GMs (shared/gms.ts): the owner appoints and removes them.
+  const setRole = async (uid: string, name: string, role: "gm" | "player") => {
+    try {
+      await setRoleFn({ gameId: id, uid, role });
+      setMessage({ at: "gms", text: role === "gm" ? `${name} is now a GM of this game.` : `${name} is a player again.` });
+    } catch (err) {
+      setMessage({ at: role === "gm" ? "players" : "gms", text: friendlyError(err) });
+    }
+  };
+  const gms = coGms(g);
   const newCode = async () => {
     try {
       const { data } = await newInviteCodeFn({ gameId: id });
@@ -613,14 +632,50 @@ export function Settings() {
                 ) : (
                   <ul className="plain settings-players">
                     {players.map(([uid, m]) => (
-                      <PlayerCard key={uid} gameId={id} uid={uid} displayName={m.displayName} character={characters?.[uid]} formulas={gameStatFormulas(g)} weaponProperties={weaponPropertiesOn(g)} onKick={() => kick(uid, m.displayName)} onHandOver={() => handOver(uid, m.displayName)} />
+                      <PlayerCard key={uid} gameId={id} uid={uid} displayName={m.displayName} character={characters?.[uid]} formulas={gameStatFormulas(g)} weaponProperties={weaponPropertiesOn(g)} onKick={() => kick(uid, m.displayName)} owner={isOwner ? { onCoGm: () => setRole(uid, m.displayName, "gm"), onHandOver: () => handOver(uid, m.displayName) } : undefined} />
                     ))}
                   </ul>
                 )}
                 <p className="muted small">
-                  <strong>Make GM</strong> hands the game to that player; you stay in it as a player. Kicking removes a player from the game and disconnects them from the table. Their character sheet, the items and effects they made, and the images they uploaded are deleted for good. The invite code changes too, so the old one can't bring them back.
+                  {isOwner && (
+                    <>
+                      <strong>Make co-GM</strong> lets that player run the game with you. <strong>Hand over</strong> makes them the owner; you stay in it as a player.{" "}
+                    </>
+                  )}
+                  Kicking removes a player from the game and disconnects them from the table. Their character sheet, the items and effects they made, and the images they uploaded are deleted for good. The invite code changes too, so the old one can't bring them back.
                 </p>
                 {note("players")}
+              </section>
+
+              <section className="panel settings-section settings-wide" aria-label="GMs">
+                <h2>GMs ({gms.length + 1})</h2>
+                <ul className="plain settings-gms">
+                  <li className="settings-gm row wrap">
+                    <strong>{g.members[g.gmId]?.displayName ?? "The owner"}</strong>
+                    <span className="muted small">Owner{isOwner ? " (you)" : ""}</span>
+                  </li>
+                  {gms.map(([uid, name]) => (
+                    <li key={uid} className="settings-gm row wrap">
+                      <strong>{name}</strong>
+                      <span className="muted small">Co-GM{uid === user!.id ? " (you)" : ""}</span>
+                      {isOwner && (
+                        <span className="row wrap settings-player-actions">
+                          <ConfirmButton confirmLabel="Make player?" confirmHint={`${name} stops being a GM and plays instead.`} ms={4000} aria-label={`Make ${name} a player`} onConfirm={() => setRole(uid, name, "player")}>
+                            Make player
+                          </ConfirmButton>
+                          <ConfirmButton confirmLabel="Hand over?" confirmHint={`${name} becomes the owner. You stay on as a player.`} ms={4000} aria-label={`Hand the game to ${name}`} onConfirm={() => handOver(uid, name)}>
+                            Hand over
+                          </ConfirmButton>
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <p className="muted small">
+                  Every GM can run the table, open the GM screen on as many screens as they like, and edit the game's maps, characters, library and settings. Everything a GM makes stays with the game. Only the owner can
+                  choose GMs, hand the game over or delete it.
+                </p>
+                {note("gms")}
               </section>
             </>
           )}
@@ -658,7 +713,7 @@ export function Settings() {
           {tab === "danger" && (
             <>
               <ClearLogSection gameId={id} />
-              <DeleteGameSection gameId={id} name={g.name} />
+              {isOwner ? <DeleteGameSection gameId={id} name={g.name} /> : <p className="muted panel settings-section">Only the game's owner can delete it.</p>}
             </>
           )}
         </div>

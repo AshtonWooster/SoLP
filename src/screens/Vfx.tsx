@@ -43,6 +43,7 @@ import { useVfxLibrary } from "../components/vfx/useVfx.ts";
 import { gainMs, motionStyle, VfxView } from "../components/vfx/VfxView.tsx";
 import { db, friendlyError } from "../firebase.ts";
 import { PageLoader } from "../components/feedback/Loader.tsx";
+import { isGameGm } from "../../shared/gms.ts";
 
 const SAVE_DELAY_MS = 500;
 const layerLabel = (t: VfxLayerType) => LAYER_TYPES.find((x) => x.value === t)!.label;
@@ -365,7 +366,7 @@ export function Vfx() {
   const { id = "" } = useParams();
   const { user } = useAuth();
   const game = useDoc<GameDoc>(`games/${id}`);
-  const isGm = !!user && game.data?.gmId === user.id;
+  const isGm = isGameGm(game.data, user?.id);
   const own = useVfxLibrary(isGm ? id : null);
   const effectLibrary = useEffectLibrary(isGm ? id : null);
   const statuses = useMemo(() => entriesOf(effectLibrary, "status"), [effectLibrary]);

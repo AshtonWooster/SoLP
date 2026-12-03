@@ -7,6 +7,8 @@ import type { Firestore } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import type { GameDoc } from "../../shared/types.ts";
 import { handedOver } from "../../shared/usability.ts";
+import { isGameGm, withRole } from "../../shared/gms.ts";
+import type { GameRole } from "../../shared/types.ts";
 import type { GameFiles } from "./deleteGame.ts";
 import { replaceInviteCode } from "./inviteCodes.ts";
 
@@ -21,7 +23,9 @@ export async function removePlayerAsGm(db: Firestore, files: GameFiles | undefin
   if (!game) throw new HttpsError("not-found", "No such game.");
   if (playerUid === game.gmId) throw new HttpsError("invalid-argument", game.gmId === gmUid ? "Hand the game to a player before you leave it." : "The GM can't be removed.");
   const leaving = gmUid === playerUid && !!game.members[playerUid];
-  if (game.gmId !== gmUid && !leaving) throw new HttpsError("permission-denied", "Only the GM can remove players.");
+  if (!isGameGm(game, gmUid) && !leaving) throw new HttpsError("permission-denied", "Only the GM can remove players.");
+  // Co-GMs remove players; only the owner removes another GM.
+  if (!leaving && game.gmId !== gmUid && isGameGm(game, playerUid)) throw new HttpsError("permission-denied", "Only the game's owner can remove a GM.");
   await removePlayerData(db, files, gameId, playerUid, { keepApproved: leaving });
   if (leaving) return {};
   const inviteCode = await db.runTransaction((tx) => replaceInviteCode(db, gameId, tx));
@@ -62,8 +66,11 @@ export async function removePlayerData(db: Firestore, files: GameFiles | undefin
 }
 
 /**
- * The GM hands the game to one of its players (usability 8B): they become the GM, and the old GM
- * stays on as a player. Nothing else moves; every GM-only document is checked against gmId.
+ * The owner hands the game to a player or co-GM (usability 8B): they become its owner, and the old
+ * owner stays on as a player. Everything the GMs made stays with the game: GM documents and files are
+ * checked against the GM role, not who made them, so the new owner sees and edits all of it. The
+ * library entries the old owner wrote stop being theirs (releaseAuthorship), so as a player they
+ * can't change them through shared party notes.
  */
 export async function handOverGame(db: Firestore, gmUid: string, gameId: string, toUid: string): Promise<void> {
   if (!gameId || gameId.includes("/") || !toUid || toUid.includes("/")) throw new HttpsError("invalid-argument", "No such player.");
@@ -76,4 +83,38 @@ export async function handOverGame(db: Firestore, gmUid: string, gameId: string,
     if (!next) throw new HttpsError("invalid-argument", "Pick a player in this game.");
     tx.update(ref, next);
   });
+  await releaseAuthorship(db, gameId, gmUid);
+}
+
+/**
+ * Co-GMs (shared/gms.ts): the owner makes a player a GM, or a co-GM a player again; a co-GM can step
+ * down to player. A GM who becomes a player no longer owns the library entries they wrote as GM.
+ */
+export async function setGameRole(db: Firestore, byUid: string, gameId: string, uid: string, role: GameRole): Promise<void> {
+  if (!gameId || gameId.includes("/") || !uid || uid.includes("/")) throw new HttpsError("invalid-argument", "No such player.");
+  const ref = db.doc(`games/${gameId}`);
+  const demoted = await db.runTransaction(async (tx) => {
+    const game = (await tx.get(ref)).data() as GameDoc | undefined;
+    if (!game || !game.memberIds.includes(byUid)) throw new HttpsError("not-found", "No such game.");
+    const next = withRole(game, byUid, uid, role);
+    if ("error" in next) throw new HttpsError("permission-denied", next.error);
+    const was = game.members[uid].role;
+    if (was === role) return false;
+    tx.update(ref, { members: next.members });
+    return was === "gm";
+  });
+  if (demoted) await releaseAuthorship(db, gameId, uid);
+}
+
+/**
+ * Library entries someone wrote while a GM stay with the game: their name comes off them, so as a
+ * player (party notes) they can't change their card or delete them. A query and a write per entry,
+ * only when a GM becomes a player.
+ */
+async function releaseAuthorship(db: Firestore, gameId: string, uid: string): Promise<void> {
+  const mine = await db.collection(`games/${gameId}/library`).where("createdBy", "==", uid).get();
+  if (mine.empty) return;
+  const writer = db.bulkWriter();
+  for (const d of mine.docs) void writer.update(d.ref, { createdBy: "" });
+  await writer.close();
 }

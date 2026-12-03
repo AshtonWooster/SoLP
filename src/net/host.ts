@@ -122,9 +122,13 @@ export class Host {
     this.game = game;
     // The GM showed or hid the calendar: players' screens follow now.
     if (calendarWas !== playersCanSeeCalendar(game) || difficultyWas !== playersCanSeeDifficulty(game) || musicWas !== playersCanHearMusic(game)) this.publish();
-    // Hang up on anyone the GM removed from the game.
+    // Hang up on anyone the GM removed from the game, or whose role changed (a co-GM appointed or stepping down).
     for (const peer of this.peers) {
-      if (!game.members[peer.actor.uid]) this.refuse(peer, "The GM removed you from this game.");
+      const member = game.members[peer.actor.uid];
+      if (!member) this.refuse(peer, "The GM removed you from this game.");
+      else if (member.role !== peer.actor.role) {
+        this.refuse(peer, member.role === "gm" ? "You're now a GM of this game. Reload to open the GM screen." : "You're no longer a GM of this game. Reload to play.");
+      }
     }
     // The GM may have changed the stat formulas: seated players' max Resources follow.
     this.syncSeatedPlayers();
@@ -238,24 +242,22 @@ export class Host {
 
   /** Applies an action made on the GM screen itself. Throws ActionError if not allowed. */
   act(action: TableAction) {
-    // Undo (usability 7A): the table as it was before each GM action, last 10, in this tab only.
-    const before = this.table && undoable(action?.type) ? { table: structuredClone(this.table), notes: this.notes } : undefined;
-    if (this.apply(action, this.me) && before) {
-      this.undos.push(undoLabel(action.type), before);
-      this.update({ undo: this.undos.next });
-    }
+    this.apply(action, this.me);
   }
 
-  /** Takes back the GM's last table action. False when there's nothing to undo. */
+  /**
+   * Takes back the last GM action, made on this screen or on a GM screen that joined the table.
+   * False when there's nothing to undo.
+   */
   undo(): boolean {
     const last = this.undos.pop();
     if (!last || this.stopped) return false;
     this.table = last.state.table;
     this.notes = last.state.notes;
     this.table.log = [...(this.table.log ?? []), `GM undid the last ${last.label}.`];
+    this.update({ undo: this.undos.next });
     this.changed();
     this.publish();
-    this.update({ undo: this.undos.next });
     return true;
   }
 
@@ -377,7 +379,10 @@ export class Host {
         return;
       }
       if (msg.t === "hello") this.onHello(peer, msg.view);
-      else if (msg.t === "act" && peer.view && msg.action?.type === "rollTable" && peer.actor.role !== "gm") {
+      else if (msg.t === "undo" && peer.view === "gm") {
+        // A GM screen that joined the table (multiple GM tabs): the shared undo.
+        this.send(peer, this.undo() ? { t: "ack", id: msg.id } : { t: "ack", id: msg.id, error: "Nothing to undo." });
+      } else if (msg.t === "act" && peer.view && msg.action?.type === "rollTable" && peer.actor.role !== "gm") {
         // A player's roll on a shared random table: the host reads the table and rolls for them.
         this.rollForPlayer(peer.actor, String(msg.action.entryId ?? "")).then(
           () => this.send(peer, { t: "ack", id: msg.id }),
@@ -398,6 +403,9 @@ export class Host {
   private onHello(peer: Peer, view: View) {
     if (view === "play" && peer.actor.role === "gm") {
       return this.refuse(peer, "You're the GM of this game. Use the GM screen.");
+    }
+    if (view === "gm" && peer.actor.role !== "gm") {
+      return this.refuse(peer, "Only the game's GMs can open the GM screen.");
     }
     peer.view = view;
     if (peer.actor.role === "player") this.seen.add(peer.actor.uid);
@@ -572,6 +580,10 @@ export class Host {
 
   private apply(action: TableAction, actor: Actor): boolean {
     if (!this.table) throw new ActionError("The table is still loading.");
+    // Undo (usability 7A): the table as it was before each GM action, last 10, in this tab's memory
+    // only. Any GM screen's action goes on it, from this one or one that joined the table.
+    const gmSide = actor.role === "gm";
+    const before = gmSide && undoable(action?.type) ? { table: structuredClone(this.table), notes: this.notes } : undefined;
     let changed: boolean;
     if (action?.type === "setNote") {
       applyAction(this.table, action, actor, this.ctx); // permission check only
@@ -581,8 +593,11 @@ export class Host {
       changed = applyAction(this.table, action, actor, this.ctx);
     }
     if (changed) {
-      // Someone else changed the table: undoing to before it would take their action back too.
-      if (actor !== this.me && this.undos.size) {
+      if (before) {
+        this.undos.push(undoLabel(action.type), before);
+        this.update({ undo: this.undos.next });
+      } else if (!gmSide && this.undos.size) {
+        // A player changed the table: undoing to before it would take their action back too.
         this.undos.clear();
         this.update({ undo: undefined });
       }
@@ -629,6 +644,7 @@ export class Host {
         // A phone gets only the GM's popups meant for its player.
         popups: peer.view === "play" && !gm ? popupsFor(this.table, peer.actor.uid) : undefined,
         now,
+        undo: peer.view === "gm" ? this.undos.next : undefined,
       });
     }
     // Hand the GM screen a fresh copy so React sees the change.

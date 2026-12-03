@@ -27,6 +27,7 @@ import { useAuth } from "../api.ts";
 import { TopBar } from "../components/TopBar.tsx";
 import { addToGameFn, auth, commentOnListingFn, db, deleteCommentFn, friendlyError, moderateFn, rateListingFn, reportListingFn, updateListingFn } from "../firebase.ts";
 import { PageLoader, InlineLoader, Skeleton } from "../components/feedback/Loader.tsx";
+import { isGameGm } from "../../shared/gms.ts";
 
 type Row = Listing & { id: string };
 const rows = (snap: { docs: { id: string; data(): unknown }[] }): Row[] => snap.docs.map((d) => ({ ...(d.data() as Listing), id: d.id }));
@@ -373,7 +374,7 @@ function AddToGame({ listing, uid }: { listing: Row; uid: string }) {
   useEffect(() => {
     getDocs(query(collection(db, "games"), where("memberIds", "array-contains", uid))).then(
       async (snap) => {
-        const all = snap.docs.map((d) => ({ id: d.id, name: (d.data() as GameDoc).name, gm: (d.data() as GameDoc).gmId === uid, game: d.data() as GameDoc }));
+        const all = snap.docs.map((d) => ({ id: d.id, name: (d.data() as GameDoc).name, gm: isGameGm(d.data() as GameDoc, uid), game: d.data() as GameDoc }));
         // A player adds a character for themselves where the GM allows it; the GM adds anything.
         const can = all.filter((g) => g.gm || (character && playersCanAddWorkshopCharacters(g.game)));
         setGames(can);
@@ -390,7 +391,7 @@ function AddToGame({ listing, uid }: { listing: Row; uid: string }) {
     );
   }, [uid, character, listing.id]);
   const game = games?.find((g) => g.id === gameId);
-  const players = game ? Object.entries(game.game.members).filter(([id, m]) => m.role === "player" && id !== game.game.gmId) : [];
+  const players = game ? Object.entries(game.game.members).filter(([id, m]) => m.role === "player" && !isGameGm(game.game, id)) : [];
   const target = character ? (game?.gm ? forUid : uid) : "";
   useEffect(() => {
     setLook(null);

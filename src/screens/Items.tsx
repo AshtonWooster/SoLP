@@ -10,6 +10,7 @@ import { EffectLibraryContext, useLibraryValue } from "../components/effects/lib
 import { TopBar } from "../components/TopBar.tsx";
 import { db, friendlyError } from "../firebase.ts";
 import { PageLoader } from "../components/feedback/Loader.tsx";
+import { isGameGm } from "../../shared/gms.ts";
 
 const SAVE_DELAY_MS = 500;
 /** The file format for sharing an item library between games. */
@@ -98,7 +99,7 @@ export function Items() {
   const { id = "" } = useParams();
   const { user } = useAuth();
   const game = useDoc<GameDoc>(`games/${id}`);
-  const isGm = !!user && game.data?.gmId === user.id;
+  const isGm = isGameGm(game.data, user?.id);
   // Players make items too: straight into use when the GM lets them (game settings), otherwise for the GM to approve.
   const canOpen = isGm || (!!user && !!game.data?.members[user.id]);
   const needsApproval = !isGm && !playersCanCreateItems(game.data);
@@ -116,7 +117,7 @@ export function Items() {
   useEffect(() => {
     if (!user) return;
     getDocs(query(collection(db, "games"), where("memberIds", "array-contains", user.id)))
-      .then((snap) => setOtherGames(snap.docs.filter((d) => d.id !== id && (d.data() as GameDoc).gmId === user.id).map((d) => ({ id: d.id, name: (d.data() as GameDoc).name }))))
+      .then((snap) => setOtherGames(snap.docs.filter((d) => d.id !== id && isGameGm(d.data() as GameDoc, user.id)).map((d) => ({ id: d.id, name: (d.data() as GameDoc).name }))))
       .catch(() => setOtherGames([]));
   }, [user, id]);
 

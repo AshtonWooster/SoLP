@@ -12,6 +12,7 @@ import { TopBar } from "../components/TopBar.tsx";
 import { PublishForm } from "../components/workshop/PublishForm.tsx";
 import { db, friendlyError } from "../firebase.ts";
 import { PageLoader } from "../components/feedback/Loader.tsx";
+import { isGameGm } from "../../shared/gms.ts";
 
 export function PublishCharacter() {
   const { id = "" } = useParams();
@@ -20,7 +21,7 @@ export function PublishCharacter() {
   const game = useDoc<GameDoc>(`games/${id}`);
   const [pkg, setPkg] = useState<SolpPackage | null>(null);
   const [error, setError] = useState("");
-  const allowed = !!user && !!game.data && (game.data.gmId === user.id || playersCanPublishCharacter(game.data));
+  const allowed = !!user && !!game.data && (isGameGm(game.data, user.id) || playersCanPublishCharacter(game.data));
   useEffect(() => {
     if (!user || !allowed) return;
     (async () => {

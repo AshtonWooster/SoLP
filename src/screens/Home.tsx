@@ -13,6 +13,7 @@ import { StableLabel } from "../components/StableLabel.tsx";
 import { NextSessionLine, useGmSchedule, useNow } from "../components/sessions/Sessions.tsx";
 import { PageLoader, Skeleton } from "../components/feedback/Loader.tsx";
 import { Overlay } from "../components/player/Overlay.tsx";
+import { isGameGm } from "../../shared/gms.ts";
 
 export function Home() {
   const { user } = useAuth();
@@ -90,7 +91,7 @@ function Dashboard({ uid, name }: { uid: string; name: string }) {
                   playerCount: Object.values(g.members).filter((m) => m.role === "player").length,
                   createdAt: g.createdAt,
                   nextSession: g.nextSession,
-                  gmSchedule: g.gmId === uid && !playersCanSeeSchedule(g),
+                  gmSchedule: isGameGm(g, uid) && !playersCanSeeSchedule(g),
                 };
               })
               .sort((a, b) => b.createdAt - a.createdAt),

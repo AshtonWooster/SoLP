@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { before, beforeEach, test } from "node:test";
-import { handOverGame, removePlayerAsGm } from "../functions/src/removePlayer.ts";
+import { handOverGame, removePlayerAsGm, setGameRole } from "../functions/src/removePlayer.ts";
 
 // firebase-admin lives with the functions.
 const require = createRequire(new URL("../functions/package.json", import.meta.url));
@@ -110,6 +110,61 @@ test("the GM hands the game to a player, and stays on as a player", async () => 
   assert.deepEqual(game.memberIds, ["gm", "p1", "p2"]);
   // Only the new GM can hand it on.
   await assert.rejects(handOverGame(db, "gm", "g", "p1"), { code: "permission-denied" });
+});
+
+test("co-GMs: the owner appoints and removes them; a co-GM can step down but not appoint", async () => {
+  await assert.rejects(setGameRole(db, "p1", "g", "p2", "gm"), { code: "permission-denied" });
+  await setGameRole(db, "gm", "g", "p1", "gm");
+  assert.equal((await db.doc("games/g").get()).data()!.members.p1.role, "gm");
+  // A co-GM can't make others GMs, change the owner, or demote another GM.
+  await assert.rejects(setGameRole(db, "p1", "g", "p2", "gm"), { code: "permission-denied" });
+  await assert.rejects(setGameRole(db, "p1", "g", "gm", "player"), { code: "permission-denied" });
+  await assert.rejects(setGameRole(db, "gm", "g", "gm", "player"), { code: "permission-denied" });
+  await assert.rejects(setGameRole(db, "gm", "g", "stranger", "gm"), { code: "permission-denied" });
+  await assert.rejects(setGameRole(db, "stranger", "g", "p1", "player"), { code: "not-found" });
+  // A co-GM removes players, but only the owner removes a GM.
+  await assert.rejects(removePlayerAsGm(db, bucket, "p1", "g", "gm"), { code: "invalid-argument" });
+  await setGameRole(db, "gm", "g", "p2", "gm");
+  await assert.rejects(removePlayerAsGm(db, bucket, "p1", "g", "p2"), { code: "permission-denied" });
+  // Stepping down.
+  await setGameRole(db, "p2", "g", "p2", "player");
+  assert.equal((await db.doc("games/g").get()).data()!.members.p2.role, "player");
+  await removePlayerAsGm(db, bucket, "p1", "g", "p2");
+  assert.deepEqual((await db.doc("games/g").get()).data()!.memberIds, ["gm", "p1"]);
+  // The owner makes a co-GM a player again.
+  await setGameRole(db, "gm", "g", "p1", "player");
+  assert.equal((await db.doc("games/g").get()).data()!.members.p1.role, "player");
+});
+
+test("a GM who becomes a player no longer owns the library entries they wrote; the game keeps them", async () => {
+  const lib = db.collection("games/g/library");
+  await lib.doc("gmNote").set({ kind: "doc", name: "Plot", visibility: "all", createdBy: "gm" });
+  await lib.doc("coNote").set({ kind: "doc", name: "Map key", visibility: "all", createdBy: "p1" });
+  await lib.doc("p2Note").set({ kind: "doc", name: "Diary", visibility: "all", createdBy: "p2" });
+  await setGameRole(db, "gm", "g", "p1", "gm");
+  await setGameRole(db, "p1", "g", "p1", "player");
+  assert.equal((await lib.doc("coNote").get()).data()!.createdBy, "");
+  await handOverGame(db, "gm", "g", "p2");
+  assert.equal((await lib.doc("gmNote").get()).data()!.createdBy, "");
+  assert.equal((await lib.doc("gmNote").get()).data()!.name, "Plot");
+  // The new owner's own entries are still theirs.
+  assert.equal((await lib.doc("p2Note").get()).data()!.createdBy, "p2");
+});
+
+test("handing over keeps co-GMs as GMs, and the owner can hand the game to a co-GM", async () => {
+  await setGameRole(db, "gm", "g", "p1", "gm");
+  await handOverGame(db, "gm", "g", "p1");
+  let game = (await db.doc("games/g").get()).data()!;
+  assert.equal(game.gmId, "p1");
+  assert.equal(game.members.gm.role, "player");
+  await setGameRole(db, "p1", "g", "p2", "gm");
+  await handOverGame(db, "p1", "g", "gm");
+  game = (await db.doc("games/g").get()).data()!;
+  assert.equal(game.gmId, "gm");
+  assert.equal(game.members.p2.role, "gm");
+  assert.equal(game.members.p1.role, "player");
+  // A co-GM can't hand the game over.
+  await assert.rejects(handOverGame(db, "p2", "g", "p1"), { code: "permission-denied" });
 });
 
 test("the invite code changes, so the removed player can't rejoin with the old one", async () => {

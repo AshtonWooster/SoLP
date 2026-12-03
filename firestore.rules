@@ -15,8 +15,13 @@ service cloud.firestore {
     function isMember(gameId) {
       return signedIn() && request.auth.uid in game(gameId).memberIds;
     }
+    // A GM of the game: its owner (gmId), or a co-GM the owner appointed (members role "gm", shared/gms.ts).
     function isGm(gameId) {
-      return signedIn() && game(gameId).gmId == request.auth.uid;
+      return signedIn() && gmOf(game(gameId));
+    }
+    function gmOf(g) {
+      return g.gmId == request.auth.uid
+        || (request.auth.uid in g.memberIds && g.members[request.auth.uid].role == "gm");
     }
     // Game settings: may players edit this part of their sheet freely? On unless the GM turned it off;
     // then their changes go in the sheet's pendingEdits for the GM to approve (shared/permissions.ts).
@@ -265,7 +270,8 @@ service cloud.firestore {
     match /games/{gameId} {
       // Also lets the front page list "games where memberIds contains me".
       allow read: if signedIn() && request.auth.uid in resource.data.memberIds;
-      // The GM renames the game, sets its image, changes settings and removes players; nobody can be added this way, and the GM stays.
+      // The owner renames the game, sets its image, changes settings and removes players; nobody can be added this way, and the owner stays.
+      // (Appointing co-GMs and handing the game over go through Cloud Functions.)
       allow update: if signedIn() && resource.data.gmId == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name", "image", "settings", "members", "memberIds", "nextSession"])
         && (request.resource.data.get("nextSession", null) == null || validNextSession(request.resource.data.nextSession))
@@ -276,6 +282,14 @@ service cloud.firestore {
         && request.auth.uid in request.resource.data.memberIds
         && request.resource.data.members.keys().hasOnly(resource.data.members.keys())
         && request.resource.data.members[request.auth.uid] == resource.data.members[request.auth.uid]
+        && (request.resource.data.get("settings", null) == null || request.resource.data.settings is map);
+      // A co-GM renames the game, sets its image and changes settings and the next session; not who's in it.
+      allow update: if signedIn() && gmOf(resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name", "image", "settings", "nextSession"])
+        && (request.resource.data.get("nextSession", null) == null || validNextSession(request.resource.data.nextSession))
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60 && request.resource.data.name.matches("(?s).*\\S.*")
+        && (request.resource.data.get("image", null) == null
+            || (request.resource.data.image is string && request.resource.data.image.size() <= 2048 && request.resource.data.image.matches("https?://.+")))
         && (request.resource.data.get("settings", null) == null || request.resource.data.settings is map);
       // Anyone in the game can change their own display name there (from account settings), and nothing else.
       allow update: if signedIn() && request.auth.uid in resource.data.memberIds

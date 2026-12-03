@@ -33,7 +33,8 @@ import { MapView } from "../components/maps/MapView.tsx";
 import { FogDraw, FogTools, type FogMode } from "../components/maps/Fog.tsx";
 import { ConnectionBadge } from "../components/Status.tsx";
 import { TableError } from "../components/TableError.tsx";
-import { useHost } from "../net/hooks.ts";
+import { useGmTable } from "../net/hooks.ts";
+import { isGameGm } from "../../shared/gms.ts";
 import { useDrag } from "../components/drag.ts";
 import { gmTurnToken } from "../../shared/combat.ts";
 import { BLANK_DRAFT, GmPopups, type PopupDraft } from "../components/GmPopups.tsx";
@@ -58,11 +59,13 @@ export function Gm() {
   const { id = "" } = useParams();
   const { user } = useAuth();
   const game = useDoc<GameDoc>(`games/${id}`);
-  const isGm = !!user && game.data?.gmId === user.id;
+  const isGm = isGameGm(game.data, user?.id);
   const meta = useDoc<GmMeta>(isGm ? `games/${id}/gm/meta` : null);
-  // Already running on another GM screen? Ask before moving hosting here.
+  // Already running on another GM screen? Join that table, or move hosting here.
   const takeover = useTakeoverCheck(id, isGm);
-  const { snapshot, host } = useHost(id, user, takeover.status === "go" ? game.data : undefined);
+  const mode = takeover.status === "go" ? "host" : takeover.status === "join" ? "join" : undefined;
+  const snapshot = useGmTable(id, user, game.data, mode);
+  const host = snapshot.host;
   // The map shows clash damage once its die has played; the panels show the live values.
   const { step: fx, table: mapTable } = useClashPlayback(snapshot.table);
   // Speed rolls tumble on the map and the turn order deals out once they land.
@@ -125,37 +128,41 @@ export function Gm() {
   }, [placing]);
 
   // Ctrl+Z (or Cmd+Z) takes back the GM's last table action, unless they're typing in a field.
-  const hostForKeys = host;
+  const undoRef = useRef(snapshot.doUndo);
+  undoRef.current = snapshot.doUndo;
   useEffect(() => {
-    if (!hostForKeys) return;
+    if (!mode) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== "z" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
       if (params.get("tab") === "maps") return; // the map editor has its own undo
-      if (hostForKeys.undo()) e.preventDefault();
+      if (undoRef.current()) e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [hostForKeys, params]);
+  }, [mode, params]);
 
   if (game.error) return <TableError error={game.error} gameId={id} />;
   if (game.loading) return <PageLoader />;
-  if (!isGm) return <TableError error="Only the GM can open this screen." gameId={id} />;
+  if (!isGm) return <TableError error="Only the game's GMs can open this screen." gameId={id} />;
 
   if (takeover.status === "checking") return <PageLoader />;
   if (takeover.status === "ask") {
     return (
       <main className="center waiting-screen">
         <div className="waiting-card panel" role="alertdialog" aria-labelledby="takeover-title">
-          <h2 id="takeover-title">Your table may be open on another screen</h2>
+          <h2 id="takeover-title">This table may be open on another GM screen</h2>
           <p className="muted">
-            A GM screen for this game opened {takeover.since ? new Date(takeover.since).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }) : "earlier"}. If it's still open, running the game here moves hosting to
-            this screen, and that one stops. Phones and the board reconnect on their own.
+            A GM screen for this game opened {takeover.since ? new Date(takeover.since).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }) : "earlier"}. Join it to run the
+            table from here too, with both screens live. Or move hosting here: that screen stops, and phones and the board reconnect on their own.
           </p>
           <div className="row waiting-actions">
-            <button type="button" className="big-button" autoFocus onClick={takeover.takeOver}>
-              Run it here
+            <button type="button" className="big-button" autoFocus onClick={takeover.join}>
+              Join the table
+            </button>
+            <button type="button" onClick={takeover.takeOver}>
+              Move hosting here
             </button>
             <Link to={`/games/${id}`}>← Back to the game</Link>
           </div>
@@ -164,14 +171,31 @@ export function Gm() {
     );
   }
   if (snapshot.status === "replaced") {
-    return <TableError error="This game is now being run from another GM screen. Close this one, or reload to take over here." gameId={id} />;
+    return (
+      <HostGone
+        gameId={id}
+        title="Another GM screen is hosting now"
+        text="Hosting moved to another GM screen. Join it to keep running the table from here."
+        action={{ label: "Join the table", onClick: takeover.join }}
+      />
+    );
   }
-  if (snapshot.status === "error") return <TableError error={snapshot.error ?? "Couldn't open the table."} gameId={id} />;
+  if (mode === "join" && (snapshot.status === "waiting" || snapshot.status === "closed")) {
+    return (
+      <HostGone
+        gameId={id}
+        title={snapshot.status === "waiting" ? "No GM screen is hosting this table" : "Couldn't join the table"}
+        text={snapshot.status === "waiting" ? "The GM screen you joined closed, or it was never open. Run the table here instead." : (snapshot.message ?? "The hosting GM screen turned this one away.")}
+        action={{ label: "Run the table here", onClick: takeover.takeOver }}
+      />
+    );
+  }
+  if (snapshot.status === "error") return <TableError error={snapshot.message ?? "Couldn't open the table."} gameId={id} />;
 
-  /** Actions on the GM screen apply instantly in this tab; connected devices get the update. */
+  /** Actions on the GM screen apply instantly when it hosts; joined, the host applies them and sends the table back. */
   const act = (action: TableAction): boolean => {
     try {
-      host?.act(action);
+      snapshot.act(action, setActionError);
       setActionError("");
       return true;
     } catch (err) {
@@ -217,7 +241,7 @@ export function Gm() {
           disabled={!snapshot.undo}
           title={snapshot.undo ? `Undo ${snapshot.undo} (Ctrl+Z)` : "Nothing to undo"}
           aria-label={snapshot.undo ? `Undo ${snapshot.undo}` : "Undo"}
-          onClick={() => host?.undo()}
+          onClick={() => snapshot.doUndo()}
         >
           <Undo2 aria-hidden="true" /> Undo
         </button>
@@ -228,6 +252,11 @@ export function Gm() {
       {meta.data && <span className="muted">Invite code: {meta.data.inviteCode}</span>}
       {actionError && <span className="error">{actionError}</span>}
       {/* Last, so its changing text ("Hosting", "Reconnecting…") never pushes the links over. */}
+      {mode === "join" && snapshot.status !== "connected" && (
+        <button type="button" className="small" onClick={takeover.takeOver} title="Stops the other GM screen's hosting">
+          Host here
+        </button>
+      )}
       <ConnectionBadge status={snapshot.status} />
     </header>
   );
@@ -301,7 +330,7 @@ export function Gm() {
     <main className="gm gm-table">
       <RoundCard round={table?.combat?.round} />
       {header}
-      {hearHere && <SoundPlayer sound={table?.sound} />}
+      {hearHere && <SoundPlayer sound={table?.sound} offset={snapshot.hostOffset} />}
 
       <section className="gm-main">
         {table && (
@@ -460,14 +489,13 @@ export function Gm() {
             </ToolbarMenu>
             <span className="rail-sep" aria-hidden="true" />
             <ToolbarMenu icon={CalendarDays} title="End the session" label="Session" wide>
-              {() => (
-                <GmSessionMenu
-                  gameId={id}
-                  game={game.data!}
-                  soFar={() => host?.sessionSoFar() ?? { lines: table.log, attended: [], popups: table.popups ?? [] }}
-                  onEnded={() => host?.startNextSession()}
-                />
-              )}
+              {() =>
+                host ? (
+                  <GmSessionMenu gameId={id} game={game.data!} soFar={() => host.sessionSoFar()} onEnded={() => host.startNextSession()} />
+                ) : (
+                  <p className="muted small">This screen joined a table another GM screen hosts. End the session from that screen: it has the whole session's log.</p>
+                )
+              }
             </ToolbarMenu>
           </nav>
           <span className="muted small gm-hint">
@@ -876,5 +904,23 @@ function TemplateList({
         ))}
       </ul>
     </div>
+  );
+}
+
+/** The GM screen when it isn't hosting the table and can't reach the one that is. */
+function HostGone({ gameId, title, text, action }: { gameId: string; title: string; text: string; action: { label: string; onClick: () => void } }) {
+  return (
+    <main className="center waiting-screen">
+      <div className="waiting-card panel" role="alertdialog" aria-labelledby="host-gone-title">
+        <h2 id="host-gone-title">{title}</h2>
+        <p className="muted">{text}</p>
+        <div className="row waiting-actions">
+          <button type="button" className="big-button" autoFocus onClick={action.onClick}>
+            {action.label}
+          </button>
+          <Link to={`/games/${gameId}`}>← Back to the game</Link>
+        </div>
+      </div>
+    </main>
   );
 }

@@ -1322,3 +1322,82 @@ test("workshop storage: creators upload only to their own folder, in its one slo
   await assertFails(uploadBytes(ref(st("ada"), "workshop/l1/1/package.solp"), zip, { contentType: "application/zip" }));
   await assertFails(getBytes(ref(st("ada"), "workshop/l1/1/package.solp")));
 });
+
+// ---- Co-GMs (shared/gms.ts): a member whose role is "gm" is a GM everywhere but ownership. ----
+
+async function addCoGm() {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await updateDoc(doc(ctx.firestore(), "games", GAME), {
+      memberIds: ["gm", "p1", "co"],
+      "members.co": { displayName: "Co", role: "gm" },
+    });
+  });
+}
+
+test("co-GMs: read and save the table, host it, answer connections, and use the GM's documents", async () => {
+  await addCoGm();
+  const co = as("co");
+  await assertSucceeds(getDoc(doc(co, "games", GAME, "table", "state")));
+  await assertSucceeds(setDoc(doc(co, "games", GAME, "table", "state"), { map: { name: "m", width: 4, height: 4 }, tokens: {}, log: [] }));
+  await assertSucceeds(getDoc(doc(co, "games", GAME, "gm", "notes")));
+  await assertSucceeds(getDoc(doc(co, "games", GAME, "gm", "meta")));
+  await assertSucceeds(setDoc(doc(co, "games", GAME, "session", "host"), { sessionId: "s", hostUid: "co", startedAt: 1 }));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "games", GAME, "signals", "sig"), { uid: "p1", sessionId: "s", offer: "x", createdAt: 1 });
+  });
+  await assertSucceeds(updateDoc(doc(co, "games", GAME, "signals", "sig"), { answer: "y" }));
+  await assertSucceeds(setDoc(doc(co, "games", GAME, "items", "sword"), { name: "Sword" }));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "games", GAME, "characters", "p1"), { ownerId: "p1", rank: 9 });
+  });
+  await assertSucceeds(updateDoc(doc(co, "games", GAME, "characters", "p1"), { rank: 8 }));
+  // A player still can't.
+  await assertFails(getDoc(doc(as("p1"), "games", GAME, "table", "state")));
+  await assertFails(getDoc(doc(as("p1"), "games", GAME, "gm", "notes")));
+});
+
+test("co-GMs: change the game's name and settings, but not who's in it or their roles", async () => {
+  await addCoGm();
+  const game = doc(as("co"), "games", GAME);
+  await assertSucceeds(updateDoc(game, { name: "Renamed" }));
+  await assertSucceeds(updateDoc(game, { "settings.fog": true }));
+  await assertFails(updateDoc(game, { memberIds: ["gm", "co"], members: { gm: { displayName: "GM", role: "gm" }, co: { displayName: "Co", role: "gm" } } }));
+  await assertFails(updateDoc(game, { "members.p1.role": "gm" }));
+  await assertFails(updateDoc(game, { gmId: "co" }));
+  // Nor can a co-GM make themselves the owner, or a player make themselves a GM.
+  await assertFails(updateDoc(doc(as("p1"), "games", GAME), { "members.p1.role": "gm" }));
+  await assertFails(updateDoc(doc(as("p1"), "games", GAME), { "settings.fog": false }));
+});
+
+test("co-GMs: storage like the GM: upload maps, list folders, read session logs", async () => {
+  await addCoGm();
+  const st = (uid: string) => env.authenticatedContext(uid).storage();
+  const png = new Uint8Array([137, 80, 78, 71]);
+  await assertSucceeds(uploadBytes(ref(st("co"), `games/${GAME}/assets/maps/a.png`), png, { contentType: "image/png" }));
+  await assertSucceeds(listAll(ref(st("co"), `games/${GAME}/assets`)));
+  await assertSucceeds(uploadBytes(ref(st("co"), `games/${GAME}/sessions/s1/log.json`), png, { contentType: "application/json" }));
+  await assertSucceeds(getBytes(ref(st("co"), `games/${GAME}/sessions/s1/log.json`)));
+  // The owner's files stay editable by every GM (a handed-over game keeps them).
+  await assertSucceeds(uploadBytes(ref(st("gm"), `games/${GAME}/users/gm/messages/x.png`), png, { contentType: "image/png" }));
+  await assertSucceeds(uploadBytes(ref(st("co"), `games/${GAME}/users/gm/messages/x.png`), png, { contentType: "image/png" }));
+  await assertFails(uploadBytes(ref(st("p1"), `games/${GAME}/assets/maps/b.png`), png, { contentType: "image/png" }));
+  await assertFails(getBytes(ref(st("p1"), `games/${GAME}/sessions/s1/log.json`)));
+});
+
+test("after a handover, the new owner reads and edits everything the old GM made", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "games", GAME, "enemies", "boss"), { name: "Boss" });
+    await setDoc(doc(db, "games", GAME, "libraryGm", "e1"), { notes: "secret" });
+    await updateDoc(doc(db, "games", GAME), { gmId: "p1", "members.p1.role": "gm", "members.gm.role": "player" });
+  });
+  const p1 = as("p1");
+  await assertSucceeds(getDoc(doc(p1, "games", GAME, "table", "state")));
+  await assertSucceeds(getDoc(doc(p1, "games", GAME, "gm", "notes")));
+  await assertSucceeds(setDoc(doc(p1, "games", GAME, "enemies", "boss"), { name: "Big boss" }));
+  await assertSucceeds(getDoc(doc(p1, "games", GAME, "libraryGm", "e1")));
+  // The old GM, now a player, can't.
+  await assertFails(getDoc(doc(as("gm"), "games", GAME, "table", "state")));
+  await assertFails(getDoc(doc(as("gm"), "games", GAME, "libraryGm", "e1")));
+  await assertFails(setDoc(doc(as("gm"), "games", GAME, "enemies", "boss"), { name: "Mine" }));
+});

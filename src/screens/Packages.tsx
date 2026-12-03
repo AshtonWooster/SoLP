@@ -34,6 +34,7 @@ import { fetchPackageFiles, PublishForm } from "../components/workshop/PublishFo
 import type { Listing } from "../../shared/workshop.ts";
 import { db, friendlyError, storage } from "../firebase.ts";
 import { PageLoader } from "../components/feedback/Loader.tsx";
+import { isGameGm } from "../../shared/gms.ts";
 
 /** Where each kind lives in the game (maps, scenes and playlists are in the table). */
 const COLLECTION: Partial<Record<PackageKind | "libraryGm", string>> = { npcs: "enemies", items: "items", effects: "effects", vfx: "vfx", library: "library", libraryGm: "libraryGm" };
@@ -81,7 +82,7 @@ export function Packages() {
   const { id = "" } = useParams();
   const { user } = useAuth();
   const game = useDoc<GameDoc>(`games/${id}`);
-  const isGm = !!user && game.data?.gmId === user.id;
+  const isGm = isGameGm(game.data, user?.id);
   const [assets, setAssets] = useState<GameAssets | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<"export" | "import">("export");

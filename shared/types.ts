@@ -1081,13 +1081,15 @@ export type TableAction =
   /** A Ranged Page whose target is in Full Cover: fire it now, or hold fire (it's Negated). */
   | { type: "coverChoice"; slotId: string; fire: boolean };
 
-/** Which screen a connecting device is: a player's phone or the shared board. */
-export type View = "play" | "board";
+/** Which screen a connecting device is: a player's phone, the shared board, or another GM screen joining the table. */
+export type View = "play" | "board" | "gm";
 
 // Messages over the WebRTC data channel between a device and the host.
 export type PeerMessage =
   | { t: "hello"; view: View }
-  | { t: "act"; id: number; action: TableAction };
+  | { t: "act"; id: number; action: TableAction }
+  /** A GM screen that joined the table takes back the last GM action (acked with an error if there's none). */
+  | { t: "undo"; id: number };
 
 export type HostMessage =
   | {
@@ -1101,6 +1103,8 @@ export type HostMessage =
       popups?: PlayerPopup[];
       /** The host's clock when it sent this (ms since 1970), so timers count down alike on every screen. */
       now?: number;
+      /** A GM screen that joined the table: what Undo would take back, if anything. */
+      undo?: string;
     }
   | { t: "ack"; id: number; error?: string }
   | { t: "bye"; reason: string };
