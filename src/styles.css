@@ -1348,6 +1348,8 @@ button.link .stable-label > span { text-decoration: underline; }
 .equip-card .resist-word { font-size: var(--fs-sm); }
 
 /* ---- Game settings ---- */
+/* Short tabs (Log and delete) drop the page scrollbar; keep its space so switching tabs doesn't slide the page sideways. */
+:root:has(.settings-page) { scrollbar-gutter: stable; }
 .settings-page { max-width: 1180px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
 .settings-body { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .settings-tabs { margin: 0; }
@@ -1389,6 +1391,20 @@ button.link .stable-label > span { text-decoration: underline; }
 .settings-player-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 160px; }
 .settings-player-actions { gap: 8px; align-items: center; }
 .settings-player-actions .button-like { text-decoration: none; color: var(--text); }
+/* The invite code and share link sit in the player list as tiles the size of a player. */
+.settings-invite-tile { border-style: dashed; }
+.settings-invite-icon span { color: var(--accent); }
+.settings-invite-tile .invite-code { font-size: var(--fs-lg); line-height: 1.2; }
+.settings-invite-link { overflow-wrap: anywhere; font-weight: 600; }
+/* The Game box spans the page: name and description beside the image, the GMs underneath. */
+.settings-game-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px 24px; align-items: start; }
+.settings-game-text { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.settings-game-text > .field { flex: none; }
+/* The copy buttons match New code and the player buttons beside them. */
+.settings-invite-tile .copy-button { font-size: inherit; padding: 0.5rem 0.75rem; }
+/* Log and delete: the two boxes side by side at the same size. */
+.settings-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: stretch; }
+@media (min-width: 900px) { .settings-body.settings-pair { display: grid; columns: auto; } .settings-body.settings-pair > * { margin: 0; } }
 .toggle-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; }
 .toggle-row > span { display: flex; flex-direction: column; gap: 2px; }
 .switch { appearance: none; flex: none; width: 46px; height: 26px; border-radius: 13px; /* Always a pill, even in the square-cut themes. */ background: var(--line); border: none; padding: 0; position: relative; cursor: pointer; transition: background 0.2s; }
@@ -3052,7 +3068,9 @@ svg.tool-icon { grid-row: 1 / span 2; width: 1.35rem; height: 1.35rem; margin-to
 }
 
 /* Game settings: the game's GMs (owner and co-GMs, shared/gms.ts). */
-.settings-gms { display: grid; gap: 0.5rem; margin-bottom: 0.75rem; }
+.settings-gm-list { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.settings-gm-list h3 { margin: 0; font-size: var(--fs-md, 1rem); }
+.settings-gms { display: grid; gap: 0.5rem; margin: 0; }
 .settings-gm { display: flex; align-items: center; gap: 0.5rem 0.75rem; flex-wrap: wrap; min-height: 2.5rem; padding: 0.25rem 0; border-bottom: 1px solid var(--line); }
 .settings-gm:last-child { border-bottom: 0; }
 .settings-gm .settings-player-actions { margin-left: auto; }
