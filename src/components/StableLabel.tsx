@@ -7,7 +7,8 @@ import type { ReactNode } from "react";
  */
 export function StableLabel({ labels, show }: { labels: ReactNode[]; show: number }) {
   return (
-    <span className="stable-label">
+    // A shown label like "Saving…" marks the button busy, so it gets the busy sweep (styles.css).
+    <span className="stable-label" data-busy={typeof labels[show] === "string" && (labels[show] as string).endsWith("…") ? "" : undefined}>
       {labels.map((label, i) => (
         <span key={i} className={i === show ? "on" : undefined} aria-hidden={i === show ? undefined : true}>
           {label}

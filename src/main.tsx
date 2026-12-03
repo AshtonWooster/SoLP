@@ -8,6 +8,8 @@ import type { User } from "../shared/types.ts";
 import { AuthContext, useAuth } from "./api.ts";
 import { auth, db } from "./firebase.ts";
 import { applyTheme, savedTheme } from "./theme.ts";
+import { applyPrefs, savedPrefs } from "./prefs.ts";
+import { prefsOf } from "../shared/prefs.ts";
 import { Home } from "./screens/Home.tsx";
 import { Login, Signup } from "./screens/Auth.tsx";
 import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
@@ -18,6 +20,7 @@ import "./themes.css";
 import { PageLoader } from "./components/feedback/Loader.tsx";
 
 applyTheme(savedTheme());
+applyPrefs(savedPrefs());
 
 // Each screen loads only when it's opened, so the front page doesn't download the GM table,
 // the effect builder and every other screen first.
@@ -88,7 +91,11 @@ function App() {
     if (!uid) return;
     return onSnapshot(
       doc(db, "users", uid),
-      (snap) => snap.exists() && applyTheme(themeOf(snap.data().theme)),
+      (snap) => {
+        if (!snap.exists()) return;
+        applyTheme(themeOf(snap.data().theme));
+        applyPrefs(prefsOf(snap.data().prefs));
+      },
       () => {},
     );
   }, [uid]);

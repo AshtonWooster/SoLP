@@ -1,0 +1,26 @@
+// Each person's motion and feedback preferences, saved on their account (users/{uid}.prefs) so they
+// follow them onto every device, like the theme.
+
+export interface Prefs {
+  /** Turn off the app's animations (also on when the device asks for reduced motion). */
+  reduceMotion: boolean;
+  /** The "Round 2" title card across the table when a new round starts. */
+  roundCard: boolean;
+  /** The theme's slow background: dust in the light, scanlines, rain. */
+  ambient: boolean;
+  /** A short buzz on a phone when your turn starts, where the phone allows it. */
+  vibrate: boolean;
+}
+
+export const PREF_KEYS = ["reduceMotion", "roundCard", "ambient", "vibrate"] as const satisfies readonly (keyof Prefs)[];
+
+/** What an account that never changed them gets. */
+export const DEFAULT_PREFS: Prefs = { reduceMotion: false, roundCard: true, ambient: true, vibrate: false };
+
+/** Any stored value, made safe: missing or broken fields take their default. */
+export function prefsOf(value: unknown): Prefs {
+  const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const out = { ...DEFAULT_PREFS };
+  for (const k of PREF_KEYS) if (typeof v[k] === "boolean") out[k] = v[k] as boolean;
+  return out;
+}

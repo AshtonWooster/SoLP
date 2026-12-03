@@ -13,6 +13,9 @@ import type { SpeedStep } from "./speedRoll.ts";
 import { AssetLayer, PinLayer, type GrabItem } from "./maps/MapLayers.tsx";
 import { FogLayer } from "./maps/Fog.tsx";
 import { tokenVfx } from "../../shared/vfx.ts";
+import { motionOff } from "../prefs.ts";
+import { EASE_OUT, SETTLE_IN } from "../motion/useFlip.ts";
+import { FloatNumbers, useResourceDeltas } from "../motion/FloatNumbers.tsx";
 import { motionStyle, useVfxBursts, VfxView, type VfxByStatus } from "./vfx/VfxView.tsx";
 
 interface Props {
@@ -74,23 +77,33 @@ export function Grid({ state, selectedId, activeId, reachable, onTokenClick, onC
   // The arrow tapped to see its Page(s), by the slots it stands for.
   const [openSlots, setOpenSlots] = useState<string[] | null>(null);
   const bursts = useVfxBursts(state.tokens, vfx, state.combat?.procs, fx?.fx);
+  // Damage and healing float up off the token (hidden values never show).
+  const deltas = useResourceDeltas(
+    Object.values(state.tokens).flatMap((t) => [
+      ...(withheld(t, "hp") ? [] : [{ owner: t.id, key: "hp" as const, value: t.resources.hp }]),
+      ...(withheld(t, "stagger") ? [] : [{ owner: t.id, key: "stagger" as const, value: t.resources.stagger }]),
+    ]),
+    state.map.id,
+  );
 
   // Moving tokens slide in a straight line from their old tile to the new one.
   useLayoutEffect(() => {
     const grid = gridRef.current;
     const sameMap = last.current.mapId === state.map.id;
-    const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const still = motionOff();
     if (grid && sameMap && !still) {
       const cw = grid.clientWidth / width;
       const ch = grid.clientHeight / height;
       for (const t of Object.values(state.tokens)) {
         const was = last.current.at.get(t.id);
         const el = tokenEls.current.get(t.id);
+        // A token just placed on this map drops in with a small settle.
+        if (!was && el && last.current.at.size) el.animate(SETTLE_IN, { duration: 260, easing: EASE_OUT });
         if (!was || !el || (was.x === t.x && was.y === t.y)) continue;
         const tiles = Math.max(Math.abs(was.x - t.x), Math.abs(was.y - t.y));
         el.animate([{ translate: `${(was.x - t.x) * cw}px ${(was.y - t.y) * ch}px` }, { translate: "0 0" }], {
-          duration: Math.min(450, 120 + tiles * 70),
-          easing: "linear",
+          duration: Math.min(450, 160 + tiles * 60),
+          easing: EASE_OUT,
         });
       }
     }
@@ -219,8 +232,11 @@ export function Grid({ state, selectedId, activeId, reachable, onTokenClick, onC
               <VfxView key={v.key} def={v.def} stacks={v.stacks} once={v.once} />
             ))}
             <span className="token-name">{t.name}</span>
+            {!withheld(t, "hp") && <span className="bar hp ghost" style={{ width: `${pct(t.resources.hp, t.resources.maxHp)}%` }} />}
             {!withheld(t, "hp") && <span className="bar hp" style={{ width: `${pct(t.resources.hp, t.resources.maxHp)}%` }} />}
+            {!withheld(t, "stagger") && <span className="bar stagger ghost" style={{ width: `${pct(t.resources.stagger, t.resources.maxStagger)}%` }} />}
             {!withheld(t, "stagger") && <span className="bar stagger" style={{ width: `${pct(t.resources.stagger, t.resources.maxStagger)}%` }} />}
+            <FloatNumbers items={deltas.filter((d) => d.owner === t.id)} />
             {(st.knockedOut || st.staggered || st.panic) && (
               <span className="token-status">{st.knockedOut ? "KO" : st.staggered ? "Staggered" : "Panic"}</span>
             )}

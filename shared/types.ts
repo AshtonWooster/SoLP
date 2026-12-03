@@ -20,6 +20,7 @@
 //   games/{gameId}/vfx/{id}         VfxDef             members read; GM write (shared/vfx.ts)
 //   games/{gameId}/library/{id}     LibraryEntry       GM read/write; players read shared entries if allowed (shared/library.ts)
 
+import type { Prefs } from "./prefs.ts";
 import type { ThemeId } from "./account.ts";
 import type { DeckEntry, Dice, NpcSide, Page, ResistanceSet } from "./character.ts";
 import type { Calendar, Clock, Timer, TimerOp } from "./clocks.ts";
@@ -46,6 +47,8 @@ export interface UserDoc {
   email: string;
   /** The look of the app on this person's devices (shared/account.ts). Missing (or the retired "classic") means Library Hall. */
   theme?: ThemeId;
+  /** Motion and feedback switches (shared/prefs.ts). Missing fields take their defaults. */
+  prefs?: Partial<Prefs>;
 }
 
 /** Every account is the same; your role is per game. Creating a game makes you its GM. */

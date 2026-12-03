@@ -153,6 +153,12 @@ test("account settings: you set your own display name and theme, within limits",
   await assertSucceeds(updateDoc(me, { theme: "reception", displayName: "Renamed" }));
   for (const theme of ["facility", "limbus", "backstreets", "daylight", "classic"]) await assertSucceeds(updateDoc(me, { theme }));
   await assertFails(updateDoc(me, { theme: "neon" }));
+  // Motion and feedback switches: only the known ones, each on or off.
+  await assertSucceeds(updateDoc(me, { prefs: { reduceMotion: true, roundCard: false, ambient: false, vibrate: true } }));
+  await assertSucceeds(updateDoc(me, { prefs: { vibrate: true } }));
+  await assertFails(updateDoc(me, { prefs: { vibrate: "yes" } }));
+  await assertFails(updateDoc(me, { prefs: { confetti: true } }));
+  await assertFails(updateDoc(me, { prefs: "all" }));
   await assertFails(updateDoc(me, { displayName: "" }));
   await assertFails(updateDoc(me, { displayName: "x".repeat(33) }));
   await assertFails(updateDoc(me, { admin: true }));
