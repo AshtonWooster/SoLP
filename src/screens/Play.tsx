@@ -37,7 +37,9 @@ import { PlayerTables } from "../components/library/PlayerTables.tsx";
 import { ResourceTile, type HudResource } from "../components/player/Hud.tsx";
 import { buzz } from "../prefs.ts";
 import { useWakeLock } from "../components/player/wakeLock.ts";
-import { Check, Dices, Flag, RefreshCw, Scroll } from "lucide-react";
+import { Check, Dices, Flag, Footprints, RefreshCw, Scroll, ScrollText } from "lucide-react";
+import { MoveMap } from "../components/player/MoveMap.tsx";
+import { phoneLog, phoneTurnOrder } from "../../shared/usability.ts";
 import { InlineLoader } from "../components/feedback/Loader.tsx";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 
@@ -61,7 +63,7 @@ const INFO_BUTTONS: { key: PanelKey; label: string }[] = [
   { key: "P", label: "Proficiencies" },
 ];
 
-type OverlayKey = "cycle" | "info" | "story" | "targets" | "quests" | "tables";
+type OverlayKey = "cycle" | "info" | "story" | "targets" | "quests" | "tables" | "log" | "move";
 
 /** A single-target Page about to be slotted, waiting on Clash or Unopposed (and which Speed Die). */
 /** How a Page is slotted: on which of the target's Speed Dice, Unopposed, and with which Ammo. */
@@ -305,6 +307,8 @@ export function Play() {
     ...SECONDARY_STATS.map((s) => ({ key: s.key, label: s.label, v: c?.secondary[s.key] ?? 0 })),
   ];
   const cards = cardsIn(category);
+  const turnChips = phoneTurnOrder(combat, table.tokens, mine?.id);
+  const logLines = overlay === "log" ? phoneLog(table.log) : [];
   const gmPopups = (snapshot.popups ?? []).filter((p) => !closedPopups.includes(p.id));
   const closeGmPopup = (popupId: string) => {
     setClosedPopups((x) => [...x, popupId]);
@@ -350,6 +354,10 @@ export function Play() {
               Quests
             </button>
           )}
+          <button type="button" className="act" aria-label="Table log" onClick={() => setOverlay("log")}>
+            <ScrollText aria-hidden="true" />
+            Log
+          </button>
           {user && gameDoc.data && <PhoneMessages gameId={id} game={gameDoc.data} uid={user.id} />}
           <RulesButton className="act" icon />
         </div>
@@ -364,13 +372,28 @@ export function Play() {
         {combat ? (
           <span>
             <strong>{myTurn ? "Your turn" : active ? `${active.name}'s turn` : "Someone else's turn"}</strong> · Round {combat.round} · {PHASE_LABELS[combat.phase]}
-            {myTurn && ` · ${combat.movementLeft} Movement, move on the board`}
+            {canAct && ` · ${combat.movementLeft} Movement`}
           </span>
         ) : (
-          <span>Not in combat. Move by tapping your token on the board.</span>
+          <span>Not in combat.</span>
+        )}
+        {mine && (!combat || canAct) && (
+          <button type="button" className="chip move-chip" onClick={() => setOverlay("move")}>
+            <Footprints aria-hidden="true" /> Move
+          </button>
         )}
         <ConnectionBadge status={snapshot.status} />
       </div>
+      {combat && turnChips.length > 1 && (
+        <ol className="phone-turn-order" aria-label="Turn order, from the current turn">
+          {turnChips.map((t) => (
+            <li key={t.tokenId} className={(t.current ? "current" : "") + (t.mine ? " mine" : "")} title={t.name}>
+              <Portrait token={table.tokens[t.tokenId]} size={30} />
+              <span className="pto-name">{t.mine ? "You" : t.name}</span>
+            </li>
+          ))}
+        </ol>
+      )}
       <TrackerStrip table={table} offset={snapshot.hostOffset} className="player-trackers" />
       <PhoneSoundControls sound={snapshot.table?.sound} local={localSound} />
       <SoundPlayer sound={snapshot.table?.sound} offset={snapshot.hostOffset} volume={localSound.volume} muted={localSound.muted} />
@@ -502,6 +525,24 @@ export function Play() {
             onUse: (t) => void act({ type: "koRecovery", tokenId: t.id }).then((ok) => ok && setOverlay(null)),
           }}
         />
+      )}
+      {overlay === "move" && mine && (
+        <MoveMap table={table} mine={mine} myTurn={canAct} activeId={active?.id} act={act} onClose={() => setOverlay(null)} />
+      )}
+      {overlay === "log" && (
+        <Overlay title="Table log" onClose={() => setOverlay(null)}>
+          {logLines.length === 0 ? (
+            <p className="muted">Nothing yet. Rolls, clashes and what the GM announces show up here.</p>
+          ) : (
+            <ol className="log phone-log">
+              {logLines.map((l, i) => (
+                <li key={`${table.log.length}-${i}`} className={l.detail ? "detail" : ""}>
+                  {l.text}
+                </li>
+              ))}
+            </ol>
+          )}
+        </Overlay>
       )}
       {overlay === "tables" && (
         <Overlay title="Random tables" onClose={() => setOverlay(null)}>
