@@ -1295,7 +1295,7 @@ button.link .stable-label > span { text-decoration: underline; }
 .settings-player-actions .button-like { text-decoration: none; color: var(--text); }
 .toggle-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; }
 .toggle-row > span { display: flex; flex-direction: column; gap: 2px; }
-.switch { appearance: none; flex: none; width: 46px; height: 26px; border-radius: var(--r-pill); background: var(--line); border: none; padding: 0; position: relative; cursor: pointer; transition: background 0.2s; }
+.switch { appearance: none; flex: none; width: 46px; height: 26px; border-radius: 13px; /* Always a pill, even in the square-cut themes. */ background: var(--line); border: none; padding: 0; position: relative; cursor: pointer; transition: background 0.2s; }
 .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--text); transition: transform 0.2s; }
 .switch:checked { background: var(--ok); }
 .switch:checked::after { transform: translateX(20px); }
