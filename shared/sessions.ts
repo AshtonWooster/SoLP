@@ -269,3 +269,13 @@ export function recapName(title: string, at: number, timeZone?: string): string 
   const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone }).format(at);
   return `${title} recap (${day})`.slice(0, 80);
 }
+
+/** The next session across all your games, if any is still ahead. */
+export function soonestSession(games: { nextSession?: NextSession }[], now: number): NextSession | undefined {
+  let best: NextSession | undefined;
+  for (const g of games) {
+    const n = g.nextSession;
+    if (n && n.at > now && (!best || n.at < best.at)) best = n;
+  }
+  return best;
+}

@@ -1,0 +1,52 @@
+// The front page and game menu's per-theme layouts (src/themes-menus.css). Run with `npm run test:engine`.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { soonestSession } from "../shared/sessions.ts";
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+const css = read("../src/themes-menus.css");
+const EXTRAS = [".home-ring", ".home-stats", ".game-tile-flap", ".home-preview", ".game-you", ".game-you-band", ".topbar-clock"];
+
+test("the menu styles load after the themes they build on", () => {
+  const main = read("../src/main.tsx");
+  const themes = main.indexOf('import "./themes.css";');
+  const menus = main.indexOf('import "./themes-menus.css";');
+  assert.ok(themes > 0 && menus > themes);
+});
+
+test("the extra menu pieces are hidden unless Library Hall, Reception or Limbus draws them", () => {
+  const hidden = css.match(/^([^{\n]+)\{ display: none; \}/m);
+  assert.ok(hidden, "one rule hides them all");
+  for (const piece of EXTRAS) assert.ok(hidden![1].includes(piece), `${piece} is hidden by default`);
+  // Any rule that shows a piece again belongs to one of the three themes.
+  for (const rule of css.matchAll(/^([^{}\n]+)\{[^}]*display: (?:block|flex|grid)/gm)) {
+    const sel = rule[1];
+    if (!EXTRAS.some((p) => sel.includes(p))) continue;
+    assert.match(sel, /data-theme="(library|reception|limbus)"/, `${sel.trim()} is scoped to a theme`);
+  }
+  for (const theme of ["facility", "backstreets", "daylight"]) assert.ok(!css.includes(`data-theme="${theme}"`), `${theme} keeps its layout`);
+});
+
+test("every menu animation has keyframes, so Reduce motion's rule can stop it", () => {
+  const used = new Set([...css.matchAll(/animation:\s*([a-z-]+)/g)].map((m) => m[1]));
+  const defined = new Set([...css.matchAll(/@keyframes ([a-z-]+)/g)].map((m) => m[1]));
+  for (const name of used) assert.ok(defined.has(name), `${name} is defined here`);
+  assert.match(read("../src/styles.css"), /:root\[data-motion="reduced"\] \*/);
+});
+
+test("the pages draw the pieces the themes style, from data they already load", () => {
+  const home = read("../src/screens/Home.tsx");
+  for (const cls of ["home-ring", "home-stats", "game-tile-flap", "home-preview"]) assert.ok(home.includes(`"${cls}"`), cls);
+  const game = read("../src/screens/GamePage.tsx");
+  assert.ok(game.includes('className="game-you"'));
+  assert.equal((game.match(/data-kind="(prep|collection|system)"/g) ?? []).length, (game.match(/className="big-button secondary"/g) ?? []).length, "every tool has a kind");
+  assert.match(read("../src/components/TopBar.tsx"), /theme === "reception" && <ConsoleClock \/>/);
+});
+
+test("the soonest session is the earliest one still ahead, across every game", () => {
+  const at = (h: number) => ({ id: String(h), title: "", at: h });
+  assert.equal(soonestSession([], 10), undefined);
+  assert.equal(soonestSession([{}, { nextSession: at(5) }], 10), undefined, "past sessions don't count");
+  assert.deepEqual(soonestSession([{ nextSession: at(40) }, { nextSession: at(20) }, {}, { nextSession: at(30) }], 10), at(20));
+});

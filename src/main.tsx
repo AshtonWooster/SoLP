@@ -17,6 +17,7 @@ import { Toaster } from "./components/feedback/Toast.tsx";
 import "./fonts.css";
 import "./styles.css";
 import "./themes.css";
+import "./themes-menus.css";
 import { PageLoader } from "./components/feedback/Loader.tsx";
 import { TourPill } from "./tours.tsx";
 

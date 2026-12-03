@@ -1,0 +1,362 @@
+/*
+ * The front page and a game's menu, drawn three ways (design/pm-menus/):
+ *   Library Hall  → "Gilded Library": invitation envelopes with wax seals, a slow gilded ring, the tools as an open book.
+ *   Reception     → "Terminal": a console clock and readout, games as rooms on a lit corridor, tools as labelled units.
+ *   Limbus        → "Title Card": games as huge serif titles with a red slash, a preview card, a character title card.
+ * Every other theme keeps the plain layout: the extra pieces below are hidden unless a theme shows them.
+ * Everything is CSS on markup the pages already draw, so nothing here costs a read, and every animation
+ * stops for Reduce motion (styles.css, "Motion").
+ */
+
+/* ---------- Hidden unless a theme draws them ---------- */
+.home-ring, .home-stats, .game-tile-flap, .home-preview, .game-you, .game-you-band, .topbar-clock { display: none; }
+
+/* ======================================= Library Hall ======================================= */
+:root[data-theme="library"] .home-hero { position: relative; padding: 36px 0 18px; isolation: isolate; }
+:root[data-theme="library"] .home-ring {
+  display: block; position: absolute; left: 50%; top: 50%; width: min(460px, 92vw); height: auto; translate: -50% -50%;
+  z-index: -1; color: var(--accent); opacity: 0.4; pointer-events: none;
+}
+:root[data-theme="library"] .home-ring-outer { transform-origin: 260px 260px; animation: menu-spin 140s linear infinite; }
+:root[data-theme="library"] .home-ring-inner { transform-origin: 260px 260px; animation: menu-spin 90s linear infinite reverse; }
+@keyframes menu-spin { to { transform: rotate(360deg); } }
+:root[data-theme="library"] .home-hero h1 { font-size: clamp(2.1rem, 5.4vw, 3.8rem); line-height: 1.05; text-wrap: balance; text-shadow: 0 0 40px #cfa64e40; }
+
+/* Each game is a sealed invitation: a flap across the top, its first letter pressed into wax. Hover breaks the seal. */
+:root[data-theme="library"] .game-tile { height: 212px; perspective: 900px; transition: translate 0.5s var(--ease-out), box-shadow 0.5s var(--ease-out); }
+:root[data-theme="library"] .game-tile:hover, :root[data-theme="library"] .game-tile:focus-visible { translate: 0 -5px; box-shadow: var(--t-panel-edge-hover), 0 24px 50px -24px #cfa64e88; }
+:root[data-theme="library"] .game-tile:not(.has-image, .new-game-tile) .game-tile-flap {
+  display: block; position: absolute; left: 0; right: 0; top: 0; height: 36%; z-index: 1; transform-origin: top;
+  background: linear-gradient(180deg, #33230f, #20160b); clip-path: polygon(0 0, 100% 0, 50% 100%);
+  transition: transform 0.6s var(--ease-out);
+}
+:root[data-theme="library"] .game-tile:not(.has-image, .new-game-tile) .game-tile-flap::after {
+  content: ""; position: absolute; inset: 0; background: #cfa64e66;
+  clip-path: polygon(0 0, 100% 0, 50% 100%, 50% 97%, 97% 1%, 3% 1%, 50% 97%);
+}
+:root[data-theme="library"] .game-tile .game-tile-mark {
+  top: 36%; left: 50%; z-index: 2; width: 52px; height: 52px; margin: -26px 0 0 -26px; display: grid; place-items: center;
+  border-radius: 50%; font-size: 1.6rem; opacity: 1; color: #f6d2bd; text-shadow: 0 1px 0 #4a1308;
+  background: radial-gradient(circle at 35% 30%, #d9694c, #8e2c19 60%, #5d1a0d);
+  box-shadow: 0 4px 10px #0009, inset 0 0 0 4px #0000002e, inset 0 0 0 6px #ffaa8c26;
+  transition: translate 0.6s var(--ease-out), scale 0.6s var(--ease-out), opacity 0.4s;
+}
+:root[data-theme="library"] .game-tile:has(.role-gm) .game-tile-mark { color: #3b2808; text-shadow: 0 1px 0 #f7e2b0; background: radial-gradient(circle at 35% 30%, #f1d08a, #b3863b 60%, #6e4f1c); }
+:root[data-theme="library"] .game-tile:hover .game-tile-flap, :root[data-theme="library"] .game-tile:focus-visible .game-tile-flap { transform: rotateX(165deg); }
+:root[data-theme="library"] .game-tile:hover .game-tile-mark, :root[data-theme="library"] .game-tile:focus-visible .game-tile-mark { translate: 0 -44px; scale: 0.75; opacity: 0; }
+:root[data-theme="library"] .game-tile > .role-badge { z-index: 3; }
+:root[data-theme="library"] .game-tile .game-name { font-size: 1.45rem; }
+
+/* The game's menu: a shimmer across the main door, the tools as an open book's contents page. */
+:root[data-theme="library"] .big-button.banner:not(.secondary) { position: relative; overflow: hidden; background: linear-gradient(120deg, #3a270f, #1c130a 70%); }
+:root[data-theme="library"] .big-button.banner:not(.secondary)::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, #ffe2a038 50%, transparent 65%);
+  translate: -100% 0; animation: menu-shimmer 5.5s ease-in-out infinite;
+}
+@keyframes menu-shimmer { 0%, 55% { translate: -100% 0; } 85%, 100% { translate: 100% 0; } }
+:root[data-theme="library"] .screen-links.tools {
+  position: relative; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 56px; padding: 30px 32px;
+  border: 1px solid #cfa64e4d; border-radius: 2px;
+  background: linear-gradient(90deg, #1d140c 0%, #251a10 47%, #0d0906 50%, #251a10 53%, #1d140c 100%);
+  box-shadow: 0 30px 60px -30px #000, 0 0 0 5px #120c07, 0 0 0 6px #cfa64e40;
+}
+:root[data-theme="library"] .screen-links.tools::before {
+  content: ""; position: absolute; top: -10px; right: 18px; width: 16px; height: 62px; z-index: 1;
+  background: linear-gradient(#8e2c19, #6c1e10); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%);
+  transform-origin: top; animation: menu-ribbon 6s ease-in-out infinite;
+}
+@keyframes menu-ribbon { 50% { rotate: 2.5deg; } }
+:root[data-theme="library"] .screen-links.tools .big-button {
+  grid-template-columns: 26px max-content minmax(12px, 1fr); grid-template-rows: auto auto; column-gap: 12px; align-items: baseline;
+  padding: 10px 8px; background: none; border: 0; box-shadow: none; clip-path: none; font-size: 1.3rem; color: var(--text);
+  transition: background 0.3s;
+}
+:root[data-theme="library"] .screen-links.tools .big-button::after { content: ""; grid-area: 1 / 3; border-bottom: 1px dotted #cfa64e73; translate: 0 -5px; }
+:root[data-theme="library"] .screen-links.tools .big-button svg.tool-icon { grid-area: 1 / 1; align-self: center; }
+:root[data-theme="library"] .screen-links.tools .big-button small { grid-area: 2 / 2 / 3 / 4; }
+:root[data-theme="library"] .screen-links.tools .big-button:hover { background: linear-gradient(90deg, #cfa64e24, transparent); color: var(--accent-hi); }
+
+/* Your character in a gilt oval, above a player's menu. */
+:root[data-theme="library"] .game-you { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 28px; align-items: center; }
+:root[data-theme="library"] .game-you-portrait {
+  width: 150px; height: 190px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; position: relative;
+  background: radial-gradient(ellipse at 50% 30%, #3e2a17, #150e08 70%); color: var(--accent);
+  font-family: var(--f-display); font-size: 3.4rem;
+  box-shadow: 0 0 0 3px #120c07, 0 0 0 5px var(--accent), 0 0 0 10px #120c07, 0 0 0 11px #cfa64e66, 0 30px 60px -20px #000;
+}
+:root[data-theme="library"] .game-you-portrait img { width: 100%; height: 100%; object-fit: cover; }
+:root[data-theme="library"] .game-you-portrait::after {
+  content: ""; position: absolute; inset: 0; background: linear-gradient(120deg, transparent 40%, #ffe2a029 50%, transparent 60%);
+  translate: -100% 0; animation: menu-shimmer 7s ease-in-out infinite;
+}
+:root[data-theme="library"] .game-you-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+:root[data-theme="library"] .game-you-kicker { font-family: var(--f-display); letter-spacing: 0.3em; text-transform: uppercase; font-size: var(--fs-sm); color: var(--accent); }
+:root[data-theme="library"] .game-you-name { font-family: var(--f-display); font-weight: 600; font-size: clamp(2.2rem, 5vw, 3.6rem); line-height: 1; color: var(--text); overflow-wrap: anywhere; }
+:root[data-theme="library"] .game-you-stats { display: flex; gap: 28px; margin: 6px 0 0; }
+:root[data-theme="library"] .game-you-stats div { display: flex; flex-direction: column-reverse; }
+:root[data-theme="library"] .game-you-stats dt { font-size: var(--fs-xs); letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); }
+:root[data-theme="library"] .game-you-stats dd { margin: 0; font-family: var(--f-display); font-size: 1.7rem; color: var(--accent-hi); }
+:root[data-theme="library"] .player-preview .npc-portrait { border-radius: 50%; box-shadow: 0 0 0 2px #120c07, 0 0 0 3px var(--accent); }
+
+@media (max-width: 700px) {
+  :root[data-theme="library"] .screen-links.tools { grid-template-columns: minmax(0, 1fr); padding: 22px 14px; background: #1d140c; }
+  :root[data-theme="library"] .game-you { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+  :root[data-theme="library"] .game-you-text { align-items: center; }
+  :root[data-theme="library"] .game-tile { height: 160px; }
+}
+
+/* ========================================= Reception ========================================= */
+:root[data-theme="reception"] .topbar { position: relative; }
+:root[data-theme="reception"] .topbar::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -7px; height: 6px; opacity: 0.85; pointer-events: none;
+  background: repeating-linear-gradient(-45deg, var(--stagger) 0 10px, #0b0f14 10px 20px) 0 0 / 28px 6px;
+  animation: menu-hazard 1.6s linear infinite;
+}
+@keyframes menu-hazard { to { background-position: 28px 0; } }
+:root[data-theme="reception"] .topbar-clock {
+  display: flex; flex-direction: column; align-items: center; margin-inline: auto; padding-inline: 12px;
+  font-family: var(--f-num); font-weight: 600; font-size: 1.15rem; letter-spacing: 0.1em; color: var(--stagger); font-variant-numeric: tabular-nums;
+}
+:root[data-theme="reception"] .topbar-clock small { font-family: var(--f-body); font-weight: 500; font-size: 0.62rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+@media (max-width: 640px) { :root[data-theme="reception"] .topbar-clock { display: none; } }
+
+/* The greeting types itself out over a console readout. */
+:root[data-theme="reception"] .home-hero { flex-direction: row; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 18px; text-align: left; padding-top: 18px; }
+:root[data-theme="reception"] .home-kicker { display: none; }
+:root[data-theme="reception"] .home-hero h1 { font-size: clamp(2rem, 5vw, 3.6rem); line-height: 0.95; color: var(--text); }
+:root[data-theme="reception"] .home-greet {
+  padding-right: 8px; border-right: 3px solid var(--stagger);
+  animation: menu-type 1.4s steps(22, end) both, menu-caret 1s steps(1) 1.4s infinite;
+}
+@keyframes menu-type { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 -10px 0 0); } }
+@keyframes menu-caret { 50% { border-color: transparent; } }
+:root[data-theme="reception"] .home-stats { display: flex; margin: 0; border: 1px solid var(--line); background: #0b1118cc; }
+:root[data-theme="reception"] .home-stats div { display: flex; flex-direction: column; gap: 2px; padding: 10px 18px; }
+:root[data-theme="reception"] .home-stats div + div { border-left: 1px solid var(--line); }
+:root[data-theme="reception"] .home-stats dt { font-size: 0.68rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+:root[data-theme="reception"] .home-stats dd { margin: 0; font-family: var(--f-display); font-weight: 700; font-size: 1.6rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+
+/* Games are rooms off one corridor, a pulse of light running along it. Each room is coloured by your role. */
+:root[data-theme="reception"] .game-grid { position: relative; isolation: isolate; }
+:root[data-theme="reception"] .game-grid::before,
+:root[data-theme="reception"] .game-grid::after { content: ""; position: absolute; left: 0; right: 0; top: 107px; height: 2px; z-index: -1; pointer-events: none; }
+:root[data-theme="reception"] .game-grid::before { background: var(--line); }
+:root[data-theme="reception"] .game-grid::after { background: linear-gradient(90deg, transparent, var(--accent), transparent) -30% 0 / 30% 100% no-repeat; animation: menu-corridor 4s linear infinite; }
+@keyframes menu-corridor { to { background-position: 130% 0; } }
+:root[data-theme="reception"] .game-tile { --room: var(--accent); height: 214px; padding-top: 44px; }
+:root[data-theme="reception"] .game-tile:has(.role-player) { --room: var(--sanity); }
+:root[data-theme="reception"] .game-tile > .role-badge {
+  top: 0; left: 0; right: 0; padding: 7px 14px; clip-path: none; text-align: left; letter-spacing: 0.16em; text-transform: uppercase;
+  font-size: 0.7rem; color: var(--room); background: color-mix(in srgb, var(--room) 16%, transparent); border-bottom: 2px solid var(--room);
+}
+:root[data-theme="reception"] .game-tile > .role-badge::after {
+  content: ""; position: absolute; right: 22px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%;
+  background: var(--room); box-shadow: 0 0 8px var(--room); animation: menu-blink 1.8s infinite;
+}
+@keyframes menu-blink { 50% { opacity: 0.25; } }
+:root[data-theme="reception"] .game-tile .game-tile-mark {
+  top: 44px; left: 50%; width: 64px; height: 56px; margin-left: -32px; display: grid; place-items: center;
+  border: 2px solid color-mix(in srgb, var(--room) 60%, transparent); border-bottom: 0; background: color-mix(in srgb, var(--room) 8%, transparent);
+  font-size: 1.9rem; opacity: 1; color: var(--room); text-shadow: 0 0 12px var(--room);
+}
+:root[data-theme="reception"] .game-tile .game-name { font-family: var(--f-display); font-weight: 700; font-size: 1.6rem; text-transform: uppercase; letter-spacing: 0.03em; }
+:root[data-theme="reception"] .game-tile .game-tile-foot { font-family: var(--f-num); font-size: var(--fs-sm); letter-spacing: 0.04em; }
+:root[data-theme="reception"] .game-tile:hover .game-name { animation: menu-glitch 0.35s steps(2) 1; }
+@keyframes menu-glitch { 0% { translate: 2px 0; text-shadow: -2px 0 var(--hp), 2px 0 var(--accent); } 50% { translate: -2px 1px; } 100% { translate: 0; text-shadow: none; } }
+:root[data-theme="reception"] .new-game-tile { height: 214px; padding-top: 16px; }
+
+/* The game's menu: a pulsing main door, the tools as labelled units. */
+:root[data-theme="reception"] .big-button.banner:not(.secondary) {
+  border: 2px solid var(--stagger); color: var(--stagger); background: linear-gradient(180deg, #1a1606, #0e0d06);
+  animation: menu-alert 2.4s ease-in-out infinite;
+}
+:root[data-theme="reception"] .big-button.banner:not(.secondary) svg.banner-icon { color: var(--stagger); }
+@keyframes menu-alert { 50% { box-shadow: inset 0 0 26px #ffd23f2e; } }
+:root[data-theme="reception"] .screen-links.tools .big-button {
+  --unit: var(--accent); position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 14px 14px;
+  font-size: 1.3rem;
+}
+:root[data-theme="reception"] .screen-links.tools .big-button[data-kind="collection"] { --unit: var(--sanity); }
+:root[data-theme="reception"] .screen-links.tools .big-button[data-kind="system"] { --unit: var(--muted); }
+:root[data-theme="reception"] .screen-links.tools .big-button[data-kind]::before {
+  content: attr(data-kind); align-self: stretch; padding-bottom: 6px; border-bottom: 1px solid var(--line);
+  font-family: var(--f-num); font-size: 0.66rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--unit);
+}
+:root[data-theme="reception"] .screen-links.tools svg.tool-icon { width: 1.6rem; height: 1.6rem; color: var(--unit); }
+:root[data-theme="reception"] .screen-links.tools .big-button::after {
+  content: ""; position: absolute; left: 0; right: 0; top: -40%; height: 40%; opacity: 0; pointer-events: none;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--unit) 20%, transparent), transparent);
+}
+:root[data-theme="reception"] .screen-links.tools .big-button:hover { border-color: var(--unit); }
+:root[data-theme="reception"] .screen-links.tools .big-button:hover::after { opacity: 1; animation: menu-scan 0.9s linear; }
+@keyframes menu-scan { to { top: 110%; } }
+
+/* Your character as an agent file. */
+:root[data-theme="reception"] .game-you {
+  position: relative; display: grid; grid-template-columns: 150px minmax(0, 1fr); border: 1px solid var(--line); background: var(--t-panel);
+  clip-path: var(--t-clip);
+}
+:root[data-theme="reception"] .game-you::before {
+  content: "Agent file"; position: absolute; top: 0; right: 0; padding: 4px 12px; z-index: 1;
+  font-size: 0.68rem; font-weight: 600; letter-spacing: 0.22em; text-transform: uppercase; background: var(--sanity); color: #050a14;
+}
+:root[data-theme="reception"] .game-you-portrait {
+  position: relative; overflow: hidden; margin: 14px; aspect-ratio: 3 / 4; display: grid; place-items: center;
+  border: 1px solid var(--line); background: linear-gradient(#18232a, #090d0f); font-family: var(--f-display); font-size: 3rem; color: var(--sanity);
+}
+:root[data-theme="reception"] .game-you-portrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+:root[data-theme="reception"] .game-you-portrait::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--sanity); box-shadow: 0 0 12px var(--sanity);
+  animation: menu-idscan 3.2s ease-in-out infinite;
+}
+@keyframes menu-idscan { 50% { top: calc(100% - 2px); } }
+:root[data-theme="reception"] .game-you-text { display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 18px 20px; min-width: 0; }
+:root[data-theme="reception"] .game-you-kicker { font-family: var(--f-num); font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+:root[data-theme="reception"] .game-you-name { font-family: var(--f-display); font-weight: 800; font-size: clamp(2.2rem, 5vw, 3.6rem); line-height: 0.92; text-transform: uppercase; overflow-wrap: anywhere; }
+:root[data-theme="reception"] .game-you-stats { display: flex; gap: 0; margin: 4px 0 0; border: 1px solid var(--line); align-self: flex-start; }
+:root[data-theme="reception"] .game-you-stats div { padding: 6px 14px; }
+:root[data-theme="reception"] .game-you-stats div + div { border-left: 1px solid var(--line); }
+:root[data-theme="reception"] .game-you-stats dt { font-family: var(--f-num); font-size: 0.66rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+:root[data-theme="reception"] .game-you-stats dd { margin: 0; font-family: var(--f-display); font-weight: 700; font-size: 1.3rem; }
+@media (max-width: 560px) { :root[data-theme="reception"] .game-you { grid-template-columns: 110px minmax(0, 1fr); } }
+
+/* ========================================== Limbus ========================================== */
+/* The front page: each game a chapter title, cut by a red slash when you point at it, with its card beside the list. */
+:root[data-theme="limbus"] .home-hero { align-items: flex-start; text-align: left; }
+:root[data-theme="limbus"] .home-kicker { order: 2; color: var(--muted); font-family: var(--f-body); letter-spacing: 0.3em; }
+:root[data-theme="limbus"] .home-kicker .ornament { display: none; }
+:root[data-theme="limbus"] .home-kicker::before { content: ""; width: 44px; height: 2px; background: var(--accent); }
+:root[data-theme="limbus"] .home-hero h1 { font-style: italic; font-weight: 500; }
+:root[data-theme="limbus"] .home-games { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); column-gap: 44px; align-items: start; }
+:root[data-theme="limbus"] .home-games > :not(.game-grid, .home-preview) { grid-column: 1 / -1; }
+:root[data-theme="limbus"] .home-section-title { justify-content: flex-start; font-family: var(--f-body); font-style: normal; font-size: var(--fs-sm); letter-spacing: 0.3em; text-transform: uppercase; color: var(--muted); }
+:root[data-theme="limbus"] .home-section-title::before { display: none; }
+:root[data-theme="limbus"] .game-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+:root[data-theme="limbus"] .game-tile {
+  height: auto; min-height: 0; flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 18px; padding: 12px 0 14px; overflow: visible;
+  background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; clip-path: none; isolation: isolate;
+}
+:root[data-theme="limbus"] .game-tile:hover { background: none; box-shadow: none; }
+:root[data-theme="limbus"] .game-tile:is(.has-image)::before, :root[data-theme="limbus"] .game-tile > .game-card-image, :root[data-theme="limbus"] .game-tile .game-tile-mark { display: none; }
+:root[data-theme="limbus"] .game-tile > .role-badge { position: static; order: 2; align-self: flex-end; margin-bottom: 8px; }
+:root[data-theme="limbus"] .game-tile-foot { flex: 1; }
+:root[data-theme="limbus"] .game-tile .game-name {
+  font-size: clamp(2.4rem, 5.6vw, 5rem); font-weight: 500; font-style: normal; line-height: 1; white-space: normal;
+  transition: translate 0.45s var(--ease-out), color 0.3s; animation: menu-rise 0.9s var(--ease-out) both;
+}
+:root[data-theme="limbus"] .game-grid > li:nth-child(2) .game-name { animation-delay: 0.08s; }
+:root[data-theme="limbus"] .game-grid > li:nth-child(3) .game-name { animation-delay: 0.16s; }
+:root[data-theme="limbus"] .game-grid > li:nth-child(n + 4) .game-name { animation-delay: 0.24s; }
+@keyframes menu-rise { from { translate: 0 40%; opacity: 0; } }
+:root[data-theme="limbus"] .game-tile .game-name { position: relative; isolation: isolate; align-self: flex-start; max-width: 100%; }
+:root[data-theme="limbus"] .game-tile .game-name::after {
+  content: ""; position: absolute; z-index: -1; left: -4%; right: -8%; bottom: 0.12em; height: 3px; pointer-events: none;
+  background: var(--accent); box-shadow: 0 0 18px var(--accent); transform: scaleX(0) rotate(-1.6deg); transform-origin: left;
+  transition: transform 0.35s cubic-bezier(0.7, 0, 0.2, 1);
+}
+:root[data-theme="limbus"] .game-tile:is(:hover, :focus-visible) .game-name::after { transform: scaleX(1) rotate(-1.6deg); }
+:root[data-theme="limbus"] .game-tile:is(:hover, :focus-visible) .game-name { translate: 18px 0; font-style: italic; color: #fff; }
+:root[data-theme="limbus"] .new-game-tile { flex-direction: row; justify-content: flex-start; gap: 16px; text-align: left; }
+@media (min-width: 641px) { :root[data-theme="limbus"] .new-game-tile .game-name { white-space: nowrap; } }
+:root[data-theme="limbus"] .new-game-tile .new-game-seal { display: none; }
+:root[data-theme="limbus"] .new-game-tile .game-name { color: transparent; -webkit-text-stroke: 1px var(--muted); font-style: italic; }
+:root[data-theme="limbus"] .new-game-tile:hover .game-name { -webkit-text-stroke-color: var(--text); }
+:root[data-theme="limbus"] .new-game-tile .muted { align-self: flex-end; margin: 0 0 10px auto; }
+
+:root[data-theme="limbus"] .home-preview { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 24px; padding-left: 32px; border-left: 1px solid var(--line); }
+:root[data-theme="limbus"] .home-preview-card {
+  position: relative; aspect-ratio: 4 / 5; max-height: 440px; overflow: hidden; background: #000;
+  clip-path: polygon(0 0, 100% 0, 100% 88%, 82% 100%, 0 100%);
+}
+:root[data-theme="limbus"] .home-preview-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.75; }
+:root[data-theme="limbus"] .home-preview-card::before {
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(circle at 70% 30%, #d4213d8c, transparent 45%), linear-gradient(0deg, #000 8%, transparent 55%), repeating-linear-gradient(100deg, #15131200 0 2px, #0b0a0a55 2px 9px);
+  animation: menu-drift 14s ease-in-out infinite alternate;
+}
+@keyframes menu-drift { to { scale: 1.08; translate: -2% 1%; } }
+:root[data-theme="limbus"] .home-preview-figure {
+  position: absolute; right: 8%; bottom: 0; width: 56%; height: 78%; background: #000; opacity: 0.92;
+  clip-path: polygon(38% 0, 62% 0, 70% 18%, 64% 30%, 92% 40%, 100% 100%, 0 100%, 8% 40%, 36% 30%, 30% 18%);
+}
+:root[data-theme="limbus"] .home-preview-slash { position: absolute; left: -10%; right: -10%; top: 58%; height: 9px; background: var(--accent); rotate: -8deg; box-shadow: 0 0 30px var(--accent); }
+:root[data-theme="limbus"] .home-preview-role { position: absolute; left: 20px; top: 18px; font-size: 0.72rem; letter-spacing: 0.3em; text-transform: uppercase; }
+:root[data-theme="limbus"] .home-preview-name { position: absolute; left: 20px; right: 20px; bottom: 24px; font-family: var(--f-display); font-weight: 700; font-size: clamp(2rem, 3.6vw, 3.2rem); line-height: 0.95; }
+:root[data-theme="limbus"] .home-preview dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; margin: 0; }
+:root[data-theme="limbus"] .home-preview dt { font-size: 0.7rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); align-self: center; }
+:root[data-theme="limbus"] .home-preview dd { margin: 0; }
+:root[data-theme="limbus"] .home-preview-go {
+  position: relative; overflow: hidden; isolation: isolate; display: flex; align-items: center; justify-content: space-between; padding: 14px 20px;
+  background: var(--text); color: var(--bg); font-weight: 600; font-size: var(--fs-sm); letter-spacing: 0.16em; text-transform: uppercase; text-decoration: none;
+}
+:root[data-theme="limbus"] .home-preview-go svg { width: 18px; height: 18px; }
+:root[data-theme="limbus"] .home-preview-go::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--accent); translate: -101% 0; transition: translate 0.4s cubic-bezier(0.7, 0, 0.2, 1); }
+:root[data-theme="limbus"] .home-preview-go:hover { color: var(--text); }
+:root[data-theme="limbus"] .home-preview-go:hover::before { translate: 0 0; }
+
+/* The game's menu: a title card, a split pair of doors that fill red, and the tools as an index. */
+:root[data-theme="limbus"] .game-page-main > h1 {
+  position: relative; margin: 6px 0 14px; font-size: clamp(3.2rem, 9vw, 8.5rem); font-style: normal; font-weight: 500; line-height: 0.88; letter-spacing: -0.03em;
+  animation: menu-rise 1s var(--ease-out) both;
+}
+:root[data-theme="limbus"] .game-page-main > h1 .role-badge { font-family: var(--f-body); font-size: 0.75rem; letter-spacing: 0.2em; vertical-align: top; }
+:root[data-theme="limbus"] .game-page-main > h1::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -14px; height: 3px; background: var(--accent); box-shadow: 0 0 20px #d4213dcc;
+  transform-origin: left; animation: menu-slash-in 0.9s 0.4s cubic-bezier(0.7, 0, 0.2, 1) both;
+}
+@keyframes menu-slash-in { from { transform: scaleX(0); } }
+:root[data-theme="limbus"] .screen-banners { gap: 0; border: 1px solid var(--line); }
+:root[data-theme="limbus"] .big-button.banner { position: relative; overflow: hidden; isolation: isolate; border: 0; clip-path: none; box-shadow: none; background: none; font-size: 2.1rem; font-style: normal; font-weight: 500; }
+:root[data-theme="limbus"] .big-button.banner:not(.secondary) { background: linear-gradient(90deg, #d4213d38, transparent); }
+:root[data-theme="limbus"] .big-button.banner.secondary { border-left: 1px solid var(--line); }
+:root[data-theme="limbus"] .big-button.banner::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--accent); translate: -101% 0; transition: translate 0.45s cubic-bezier(0.7, 0, 0.2, 1); }
+:root[data-theme="limbus"] .big-button.banner:hover::before { translate: 0 0; }
+:root[data-theme="limbus"] .big-button.banner:hover :is(small, svg.banner-icon) { color: var(--text); }
+:root[data-theme="limbus"] .screen-links.tools { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; }
+:root[data-theme="limbus"] .screen-links.tools .big-button {
+  position: relative; padding: 12px 0; background: none; border: 0; border-bottom: 1px solid var(--line); box-shadow: none; clip-path: none;
+  font-size: 1.8rem; font-style: normal; font-weight: 500; line-height: 1.05;
+}
+:root[data-theme="limbus"] .screen-links.tools svg.tool-icon { display: none; }
+:root[data-theme="limbus"] .screen-links.tools .big-button small { grid-column: 1 / -1; }
+:root[data-theme="limbus"] .screen-links.tools .big-button::after { content: ""; position: absolute; left: 0; bottom: -1px; height: 2px; width: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform 0.4s cubic-bezier(0.7, 0, 0.2, 1); }
+:root[data-theme="limbus"] .screen-links.tools .big-button:hover { background: none; color: #fff; font-style: italic; }
+:root[data-theme="limbus"] .screen-links.tools .big-button:hover::after { transform: scaleX(1); }
+
+/* Your character as a title card: the name huge, a red band cutting behind it with the name running along it. */
+:root[data-theme="limbus"] .game-you { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 24px; padding: 30px 0; isolation: isolate; overflow: hidden; }
+:root[data-theme="limbus"] .game-you-band {
+  display: block; position: absolute; left: -30%; right: -30%; top: 50%; height: 96px; margin-top: -48px; z-index: -1; overflow: hidden; white-space: nowrap;
+  background: var(--accent); rotate: -6deg; box-shadow: 0 0 80px #d4213d80;
+  font-family: var(--f-display); font-style: italic; font-size: 4.6rem; line-height: 96px; color: #00000038;
+  animation: menu-band-in 1s cubic-bezier(0.7, 0, 0.2, 1) both;
+}
+@keyframes menu-band-in { from { translate: -100% 0; } }
+:root[data-theme="limbus"] .game-you-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+:root[data-theme="limbus"] .game-you-kicker { font-size: 0.75rem; letter-spacing: 0.4em; text-transform: uppercase; color: var(--accent); }
+:root[data-theme="limbus"] .game-you-name {
+  font-family: var(--f-display); font-weight: 700; font-size: clamp(3.2rem, 9vw, 8rem); line-height: 0.85; letter-spacing: -0.035em;
+  text-shadow: 0 6px 30px #0009; overflow-wrap: anywhere; animation: menu-rise 1s var(--ease-out) both;
+}
+:root[data-theme="limbus"] .game-you-stats { display: flex; gap: 24px; margin: 10px 0 0; }
+:root[data-theme="limbus"] .game-you-stats div { display: flex; gap: 8px; align-items: baseline; }
+:root[data-theme="limbus"] .game-you-stats dt { font-size: 0.72rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); }
+:root[data-theme="limbus"] .game-you-stats dd { margin: 0; font-family: var(--f-display); font-style: italic; font-size: 1.5rem; text-shadow: 0 2px 10px #000; }
+:root[data-theme="limbus"] .game-you-portrait {
+  width: clamp(120px, 20vw, 220px); aspect-ratio: 3 / 4; display: grid; place-items: center; overflow: hidden;
+  background: linear-gradient(#1b1918, #000); color: var(--accent); font-family: var(--f-display); font-size: 4rem;
+  clip-path: polygon(0 0, 100% 0, 100% 88%, 82% 100%, 0 100%);
+}
+:root[data-theme="limbus"] .game-you-portrait img { width: 100%; height: 100%; object-fit: cover; }
+
+@media (max-width: 900px) {
+  :root[data-theme="limbus"] .home-games { grid-template-columns: minmax(0, 1fr); }
+  :root[data-theme="limbus"] .home-preview { display: none; }
+}
+@media (max-width: 640px) {
+  :root[data-theme="limbus"] .screen-links.tools { grid-template-columns: minmax(0, 1fr); }
+  :root[data-theme="limbus"] .big-button.banner.secondary { border-left: 0; border-top: 1px solid var(--line); }
+  :root[data-theme="limbus"] .game-you { grid-template-columns: minmax(0, 1fr); }
+  :root[data-theme="limbus"] .game-you-portrait { display: none; }
+}
