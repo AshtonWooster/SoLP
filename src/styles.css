@@ -128,12 +128,12 @@ button:disabled { opacity: 0.6; cursor: default; }
 .game-card.has-image > * { position: relative; z-index: 2; }
 .game-card.has-image::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--panel) 25%, color-mix(in srgb, var(--panel) 55%, transparent) 70%, transparent); z-index: 1; }
 .game-card.has-image > .game-card-image { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; object-fit: cover; }
-.game-cover { display: block; width: 100%; aspect-ratio: 8 / 3; object-fit: cover; border-radius: var(--r-panel); border: 1px solid var(--line); }
+.game-cover { display: block; width: 100%; aspect-ratio: 8 / 3; max-height: 280px; object-fit: cover; border-radius: var(--r-panel); border: 1px solid var(--line); }
 .game-name { font-weight: 600; font-size: var(--fs-base); }
 .role-badge { font-size: var(--fs-xs); font-weight: 600; padding: 0.15rem 0.55rem; border-radius: var(--r-pill); align-self: center; vertical-align: middle; }
 .role-badge.role-gm { background: color-mix(in srgb, var(--accent) 25%, transparent); color: var(--accent); }
 .role-badge.role-player { background: color-mix(in srgb, var(--sanity) 25%, transparent); color: var(--sanity); }
-.game-page { max-width: 1040px; margin: 0 auto; padding: 24px 16px; display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; align-items: start; }
+.game-page { max-width: 1440px; margin: 0 auto; padding: 24px clamp(16px, 3vw, 40px); display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 32px; align-items: start; }
 .game-page-main { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .game-players { display: flex; flex-direction: column; gap: 10px; }
 .game-players h3 { margin: 0; }
@@ -2659,3 +2659,13 @@ button:has(> .stable-label[data-busy])::after {
 @keyframes deal-hand { from { opacity: 0; translate: -40px 10px; rotate: -6deg; } to { opacity: 1; translate: 0 0; rotate: 0deg; } }
 .pv-card.hand { transition: transform var(--dur-fast) var(--ease-out), filter var(--dur-fast) var(--ease-out); }
 :has(> .pv-card.hand.selected) > .pv-card.hand:not(.selected) { filter: brightness(0.7) saturate(0.8); }
+
+/* Game page (answer 6A): the two screens you open to play as big banners, the editors as tiles below. */
+.screen-banners { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.big-button.banner { display: flex; align-items: center; gap: 18px; text-align: left; padding: 1.4rem 1.6rem; min-height: 112px; font-size: var(--fs-lg); }
+.big-button.banner small { font-size: var(--fs-s); }
+svg.banner-icon { width: 2.6rem; height: 2.6rem; flex: none; color: var(--accent); stroke-width: 1.5; }
+.screen-links.tools { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.screen-links.tools .big-button { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 10px; align-content: start; text-align: left; padding: 0.8rem 1rem; font-size: var(--fs-base); }
+.screen-links.tools .big-button small { grid-column: 2; margin-top: 2px; }
+svg.tool-icon { grid-row: 1 / span 2; width: 1.35rem; height: 1.35rem; margin-top: 2px; color: var(--accent); }
