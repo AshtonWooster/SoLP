@@ -44,21 +44,22 @@ service cloud.firestore {
       return isMember(gameId) && playersReadLibrary(gameId)
         && game(gameId).get("settings", {}).get("playersEditLibrary", false) == true;
     }
-    // "Players can see the quest log" (shared/quests.ts): off unless the GM turns it on.
+    // Players see the quest log (shared/quests.ts) in every game: it was a Game setting
+    // (shared/gameSettings.ts RETIRED_SETTINGS), so saved games may still hold playersSeeQuests.
     function playersSeeQuests(gameId) {
-      return game(gameId).get("settings", {}).get("playersSeeQuests", false) == true;
+      return true;
     }
     // "Players can see faction reputation" (shared/people.ts): off unless the GM turns it on.
     function playersSeeReputation(gameId) {
       return game(gameId).get("settings", {}).get("playersSeeReputation", false) == true;
     }
-    // "Show the session schedule to players" and "Players can read session recaps" (shared/sessions.ts):
-    // off unless the GM turns them on.
+    // Players see the session schedule and read shared recaps (shared/sessions.ts) in every game:
+    // these were Game settings (shared/gameSettings.ts RETIRED_SETTINGS).
     function playersSeeSchedule(gameId) {
-      return game(gameId).get("settings", {}).get("playersSeeSchedule", false) == true;
+      return true;
     }
     function playersReadRecaps(gameId) {
-      return game(gameId).get("settings", {}).get("playersReadRecaps", false) == true;
+      return true;
     }
     // The next session as the front page shows it (NextSession in shared/sessions.ts).
     function validNextSession(n) {
@@ -88,9 +89,10 @@ service cloud.firestore {
     function validRsvp(r) {
       return r is map && r.size() <= 4 && r.values().hasOnly(["yes", "no", "maybe"]);
     }
-    // "Players can message the GM" (shared/messages.ts): off unless the GM turns it on.
+    // Players message the GM (shared/messages.ts) in every game: it was a Game setting
+    // (shared/gameSettings.ts RETIRED_SETTINGS).
     function playersMessageGm(gameId) {
-      return game(gameId).get("settings", {}).get("playersMessageGm", false) == true;
+      return true;
     }
     // A private message thread: the GM and players in the game, nobody else.
     function validThread(gameId, d) {
@@ -251,9 +253,10 @@ service cloud.firestore {
     // Account settings (shared/account.ts): display name and theme.
     // Motion and feedback preferences (shared/prefs.ts): only known switches, each on or off.
     function validPrefs(p) {
-      return p is map && p.keys().hasOnly(["reduceMotion", "roundCard", "ambient", "vibrate"])
+      return p is map && p.keys().hasOnly(["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels"])
         && p.get("reduceMotion", false) is bool && p.get("roundCard", true) is bool
-        && p.get("ambient", true) is bool && p.get("vibrate", false) is bool;
+        && p.get("ambient", true) is bool && p.get("vibrate", false) is bool
+        && p.get("railLabels", false) is bool;
     }
 
     match /users/{uid} {
@@ -270,26 +273,30 @@ service cloud.firestore {
     match /games/{gameId} {
       // Also lets the front page list "games where memberIds contains me".
       allow read: if signedIn() && request.auth.uid in resource.data.memberIds;
-      // The owner renames the game, sets its image, changes settings and removes players; nobody can be added this way, and the owner stays.
+      // The owner renames the game, sets its image and description, changes settings and removes players; nobody can be added this way, and the owner stays.
       // (Appointing co-GMs and handing the game over go through Cloud Functions.)
       allow update: if signedIn() && resource.data.gmId == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name", "image", "settings", "members", "memberIds", "nextSession"])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name", "image", "description", "settings", "members", "memberIds", "nextSession"])
         && (request.resource.data.get("nextSession", null) == null || validNextSession(request.resource.data.nextSession))
         && request.resource.data.name is string && request.resource.data.name.size() <= 60 && request.resource.data.name.matches("(?s).*\\S.*")
         && (request.resource.data.get("image", null) == null
             || (request.resource.data.image is string && request.resource.data.image.size() <= 2048 && request.resource.data.image.matches("https?://.+")))
+        && (request.resource.data.get("description", null) == null
+            || (request.resource.data.description is string && request.resource.data.description.size() <= 500))
         && request.resource.data.memberIds.hasOnly(resource.data.memberIds)
         && request.auth.uid in request.resource.data.memberIds
         && request.resource.data.members.keys().hasOnly(resource.data.members.keys())
         && request.resource.data.members[request.auth.uid] == resource.data.members[request.auth.uid]
         && (request.resource.data.get("settings", null) == null || request.resource.data.settings is map);
-      // A co-GM renames the game, sets its image and changes settings and the next session; not who's in it.
+      // A co-GM renames the game, sets its image and description, and changes settings and the next session; not who's in it.
       allow update: if signedIn() && gmOf(resource.data)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name", "image", "settings", "nextSession"])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name", "image", "description", "settings", "nextSession"])
         && (request.resource.data.get("nextSession", null) == null || validNextSession(request.resource.data.nextSession))
         && request.resource.data.name is string && request.resource.data.name.size() <= 60 && request.resource.data.name.matches("(?s).*\\S.*")
         && (request.resource.data.get("image", null) == null
             || (request.resource.data.image is string && request.resource.data.image.size() <= 2048 && request.resource.data.image.matches("https?://.+")))
+        && (request.resource.data.get("description", null) == null
+            || (request.resource.data.description is string && request.resource.data.description.size() <= 500))
         && (request.resource.data.get("settings", null) == null || request.resource.data.settings is map);
       // Anyone in the game can change their own display name there (from account settings), and nothing else.
       allow update: if signedIn() && request.auth.uid in resource.data.memberIds

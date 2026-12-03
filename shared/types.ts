@@ -65,6 +65,8 @@ export interface GameDoc {
   createdAt: number;
   /** The game's image (a download URL), set by the GM in Game settings: shown on the game's page and its box on the front page. */
   image?: string;
+  /** A few lines about the game (shared/newGame.ts), set when it's made or in Game settings, shown on its page. */
+  description?: string;
   /** Set by the GM on the game settings page. */
   settings?: GameSettings;
   /**
@@ -81,6 +83,10 @@ export interface GameDoc {
 export type PlayerEditKey = "stats" | "inventory" | "augment" | "equipment";
 
 export interface GameSettings {
+  // Retired settings (shared/gameSettings.ts RETIRED_SETTINGS): saved games may still hold
+  // playersSeeQuests, playersOpenRules, playersSeeCalendar, playersSeeDifficulty, playersHearMusic,
+  // playerStoryRolls, statusVfx, playersSeeSchedule, playersReadRecaps, playersMessageGm and
+  // playersPublishCharacter, but nothing reads them: each is now always on (difficulty always off).
   playerEdit?: Partial<Record<PlayerEditKey, boolean>>;
   /**
    * Players read the Campaign library entries the GM shares with everyone or with them
@@ -101,36 +107,11 @@ export interface GameSettings {
    */
   playersEditLibrary?: boolean;
   /**
-   * Players read the quests the GM shares with them, with the objectives and clues the GM shows
-   * (shared/quests.ts). Off unless the GM turns it on: then the quest log is the GM's alone.
-   */
-  playersSeeQuests?: boolean;
-  /**
-   * Players get a Rules button on their phone with the ruleset's quick reference, and the keywords in
-   * their Pages and Effects link to it (shared/rulesRef.ts). Off unless the GM turns it on.
-   */
-  playersOpenRules?: boolean;
-  /**
-   * Players and the board see the in-world date and time of day the GM keeps on the table
-   * (shared/clocks.ts). Off unless the GM turns it on: then the calendar is the GM's alone.
-   */
-  playersSeeCalendar?: boolean;
-  /**
    * Players roll on the random tables the GM shares with them and marks "Players can roll", from a
    * Tables button on their phone (shared/randomTables.ts). Needs the library open to players. Off
    * unless the GM turns it on: then only the GM rolls.
    */
   playersRollTables?: boolean;
-  /**
-   * Players see how hard the GM's prepared encounter looks (Easy, Fair, Hard or Deadly) once it's
-   * placed (shared/encounters.ts). Off unless the GM turns it on: then the guide is the GM's alone.
-   */
-  playersSeeDifficulty?: boolean;
-  /**
-   * Music, ambience and sound effects the GM plays also play on players' phones, for remote players
-   * (shared/sound.ts). Off unless the GM turns it on: then only the board plays them.
-   */
-  playersHearMusic?: boolean;
   /**
    * Players' new and changed items in the item library go straight into use. Off unless the GM turns
    * it on: then each waits for the GM's approval.
@@ -147,11 +128,6 @@ export interface GameSettings {
    * players' Proficiencies join the tree right away, as they always have.
    */
   approveProficiencies?: boolean;
-  /**
-   * Players may make Story Rolls on their own from their phone. On unless the GM turns it off: then
-   * the Story roll button is gone and players roll only when a GM popup asks them to.
-   */
-  playerStoryRolls?: boolean;
   /**
    * When the GM ends combat, every automated status Effect (Burn, Poise…) comes off the characters
    * who fought. Off unless the GM turns it on: then Effects stay until they wear off or the GM removes them.
@@ -170,11 +146,6 @@ export interface GameSettings {
    * each time they fire a Ranged Page.
    */
   ammoFromInventory?: boolean;
-  /**
-   * Status Effects play the VFX the GM built for them in the VFX editor (shared/vfx.ts) on the map.
-   * Off unless the GM turns it on: then the map looks as it always did and loads no VFX.
-   */
-  statusVfx?: boolean;
   /**
    * The ruleset's Knocked Out rules for players' characters: an ally's Temperance Story Roll of 12+
    * revives them, three Upkeeps without one and they're Dead, and Pages can still be slotted against
@@ -207,27 +178,10 @@ export interface GameSettings {
    */
   logClearedAt?: number;
   /**
-   * Players see the sessions the GM plans, answer Yes, No or Maybe, and get the next one on their
-   * front page with a reminder on the day (shared/sessions.ts). Off unless the GM turns it on.
-   */
-  playersSeeSchedule?: boolean;
-  /**
-   * Players read the session recaps the GM shares with everyone, from the game page, even with the
-   * Campaign library closed to them. Off unless the GM turns it on.
-   */
-  playersReadRecaps?: boolean;
-  /**
-   * Players start private messages with the GM and reply to them (shared/messages.ts). Off unless the
-   * GM turns it on: then players read what the GM sends but can't write back. The GM can always message.
-   */
-  playersMessageGm?: boolean;
-  /**
    * Players add a character from the Workshop as their own sheet in this game (shared/workshop.ts).
    * Off unless the GM turns it on; the GM can always add one for a player.
    */
   playersAddWorkshopCharacters?: boolean;
-  /** Players publish the character they made in this game to the Workshop. Off unless the GM turns it on. */
-  playersPublishCharacter?: boolean;
 }
 
 export function playersCanReadLibrary(game: GameDoc | undefined): boolean {
@@ -238,44 +192,53 @@ export function playersCanSeeReputation(game: GameDoc | undefined): boolean {
   return game?.settings?.playersSeeReputation === true;
 }
 
-export function playersCanSeeQuests(game: GameDoc | undefined): boolean {
-  return game?.settings?.playersSeeQuests === true;
+/** Always on now (shared/gameSettings.ts RETIRED_SETTINGS), whatever a saved game holds. */
+export function playersCanSeeQuests(_game?: GameDoc): boolean {
+  return true;
 }
 
-export function playersCanOpenRules(game: GameDoc | undefined): boolean {
-  return game?.settings?.playersOpenRules === true;
+/** Always on now (shared/gameSettings.ts RETIRED_SETTINGS), whatever a saved game holds. */
+export function playersCanOpenRules(_game?: GameDoc): boolean {
+  return true;
 }
 
-export function playersCanSeeCalendar(game: GameDoc | undefined): boolean {
-  return game?.settings?.playersSeeCalendar === true;
+/** Always on now (shared/gameSettings.ts RETIRED_SETTINGS), whatever a saved game holds. */
+export function playersCanSeeCalendar(_game?: GameDoc): boolean {
+  return true;
 }
 
-export function playersCanHearMusic(game: GameDoc | undefined): boolean {
-  return game?.settings?.playersHearMusic === true;
+/** Always on now (shared/gameSettings.ts RETIRED_SETTINGS), whatever a saved game holds. */
+export function playersCanHearMusic(_game?: GameDoc): boolean {
+  return true;
 }
 
-export function playersCanSeeSchedule(game: GameDoc | undefined): boolean {
-  return game?.settings?.playersSeeSchedule === true;
+/** Always on now (shared/gameSettings.ts RETIRED_SETTINGS), whatever a saved game holds. */
+export function playersCanSeeSchedule(_game?: GameDoc): boolean {
+  return true;
 }
 
-export function playersCanMessageGm(game: GameDoc | undefined): boolean {
-  return game?.settings?.playersMessageGm === true;
+/** Always on now (shared/gameSettings.ts RETIRED_SETTINGS), whatever a saved game holds. */
+export function playersCanMessageGm(_game?: GameDoc): boolean {
+  return true;
 }
 
 export function playersCanAddWorkshopCharacters(game: GameDoc | undefined): boolean {
   return game?.settings?.playersAddWorkshopCharacters === true;
 }
 
-export function playersCanPublishCharacter(game: GameDoc | undefined): boolean {
-  return game?.settings?.playersPublishCharacter === true;
+/** Always on now (shared/gameSettings.ts RETIRED_SETTINGS), whatever a saved game holds. */
+export function playersCanPublishCharacter(_game?: GameDoc): boolean {
+  return true;
 }
 
-export function playersCanReadRecaps(game: GameDoc | undefined): boolean {
-  return game?.settings?.playersReadRecaps === true;
+/** Always on now (shared/gameSettings.ts RETIRED_SETTINGS), whatever a saved game holds. */
+export function playersCanReadRecaps(_game?: GameDoc): boolean {
+  return true;
 }
 
-export function playersCanSeeDifficulty(game: GameDoc | undefined): boolean {
-  return game?.settings?.playersSeeDifficulty === true;
+/** Always off now (shared/gameSettings.ts RETIRED_SETTINGS): the difficulty guide is the GM's alone. */
+export function playersCanSeeDifficulty(_game?: GameDoc): boolean {
+  return false;
 }
 
 /** Players roll on shared random tables: needs the library open to players too. */
@@ -300,8 +263,9 @@ export function proficienciesNeedApproval(game: GameDoc | undefined): boolean {
   return game?.settings?.approveProficiencies === true;
 }
 
-export function playersCanStoryRoll(game: GameDoc | undefined): boolean {
-  return game?.settings?.playerStoryRolls !== false;
+/** Always on now (shared/gameSettings.ts RETIRED_SETTINGS), whatever a saved game holds. */
+export function playersCanStoryRoll(_game?: GameDoc): boolean {
+  return true;
 }
 
 export function rangedPagesUseAmmo(game: GameDoc | undefined): boolean {

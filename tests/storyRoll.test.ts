@@ -24,12 +24,12 @@ function table(): TableState {
 
 const game = (settings?: GameDoc["settings"]) => ({ name: "g", gmId: "gm", members: {}, settings }) as unknown as GameDoc;
 
-test("players make their own Story Rolls unless the GM turns it off", () => {
+test("players always make their own Story Rolls (no longer a setting)", () => {
   assert.equal(playersCanStoryRoll(undefined), true);
-  assert.equal(playersCanStoryRoll(game()), true);
-  assert.equal(playersCanStoryRoll(game({ popupRewards: true })), true);
-  assert.equal(playersCanStoryRoll(game({ playerStoryRolls: true })), true);
-  assert.equal(playersCanStoryRoll(game({ playerStoryRolls: false })), false);
+  assert.equal(playersCanStoryRoll({ settings: {} } as GameDoc), true);
+  // A game saved while it was a Game setting reads the same, whichever way it was set.
+  assert.equal(playersCanStoryRoll({ settings: { playerStoryRolls: false } } as unknown as GameDoc), true);
+  assert.equal(playersCanStoryRoll({ settings: { playerStoryRolls: true } } as unknown as GameDoc), true);
 });
 
 test("with player Story Rolls off, players roll only when a popup asks; the GM still rolls", () => {

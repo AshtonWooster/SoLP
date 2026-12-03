@@ -502,6 +502,56 @@ export function DieEffectSlots({ dice, onChange }: { dice: Dice; onChange: (d: D
   );
 }
 
+/**
+ * Automated effects on a Trinket being edited: Passives from the shared library (no dice), on for
+ * whoever has the Trinket in their Trinket Slot.
+ */
+export function TrinketEffectSlots({ ids, onChange, max }: { ids: string[]; onChange: (ids: string[]) => void; max: number }) {
+  const lib = useLibrary();
+  if (!lib) return null;
+  return (
+    <div className="trinket-effects">
+      <div className="row-between">
+        <h4>Automated effects</h4>
+        <span className="muted small">
+          {ids.length} / {max}
+        </span>
+      </div>
+      {ids.map((id) => {
+        const def = lib.library[id];
+        return (
+          <SlotRow
+            key={id}
+            name={def ? def.name : "(deleted)"}
+            text={def ? effectText(def, lib.library) || def.note || "" : "Deleted from the effect library"}
+            def={def}
+            onRemove={() => onChange(ids.filter((x) => x !== id))}
+          />
+        );
+      })}
+      {ids.length < max && <LibrarySelect kind="passive" label="+ Add an automated effect…" exclude={ids} onPick={(id) => onChange([...ids, id])} />}
+      <p className="muted small">Passives from the effect library. They work while the Trinket is in a Trinket Slot.</p>
+    </div>
+  );
+}
+
+/** The names of the automated effects on a Trinket, for showing on its card. */
+export function TrinketEffectNames({ ids }: { ids?: string[] }) {
+  const lib = useLibrary();
+  const names = (ids ?? []).map((id) => lib?.library[id]?.name).filter((n): n is string => !!n);
+  if (!names.length) return null;
+  return (
+    <ul className="trinket-effect-names small" aria-label="Automated effects">
+      <li className="label">While equipped:</li>
+      {names.map((n) => (
+        <li key={n} className="effect">
+          {n}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** The names of the Dice effects on a die, for showing on its card. */
 export function useDieEffectNames(dice: Dice): string[] {
   const lib = useLibrary();

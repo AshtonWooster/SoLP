@@ -1,18 +1,17 @@
-// A player publishes the character they made in this game to the Workshop, when the GM allows it
-// (Game settings, "Players can publish their character"). What the sheet uses from the item and
-// effect libraries goes along, so it works in another game.
+// A player publishes the character they made in this game to the Workshop (any game allows it now;
+// it used to be a Game setting). What the sheet uses from the item and effect libraries goes along,
+// so it works in another game.
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { collection, doc, getDoc, getDocs } from "firebase/firestore";
 import type { Character } from "../../shared/character.ts";
 import { buildPackage, type SolpPackage } from "../../shared/packages.ts";
-import { playersCanPublishCharacter, type GameDoc } from "../../shared/types.ts";
+import type { GameDoc } from "../../shared/types.ts";
 import { useAuth, useDoc } from "../api.ts";
 import { TopBar } from "../components/TopBar.tsx";
 import { PublishForm } from "../components/workshop/PublishForm.tsx";
 import { db, friendlyError } from "../firebase.ts";
 import { PageLoader } from "../components/feedback/Loader.tsx";
-import { isGameGm } from "../../shared/gms.ts";
 
 export function PublishCharacter() {
   const { id = "" } = useParams();
@@ -21,7 +20,7 @@ export function PublishCharacter() {
   const game = useDoc<GameDoc>(`games/${id}`);
   const [pkg, setPkg] = useState<SolpPackage | null>(null);
   const [error, setError] = useState("");
-  const allowed = !!user && !!game.data && (isGameGm(game.data, user.id) || playersCanPublishCharacter(game.data));
+  const allowed = !!user && !!game.data;
   useEffect(() => {
     if (!user || !allowed) return;
     (async () => {
@@ -44,7 +43,7 @@ export function PublishCharacter() {
         <Link to={`/games/${id}/characters/${user?.id ?? ""}`} className="muted">
           ← Your character
         </Link>
-        {!allowed && <p className="error">This game doesn't let players publish their characters. The GM can turn it on in Game settings.</p>}
+        {!allowed && <p className="error">You can publish only a character from a game you're in.</p>}
         {error && <p className="error">{error}</p>}
         {allowed && pkg && (
           <PublishForm

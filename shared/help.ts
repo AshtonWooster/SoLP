@@ -255,15 +255,15 @@ The [[The ruleset]] has the details under Act 7.`,
     group: "gms",
     title: "Create a game and invite players",
     blurb: "Make a game, name it, and send out the invite.",
-    body: `1. On the front page, press the **New Game** tile under your games, pick **Create a game**, name it and press **Create game**. You're its GM.
-2. On the game page, open **Game settings** to set its image and find the **invite code** and link.
-3. Send the code or link to your players. Once they join, they show in the **Players** list on the game page, with how far along each character is.
+    body: `1. On the front page, press the **New Game** tile under your games and pick **Create a game**. Name it, and add a description and an image if you like.
+2. Press **Next: settings** to pick a preset or set each switch, then **Create game**. You're its GM, and everything can change later in **Game settings**.
+3. Send your players the **invite code** or link it shows you (both stay in Game settings). Once they join, they show in the **Players** list on the game page, with how far along each character is.
 
 ## Settings worth a look before the first session
 
-- **What players can edit:** lock Stats, Inventory, Augments or gear on every sheet.
-- **Item library** and **Effect library:** whether players can make their own items and effects.
-- **Campaign library:** whether players can read the entries you share.
+- **Approve player edits:** players' sheet changes, and the items, effects and Proficiencies they make, wait for your approval.
+- **Read the Campaign library:** whether players can read the entries you share.
+- **Presets** set many switches at once: GM-led, Standard or Open table for players, and As before or Latest ruleset for combat.
 
 New settings start off, so a game behaves the same until you change it. Next: [[Prepare a session]].`,
   },

@@ -93,7 +93,7 @@ export function InfoPanel({ panel, c, sheetUrl, onOpenPage, onUseItem, onRaiseSt
           : []),
         ...c.inventory.items.map((i) => ({
           id: i.id,
-          name: `${i.name || "Unnamed"}${i.stacking ? ` ×${i.count}` : ""}`,
+          name: `${i.name || "Unnamed"}${i.count > 1 ? ` ×${i.count}` : ""}`,
           description: i.description,
           ...(onPickAmmo && isAmmo(i) ? { onPick: () => onPickAmmo(i), pickHint: loaded?.id === i.id ? "Your Ranged Pages fire this Ammo" : "Switch to this Ammo" } : {}),
           extra: (

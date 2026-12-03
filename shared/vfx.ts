@@ -144,9 +144,9 @@ export const ICON_SPOTS: { value: IconSpot; label: string }[] = [
   { value: "center", label: "Middle" },
 ];
 
-/** Whether the GM turned on "Status effect VFX" in Game settings. Off: nothing loads or plays at the table. */
-export function statusVfxOn(game: GameDoc | undefined): boolean {
-  return game?.settings?.statusVfx === true;
+/** Status effect VFX play in every game now (it was a Game setting, shared/gameSettings.ts RETIRED_SETTINGS). */
+export function statusVfxOn(_game?: GameDoc): boolean {
+  return true;
 }
 
 // ---- Making and cleaning ----

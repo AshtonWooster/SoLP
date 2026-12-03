@@ -15,7 +15,7 @@ import type { Character } from "../../shared/character.ts";
 import { partsNeedingApproval } from "../../shared/permissions.ts";
 import { blankCharacter } from "../../shared/ruleset.ts";
 import type { GameDoc, SavedMap, TableState } from "../../shared/types.ts";
-import { playersCanAddWorkshopCharacters, playersCanCreateEffects, playersCanCreateItems, playersCanPublishCharacter } from "../../shared/types.ts";
+import { playersCanAddWorkshopCharacters, playersCanCreateEffects, playersCanCreateItems } from "../../shared/types.ts";
 import {
   ACCOUNT_STORAGE_CAP,
   afterRating,
@@ -194,7 +194,7 @@ export async function publishListing(db: Firestore, files: WorkshopFiles, caller
     const { pkg, files: images } = readUpload(new Uint8Array((await upload.download())[0]));
     const problems = contentProblems(pkg, type);
     if (problems.length) throw new HttpsError("invalid-argument", problems.join(" "));
-    // A player character: only the player's own, from a game they're in, if that game allows it.
+    // A player character: only the player's own, from a game they're in.
     if (pkg.contents.characters) {
       const [charId] = Object.keys(pkg.contents.characters);
       const gameId = needId(data.gameId, "game");
@@ -202,7 +202,6 @@ export async function publishListing(db: Firestore, files: WorkshopFiles, caller
       if (!game?.memberIds.includes(caller.uid) || charId !== caller.uid || !(await db.doc(`games/${gameId}/characters/${caller.uid}`).get()).exists) {
         throw new HttpsError("permission-denied", "You can publish only your own character.");
       }
-      if (!isGameGm(game, caller.uid) && !playersCanPublishCharacter(game)) throw new HttpsError("permission-denied", "This game doesn't let players publish their characters.");
     }
     let thumb: { bytes: Uint8Array; type: string } | undefined;
     if (data.thumb && (await thumbUpload.exists())[0]) {

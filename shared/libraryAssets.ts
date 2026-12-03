@@ -52,7 +52,7 @@ export function assetHref(gameId: string, type: AssetType, id: string, effectKin
   const g = `/games/${enc(gameId)}`;
   switch (type) {
     case "map":
-      return `${g}/gm?tab=maps&map=${enc(id)}`;
+      return `${g}/maps?map=${enc(id)}`;
     case "character":
       return `${g}/npcs?open=${enc(id)}`;
     case "item":
@@ -110,7 +110,7 @@ export function assetRows(gameId: string, type: AssetType, src: AssetSources): A
           id,
           name: it.name?.trim() || "Unnamed item",
           group: ITEM_KINDS.find((k) => k.value === it.kind)?.label ?? "Item",
-          detail: [ITEM_KINDS.find((k) => k.value === it.kind)?.label ?? "Item", it.stacking ? "stacking" : "", it.pending ? "waiting for approval" : ""].filter(Boolean).join(" · "),
+          detail: [ITEM_KINDS.find((k) => k.value === it.kind)?.label ?? "Item", it.stacking && it.kind !== "trinket" ? "stacking" : "", it.pending ? "waiting for approval" : ""].filter(Boolean).join(" · "),
           ...(it.image ? { image: it.image } : {}),
           ...(it.description ? { text: it.description } : {}),
           href: assetHref(gameId, type, id),

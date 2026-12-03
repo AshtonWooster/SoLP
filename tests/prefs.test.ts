@@ -5,7 +5,7 @@ import { deltaKind, deltaLabel, diffWatched } from "../src/motion/deltas.ts";
 import { DEFAULT_PREFS, prefsOf } from "../shared/prefs.ts";
 
 test("motion preferences: round card and ambient on, reduce motion and vibration off, by default", () => {
-  assert.deepEqual(DEFAULT_PREFS, { reduceMotion: false, roundCard: true, ambient: true, vibrate: false });
+  assert.deepEqual(DEFAULT_PREFS, { reduceMotion: false, roundCard: true, ambient: true, vibrate: false, railLabels: false });
   assert.deepEqual(prefsOf(undefined), DEFAULT_PREFS);
   assert.deepEqual(prefsOf("junk"), DEFAULT_PREFS);
 });

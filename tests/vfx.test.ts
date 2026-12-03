@@ -47,12 +47,11 @@ const game = (settings?: GameDoc["settings"]): GameDoc => ({ name: "g", gmId: "g
 const fx = (defId: string, count: number, extra: Partial<Effect> = {}): Effect => ({ id: `${defId}-${count}`, name: defId, count, description: "", defId, ...extra });
 const vfx = (name: string, statuses: string[], extra: Partial<VfxDef> = {}): VfxDef => ({ ...blankVfx(name), statuses, ...extra });
 
-test("Status effect VFX is off by default, so existing games look the same", () => {
-  assert.equal(statusVfxOn(undefined), false);
-  assert.equal(statusVfxOn(game()), false);
-  assert.equal(statusVfxOn(game({ clearEffectsAfterCombat: true })), false);
-  assert.equal(statusVfxOn(game({ statusVfx: false })), false);
-  assert.equal(statusVfxOn(game({ statusVfx: true })), true);
+test("Status effect VFX always play (no longer a setting)", () => {
+  assert.equal(statusVfxOn(undefined), true);
+  assert.equal(statusVfxOn(game()), true);
+  // A game saved with it off plays them too.
+  assert.equal(statusVfxOn(game({ statusVfx: false } as never)), true);
 });
 
 test("a status effect with no VFX plays nothing", () => {

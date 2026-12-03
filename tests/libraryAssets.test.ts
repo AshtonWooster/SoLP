@@ -30,7 +30,7 @@ test("maps: every map with its folder, size and which one players are on; a miss
     ],
   );
   assert.equal(rows[0].image, "https://x/bg.png");
-  assert.equal(rows[0].href, "/games/g1/gm?tab=maps&map=back");
+  assert.equal(rows[0].href, "/games/g1/maps?map=back");
   assert.deepEqual(assetRows("g1", "map", {}), [], "nothing before the table loads");
 });
 

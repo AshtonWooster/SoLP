@@ -1,4 +1,4 @@
-import { Move } from "lucide-react";
+import { Move, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
 import { HOME, isHome, MAX_ZOOM, MIN_ZOOM, panBy, stageStyle, wheelFactor, ZOOM_STEP, zoomAt, type Point, type View } from "../zoom.ts";
 
@@ -16,7 +16,19 @@ type Gesture =
  * zooms together, so clicks still land on the tile under the pointer. Remount it with a new `key`
  * to go back to the whole map, e.g. when the map changes.
  */
-export function MapView({ children }: { children: ReactNode }) {
+export function MapView({
+  children,
+  overlay,
+  corner,
+}: {
+  children: ReactNode;
+  /**
+   * The GM screen: zoom, Pan and Reset view are small icons over the map's bottom-left corner,
+   * beside `corner` (the layer switch), instead of a bar above it, so the map gets that room.
+   */
+  overlay?: boolean;
+  corner?: ReactNode;
+}) {
   const [view, setView] = useState<View>(HOME);
   const [panMode, setPanMode] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -72,16 +84,43 @@ export function MapView({ children }: { children: ReactNode }) {
     }
   };
 
+  const zoomOut = () => setView((v) => zoomAt(v, 1 / ZOOM_STEP));
+  const zoomIn = () => setView((v) => zoomAt(v, ZOOM_STEP));
+  const panTitle = panMode ? "Stop panning (Esc)" : "Drag the map with the left button or one finger. You can also hold the middle mouse button anywhere on the map.";
+  const controls = overlay ? (
+    <div className="map-overlay-tools">
+      {corner}
+      <div className="map-zoom-icons" role="toolbar" aria-label="Map view">
+        <button type="button" className="icon" onClick={zoomOut} disabled={view.scale <= MIN_ZOOM} title="Zoom out (or scroll down on the map)" aria-label="Zoom out">
+          <ZoomOut aria-hidden="true" />
+        </button>
+        <span className="map-zoom-level" aria-live="polite">
+          {Math.round(view.scale * 100)}%
+        </span>
+        <button type="button" className="icon" onClick={zoomIn} disabled={view.scale >= MAX_ZOOM} title="Zoom in (or scroll up on the map)" aria-label="Zoom in">
+          <ZoomIn aria-hidden="true" />
+        </button>
+        <button type="button" className={"icon" + (panMode ? " on" : "")} aria-pressed={panMode} aria-label="Pan" onClick={() => setPanMode((p) => !p)} title={panTitle}>
+          <Move aria-hidden="true" />
+        </button>
+        <button type="button" className="icon" onClick={() => setView(HOME)} disabled={isHome(view)} aria-label="Reset view" title="Reset view: show the whole map again">
+          <RotateCcw aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  ) : null;
+
   return (
-    <div className="map-view">
+    <div className={"map-view" + (overlay ? " overlaid" : "")}>
+      {!overlay && (
       <div className="map-zoom-bar" role="toolbar" aria-label="Map view">
-        <button type="button" onClick={() => setView((v) => zoomAt(v, 1 / ZOOM_STEP))} disabled={view.scale <= MIN_ZOOM} title="Zoom out (or scroll down on the map)" aria-label="Zoom out">
+        <button type="button" onClick={zoomOut} disabled={view.scale <= MIN_ZOOM} title="Zoom out (or scroll down on the map)" aria-label="Zoom out">
           −
         </button>
         <span className="map-zoom-level" aria-live="polite">
           {Math.round(view.scale * 100)}%
         </span>
-        <button type="button" onClick={() => setView((v) => zoomAt(v, ZOOM_STEP))} disabled={view.scale >= MAX_ZOOM} title="Zoom in (or scroll up on the map)" aria-label="Zoom in">
+        <button type="button" onClick={zoomIn} disabled={view.scale >= MAX_ZOOM} title="Zoom in (or scroll up on the map)" aria-label="Zoom in">
           +
         </button>
         <button
@@ -89,7 +128,7 @@ export function MapView({ children }: { children: ReactNode }) {
           className={panMode ? "on" : ""}
           aria-pressed={panMode}
           onClick={() => setPanMode((p) => !p)}
-          title={panMode ? "Stop panning (Esc)" : "Drag the map with the left button or one finger. You can also hold the middle mouse button anywhere on the map."}
+          title={panTitle}
         >
           <Move aria-hidden="true" /> Pan
         </button>
@@ -97,6 +136,7 @@ export function MapView({ children }: { children: ReactNode }) {
           ⟲ Reset view
         </button>
       </div>
+      )}
       <div
         ref={boxRef}
         className={"map-viewport" + (panMode ? " pan-mode" : "") + (dragging ? " dragging" : "") + (panMode || !isHome(view) ? " no-touch-scroll" : "")}
@@ -168,6 +208,7 @@ export function MapView({ children }: { children: ReactNode }) {
           {children}
         </div>
       </div>
+      {controls}
     </div>
   );
 

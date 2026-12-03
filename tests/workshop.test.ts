@@ -166,13 +166,13 @@ test("a player character in a package goes to a person, not a library, and never
   assert.equal(plan.characters[0].doc.loadedAmmo, undefined);
 });
 
-test("both Workshop game settings are off by default", () => {
+test("adding Workshop characters is off by default; publishing is always allowed", () => {
   const game = { name: "G", gmId: "gm", memberIds: ["gm"], members: {}, createdAt: 1 } as unknown as GameDoc;
   assert.equal(playersCanAddWorkshopCharacters(game), false);
-  assert.equal(playersCanPublishCharacter(game), false);
-  const on = { ...game, settings: { playersAddWorkshopCharacters: true, playersPublishCharacter: true } } as GameDoc;
+  assert.equal(playersCanPublishCharacter(game), true);
+  const on = { ...game, settings: { playersAddWorkshopCharacters: true } } as GameDoc;
   assert.equal(playersCanAddWorkshopCharacters(on), true);
-  assert.equal(playersCanPublishCharacter(on), true);
+  assert.equal(playersCanPublishCharacter({ ...game, settings: { playersPublishCharacter: false } } as unknown as GameDoc), true);
 });
 
 test("outside links: whole-string links to other sites are found; links written in text aren't", () => {

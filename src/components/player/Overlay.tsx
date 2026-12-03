@@ -12,7 +12,7 @@ const open: symbol[] = [];
  * It's drawn straight into <body> so nothing it's opened from (like the board's token popup, which
  * some themes clip to its shape) can hide it or tuck it behind the map.
  */
-export function Overlay({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Overlay({ title, onClose, children, className }: { title: string; onClose: () => void; children: ReactNode; className?: string }) {
   // Escape closes only the topmost popup (e.g. a Page opened from Cycle characters).
   const close = useRef(onClose);
   close.current = onClose;
@@ -31,7 +31,7 @@ export function Overlay({ title, onClose, children }: { title: string; onClose: 
   const backdrop = useBackdropClose(onClose);
   return createPortal(
     <div className="overlay" role="dialog" aria-modal="true" aria-label={title} {...backdrop}>
-      <div className="overlay-box" ref={drag.ref} style={drag.style} tabIndex={-1}>
+      <div className={className ? `overlay-box ${className}` : "overlay-box"} ref={drag.ref} style={drag.style} tabIndex={-1}>
         <header className="overlay-head" {...drag.handle}>
           <h2>{title}</h2>
           <button type="button" className="icon" aria-label="Close" onClick={onClose}>
