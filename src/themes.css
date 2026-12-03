@@ -574,8 +574,9 @@
 /* ---------- Hover glint on cards (desktop) ---------- */
 @media (hover: hover) {
   /* The glint is one more background layer over the theme's panel, swept across on hover. */
-  :where(:root[data-theme]) :is(.game-card, .big-button, .npc-preview, .player-preview.clickable) { background: var(--glint-img) 120% 0 / 250% 100% no-repeat, var(--t-panel); transition: background-position 0.9s var(--ease-out), border-color var(--dur) var(--ease-out); }
-  :where(:root[data-theme]) :is(.game-card, .big-button, .npc-preview, .player-preview.clickable):hover { background: var(--glint-img) -20% 0 / 250% 100% no-repeat, var(--t-panel-hover, var(--t-panel)); }
+  :where(:root[data-theme]) :is(.game-card, .big-button, .npc-preview, .player-preview.clickable) { background: var(--glint-img) 120% 0 / 250% 100% no-repeat, var(--t-panel); transition: border-color var(--dur) var(--ease-out); }
+  :where(:root[data-theme]) :is(.game-card, .big-button, .npc-preview, .player-preview.clickable):hover { background: var(--glint-img) -20% 0 / 250% 100% no-repeat, var(--t-panel-hover, var(--t-panel)); transition: background-position 0.9s var(--ease-out), border-color var(--dur) var(--ease-out); }
+  /* The sweep only plays on the way in: leaving snaps it back out of sight instead of playing it in reverse. */
   /* Library Hall: a slow gilt shimmer. Reception: an edge light. The rest: a faint sheen in their accent. */
   :root[data-theme="library"] { --glint-img: linear-gradient(105deg, transparent 40%, #e0b04f1f 50%, transparent 60%); }
   :root[data-theme="reception"] { --glint-img: linear-gradient(100deg, transparent 44%, #5fd4ff24 50%, transparent 56%); }
