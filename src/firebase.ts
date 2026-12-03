@@ -12,6 +12,7 @@ import {
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from "firebase/functions";
 import { connectStorageEmulator, getStorage } from "firebase/storage";
 import type { AddInput, AddResult, ModerationInput, PublishInput, VersionState } from "../shared/workshop.ts";
+import type { NewGameRequest } from "../shared/newGame.ts";
 
 /** In `npm run dev` everything talks to the local Firebase emulators under a demo project. */
 const useEmulators = import.meta.env.DEV || import.meta.env.VITE_USE_EMULATORS === "true";
@@ -56,10 +57,11 @@ export async function logOut(to = "/"): Promise<void> {
   location.assign(to);
 }
 
-export const createGameFn = httpsCallable<{ name: string }, { id: string }>(functions, "createGame");
+export const createGameFn = httpsCallable<NewGameRequest, { id: string }>(functions, "createGame");
 export const joinGameFn = httpsCallable<{ code: string }, { id: string }>(functions, "joinGame");
 export const newInviteCodeFn = httpsCallable<{ gameId: string }, { code: string }>(functions, "newGameInviteCode");
 export const handOverFn = httpsCallable<{ gameId: string; uid: string }, { ok: boolean }>(functions, "handOver");
+export const setRoleFn = httpsCallable<{ gameId: string; uid: string; role: "gm" | "player" }, { ok: boolean }>(functions, "setRole");
 export const removePlayerFn = httpsCallable<{ gameId: string; uid: string }, { ok: boolean; inviteCode?: string }>(functions, "removePlayer");
 export const deleteGameFn = httpsCallable<{ gameId: string; name: string }, { ok: boolean }>(functions, "deleteGame");
 export const deleteAccountFn = httpsCallable<{ email: string }, { deletedGames: number }>(functions, "deleteAccount");

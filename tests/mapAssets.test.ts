@@ -67,10 +67,10 @@ test("search matches every word of the name, any case", () => {
   assert.equal(searchLibrary(list, "  ").length, 3);
 });
 
-test("the map editor shows the library on its left, and uploads from either button are saved to it", () => {
+test("the map editor opens the library from its rail on the left, and uploads from either button are saved to it", () => {
   const src = readFileSync(new URL("../src/components/maps/MapEditor.tsx", import.meta.url), "utf8");
-  const body = src.slice(src.indexOf('<div className="me-body">'));
-  assert.ok(body.indexOf("<AssetLibrary") < body.indexOf('className="me-canvas-wrap"'), "library comes before the canvas");
+  const body = src.slice(src.indexOf('<Rail label="Map editor tools"'));
+  assert.ok(body.indexOf("<AssetLibrary embedded") < body.indexOf('className="me-canvas-wrap"'), "library is a rail menu, before the canvas");
   assert.match(src, /saveToLibrary\(gameId, url, file\)/);
   const lib = readFileSync(new URL("../src/components/maps/AssetLibrary.tsx", import.meta.url), "utf8");
   assert.match(lib, /saveToLibrary\(gameId, url, file\.name\)/);

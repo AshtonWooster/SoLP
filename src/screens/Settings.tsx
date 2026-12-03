@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { deleteField, doc, setDoc, updateDoc } from "firebase/firestore";
 import type { Character } from "../../shared/character.ts";
 import { deleteNameMatches } from "../../shared/deleteGame.ts";
+import { cleanDescription, GAME_DESCRIPTION_MAX } from "../../shared/newGame.ts";
 import { inviteLink } from "../../shared/invites.ts";
 import { blankCharacter, characterChecks, maxResources, RANKS } from "../../shared/ruleset.ts";
 import {
@@ -16,34 +17,21 @@ import {
 } from "../../shared/formulas.ts";
 import { pendingCount } from "../../shared/permissions.ts";
 import { type GameDoc, type GmMeta, weaponPropertiesOn } from "../../shared/types.ts";
-import {
-  groupSummary,
-  matchingPreset,
-  presetPatch,
-  SETTINGS_PRESETS,
-  SETTINGS_TABS,
-  settingsTabOf,
-  type SettingsPreset,
-  type SettingsTab,
-  type SwitchGroup,
-  type SwitchKey,
-  SWITCH_GROUPS,
-  switchOn,
-  switchShown,
-} from "../../shared/gameSettings.ts";
+import { presetPatch, SETTINGS_TABS, settingsTabOf, type SettingsPreset, type SettingsTab, type SwitchKey, switchPatch } from "../../shared/gameSettings.ts";
+import { Presets, SwitchList } from "../components/GameSwitches.tsx";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { ImageUpload } from "../components/ImageUpload.tsx";
 import { TopBar } from "../components/TopBar.tsx";
-import { db, deleteGameFn, friendlyError, handOverFn, newInviteCodeFn, removePlayerFn } from "../firebase.ts";
+import { db, deleteGameFn, friendlyError, handOverFn, newInviteCodeFn, removePlayerFn, setRoleFn } from "../firebase.ts";
+import { coGms, isGameGm } from "../../shared/gms.ts";
 import { toast } from "../components/feedback/toastStore.ts";
 import { StableLabel } from "../components/StableLabel.tsx";
-import { setScheduleShown } from "../components/sessions/Sessions.tsx";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 
 /** One player: their character at a glance, a link to the sheet, and Kick. */
-function PlayerCard({ gameId, uid, displayName, character, formulas, weaponProperties, onKick, onHandOver }: { gameId: string; uid: string; displayName: string; character?: Character; formulas: StatFormulas; weaponProperties: boolean; onKick: () => void; onHandOver: () => void }) {
+function PlayerCard({ gameId, uid, displayName, character, formulas, weaponProperties, onKick, owner }: { gameId: string; uid: string; displayName: string; character?: Character; formulas: StatFormulas; weaponProperties: boolean; onKick: () => void; owner?: { onCoGm: () => void; onHandOver: () => void } }) {
   const c = character ? { ...blankCharacter(uid, displayName), ...character } : undefined;
   const todo = c ? characterChecks(c, { weaponProperties }).filter((ch) => !ch.ok).length : 0;
   const waiting = pendingCount(c);
@@ -68,9 +56,16 @@ function PlayerCard({ gameId, uid, displayName, character, formulas, weaponPrope
             Open sheet
           </Link>
         )}
-        <ConfirmButton confirmLabel="Hand over?" confirmHint={`${displayName} becomes the GM. You stay on as a player.`} ms={4000} aria-label={`Make ${displayName} the GM`} onConfirm={onHandOver}>
-          Make GM
-        </ConfirmButton>
+        {owner && (
+          <>
+            <ConfirmButton confirmLabel="Make GM?" confirmHint={`${displayName} runs the game with you. You stay the owner.`} ms={4000} aria-label={`Make ${displayName} a co-GM`} onConfirm={owner.onCoGm}>
+              Make co-GM
+            </ConfirmButton>
+            <ConfirmButton confirmLabel="Hand over?" confirmHint={`${displayName} becomes the owner. You stay on as a player.`} ms={4000} aria-label={`Hand the game to ${displayName}`} onConfirm={owner.onHandOver}>
+              Hand over
+            </ConfirmButton>
+          </>
+        )}
         <ConfirmButton className="danger" confirmLabel="Kick?" confirmHint={`Removes ${displayName} and deletes their sheet`} ms={3000} aria-label={`Kick ${displayName}`} onConfirm={onKick}>
           Kick
         </ConfirmButton>
@@ -83,7 +78,24 @@ function PlayerCard({ gameId, uid, displayName, character, formulas, weaponPrope
 function GameSection({ gameId, game }: { gameId: string; game: GameDoc }) {
   const [draft, setDraft] = useState(game.name);
   // The name's note shows beside Save name, so it doesn't push the page down; the image's shows under it.
-  const [note, setNote] = useState<{ at: "name" | "image"; text: string } | null>(null);
+  const [note, setNote] = useState<{ at: "name" | "image" | "description"; text: string } | null>(null);
+  const [about, setAbout] = useState(game.description ?? "");
+  // Follow an edit from elsewhere unless the GM is typing here.
+  const [lastAbout, setLastAbout] = useState(game.description ?? "");
+  if ((game.description ?? "") !== lastAbout) {
+    if (about === lastAbout) setAbout(game.description ?? "");
+    setLastAbout(game.description ?? "");
+  }
+  const aboutClean = cleanDescription(about);
+  const saveAbout = async () => {
+    try {
+      await updateDoc(doc(db, "games", gameId), { description: aboutClean || deleteField() });
+      setAbout(aboutClean);
+      setNote({ at: "description", text: "Description saved." });
+    } catch (err) {
+      setNote({ at: "description", text: friendlyError(err) });
+    }
+  };
   // Follow a rename from elsewhere unless the GM is typing a new name here.
   const [lastName, setLastName] = useState(game.name);
   if (game.name !== lastName) {
@@ -127,6 +139,20 @@ function GameSection({ gameId, game }: { gameId: string; game: GameDoc }) {
           </span>
         )}
       </form>
+      <label className="field">
+        <span>Description</span>
+        <textarea aria-label="Game description" rows={3} maxLength={GAME_DESCRIPTION_MAX} value={about} placeholder="A few lines for your players: the setting, the tone, when you play." onChange={(e) => (setAbout(e.target.value), setNote(null))} />
+      </label>
+      <div className="row wrap">
+        <button type="button" disabled={aboutClean === (game.description ?? "")} onClick={saveAbout}>
+          Save description
+        </button>
+        {note?.at === "description" && (
+          <span className="muted small inline-note" role="status">
+            {note.text}
+          </span>
+        )}
+      </div>
       <div className="field">
         <span>Image</span>
         <span className="muted small">Shown at the top of the game's page and behind its box on everyone's front page.</span>
@@ -141,44 +167,7 @@ function GameSection({ gameId, game }: { gameId: string; game: GameDoc }) {
   );
 }
 
-/** A labelled on/off switch, with a one-line hint and the whole story behind "More". */
-function Toggle({ label, hint, more, nested, on, onChange }: { label: string; hint: string; more?: string; nested?: boolean; on: boolean; onChange: (on: boolean) => void }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className={nested ? "toggle-item nested" : "toggle-item"}>
-      <label className="toggle-row">
-        <span>
-          <strong>{label}</strong>
-          <span className="muted small">
-            {hint}
-            {more && (
-              <>
-                {" "}
-                <button type="button" className="link small toggle-more" aria-expanded={open} onClick={(e) => (e.preventDefault(), setOpen(!open))}>
-                  {open ? "Less" : "More"}
-                </button>
-              </>
-            )}
-          </span>
-          {open && <span className="muted small toggle-more-text">{more}</span>}
-        </span>
-        <input type="checkbox" role="switch" className="switch" aria-label={label} checked={on} onChange={(e) => onChange(e.target.checked)} />
-      </label>
-    </div>
-  );
-}
-
 const sameFormulas = (a: StatFormulas, b: StatFormulas) => STAT_FORMULA_FIELDS.every(({ key }) => a[key].trim() === b[key].trim());
-
-/** Lays sections out in two fixed columns (alternating), one on narrow screens. */
-function SettingsColumns({ children }: { children: React.ReactNode[] }) {
-  return (
-    <div className="settings-cols">
-      <div className="settings-col">{children.filter((_, i) => i % 2 === 0)}</div>
-      <div className="settings-col">{children.filter((_, i) => i % 2 === 1)}</div>
-    </div>
-  );
-}
 
 /** The GM edits how Rank and Stats set max Health, Stagger Resist, Sanity and Light, with a preview by Rank. */
 function StatFormulasSection({ game, note, onSave }: { game: GameDoc; note: string; onSave: (f: StatFormulas) => Promise<void> }) {
@@ -431,53 +420,12 @@ function DeleteGameSection({ gameId, name }: { gameId: string; name: string }) {
   );
 }
 
-type Area = "invite" | "players" | "formulas" | "players-tab" | "rules-tab";
-
-/** A group of switches, folded to its title and a count until the GM opens it. */
-function SwitchGroupSection({ game, group, onSet }: { game: GameDoc; group: SwitchGroup; onSet: (key: SwitchKey, on: boolean) => void }) {
-  return (
-    <details className="panel settings-section settings-group" aria-label={group.title}>
-      <summary>
-        <h2>{group.title}</h2>
-        <span className="muted small settings-group-count">{groupSummary(game, group)}</span>
-      </summary>
-      {group.intro && <p className="muted small">{group.intro}</p>}
-      {group.switches
-        .filter((s) => switchShown(game, s))
-        .map((s) => (
-          <Toggle key={s.key} label={s.label} hint={s.hint} more={s.more} nested={!!s.parent} on={switchOn(game, s.key)} onChange={(on) => onSet(s.key, on)} />
-        ))}
-    </details>
-  );
-}
-
-/** One-click presets for a tab, with the one the game matches marked (or Custom). */
-function Presets({ game, tab, onApply }: { game: GameDoc; tab: "players" | "rules"; onApply: (p: SettingsPreset) => void }) {
-  const current = matchingPreset(game, tab);
-  const presets = SETTINGS_PRESETS.filter((p) => p.tab === tab);
-  return (
-    <section className="panel settings-section" aria-label="Presets">
-      <h2>Presets</h2>
-      <div className="settings-presets" role="radiogroup" aria-label="Presets">
-        {presets.map((p) => (
-          <button key={p.id} type="button" role="radio" aria-checked={current?.id === p.id} className={current?.id === p.id ? "settings-preset active" : "settings-preset"} onClick={() => onApply(p)}>
-            <strong>{p.label}</strong>
-            <span className="muted small">{p.hint}</span>
-          </button>
-        ))}
-        <div role="radio" aria-checked={!current} aria-disabled="true" className={!current ? "settings-preset custom active" : "settings-preset custom"}>
-          <strong>Custom</strong>
-          <span className="muted small">{current ? "Change any switch below to make your own mix." : "Your own mix of the switches below."}</span>
-        </div>
-      </div>
-    </section>
-  );
-}
+type Area = "invite" | "players" | "gms" | "formulas" | "settings";
 
 /**
- * The GM's game settings, in four tabs: the game and its players, what players can do, the rules,
- * and the log and deleting the game. Switches sit in folded groups with presets on top
- * (shared/gameSettings.ts).
+ * The GM's game settings, in three tabs: the game and its players, the settings (presets on top of
+ * one list of switches, then the stat formulas; shared/gameSettings.ts), and the log and deleting
+ * the game.
  */
 export function Settings() {
   const { id = "" } = useParams();
@@ -485,7 +433,8 @@ export function Settings() {
   const [params, setParams] = useSearchParams();
   const tab = settingsTabOf(params.get("tab"));
   const game = useDoc<GameDoc>(`games/${id}`);
-  const isGm = !!user && game.data?.gmId === user.id;
+  const isGm = isGameGm(game.data, user?.id);
+  const isOwner = !!user && game.data?.gmId === user.id;
   const meta = useDoc<GmMeta>(isGm ? `games/${id}/gm/meta` : null);
   const characters = useCollection<Character>(isGm && tab === "game" ? `games/${id}/characters` : null);
   const navigate = useNavigate();
@@ -526,12 +475,22 @@ export function Settings() {
   const handOver = async (uid: string, name: string) => {
     try {
       await handOverFn({ gameId: id, uid });
-      toast(`${name} is now the GM. You're a player in this game.`, "ok");
+      toast(`${name} now owns the game. You're a player in it.`, "ok");
       navigate(`/games/${id}`);
     } catch (err) {
       setMessage({ at: "players", text: friendlyError(err) });
     }
   };
+  // Co-GMs (shared/gms.ts): the owner appoints and removes them.
+  const setRole = async (uid: string, name: string, role: "gm" | "player") => {
+    try {
+      await setRoleFn({ gameId: id, uid, role });
+      setMessage({ at: "gms", text: role === "gm" ? `${name} is now a GM of this game.` : `${name} is a player again.` });
+    } catch (err) {
+      setMessage({ at: role === "gm" ? "players" : "gms", text: friendlyError(err) });
+    }
+  };
+  const gms = coGms(g);
   const newCode = async () => {
     try {
       const { data } = await newInviteCodeFn({ gameId: id });
@@ -540,24 +499,20 @@ export function Settings() {
       setMessage({ at: "invite", text: friendlyError(err) });
     }
   };
-  const area: Area = tab === "rules" ? "rules-tab" : "players-tab";
   const setSwitch = async (key: SwitchKey, on: boolean) => {
     try {
-      // The schedule also moves the next session where players can read it (shared/sessions.ts).
-      if (key === "playersSeeSchedule") await setScheduleShown(id, on);
-      else await updateDoc(ref, { [`settings.${key}`]: on });
+      await updateDoc(ref, switchPatch(key, on));
     } catch (err) {
-      setMessage({ at: area, text: friendlyError(err) });
+      setMessage({ at: "settings", text: friendlyError(err) });
     }
   };
   const applyPreset = async (p: SettingsPreset) => {
-    const { patch, schedule } = presetPatch(g, p);
+    const patch = presetPatch(g, p);
     try {
       if (Object.keys(patch).length) await updateDoc(ref, patch);
-      if (schedule !== undefined) await setScheduleShown(id, schedule);
-      setMessage({ at: area, text: `${p.label} set.` });
+      setMessage({ at: "settings", text: `${p.label} set.` });
     } catch (err) {
-      setMessage({ at: area, text: friendlyError(err) });
+      setMessage({ at: "settings", text: friendlyError(err) });
     }
   };
   const note = (at: Area) => message?.at === at && <p className="muted settings-note" role="status">{message.text}</p>;
@@ -613,52 +568,78 @@ export function Settings() {
                 ) : (
                   <ul className="plain settings-players">
                     {players.map(([uid, m]) => (
-                      <PlayerCard key={uid} gameId={id} uid={uid} displayName={m.displayName} character={characters?.[uid]} formulas={gameStatFormulas(g)} weaponProperties={weaponPropertiesOn(g)} onKick={() => kick(uid, m.displayName)} onHandOver={() => handOver(uid, m.displayName)} />
+                      <PlayerCard key={uid} gameId={id} uid={uid} displayName={m.displayName} character={characters?.[uid]} formulas={gameStatFormulas(g)} weaponProperties={weaponPropertiesOn(g)} onKick={() => kick(uid, m.displayName)} owner={isOwner ? { onCoGm: () => setRole(uid, m.displayName, "gm"), onHandOver: () => handOver(uid, m.displayName) } : undefined} />
                     ))}
                   </ul>
                 )}
                 <p className="muted small">
-                  <strong>Make GM</strong> hands the game to that player; you stay in it as a player. Kicking removes a player from the game and disconnects them from the table. Their character sheet, the items and effects they made, and the images they uploaded are deleted for good. The invite code changes too, so the old one can't bring them back.
+                  {isOwner && (
+                    <>
+                      <strong>Make co-GM</strong> lets that player run the game with you. <strong>Hand over</strong> makes them the owner; you stay in it as a player.{" "}
+                    </>
+                  )}
+                  Kicking removes a player from the game and disconnects them from the table. Their character sheet, the items and effects they made, and the images they uploaded are deleted for good. The invite code changes too, so the old one can't bring them back.
                 </p>
                 {note("players")}
+              </section>
+
+              <section className="panel settings-section settings-wide" aria-label="GMs">
+                <h2>GMs ({gms.length + 1})</h2>
+                <ul className="plain settings-gms">
+                  <li className="settings-gm row wrap">
+                    <strong>{g.members[g.gmId]?.displayName ?? "The owner"}</strong>
+                    <span className="muted small">Owner{isOwner ? " (you)" : ""}</span>
+                  </li>
+                  {gms.map(([uid, name]) => (
+                    <li key={uid} className="settings-gm row wrap">
+                      <strong>{name}</strong>
+                      <span className="muted small">Co-GM{uid === user!.id ? " (you)" : ""}</span>
+                      {isOwner && (
+                        <span className="row wrap settings-player-actions">
+                          <ConfirmButton confirmLabel="Make player?" confirmHint={`${name} stops being a GM and plays instead.`} ms={4000} aria-label={`Make ${name} a player`} onConfirm={() => setRole(uid, name, "player")}>
+                            Make player
+                          </ConfirmButton>
+                          <ConfirmButton confirmLabel="Hand over?" confirmHint={`${name} becomes the owner. You stay on as a player.`} ms={4000} aria-label={`Hand the game to ${name}`} onConfirm={() => handOver(uid, name)}>
+                            Hand over
+                          </ConfirmButton>
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <p className="muted small">
+                  Every GM can run the table, open the GM screen on as many screens as they like, and edit the game's maps, characters, library and settings. Everything a GM makes stays with the game. Only the owner can
+                  choose GMs, hand the game over or delete it.
+                </p>
+                {note("gms")}
               </section>
             </>
           )}
 
-          {(tab === "players" || tab === "rules") && (
+          {tab === "settings" && (
             <>
-              <Presets game={g} tab={tab} onApply={applyPreset} />
-              {note(area)}
-              {/* Two fixed columns: opening a group grows it in place instead of reflowing the others. */}
-              <SettingsColumns>
-                {[
-                  ...SWITCH_GROUPS.filter((gr) => gr.tab === tab).map((gr) => <SwitchGroupSection key={gr.id} game={g} group={gr} onSet={setSwitch} />),
-                  ...(tab === "rules"
-                    ? [
-                        <StatFormulasSection
-                          key="formulas"
-                          game={g}
-                          note={message?.at === "formulas" ? message.text : ""}
-                          onSave={async (f) => {
-                            try {
-                              await updateDoc(ref, { "settings.statFormulas": Object.fromEntries(STAT_FORMULA_FIELDS.map(({ key }) => [key, f[key].trim()])) });
-                              setMessage({ at: "formulas", text: "Stat formulas saved. Characters at the table update right away." });
-                            } catch (err) {
-                              setMessage({ at: "formulas", text: friendlyError(err) });
-                            }
-                          }}
-                        />,
-                      ]
-                    : []),
-                ]}
-              </SettingsColumns>
+              <Presets game={g} onApply={applyPreset} />
+              {note("settings")}
+              <SwitchList game={g} onSet={setSwitch} />
+              <StatFormulasSection
+                game={g}
+                note={message?.at === "formulas" ? message.text : ""}
+                onSave={async (f) => {
+                  try {
+                    await updateDoc(ref, { "settings.statFormulas": Object.fromEntries(STAT_FORMULA_FIELDS.map(({ key }) => [key, f[key].trim()])) });
+                    setMessage({ at: "formulas", text: "Stat formulas saved. Characters at the table update right away." });
+                  } catch (err) {
+                    setMessage({ at: "formulas", text: friendlyError(err) });
+                  }
+                }}
+              />
             </>
           )}
 
           {tab === "danger" && (
             <>
               <ClearLogSection gameId={id} />
-              <DeleteGameSection gameId={id} name={g.name} />
+              {isOwner ? <DeleteGameSection gameId={id} name={g.name} /> : <p className="muted panel settings-section">Only the game's owner can delete it.</p>}
             </>
           )}
         </div>

@@ -165,17 +165,17 @@ export class UndoStack<T> {
 }
 
 /**
- * The game's GM and roles after the GM hands it to a player: null if `toUid` isn't one of its players.
- * The old GM stays in the game as a player.
+ * The game's owner and roles after the owner hands it to a player or co-GM: null if `toUid` isn't
+ * someone else in the game. The old owner stays in the game as a player; co-GMs stay GMs.
  */
 export function handedOver(
   game: { gmId: string; members: Record<string, { displayName: string; role: "gm" | "player" }> },
   toUid: string,
 ): { gmId: string; members: Record<string, { displayName: string; role: "gm" | "player" }> } | null {
   const to = game.members[toUid];
-  if (!to || to.role !== "player" || toUid === game.gmId) return null;
+  if (!to || toUid === game.gmId) return null;
   const members = Object.fromEntries(
-    Object.entries(game.members).map(([uid, m]) => [uid, { ...m, role: uid === toUid ? ("gm" as const) : ("player" as const) }]),
+    Object.entries(game.members).map(([uid, m]) => [uid, { ...m, role: uid === toUid ? ("gm" as const) : uid === game.gmId ? ("player" as const) : m.role }]),
   );
   return { gmId: toUid, members };
 }

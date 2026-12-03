@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Game assets (maps, token art, handouts): members can view, only the GM can upload.
+// Game assets (maps, token art, handouts): members can view, only the GMs can upload.
 // Members open a file by its path (get); only the GM lists a folder, so players can't find
 // files the GM hasn't shown them (hidden maps, unrevealed clues, GM-only library files).
 service firebase.storage {
@@ -12,13 +12,21 @@ service firebase.storage {
     function game(gameId) {
       return firestore.get(/databases/(default)/documents/games/$(gameId)).data;
     }
+    // A GM of the game: its owner, or a co-GM (shared/gms.ts; isGm in firestore.rules).
+    function isGm(gameId) {
+      return request.auth != null && gmOf(game(gameId));
+    }
+    function gmOf(g) {
+      return g.gmId == request.auth.uid
+        || (request.auth.uid in g.memberIds && g.members[request.auth.uid].role == "gm");
+    }
 
     // Each player's own images (portrait, Page art): members can view; the player (or the GM) uploads.
     match /games/{gameId}/users/{uid}/{path=**} {
       allow get: if request.auth != null && request.auth.uid in game(gameId).memberIds;
-      allow list: if request.auth != null && game(gameId).gmId == request.auth.uid;
+      allow list: if isGm(gameId);
       allow write: if request.auth != null
-        && ((request.auth.uid == uid && request.auth.uid in game(gameId).memberIds) || game(gameId).gmId == request.auth.uid)
+        && ((request.auth.uid == uid && request.auth.uid in game(gameId).memberIds) || isGm(gameId))
         && (request.resource == null
             || (request.resource.size < 5 * 1024 * 1024
                 && isImage()));
@@ -30,8 +38,8 @@ service firebase.storage {
     // files uploaded before that still play, and the GM can still delete them.
     match /games/{gameId}/library/{path=**} {
       allow get: if request.auth != null && request.auth.uid in game(gameId).memberIds;
-      allow list: if request.auth != null && game(gameId).gmId == request.auth.uid;
-      allow write: if request.auth != null && game(gameId).gmId == request.auth.uid
+      allow list: if isGm(gameId);
+      allow write: if isGm(gameId)
         && (request.resource == null
             || (request.resource.contentType == "application/pdf" && request.resource.size < 20 * 1024 * 1024));
     }
@@ -40,7 +48,7 @@ service firebase.storage {
     // "Players can add and edit shared notes" is on. Resized in the browser first, like the GM's.
     match /games/{gameId}/party/{uid}/{file} {
       allow get: if request.auth != null && request.auth.uid in game(gameId).memberIds;
-      allow list: if request.auth != null && game(gameId).gmId == request.auth.uid;
+      allow list: if isGm(gameId);
       allow write: if request.auth != null && request.auth.uid == uid
         && request.auth.uid in game(gameId).memberIds
         && game(gameId).get("settings", {}).get("playersReadLibrary", false) == true
@@ -52,8 +60,8 @@ service firebase.storage {
     // JSON file. Only the GM reads it: it keeps what the GM hid (enemies' hidden Health, Resistances…),
     // which players' screens left out during play.
     match /games/{gameId}/sessions/{sessionId}/{file} {
-      allow read: if request.auth != null && game(gameId).gmId == request.auth.uid;
-      allow write: if request.auth != null && game(gameId).gmId == request.auth.uid
+      allow read: if isGm(gameId);
+      allow write: if isGm(gameId)
         && (request.resource == null
             || (request.resource.contentType == "application/json" && request.resource.size < 2 * 1024 * 1024));
     }
@@ -79,8 +87,8 @@ service firebase.storage {
 
     match /games/{gameId}/assets/{path=**} {
       allow get: if request.auth != null && request.auth.uid in game(gameId).memberIds;
-      allow list: if request.auth != null && game(gameId).gmId == request.auth.uid;
-      allow write: if request.auth != null && game(gameId).gmId == request.auth.uid
+      allow list: if isGm(gameId);
+      allow write: if isGm(gameId)
         && (request.resource == null
             || (request.resource.size < 25 * 1024 * 1024
                 && isImage()));

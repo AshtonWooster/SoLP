@@ -266,7 +266,7 @@ export function MapPreview({
               </button>
             )}
             <button className={current ? "big-button" : ""} onClick={onEdit}>
-              Open in map editor
+              Edit this map
             </button>
             {!current && (
               <>

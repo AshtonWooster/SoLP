@@ -7,6 +7,7 @@
 // have no library to go back to.
 
 import type { GameDoc } from "./types.ts";
+import { isGameGm } from "./gms.ts";
 
 export interface LibraryGame {
   id: string;
@@ -22,7 +23,7 @@ export const LAST_LIBRARY_KEY = "solp.lastLibrary";
 export function libraryGames(docs: { id: string; data: GameDoc }[], uid: string): LibraryGame[] {
   return docs
     .filter((d) => d.data.memberIds?.includes(uid))
-    .map((d) => ({ id: d.id, name: d.data.name || "Untitled game", role: (d.data.gmId === uid ? "gm" : "player") as LibraryGame["role"], createdAt: d.data.createdAt ?? 0 }))
+    .map((d) => ({ id: d.id, name: d.data.name || "Untitled game", role: (isGameGm(d.data, uid) ? "gm" : "player") as LibraryGame["role"], createdAt: d.data.createdAt ?? 0 }))
     .sort((a, b) => (a.role === b.role ? b.createdAt - a.createdAt : a.role === "gm" ? -1 : 1));
 }
 

@@ -92,6 +92,18 @@ test("handing over a game swaps the GM, and only to a player in it", () => {
   assert.equal(handedOver(game, "stranger"), null);
 });
 
+test("handing over keeps co-GMs as GMs, and works to a co-GM", () => {
+  const game = {
+    gmId: "gm",
+    members: { gm: { displayName: "G", role: "gm" as const }, co: { displayName: "C", role: "gm" as const }, p1: { displayName: "A", role: "player" as const } },
+  };
+  const toPlayer = handedOver(game, "p1")!;
+  assert.deepEqual(Object.fromEntries(Object.entries(toPlayer.members).map(([u, m]) => [u, m.role])), { gm: "player", co: "gm", p1: "gm" });
+  const toCo = handedOver(game, "co")!;
+  assert.equal(toCo.gmId, "co");
+  assert.deepEqual(Object.fromEntries(Object.entries(toCo.members).map(([u, m]) => [u, m.role])), { gm: "player", co: "gm", p1: "player" });
+});
+
 test("hidden games stay off the front page until shown", () => {
   const games = [{ id: "a" }, { id: "b" }, { id: "c" }];
   const v = visibleGames(games, ["b"]);

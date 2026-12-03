@@ -1,10 +1,9 @@
-import { ArrowDown, ArrowUp, CalendarDays, Clapperboard, CloudFog, Dices, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, ScrollText, Swords, Tent, Undo2, Users, X, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarDays, Clapperboard, CloudFog, Dices, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, PencilRuler, Play, ScrollText, Swords, Tent, Undo2, Users, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTakeoverCheck } from "../net/takeover.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { inviteLink } from "../../shared/invites.ts";
 import { GmDiceMenu, type GmRollEntry } from "../components/dice/GmDice.tsx";
-import { useDialogFocus } from "../components/useDialogFocus.ts";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { RoundCard } from "../motion/RoundCard.tsx";
 import type { GameDoc, GmMeta, TableAction, TableState, Token } from "../../shared/types.ts";
@@ -25,15 +24,19 @@ import { PlayerPreview } from "../components/PlayerPreview.tsx";
 import { TokenPopup } from "../components/TokenPopup.tsx";
 import { TurnOrder } from "../components/TurnOrder.tsx";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
-import { MapEditor, useSnap } from "../components/maps/MapEditor.tsx";
+import { useSnap } from "../components/maps/MapEditor.tsx";
+import { MapWorkspace } from "../components/maps/EditMode.tsx";
+import { Rail, ToolbarMenu } from "../components/RailMenu.tsx";
+import { gmMode, type GmMode } from "../components/gmScreen.ts";
 import { LayerSwitch } from "../components/maps/LayerSwitch.tsx";
 import type { TableLayer } from "../../shared/maps.ts";
-import { MapList, MapPreview, NewMapForm } from "../components/maps/MapsList.tsx";
+import { MapList, MapPreview } from "../components/maps/MapsList.tsx";
 import { MapView } from "../components/maps/MapView.tsx";
 import { FogDraw, FogTools, type FogMode } from "../components/maps/Fog.tsx";
 import { ConnectionBadge } from "../components/Status.tsx";
 import { TableError } from "../components/TableError.tsx";
-import { useHost } from "../net/hooks.ts";
+import { useGmTable } from "../net/hooks.ts";
+import { isGameGm } from "../../shared/gms.ts";
 import { useDrag } from "../components/drag.ts";
 import { gmTurnToken } from "../../shared/combat.ts";
 import { BLANK_DRAFT, GmPopups, type PopupDraft } from "../components/GmPopups.tsx";
@@ -46,7 +49,6 @@ import { StableLabel } from "../components/StableLabel.tsx";
 import { RulesButton, RulesProvider, RulesText } from "../components/rules/RulesRef.tsx";
 import { useEffectLibrary } from "../components/effects/library.tsx";
 import { GmClocksMenu } from "../components/clocks/Clocks.tsx";
-import { playersCanHearMusic, playersCanSeeCalendar } from "../../shared/types.ts";
 import { GmScenesMenu } from "../components/scenes/Scenes.tsx";
 import { GmSoundMenu, SoundPlayer } from "../components/sound/SoundParts.tsx";
 import { GmSessionMenu } from "../components/sessions/Sessions.tsx";
@@ -58,11 +60,13 @@ export function Gm() {
   const { id = "" } = useParams();
   const { user } = useAuth();
   const game = useDoc<GameDoc>(`games/${id}`);
-  const isGm = !!user && game.data?.gmId === user.id;
+  const isGm = isGameGm(game.data, user?.id);
   const meta = useDoc<GmMeta>(isGm ? `games/${id}/gm/meta` : null);
-  // Already running on another GM screen? Ask before moving hosting here.
+  // Already running on another GM screen? Join that table, or move hosting here.
   const takeover = useTakeoverCheck(id, isGm);
-  const { snapshot, host } = useHost(id, user, takeover.status === "go" ? game.data : undefined);
+  const link = takeover.status === "go" ? "host" : takeover.status === "join" ? "join" : undefined;
+  const snapshot = useGmTable(id, user, game.data, link);
+  const host = snapshot.host;
   // The map shows clash damage once its die has played; the panels show the live values.
   const { step: fx, table: mapTable } = useClashPlayback(snapshot.table);
   // Speed rolls tumble on the map and the turn order deals out once they land.
@@ -75,11 +79,11 @@ export function Gm() {
   const online = new Set(snapshot.online);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
-  // The map editor is its own tab. The GM's view there is theirs alone: players stay on the
-  // table's map until the GM moves them.
+  // Game Mode runs the table; Edit Mode (?mode=edit) opens the map editor on this same screen. The
+  // GM's view there is theirs alone: players stay on the table's map until the GM moves them.
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "maps" ? "maps" : "table";
-  // ?map=<id> (from the Campaign library) opens that map in the map editor.
+  const mode = gmMode(params);
+  // ?map=<id> opens that map in Edit Mode.
   const [editingId, setEditingId] = useState<string | null>(() => params.get("map"));
   const [previewId, setPreviewId] = useState<string | null>(null);
   // Drawing fog of war over the table's map, when it's on in Game settings.
@@ -125,37 +129,41 @@ export function Gm() {
   }, [placing]);
 
   // Ctrl+Z (or Cmd+Z) takes back the GM's last table action, unless they're typing in a field.
-  const hostForKeys = host;
+  const undoRef = useRef(snapshot.doUndo);
+  undoRef.current = snapshot.doUndo;
   useEffect(() => {
-    if (!hostForKeys) return;
+    if (!link) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== "z" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
-      if (params.get("tab") === "maps") return; // the map editor has its own undo
-      if (hostForKeys.undo()) e.preventDefault();
+      if (gmMode(params) === "edit") return; // the map editor has its own undo
+      if (undoRef.current()) e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [hostForKeys, params]);
+  }, [link, params]);
 
   if (game.error) return <TableError error={game.error} gameId={id} />;
   if (game.loading) return <PageLoader />;
-  if (!isGm) return <TableError error="Only the GM can open this screen." gameId={id} />;
+  if (!isGm) return <TableError error="Only the game's GMs can open this screen." gameId={id} />;
 
   if (takeover.status === "checking") return <PageLoader />;
   if (takeover.status === "ask") {
     return (
       <main className="center waiting-screen">
         <div className="waiting-card panel" role="alertdialog" aria-labelledby="takeover-title">
-          <h2 id="takeover-title">Your table may be open on another screen</h2>
+          <h2 id="takeover-title">This table may be open on another GM screen</h2>
           <p className="muted">
-            A GM screen for this game opened {takeover.since ? new Date(takeover.since).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }) : "earlier"}. If it's still open, running the game here moves hosting to
-            this screen, and that one stops. Phones and the board reconnect on their own.
+            A GM screen for this game opened {takeover.since ? new Date(takeover.since).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }) : "earlier"}. Join it to run the
+            table from here too, with both screens live. Or move hosting here: that screen stops, and phones and the board reconnect on their own.
           </p>
           <div className="row waiting-actions">
-            <button type="button" className="big-button" autoFocus onClick={takeover.takeOver}>
-              Run it here
+            <button type="button" className="big-button" autoFocus onClick={takeover.join}>
+              Join the table
+            </button>
+            <button type="button" onClick={takeover.takeOver}>
+              Move hosting here
             </button>
             <Link to={`/games/${id}`}>← Back to the game</Link>
           </div>
@@ -164,14 +172,31 @@ export function Gm() {
     );
   }
   if (snapshot.status === "replaced") {
-    return <TableError error="This game is now being run from another GM screen. Close this one, or reload to take over here." gameId={id} />;
+    return (
+      <HostGone
+        gameId={id}
+        title="Another GM screen is hosting now"
+        text="Hosting moved to another GM screen. Join it to keep running the table from here."
+        action={{ label: "Join the table", onClick: takeover.join }}
+      />
+    );
   }
-  if (snapshot.status === "error") return <TableError error={snapshot.error ?? "Couldn't open the table."} gameId={id} />;
+  if (link === "join" && (snapshot.status === "waiting" || snapshot.status === "closed")) {
+    return (
+      <HostGone
+        gameId={id}
+        title={snapshot.status === "waiting" ? "No GM screen is hosting this table" : "Couldn't join the table"}
+        text={snapshot.status === "waiting" ? "The GM screen you joined closed, or it was never open. Run the table here instead." : (snapshot.message ?? "The hosting GM screen turned this one away.")}
+        action={{ label: "Run the table here", onClick: takeover.takeOver }}
+      />
+    );
+  }
+  if (snapshot.status === "error") return <TableError error={snapshot.message ?? "Couldn't open the table."} gameId={id} />;
 
-  /** Actions on the GM screen apply instantly in this tab; connected devices get the update. */
+  /** Actions on the GM screen apply instantly when it hosts; joined, the host applies them and sends the table back. */
   const act = (action: TableAction): boolean => {
     try {
-      host?.act(action);
+      snapshot.act(action, setActionError);
       setActionError("");
       return true;
     } catch (err) {
@@ -186,15 +211,16 @@ export function Gm() {
   // Finished popups stay in the menu's record but don't count as up.
   const popupsUp = table ? upPopups(table).length : 0;
   const clockCount = (table?.clocks?.length ?? 0) + (table?.timers?.length ?? 0);
-  const setTab = (next: "table" | "maps") => {
+  const setMode = (next: GmMode) => {
     setActionError("");
-    setParams(next === "maps" ? { tab: "maps" } : {}, { replace: true });
+    setFogMode(null);
+    setPlacing(null);
+    setParams(next === "edit" ? { mode: "edit" } : {}, { replace: true });
   };
-  const editing = table && editingId && (editingId === table.map.id || table.maps?.[editingId]) ? editingId : (table?.map.id ?? "");
   const openInEditor = (mapId: string) => {
     setEditingId(mapId);
     setPreviewId(null);
-    setTab("maps");
+    setMode("edit");
   };
 
   const header = (
@@ -202,22 +228,15 @@ export function Gm() {
       <Link to={`/games/${id}`} className="muted">
         ← {game.data!.name}
       </Link>
-      <nav className="gm-tabs" aria-label="GM screen">
-        <button className={tab === "table" ? "on" : ""} aria-current={tab === "table" ? "page" : undefined} onClick={() => setTab("table")}>
-          Table
-        </button>
-        <button className={tab === "maps" ? "on" : ""} aria-current={tab === "maps" ? "page" : undefined} onClick={() => setTab("maps")}>
-          Map editor
-        </button>
-      </nav>
-      {tab === "table" && (
+      <ModeToggle mode={mode} onMode={setMode} />
+      {mode === "game" && (
         <button
           type="button"
           className="small undo-btn"
           disabled={!snapshot.undo}
           title={snapshot.undo ? `Undo ${snapshot.undo} (Ctrl+Z)` : "Nothing to undo"}
           aria-label={snapshot.undo ? `Undo ${snapshot.undo}` : "Undo"}
-          onClick={() => host?.undo()}
+          onClick={() => snapshot.doUndo()}
         >
           <Undo2 aria-hidden="true" /> Undo
         </button>
@@ -228,6 +247,11 @@ export function Gm() {
       {meta.data && <span className="muted">Invite code: {meta.data.inviteCode}</span>}
       {actionError && <span className="error">{actionError}</span>}
       {/* Last, so its changing text ("Hosting", "Reconnecting…") never pushes the links over. */}
+      {link === "join" && snapshot.status !== "connected" && (
+        <button type="button" className="small" onClick={takeover.takeOver} title="Stops the other GM screen's hosting">
+          Host here
+        </button>
+      )}
       <ConnectionBadge status={snapshot.status} />
     </header>
   );
@@ -235,52 +259,26 @@ export function Gm() {
     <MapPreview table={table} mapId={previewId} act={act} onClose={() => setPreviewId(null)} onEdit={() => openInEditor(previewId)} />
   );
 
-  if (tab === "maps") {
-    const onTable = editing === table?.map.id;
+  if (mode === "edit") {
     return (
-      <main className="gm gm-maps">
+      <main className="gm gm-edit">
         {header}
+        {hearHere && <SoundPlayer sound={table?.sound} />}
         {!table ? (
           <p className="muted">Opening the table…</p>
         ) : (
-          <>
-            <aside className="gm-maps-list">
-              <h3>Maps</h3>
-              <MapList table={table} editingId={editing} onPick={setPreviewId} act={act} />
-              <NewMapForm act={act} onCreated={setEditingId} />
-            </aside>
-            <section className="gm-maps-editor">
-              <div className={"me-banner" + (onTable ? " live" : "")}>
-                {onTable ? (
-                  <span>
-                    <strong>Players are on this map.</strong> They see your changes as you make them, except anything hidden.
-                  </span>
-                ) : (
-                  <>
-                    <span>
-                      Players are on <strong>{table.map.name}</strong>. You're getting <strong>{table.maps?.[editing]?.name}</strong> ready; they can't see it
-                      until you move them.
-                    </span>
-                    <button className="big-button" onClick={() => setPreviewId(editing)}>
-                      Move players here…
-                    </button>
-                  </>
-                )}
-              </div>
-              <MapEditor
-                gameId={id}
-                table={table}
-                mapId={editing}
-                act={act}
-                onEditToken={(tokenId) => {
-                  setSelectedId(tokenId);
-                  setTab("table");
-                }}
-              />
-            </section>
-          </>
+          <MapWorkspace
+            gameId={id}
+            table={table}
+            act={act}
+            mapId={editingId}
+            onMapId={setEditingId}
+            onEditToken={(tokenId) => {
+              setSelectedId(tokenId);
+              setMode("game");
+            }}
+          />
         )}
-        {preview}
       </main>
     );
   }
@@ -301,12 +299,12 @@ export function Gm() {
     <main className="gm gm-table">
       <RoundCard round={table?.combat?.round} />
       {header}
-      {hearHere && <SoundPlayer sound={table?.sound} />}
+      {hearHere && <SoundPlayer sound={table?.sound} offset={snapshot.hostOffset} />}
 
       <section className="gm-main">
         {table && (
           <>
-          <nav className="gm-toolbar" aria-label="Table tools">
+          <Rail label="Table tools">
             <ToolbarMenu icon={MapIcon}
               title="Maps"
               label={
@@ -328,7 +326,7 @@ export function Gm() {
                       close();
                     }}
                   />
-                  <button onClick={() => setTab("maps")}>Open the map editor</button>
+                  <button onClick={() => openInEditor(table.map.id ?? "")}>Edit this map</button>
                 </>
               )}
             </ToolbarMenu>
@@ -365,7 +363,7 @@ export function Gm() {
             {/* Stays put during combat (greyed out), so the fog tools beside it don't jump. */}
             <ToolbarMenu icon={Swords}
               title="Start combat"
-              label={<StableLabel labels={["Start combat", "In combat"]} show={table.combat ? 1 : 0} />}
+              label={<StableLabel labels={["Combat", "In combat"]} show={table.combat ? 1 : 0} />}
               disabled={!!table.combat}
               disabledTitle="End combat from the combat panel on the right"
             >
@@ -380,7 +378,7 @@ export function Gm() {
               badge={clockCount ? <span className="count-badge" aria-label={`${clockCount} clocks and timers`}>{clockCount}</span> : null}
               wide
             >
-              {() => <GmClocksMenu table={table} act={act} calendarShown={playersCanSeeCalendar(game.data)} settingsHref={`/games/${id}/settings`} />}
+              {() => <GmClocksMenu table={table} act={act} />}
             </ToolbarMenu>
             <ToolbarMenu icon={Dices} title="Dice" label="Dice">
               {() => <GmDiceMenu act={act} history={rolls} addHistory={addRoll} />}
@@ -452,24 +450,21 @@ export function Gm() {
                   gameId={id}
                   table={table}
                   act={act}
-                  phonesOn={playersCanHearMusic(game.data)}
-                  settingsHref={`/games/${id}/settings`}
                   here={{ on: hearHere, set: setHear }}
                 />
               )}
             </ToolbarMenu>
             <span className="rail-sep" aria-hidden="true" />
             <ToolbarMenu icon={CalendarDays} title="End the session" label="Session" wide>
-              {() => (
-                <GmSessionMenu
-                  gameId={id}
-                  game={game.data!}
-                  soFar={() => host?.sessionSoFar() ?? { lines: table.log, attended: [], popups: table.popups ?? [] }}
-                  onEnded={() => host?.startNextSession()}
-                />
-              )}
+              {() =>
+                host ? (
+                  <GmSessionMenu gameId={id} game={game.data!} soFar={() => host.sessionSoFar()} onEnded={() => host.startNextSession()} />
+                ) : (
+                  <p className="muted small">This screen joined a table another GM screen hosts. End the session from that screen: it has the whole session's log.</p>
+                )
+              }
             </ToolbarMenu>
-          </nav>
+          </Rail>
           <span className="muted small gm-hint">
             {fogMode
               ? `Drag across the map to ${fogMode} an area. Esc to stop.`
@@ -483,9 +478,26 @@ export function Gm() {
         )}
         <div className={"gm-map-area" + (placing ? " placing" : "")} style={table ? ({ "--map-ratio": `${table.map.width / table.map.height}` } as React.CSSProperties) : undefined}>
           {table && (
-            // The map and its layer switch, which sits on the map's bottom-left corner.
+            // The map, with its layer switch and view buttons over its bottom-left corner.
             <div className="gm-map-frame">
-              <MapView key={(mapTable ?? table).map.id ?? ""}>
+              <MapView
+                key={(mapTable ?? table).map.id ?? ""}
+                overlay
+                corner={
+                  <LayerSwitch
+                    layer={layer}
+                    onLayer={(l) => {
+                      setLayer(l);
+                      if (l !== "tokens") {
+                        setSelectedId(null);
+                        setPlacing(null);
+                      }
+                    }}
+                    snap={snap}
+                    onSnap={setSnap}
+                  />
+                }
+              >
                 <Grid
                   state={mapTable ?? table}
                   fx={fx}
@@ -520,18 +532,6 @@ export function Gm() {
                   {fogMode && <FogDraw map={table.map} mode={fogMode} onDraw={(r) => act({ type: "drawFog", mapId: table.map.id!, ...r })} />}
                 </Grid>
               </MapView>
-              <LayerSwitch
-                layer={layer}
-                onLayer={(l) => {
-                  setLayer(l);
-                  if (l !== "tokens") {
-                    setSelectedId(null);
-                    setPlacing(null);
-                  }
-                }}
-                snap={snap}
-                onSnap={setSnap}
-              />
             </div>
           )}
           {table?.combat && !(speed?.whole && speed.stage === "roll") && <EnemyTurnPopup table={table} act={act} />}
@@ -585,72 +585,16 @@ export function Gm() {
   );
 }
 
-/** A button on the rail beside the map that opens a dropdown; clicking outside closes it. */
-function ToolbarMenu({
-  icon: Icon,
-  title,
-  label,
-  badge,
-  wide,
-  disabled,
-  disabledTitle,
-  children,
-}: {
-  /** Its icon on the rail beside the map; the label shows beside it on hover. */
-  icon: LucideIcon;
-  title: string;
-  label: React.ReactNode;
-  /** A count or mark on the button's corner (popups up, unread messages). */
-  badge?: React.ReactNode;
-  wide?: boolean;
-  disabled?: boolean;
-  disabledTitle?: string;
-  children: (close: () => void) => React.ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const drag = useDrag<HTMLDivElement>();
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.(".overlay") && setOpen(false);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+/** The switch in the GM header between running the table (Game Mode) and editing maps (Edit Mode). */
+function ModeToggle({ mode, onMode }: { mode: GmMode; onMode: (m: GmMode) => void }) {
   return (
-    <div className="toolbar-menu" ref={ref}>
-      <button className={"rail-btn" + (open ? " on" : "")} aria-expanded={open} aria-label={title} disabled={disabled} title={disabled ? disabledTitle : undefined} onClick={() => setOpen((o) => !o)}>
-        <Icon aria-hidden="true" />
-        <span className="rail-tip" aria-hidden="true">
-          {label}
-        </span>
-        {badge}
+    <div className="mode-toggle" role="group" aria-label="Screen mode">
+      <button type="button" aria-pressed={mode === "game"} className={mode === "game" ? "on" : ""} onClick={() => onMode("game")} title="Run the table">
+        <Play aria-hidden="true" /> Game Mode
       </button>
-      {open && !disabled && (
-        <ToolbarDropdown wide={wide} title={title} drag={drag}>
-          <header className="popup-head" {...drag.handle}>
-            <strong>{title}</strong>
-            <button type="button" className="icon" aria-label="Close" onClick={() => setOpen(false)}>
-              <X aria-hidden="true" />
-            </button>
-          </header>
-          <div className="popup-body">{children(() => setOpen(false))}</div>
-        </ToolbarDropdown>
-      )}
-    </div>
-  );
-}
-
-/** A rail menu's box. Focus moves into it when it opens and back to its button when it closes; Tab isn't trapped, since the map stays usable beside it. */
-function ToolbarDropdown({ wide, title, drag, children }: { wide?: boolean; title: string; drag: ReturnType<typeof useDrag<HTMLDivElement>>; children: React.ReactNode }) {
-  useDialogFocus(drag.ref, false);
-  return (
-    <div className={"toolbar-dropdown" + (wide ? " wide" : "")} role="dialog" aria-label={title} ref={drag.ref} style={drag.style} tabIndex={-1}>
-      {children}
+      <button type="button" aria-pressed={mode === "edit"} className={mode === "edit" ? "on" : ""} onClick={() => onMode("edit")} title="Edit maps on this screen while the game keeps running">
+        <PencilRuler aria-hidden="true" /> Edit Mode
+      </button>
     </div>
   );
 }
@@ -876,5 +820,23 @@ function TemplateList({
         ))}
       </ul>
     </div>
+  );
+}
+
+/** The GM screen when it isn't hosting the table and can't reach the one that is. */
+function HostGone({ gameId, title, text, action }: { gameId: string; title: string; text: string; action: { label: string; onClick: () => void } }) {
+  return (
+    <main className="center waiting-screen">
+      <div className="waiting-card panel" role="alertdialog" aria-labelledby="host-gone-title">
+        <h2 id="host-gone-title">{title}</h2>
+        <p className="muted">{text}</p>
+        <div className="row waiting-actions">
+          <button type="button" className="big-button" autoFocus onClick={action.onClick}>
+            {action.label}
+          </button>
+          <Link to={`/games/${gameId}`}>← Back to the game</Link>
+        </div>
+      </div>
+    </main>
   );
 }

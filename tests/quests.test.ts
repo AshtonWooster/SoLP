@@ -48,10 +48,12 @@ function quest(over: Partial<Quest> = {}): Quest {
   };
 }
 
-test("Players can see the quest log is off by default", () => {
-  assert.equal(playersCanSeeQuests(undefined), false);
-  assert.equal(playersCanSeeQuests({ settings: {} } as GameDoc), false);
-  assert.equal(playersCanSeeQuests({ settings: { playersSeeQuests: true } } as GameDoc), true);
+test("players always see the quest log (no longer a setting)", () => {
+  assert.equal(playersCanSeeQuests(undefined), true);
+  assert.equal(playersCanSeeQuests({ settings: {} } as GameDoc), true);
+  // A game saved while it was a Game setting reads the same, whichever way it was set.
+  assert.equal(playersCanSeeQuests({ settings: { playersSeeQuests: false } } as unknown as GameDoc), true);
+  assert.equal(playersCanSeeQuests({ settings: { playersSeeQuests: true } } as unknown as GameDoc), true);
 });
 
 test("a hidden objective, an unrevealed clue and the GM's notes never reach players", () => {

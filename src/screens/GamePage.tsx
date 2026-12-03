@@ -14,13 +14,14 @@ import { PlayerPreview } from "../components/PlayerPreview.tsx";
 import { TopBar } from "../components/TopBar.tsx";
 import { SessionsPanel } from "../components/sessions/Sessions.tsx";
 import { PageLoader } from "../components/feedback/Loader.tsx";
+import { isGameGm } from "../../shared/gms.ts";
 
 /** A game's home: what you can open from here depends on whether you're its GM or a player. */
 export function GamePage() {
   const { id = "" } = useParams();
   const { user } = useAuth();
   const game = useDoc<GameDoc>(`games/${id}`);
-  const isGm = !!user && game.data?.gmId === user.id;
+  const isGm = isGameGm(game.data, user?.id);
   const characters = useCollection<Character>(game.data ? `games/${id}/characters` : null);
   // Only the GM can read the invite code; the full invite (link, New code) lives in Game settings.
   const meta = useDoc<GmMeta>(isGm ? `games/${id}/gm/meta` : null);
@@ -52,6 +53,7 @@ export function GamePage() {
           <h1>
             {game.data.name} <span className={`role-badge role-${isGm ? "gm" : "player"}`}>{isGm ? "GM" : "Player"}</span>
           </h1>
+          {game.data.description && <p className="game-description">{game.data.description}</p>}
 
           {isGm ? (
             <>
@@ -79,7 +81,7 @@ export function GamePage() {
                 inviteUrl={meta.data?.inviteCode ? inviteLink(location.origin, meta.data.inviteCode) : ""}
               />
               <div className="screen-links tools">
-                <Link className="big-button secondary" to={`/games/${id}/gm?tab=maps`} onClick={() => markSetupVisited(id, "map")}>
+                <Link className="big-button secondary" to={`/games/${id}/maps`} onClick={() => markSetupVisited(id, "map")}>
                   <MapIcon className="tool-icon" aria-hidden="true" />
                   Map editor
                   <small>Build maps in layers: background, images, tokens, pins and notes. Hide anything from players.</small>
@@ -200,7 +202,7 @@ export function GamePage() {
               );
             })}
           </ul>
-          {user && <GameMembership gameId={id} gameName={game.data.name} uid={user.id} isGm={isGm} />}
+          {user && <GameMembership gameId={id} gameName={game.data.name} uid={user.id} isOwner={game.data.gmId === user.id} isCoGm={isGm && game.data.gmId !== user.id} />}
         </aside>
       </main>
     </>

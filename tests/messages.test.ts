@@ -8,10 +8,12 @@ import { playersCanMessageGm, type GameDoc, type TableState } from "../shared/ty
 
 const thread = (over: Partial<MessageThread> = {}): MessageThread => ({ members: ["gm", "ann"], createdBy: "gm", createdAt: 1, updatedAt: 1, ...over });
 
-test("Players can message the GM is off unless the GM turns it on", () => {
-  const game = { name: "g", gmId: "gm", memberIds: [], members: {}, createdAt: 1 } as GameDoc;
-  assert.equal(playersCanMessageGm(game), false);
-  assert.equal(playersCanMessageGm({ ...game, settings: { playersMessageGm: true } }), true);
+test("players can always message the GM (no longer a setting)", () => {
+  assert.equal(playersCanMessageGm(undefined), true);
+  assert.equal(playersCanMessageGm({ settings: {} } as GameDoc), true);
+  // A game saved while it was a Game setting reads the same, whichever way it was set.
+  assert.equal(playersCanMessageGm({ settings: { playersMessageGm: false } } as unknown as GameDoc), true);
+  assert.equal(playersCanMessageGm({ settings: { playersMessageGm: true } } as unknown as GameDoc), true);
 });
 
 test("every thread has the GM; players never message each other", () => {

@@ -148,12 +148,12 @@ test("a player can't add a listing to a game they don't GM", async () => {
 
 test("Workshop characters: players add one as their own sheet only with the setting on; the GM can give one to a player", async () => {
   const sheet = { ...blankCharacter("ada", "Roland"), rank: 5, portrait: "solp-file:files/1.png", augment: { name: "", description: "", passives: [{ id: "x", name: "Charged", cost: 1, description: "", effectId: "eCharge" }] } };
-  // Ada publishes her own character from a game that allows it.
+  // Ada publishes her own character from her game.
   await db.doc("games/g3").set({ name: "G3", gmId: "gm", memberIds: ["gm", "ada"], members: {}, createdAt: 1, settings: {} });
   await db.doc("games/g3/characters/ada").set(sheet);
   const charPkg = pkg({ characters: { ada: sheet }, effects: { eCharge: charge } });
-  await assert.rejects(publish(ada, charPkg, { type: "character", gameId: "g3" }), /doesn't let players publish/);
-  await db.doc("games/g3").update({ "settings.playersPublishCharacter": true });
+  // Publishing is no longer a setting: a game saved with it off lets players publish too.
+  await db.doc("games/g3").update({ "settings.playersPublishCharacter": false });
   await assert.rejects(publish(ada, pkg({ characters: { bea: sheet } }), { type: "character", gameId: "g3" }), /only your own/);
   const { listingId } = await publish(ada, charPkg, { type: "character", gameId: "g3" });
 

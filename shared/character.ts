@@ -124,7 +124,8 @@ export interface CharacterDetails {
 
 /**
  * Something in a character's Inventory (Act 7). Each takes one Slot; Stacking Items hold
- * several of the same thing in one Slot, up to maxStack.
+ * several of the same thing in one Slot, up to maxStack. Trinkets never stack (a stack saved
+ * before that rule keeps its count until it's split: shared/ruleset.ts splitTrinkets).
  */
 export interface InventoryItem {
   id: string;
@@ -153,6 +154,11 @@ export interface InventoryItem {
   uses?: number;
   /** Set by the GM on an Item: it's Ammo, spent one at a time by Ranged Pages (Game setting "Ranged Pages use Ammo"). */
   ammo?: boolean;
+  /**
+   * Trinkets: automated Passives from the game's effect library (ids), on for the character only
+   * while the Trinket is in their Trinket Slot. No dice.
+   */
+  effectIds?: string[];
 }
 
 /**

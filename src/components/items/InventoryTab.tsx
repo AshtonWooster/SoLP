@@ -1,9 +1,9 @@
-import { ArrowDownToLine, ArrowUpToLine, X } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, Split, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import type { Character, InventoryItem, ItemTemplate } from "../../../shared/character.ts";
-import { addFromLibrary, isAmmo, isUsable, ITEM_KINDS, linkInventory, loadedAmmo, useItemIn } from "../../../shared/ruleset.ts";
+import { addFromLibrary, equipTrinket, isAmmo, isUsable, ITEM_KINDS, linkInventory, loadedAmmo, splitTrinkets, stacks, trinketIn, useItemIn } from "../../../shared/ruleset.ts";
 import { AmmoSwitch } from "./AmmoSwitch.tsx";
 import { NumberInput, Stepper } from "../Fields.tsx";
 import { PEEK_WIDTH, peekPosition } from "../peek.ts";
@@ -24,6 +24,7 @@ function InventoryRow({
   onRemove,
   onEquip,
   onUse,
+  onSplit,
   loaded,
   onPickAmmo,
 }: {
@@ -39,12 +40,18 @@ function InventoryRow({
   onRemove?: () => void;
   onEquip?: () => void;
   onUse?: () => void;
+  /** An old Trinket stack (Trinkets don't stack any more): put each in its own Slot. */
+  onSplit?: () => void;
 }) {
+  const oldStack = item.kind === "trinket" && item.count > 1;
   const show = (e: React.SyntheticEvent<HTMLElement>) => onPeek(peekAt(e.currentTarget, item));
   return (
     <div className={`inv-row kind-${item.kind}${equipped ? " equipped" : ""}`} onMouseEnter={show} onMouseLeave={() => onPeek(null)}>
-      <span className="inv-count" title={item.stacking ? `${item.count} of ${item.maxStack} in this Slot` : undefined}>
-        {item.stacking ? item.count : 1}
+      <span
+        className={"inv-count" + (oldStack ? " old-stack" : "")}
+        title={oldStack ? `${item.count} Trinkets from before Trinkets stopped stacking: split them into their own Slots` : stacks(item) ? `${item.count} of ${item.maxStack} in this Slot` : undefined}
+      >
+        {stacks(item) || oldStack ? item.count : 1}
       </span>
       <ItemKindIcon kind={item.kind} size={20} />
       <button
@@ -66,7 +73,12 @@ function InventoryRow({
       {loaded && <span className="badge-soft ammo-loaded">Loaded</span>}
       {canEdit && (
         <span className="inv-actions">
-          {item.stacking && onCount && <Stepper label={`${item.name || "item"} count`} value={item.count} min={1} max={item.maxStack} onChange={onCount} />}
+          {onSplit && (
+            <button type="button" className="icon" title="Trinkets don't stack: put each in its own Slot" aria-label={`Split ${item.name || "Trinkets"} into their own Slots`} onClick={onSplit}>
+              <Split aria-hidden="true" />
+            </button>
+          )}
+          {stacks(item) && onCount && <Stepper label={`${item.name || "item"} count`} value={item.count} min={1} max={item.maxStack} onChange={onCount} />}
           {onEquip && (
             <button type="button" className="icon" title={equipped ? "Unequip" : "Equip in the Trinket Slot"} aria-label={equipped ? `Unequip ${item.name}` : `Equip ${item.name}`} onClick={onEquip}>
               {equipped ? <ArrowDownToLine aria-hidden="true" /> : <ArrowUpToLine aria-hidden="true" />}
@@ -132,6 +144,9 @@ export function InventoryTab({
     [library, kind, search],
   );
   const empty = Math.max(0, inv.slotCount - inv.items.length);
+  const isTrinket = trinketIn(library);
+  // Old Trinket stacks (saved before Trinkets stopped stacking) split into free Slots.
+  const split = empty > 0 ? () => update((d) => void (d.inventory = splitTrinkets(d.inventory, isTrinket))) : undefined;
 
   const add = (templateId: string, t: ItemTemplate) => {
     let error = "";
@@ -170,6 +185,7 @@ export function InventoryTab({
             canEdit={canEdit}
             equipped
             onPeek={setPeek}
+            onSplit={inv.trinket.count > 1 ? split : undefined}
             onEquip={
               inv.items.length < inv.slotCount
                 ? () =>
@@ -193,15 +209,11 @@ export function InventoryTab({
             onPeek={setPeek}
             onCount={(n) => update((d) => void (d.inventory.items[i].count = n))}
             onRemove={() => update((d) => void d.inventory.items.splice(i, 1))}
+            onSplit={item.kind === "trinket" && item.count > 1 ? split : undefined}
             onEquip={
-              item.kind === "trinket"
-                ? () =>
-                    update((d) => {
-                      // Swap with whatever Trinket was equipped.
-                      const [picked] = d.inventory.items.splice(i, 1);
-                      if (d.inventory.trinket) d.inventory.items.splice(i, 0, d.inventory.trinket);
-                      d.inventory.trinket = picked;
-                    })
+              // Swaps with whatever Trinket was equipped; from an old stack, only one is equipped.
+              item.kind === "trinket" && equipTrinket(c.inventory, i, isTrinket) !== c.inventory
+                ? () => update((d) => void (d.inventory = equipTrinket(d.inventory, i, isTrinket)))
                 : undefined
             }
             onUse={item.consumable && isUsable(item) ? () => update((d) => void (d.inventory.items = useItemIn(inv.items, item.id))) : undefined}

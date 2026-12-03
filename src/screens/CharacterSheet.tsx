@@ -4,7 +4,7 @@ import { doc, onSnapshot, setDoc } from "firebase/firestore";
 import type { Character, ItemTemplate } from "../../shared/character.ts";
 import { blankCharacter, characterChecks, linkInventory } from "../../shared/ruleset.ts";
 import { approveEdits, describeEdits, partsNeedingApproval, proposeEdits, rejectEdits, withProposals } from "../../shared/permissions.ts";
-import { ammoSwitchedFromInventory, type GameDoc, PLAYER_EDIT_OPTIONS, type PlayerEditKey, playersCanCreateEffects, playersCanPublishCharacter, proficienciesNeedApproval, type TableStatus, weaponPropertiesOn } from "../../shared/types.ts";
+import { ammoSwitchedFromInventory, type GameDoc, PLAYER_EDIT_OPTIONS, type PlayerEditKey, playersCanCreateEffects, proficienciesNeedApproval, type TableStatus, weaponPropertiesOn } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { DeckTab } from "../components/DeckTab.tsx";
 import { AugmentTab } from "../components/creator/AugmentTab.tsx";
@@ -21,6 +21,7 @@ import { Printer } from "lucide-react";
 import { gameStatFormulas } from "../../shared/formulas.ts";
 import { db, friendlyError } from "../firebase.ts";
 import { PageLoader } from "../components/feedback/Loader.tsx";
+import { isGameGm } from "../../shared/gms.ts";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 const SAVE_DELAY_MS = 800;
@@ -173,7 +174,7 @@ export function CharacterSheet() {
   const { id = "", uid = "" } = useParams();
   const { user } = useAuth();
   const game = useDoc<GameDoc>(`games/${id}`);
-  const isGm = !!user && game.data?.gmId === user.id;
+  const isGm = isGameGm(game.data, user?.id);
   const effects = useLibraryValue(id, user?.id, isGm, playersCanCreateEffects(game.data), proficienciesNeedApproval(game.data));
   const isMine = user?.id === uid;
   const canEdit = isMine || isGm;
@@ -288,7 +289,7 @@ export function CharacterSheet() {
           <button type="button" className="small print-btn" onClick={() => window.print()}>
             <Printer aria-hidden="true" /> Print or save as PDF
           </button>
-          {isMine && playersCanPublishCharacter(game.data) && (
+          {isMine && (
             <p className="small">
               <Link to={`/games/${id}/publish-character`}>Publish this character to the Workshop</Link>
             </p>
@@ -326,7 +327,7 @@ export function CharacterSheet() {
         {tab === "inventory" && (
           <fieldset disabled={!canEdit} className="sheet-body">
             {approvalNote("inventory")}
-            <Section id="inventory" title="Inventory" intro="Each Slot holds one item, or a stack of one stacking item. Usable items add their Page to your Auxiliary Deck. Your one Trinket is active only while in the Trinket Slot. Hover an item to see its card.">
+            <Section id="inventory" title="Inventory" intro="Each Slot holds one item, or a stack of one stacking item (Trinkets never stack). Usable items add their Page to your Auxiliary Deck. Your one Trinket, and its effects, are active only while in the Trinket Slot. Hover an item to see its card.">
               <InventoryTab c={c} library={library} gameId={id} isGm={isGm} canEdit={canEdit} update={update} canMakeItems={isMine} ammoSwitch={ammoSwitchedFromInventory(game.data)} />
             </Section>
           </fieldset>

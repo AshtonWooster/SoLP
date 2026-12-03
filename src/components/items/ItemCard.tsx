@@ -1,7 +1,7 @@
 import { Sparkle } from "lucide-react";
 import type { InventoryItem, ItemTemplate, PageType } from "../../../shared/character.ts";
-import { DieEffectNames } from "../effects/library.tsx";
-import { blankDice, blankTemplate, ITEM_KINDS } from "../../../shared/ruleset.ts";
+import { DieEffectNames, TrinketEffectNames, TrinketEffectSlots } from "../effects/library.tsx";
+import { blankDice, blankTemplate, ITEM_KINDS, MAX_TRINKET_EFFECTS, stacks } from "../../../shared/ruleset.ts";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 import { NumberInput } from "../Fields.tsx";
 import { DiceIcon, DIE_NAMES, dieClass, dieRange } from "../player/DiceIcon.tsx";
@@ -91,8 +91,9 @@ export function ItemCard({ item, size = "full", onClick, selected, note }: { ite
             </>
           )}
           {item.description && <p className="item-desc">{item.description}</p>}
+          {item.kind === "trinket" && <TrinketEffectNames ids={item.effectIds} />}
           <div className="item-tags">
-            {item.stacking ? <span className="badge-soft">Stacks to {item.maxStack}</span> : <span className="badge-soft">One per Slot</span>}
+            {stacks(item) ? <span className="badge-soft">Stacks to {item.maxStack}</span> : <span className="badge-soft">One per Slot</span>}
             {item.consumable && <span className="badge-soft">{item.maxUses ?? 1} use{(item.maxUses ?? 1) === 1 ? "" : "s"}</span>}
             {item.kind === "trinket" && <span className="badge-soft">Active in the Trinket Slot</span>}
             {item.kind === "item" && item.ammo && <span className="badge-soft">Ammo</span>}
@@ -136,7 +137,14 @@ export function ItemCardEditor({ item, onChange, onRemove, artFolder }: { item: 
           value={item.kind}
           onChange={(e) => {
             const kind = e.target.value as Kind;
-            set({ kind, ...(kind === "tool" ? { page } : {}), ...(kind !== "tool" ? { consumable: false } : {}), ...(kind !== "item" ? { ammo: false } : {}) });
+            set({
+              kind,
+              ...(kind === "tool" ? { page } : {}),
+              ...(kind !== "tool" ? { consumable: false } : {}),
+              ...(kind !== "item" ? { ammo: false } : {}),
+              // Trinkets never stack.
+              ...(kind === "trinket" ? { stacking: false, maxStack: 1 } : { effectIds: undefined }),
+            });
           }}
         >
           {ITEM_KINDS.map((k) => (
@@ -184,12 +192,15 @@ export function ItemCardEditor({ item, onChange, onRemove, artFolder }: { item: 
         value={item.description}
         onChange={(e) => set({ description: e.target.value })}
       />
+      {item.kind === "trinket" && <TrinketEffectSlots ids={item.effectIds ?? []} max={MAX_TRINKET_EFFECTS} onChange={(ids) => set({ effectIds: ids.length ? ids : undefined })} />}
       <div className="item-edit-opts">
-        <label className="inline check">
-          <input type="checkbox" checked={item.stacking} onChange={(e) => set({ stacking: e.target.checked, maxStack: e.target.checked ? Math.max(item.maxStack, 5) : 1 })} />
-          Stacking
-        </label>
-        {item.stacking && (
+        {item.kind !== "trinket" && (
+          <label className="inline check">
+            <input type="checkbox" checked={item.stacking} onChange={(e) => set({ stacking: e.target.checked, maxStack: e.target.checked ? Math.max(item.maxStack, 5) : 1 })} />
+            Stacking
+          </label>
+        )}
+        {stacks(item) && (
           <label className="inline">
             Max per Slot
             <NumberInput label="Max stack" value={item.maxStack} min={1} onChange={(n) => set({ maxStack: Math.max(1, Math.round(n)) })} />

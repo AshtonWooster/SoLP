@@ -1,88 +1,203 @@
-// The grouped Game settings switches and their presets (shared/gameSettings.ts). Run with `npm run test:engine`.
+// The Game settings switches and their presets (shared/gameSettings.ts). Run with `npm run test:engine`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ALL_SWITCHES, groupSummary, matchingPreset, presetPatch, SETTINGS_PRESETS, settingsTabOf, SWITCH_GROUPS, switchOn, switchShown } from "../shared/gameSettings.ts";
-import { playerCanEdit, playersCanStoryRoll, type GameDoc, type GameSettings } from "../shared/types.ts";
+import {
+  APPROVAL_FIELDS,
+  approvalState,
+  matchingPreset,
+  newGameSettings,
+  presetPatch,
+  RETIRED_SETTINGS,
+  SETTINGS_PRESETS,
+  settingsTabOf,
+  SWITCHES,
+  switchOn,
+  switchPatch,
+  switchShown,
+} from "../shared/gameSettings.ts";
+import {
+  playerCanEdit,
+  playersCanCreateEffects,
+  playersCanCreateItems,
+  playersCanHearMusic,
+  playersCanMessageGm,
+  playersCanOpenRules,
+  playersCanPublishCharacter,
+  playersCanReadRecaps,
+  playersCanSeeCalendar,
+  playersCanSeeDifficulty,
+  playersCanSeeQuests,
+  playersCanSeeSchedule,
+  playersCanStoryRoll,
+  proficienciesNeedApproval,
+  type GameDoc,
+  type GameSettings,
+} from "../shared/types.ts";
+import { statusVfxOn } from "../shared/vfx.ts";
 
-const game = (settings?: GameSettings): GameDoc =>
+const game = (settings?: GameSettings | Record<string, unknown>): GameDoc =>
   ({ name: "G", gmId: "gm", memberIds: ["gm"], members: { gm: { displayName: "GM", role: "gm" } }, settings }) as GameDoc;
 const preset = (id: string) => SETTINGS_PRESETS.find((p) => p.id === id)!;
 
-test("every switch is listed once, so none is lost from the page", () => {
-  const keys = ALL_SWITCHES.map((s) => s.key);
-  assert.equal(new Set(keys).size, keys.length);
-  for (const k of ["playerEdit.stats", "playerEdit.inventory", "playerEdit.augment", "playerEdit.equipment", "playersReadLibrary", "playersSeeReputation", "playersEditLibrary", "playersSeeQuests", "playersOpenRules", "playersSeeCalendar", "playersRollTables", "playersSeeDifficulty", "playersHearMusic", "playersCreateItems", "playersCreateEffects", "approveProficiencies", "playerStoryRolls", "clearEffectsAfterCombat", "rangedAmmo", "ammoFromInventory", "statusVfx", "knockOutRules", "endOfCombatRecovery", "weaponProperties", "playersSeeSchedule", "playersReadRecaps", "playersMessageGm", "playersAddWorkshopCharacters", "playersPublishCharacter"]) {
-    assert.ok(keys.includes(k as never), `${k} is on the page`);
-  }
-});
-
-test("a game that never set anything reads each switch's old default", () => {
-  const g = game();
-  for (const s of ALL_SWITCHES) assert.equal(switchOn(g, s.key), s.defaultOn, s.key);
-  // The defaults agree with the getters the rest of the app uses.
-  assert.equal(switchOn(g, "playerEdit.stats"), playerCanEdit(g, "stats"));
-  assert.equal(switchOn(g, "playerStoryRolls"), playersCanStoryRoll(g));
-  assert.equal(switchOn(game({ playerEdit: { stats: false } }), "playerEdit.stats"), false);
-  assert.equal(switchOn(game({ playerStoryRolls: false }), "playerStoryRolls"), false);
-  assert.equal(switchOn(game({ knockOutRules: true }), "knockOutRules"), true);
-});
-
-test("a switch that needs another shows only while that one is on", () => {
-  const reputation = ALL_SWITCHES.find((s) => s.key === "playersSeeReputation")!;
-  assert.equal(switchShown(game(), reputation), false);
-  assert.equal(switchShown(game({ playersReadLibrary: true }), reputation), true);
-  const ammo = ALL_SWITCHES.find((s) => s.key === "ammoFromInventory")!;
-  assert.equal(switchShown(game({ rangedAmmo: true }), ammo), true);
-});
-
-test("a new game matches Standard and As before", () => {
-  assert.equal(matchingPreset(game(), "players")?.id, "default");
-  assert.equal(matchingPreset(game(), "rules")?.id, "classic");
-  assert.equal(matchingPreset(game({ playersReadLibrary: true }), "players"), undefined);
-});
-
-test("a preset writes only what changes, and then the game matches it", () => {
-  const g = game({ playersReadLibrary: true });
-  const { patch, schedule } = presetPatch(g, preset("open"));
-  assert.equal(patch["settings.playersReadLibrary"], undefined, "already on");
-  assert.equal(patch["settings.playersSeeQuests"], true);
-  assert.equal(patch["settings.approveProficiencies"], undefined, "already off");
-  assert.equal(schedule, true);
-  assert.equal(patch["settings.playersSeeSchedule"], undefined, "the schedule is written on its own");
-  // Apply it the way Firestore would.
-  const settings: Record<string, unknown> = { playersReadLibrary: true, playersSeeSchedule: schedule };
+/** Applies an updateDoc patch the way Firestore would. */
+function apply(g: GameDoc, patch: Record<string, unknown>): GameDoc {
+  const settings = structuredClone((g.settings ?? {}) as Record<string, unknown>);
   for (const [path, v] of Object.entries(patch)) {
     const [, a, b] = path.split(".");
     if (b) settings[a] = { ...(settings[a] as object), [b]: v };
     else settings[a] = v;
   }
-  assert.equal(matchingPreset(game(settings as GameSettings), "players")?.id, "open");
+  return game(settings);
+}
+
+test("one list of switches, each once, with the retired ones gone", () => {
+  const keys = SWITCHES.map((s) => s.key);
+  assert.equal(new Set(keys).size, keys.length);
+  assert.deepEqual(keys, [
+    "approvePlayerEdits",
+    "playersAddWorkshopCharacters",
+    "playersReadLibrary",
+    "playersEditLibrary",
+    "playersSeeReputation",
+    "playersRollTables",
+    "knockOutRules",
+    "endOfCombatRecovery",
+    "clearEffectsAfterCombat",
+    "weaponProperties",
+    "rangedAmmo",
+    "ammoFromInventory",
+  ]);
+  for (const k of Object.keys(RETIRED_SETTINGS)) assert.ok(!keys.includes(k as never), `${k} has no switch`);
+  // The seven approval fields are behind the one switch, not their own.
+  for (const [k] of APPROVAL_FIELDS) assert.ok(!keys.includes(k), `${k} is part of Approve player edits`);
 });
 
-test("the GM-led preset turns sheet edits off and Proficiency approval on", () => {
-  const { patch } = presetPatch(game(), preset("closed"));
+test("retired settings read the same in every game, whatever a saved game holds", () => {
+  const getters: Record<string, (g: GameDoc) => boolean> = {
+    playersSeeSchedule: playersCanSeeSchedule,
+    playersReadRecaps: playersCanReadRecaps,
+    playersMessageGm: playersCanMessageGm,
+    playersSeeCalendar: playersCanSeeCalendar,
+    playersHearMusic: playersCanHearMusic,
+    playersSeeDifficulty: playersCanSeeDifficulty,
+    playersPublishCharacter: playersCanPublishCharacter,
+    playersSeeQuests: playersCanSeeQuests,
+    playersOpenRules: playersCanOpenRules,
+    playerStoryRolls: playersCanStoryRoll,
+    statusVfx: statusVfxOn,
+  };
+  assert.deepEqual(Object.keys(getters).sort(), Object.keys(RETIRED_SETTINGS).sort());
+  for (const [k, want] of Object.entries(RETIRED_SETTINGS)) {
+    for (const saved of [game(), game({ [k]: true }), game({ [k]: false })]) assert.equal(getters[k](saved), want, k);
+  }
+});
+
+test("Approve player edits is off for a new game's switch, and turning it on makes everything wait", () => {
+  // A game that never set the older fields: items and effects waited, sheets and Proficiencies didn't.
+  assert.equal(approvalState(game()), "some");
+  assert.equal(switchOn(game(), "approvePlayerEdits"), false);
+
+  const on = apply(game(), switchPatch("approvePlayerEdits", true));
+  assert.equal(approvalState(on), "all");
+  assert.equal(switchOn(on, "approvePlayerEdits"), true);
+  for (const k of ["stats", "inventory", "augment", "equipment"] as const) assert.equal(playerCanEdit(on, k), false, k);
+  assert.equal(playersCanCreateItems(on), false);
+  assert.equal(playersCanCreateEffects(on), false);
+  assert.equal(proficienciesNeedApproval(on), true);
+
+  const off = apply(on, switchPatch("approvePlayerEdits", false));
+  assert.equal(approvalState(off), "none");
+  for (const k of ["stats", "inventory", "augment", "equipment"] as const) assert.equal(playerCanEdit(off, k), true, k);
+  assert.equal(playersCanCreateItems(off), true);
+  assert.equal(playersCanCreateEffects(off), true);
+  assert.equal(proficienciesNeedApproval(off), false);
+});
+
+test("Approve player edits writes the older fields in one patch, so the security rules read them unchanged", () => {
+  assert.deepEqual(switchPatch("approvePlayerEdits", true), {
+    "settings.playerEdit.stats": false,
+    "settings.playerEdit.inventory": false,
+    "settings.playerEdit.augment": false,
+    "settings.playerEdit.equipment": false,
+    "settings.playersCreateItems": false,
+    "settings.playersCreateEffects": false,
+    "settings.approveProficiencies": true,
+  });
+  assert.deepEqual(switchPatch("playersReadLibrary", true), { "settings.playersReadLibrary": true });
+});
+
+test("a saved game with every older approval switch set the GM-led way reads as on", () => {
+  const g = game({ playerEdit: { stats: false, inventory: false, augment: false, equipment: false }, playersCreateItems: false, playersCreateEffects: false, approveProficiencies: true });
+  assert.equal(switchOn(g, "approvePlayerEdits"), true);
+  assert.equal(approvalState(game({ playersCreateItems: true, playersCreateEffects: true })), "none");
+});
+
+test("a switch that needs another shows only while that one is on", () => {
+  const reputation = SWITCHES.find((s) => s.key === "playersSeeReputation")!;
+  assert.equal(switchShown(game(), reputation), false);
+  assert.equal(switchShown(game({ playersReadLibrary: true }), reputation), true);
+  const ammo = SWITCHES.find((s) => s.key === "ammoFromInventory")!;
+  assert.equal(switchShown(game({ rangedAmmo: true }), ammo), true);
+});
+
+test("plain switches read their saved value, or off", () => {
+  for (const s of SWITCHES.filter((x) => x.key !== "approvePlayerEdits")) assert.equal(switchOn(game(), s.key), false, s.key);
+  assert.equal(switchOn(game({ knockOutRules: true }), "knockOutRules"), true);
+});
+
+test("presets write only what changes, and then the game matches them", () => {
+  for (const p of SETTINGS_PRESETS) {
+    for (const start of [game(), game({ playersReadLibrary: true, knockOutRules: true }), apply(game(), switchPatch("approvePlayerEdits", true))]) {
+      const after = apply(start, presetPatch(start, p));
+      assert.equal(matchingPreset(after, p.kind)?.id, p.id, p.id);
+      assert.deepEqual(presetPatch(after, p), {}, `${p.id} again writes nothing`);
+    }
+  }
+  assert.equal(presetPatch(game({ playersReadLibrary: true }), preset("open"))["settings.playersReadLibrary"], undefined, "already on");
+});
+
+test("a game from before matches As before, and Custom for players until a preset or the approval switch is set", () => {
+  assert.equal(matchingPreset(game(), "rules")?.id, "classic");
+  assert.equal(matchingPreset(game(), "players"), undefined, "its approvals are mixed");
+  assert.equal(matchingPreset(apply(game(), switchPatch("approvePlayerEdits", false)), "players")?.id, "default");
+  assert.equal(matchingPreset(apply(game(), switchPatch("approvePlayerEdits", true)), "players")?.id, "closed");
+});
+
+test("the GM-led preset turns approval on and the library off", () => {
+  const patch = presetPatch(game({ playersReadLibrary: true }), preset("closed"));
   assert.equal(patch["settings.playerEdit.stats"], false);
-  assert.equal(patch["settings.playerStoryRolls"], false);
   assert.equal(patch["settings.approveProficiencies"], true);
+  assert.equal(patch["settings.playersReadLibrary"], false);
 });
 
 test("the Latest ruleset preset touches combat rules only", () => {
-  const { patch, schedule } = presetPatch(game(), preset("latest"));
+  const patch = presetPatch(game(), preset("latest"));
   assert.deepEqual(Object.keys(patch).sort(), ["settings.ammoFromInventory", "settings.clearEffectsAfterCombat", "settings.endOfCombatRecovery", "settings.knockOutRules", "settings.rangedAmmo", "settings.weaponProperties"]);
-  assert.equal(schedule, undefined);
-  assert.deepEqual(presetPatch(game({ knockOutRules: true, endOfCombatRecovery: true, clearEffectsAfterCombat: true, weaponProperties: true, rangedAmmo: true, ammoFromInventory: true }), preset("latest")).patch, {});
 });
 
-test("group counts follow the switches that show", () => {
-  const library = SWITCH_GROUPS.find((g) => g.id === "campaign")!;
-  assert.equal(groupSummary(game(), library), "All off");
-  assert.equal(groupSummary(game({ playersReadLibrary: true }), library), "1 of 6 on");
-  const sheet = SWITCH_GROUPS.find((g) => g.id === "sheet")!;
-  assert.equal(groupSummary(game(), sheet), "All on");
-});
-
-test("an unknown tab opens the first one", () => {
-  assert.equal(settingsTabOf("rules"), "rules");
+test("one Game settings tab; old links to the players and rules tabs open it", () => {
+  assert.equal(settingsTabOf("settings"), "settings");
+  assert.equal(settingsTabOf("players"), "settings");
+  assert.equal(settingsTabOf("rules"), "settings");
+  assert.equal(settingsTabOf("danger"), "danger");
   assert.equal(settingsTabOf("nope"), "game");
   assert.equal(settingsTabOf(null), "game");
+});
+
+test("a new game starts with every switch off and its approvals written out, matching Standard and As before", () => {
+  const g = game(newGameSettings());
+  for (const s of SWITCHES) assert.equal(switchOn(g, s.key), false, s.key);
+  assert.equal(approvalState(g), "none");
+  assert.equal(matchingPreset(g, "players")?.id, "default");
+  assert.equal(matchingPreset(g, "rules")?.id, "classic");
+});
+
+test("new game settings keep only real switches set to true or false", () => {
+  const g = game(newGameSettings({ approvePlayerEdits: true, knockOutRules: true, playersReadLibrary: "yes", statFormulas: { maxHp: "1" }, playersSeeQuests: false }));
+  assert.equal(switchOn(g, "approvePlayerEdits"), true);
+  assert.equal(switchOn(g, "knockOutRules"), true);
+  assert.equal(switchOn(g, "playersReadLibrary"), false);
+  assert.equal((g.settings as Record<string, unknown>).statFormulas, undefined);
+  assert.equal((g.settings as Record<string, unknown>).playersSeeQuests, undefined);
+  assert.equal(newGameSettings(null).playersCreateItems, true);
 });

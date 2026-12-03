@@ -27,7 +27,6 @@ import {
   PLAY_OPTIONS,
   playLabel,
   PARTICLE_SHAPES,
-  statusVfxOn,
   TINT_STYLES,
   VFX_TEMPLATES,
   type VfxDef,
@@ -43,6 +42,7 @@ import { useVfxLibrary } from "../components/vfx/useVfx.ts";
 import { gainMs, motionStyle, VfxView } from "../components/vfx/VfxView.tsx";
 import { db, friendlyError } from "../firebase.ts";
 import { PageLoader } from "../components/feedback/Loader.tsx";
+import { isGameGm } from "../../shared/gms.ts";
 
 const SAVE_DELAY_MS = 500;
 const layerLabel = (t: VfxLayerType) => LAYER_TYPES.find((x) => x.value === t)!.label;
@@ -365,7 +365,7 @@ export function Vfx() {
   const { id = "" } = useParams();
   const { user } = useAuth();
   const game = useDoc<GameDoc>(`games/${id}`);
-  const isGm = !!user && game.data?.gmId === user.id;
+  const isGm = isGameGm(game.data, user?.id);
   const own = useVfxLibrary(isGm ? id : null);
   const effectLibrary = useEffectLibrary(isGm ? id : null);
   const statuses = useMemo(() => entriesOf(effectLibrary, "status"), [effectLibrary]);
@@ -406,7 +406,6 @@ export function Vfx() {
   };
   const current = selected && own?.[selected] ? selected : null;
   const def = current ? cleanVfx(own![current]) : undefined;
-  const on = statusVfxOn(game.data);
 
   return (
     <>
@@ -418,20 +417,6 @@ export function Vfx() {
           </Link>
           <h1>VFX editor</h1>
           <p className="muted">Build looks for status effects from layers: glows, particles, tints, icons and motion. Make one once, then play it on as many status effects as you like.</p>
-          {!on && (
-            <div className="vfx-off panel">
-              <span>
-                <strong>VFX are off in this game.</strong> <span className="muted small">You can build them now; they play on the map once you turn on Status effect VFX in Game settings.</span>
-              </span>
-              <button
-                type="button"
-                className="chip go"
-                onClick={() => updateDoc(doc(db, "games", id), { "settings.statusVfx": true }).catch((e) => setMessage(friendlyError(e)))}
-              >
-                Turn on
-              </button>
-            </div>
-          )}
           {message && (
             <p className="muted" role="status">
               {message}

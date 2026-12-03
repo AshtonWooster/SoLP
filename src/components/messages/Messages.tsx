@@ -138,7 +138,8 @@ function NewThread({ gameId, game, uid, isGm, threads, onDone }: { gameId: strin
   const [error, setError] = useState("");
   const start = async (e?: FormEvent) => {
     e?.preventDefault();
-    const members = threadMembers(game.gmId, uid, picked, players);
+    // A co-GM starts threads for the GMs: they read every thread, so the owner stands in as the GM in it.
+    const members = threadMembers(game.gmId, isGm ? game.gmId : uid, picked, players);
     if (!members.length) return setError(isGm ? "Pick at least one player." : "You're not in this game any more.");
     // One-to-one threads are kept: a new message to the same person goes on there.
     const other = members.length === 2 ? members.find((m) => m !== game.gmId)! : "";

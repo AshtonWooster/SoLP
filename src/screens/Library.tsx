@@ -29,6 +29,7 @@ import { TopBar } from "../components/TopBar.tsx";
 import { forgetLibrary, LibrarySwitcher, rememberLibrary } from "../components/library/LibrarySwitcher.tsx";
 import { friendlyError } from "../firebase.ts";
 import { PageLoader, InlineLoader } from "../components/feedback/Loader.tsx";
+import { isGameGm } from "../../shared/gms.ts";
 
 /**
  * The Campaign library (shared/library.ts). The GM files documents, images, PDFs and audio in
@@ -39,7 +40,7 @@ export function Library() {
   const { id = "" } = useParams();
   const { user } = useAuth();
   const game = useDoc<GameDoc>(`games/${id}`);
-  const isGm = !!user && game.data?.gmId === user.id;
+  const isGm = isGameGm(game.data, user?.id);
   const member = !!user && !!game.data?.memberIds?.includes(user.id);
   // The top bar's Library comes back here next time (shared/libraryHub.ts); a game you left doesn't.
   useEffect(() => {
