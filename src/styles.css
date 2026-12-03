@@ -3061,3 +3061,7 @@ svg.tool-icon { grid-row: 1 / span 2; width: 1.35rem; height: 1.35rem; margin-to
 .gm-transfers h4 { margin: 0 0 6px; }
 .gm-transfers li { gap: 8px; padding: 4px 0; }
 .give-item { display: flex; flex-direction: column; gap: 10px; }
+/* The encounter editor inside the GM screen's narrow Library menu: everything stays inside it. */
+.enc-gm-edit, .enc-gm-edit .enc-editor, .enc-gm-edit .enc-editor > * { min-width: 0; max-width: 100%; }
+.enc-gm-edit select { max-width: 100%; }
+.enc-gm-edit .enc-picker { max-height: 260px; }
