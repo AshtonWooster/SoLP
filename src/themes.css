@@ -546,3 +546,27 @@
 /* Yellow and amber text needs more weight on paper. */
 :where(:root[data-theme="daylight"]) .hud-stagger { --res-c: var(--stagger); }
 :where(:root[data-theme="daylight"]) .hud-light { --res-c: #b7791f; }
+
+/* ---------- Loaders, one per theme ---------- */
+
+/* Library Hall: three motes of light rising and fading, like dust in the stacks' lamplight. */
+:where(:root[data-theme="library"]) .loader i { width: 0.4rem; height: 0.4rem; box-shadow: 0 0 8px 1px currentColor; animation-name: loader-mote; animation-duration: 1.6s; }
+@keyframes loader-mote { 0% { opacity: 0; transform: translateY(5px) scale(0.6); } 40% { opacity: 1; } 100% { opacity: 0; transform: translateY(-7px) scale(1); } }
+
+/* Reception: three segments of a scan bar lighting in turn. */
+:where(:root[data-theme="reception"]) .loader i { width: 1rem; height: 0.28rem; border-radius: 0; animation-name: loader-segment; animation-duration: 0.9s; }
+@keyframes loader-segment { 0%, 100% { opacity: 0.2; } 30% { opacity: 1; box-shadow: 0 0 6px currentColor; } }
+
+/* Facility: hazard diamonds blinking like warning lamps. */
+:where(:root[data-theme="facility"]) .loader i { border-radius: 0; transform: rotate(45deg); animation-name: loader-lamp; animation-duration: 1.2s; animation-timing-function: steps(2, jump-none); }
+@keyframes loader-lamp { 0%, 100% { opacity: 0.2; transform: rotate(45deg) scale(0.8); } 50% { opacity: 1; transform: rotate(45deg) scale(1); } }
+
+/* Limbus: three slanted cuts sweeping like a clock hand's tick. */
+:where(:root[data-theme="limbus"]) .loader i { width: 0.22rem; height: 1rem; border-radius: 0; transform: skewX(-18deg); animation-name: loader-cut; animation-duration: 0.9s; }
+@keyframes loader-cut { 0%, 100% { opacity: 0.2; transform: skewX(-18deg) scaleY(0.6); } 40% { opacity: 1; transform: skewX(-18deg) scaleY(1); } }
+
+/* Backstreets: a flickering neon dash, like a sign that won't quite stay lit. */
+:where(:root[data-theme="backstreets"]) .loader i { width: 0.7rem; height: 0.2rem; border-radius: 0; animation-name: loader-flicker; animation-duration: 1.3s; animation-timing-function: steps(1, end); }
+@keyframes loader-flicker { 0%, 100% { opacity: 1; box-shadow: 0 0 6px currentColor; } 18% { opacity: 0.2; box-shadow: none; } 24% { opacity: 1; } 60% { opacity: 0.35; box-shadow: none; } 66% { opacity: 1; box-shadow: 0 0 6px currentColor; } }
+
+/* Daylight keeps the plain pulsing dots. */

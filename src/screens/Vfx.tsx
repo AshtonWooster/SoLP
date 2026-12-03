@@ -42,6 +42,7 @@ import { RangeInput } from "../components/RangeInput.tsx";
 import { useVfxLibrary } from "../components/vfx/useVfx.ts";
 import { gainMs, motionStyle, VfxView } from "../components/vfx/VfxView.tsx";
 import { db, friendlyError } from "../firebase.ts";
+import { PageLoader } from "../components/feedback/Loader.tsx";
 
 const SAVE_DELAY_MS = 500;
 const layerLabel = (t: VfxLayerType) => LAYER_TYPES.find((x) => x.value === t)!.label;
@@ -381,7 +382,7 @@ export function Vfx() {
     [own, search],
   );
 
-  if (game.loading) return <main className="center muted">Loading…</main>;
+  if (game.loading) return <PageLoader />;
   if (!isGm) {
     return (
       <>

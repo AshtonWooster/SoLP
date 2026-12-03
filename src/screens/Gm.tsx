@@ -45,6 +45,7 @@ import { GmScenesMenu } from "../components/scenes/Scenes.tsx";
 import { GmSoundMenu, SoundPlayer } from "../components/sound/SoundParts.tsx";
 import { GmSessionMenu } from "../components/sessions/Sessions.tsx";
 import { GmMessagesMenu, unreadCount, useThreads } from "../components/messages/Messages.tsx";
+import { PageLoader } from "../components/feedback/Loader.tsx";
 
 /** The GM's laptop: runs the table and can override anything. */
 export function Gm() {
@@ -113,7 +114,7 @@ export function Gm() {
   }, [placing]);
 
   if (game.error) return <TableError error={game.error} gameId={id} />;
-  if (game.loading) return <main className="center muted">Loading…</main>;
+  if (game.loading) return <PageLoader />;
   if (!isGm) return <TableError error="Only the GM can open this screen." gameId={id} />;
 
   if (snapshot.status === "replaced") {

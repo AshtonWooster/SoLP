@@ -1243,6 +1243,9 @@ button.link .stable-label > span { text-decoration: underline; }
 /* ---- Game settings ---- */
 .settings-page { max-width: 1180px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
 .settings-body { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.settings-cols { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; }
+.settings-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.settings-col > * { margin: 0; }
 .settings-tabs { margin: 0; }
 /* On a desktop the tabs run down the left and the settings use the width beside them. */
 @media (min-width: 900px) {
@@ -1252,7 +1255,8 @@ button.link .stable-label > span { text-decoration: underline; }
   .settings-tabs .tab { text-align: left; border-radius: var(--r-ctl); white-space: normal; }
   .settings-body { display: block; columns: 2 380px; column-gap: 16px; }
   .settings-body > * { break-inside: avoid; margin: 0 0 16px; }
-  .settings-body > [aria-label="Presets"], .settings-body > .settings-note, .settings-body > .settings-wide { column-span: all; }
+  .settings-body > [aria-label="Presets"], .settings-body > .settings-note, .settings-body > .settings-wide, .settings-body > .settings-cols { column-span: all; }
+  .settings-cols { grid-template-columns: 1fr 1fr; }
 }
 .settings-group > summary { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; cursor: pointer; list-style: none; }
 .settings-group > summary::-webkit-details-marker { display: none; }
@@ -2458,8 +2462,8 @@ button.link:disabled { border: none; }
 :is(input, select, textarea):focus { border-color: var(--accent); }
 
 /* Checkboxes, radios and pickers take the theme's accent; date pickers follow light or dark. */
-input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width: 1.05em; height: 1.05em; padding: 0; margin: 0 0.35em 0 0; vertical-align: -0.12em; cursor: pointer; }
-input[type="checkbox"]:disabled, input[type="radio"]:disabled { cursor: not-allowed; }
+input[type="checkbox"]:not(.switch), input[type="radio"] { accent-color: var(--accent); width: 1.05em; height: 1.05em; padding: 0; margin: 0 0.35em 0 0; vertical-align: -0.12em; cursor: pointer; }
+input[type="checkbox"]:not(.switch):disabled, input[type="radio"]:disabled { cursor: not-allowed; }
 input[type="date"], input[type="time"], input[type="datetime-local"] { color-scheme: inherit; min-height: 2.3rem; }
 progress, input[type="range"] { accent-color: var(--accent); }
 
@@ -2483,3 +2487,62 @@ select:not([multiple], .piece):hover { border-color: var(--accent); }
 .field-label { display: block; margin-bottom: 0.25rem; font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 /* Tabs scroll sideways, which would clip a ring drawn outside them: draw it inside instead. */
 .tabs > :focus-visible, .tab:focus-visible { outline-offset: -2px; }
+
+/* ---------- Loading and toasts (design polish) ---------- */
+
+/* The loader: three marks. This is the base (three pulsing dots); each theme redraws it in themes.css. */
+.loader { display: inline-flex; align-items: center; justify-content: center; gap: 0.35em; height: 1.6rem; color: var(--accent); }
+.loader i { display: block; width: 0.45rem; height: 0.45rem; border-radius: var(--r-pill); background: currentColor; animation: loader-pulse 1.1s var(--ease-in-out) infinite; }
+.loader i:nth-child(2) { animation-delay: 0.15s; }
+.loader i:nth-child(3) { animation-delay: 0.3s; }
+.loader-sm { height: 1rem; font-size: 0.7em; }
+.loader-sm i { width: 0.35rem; height: 0.35rem; }
+@keyframes loader-pulse { 0%, 100% { opacity: 0.25; transform: scale(0.7); } 50% { opacity: 1; transform: scale(1); } }
+.page-loader { align-items: center; justify-content: center; min-height: 50vh; text-align: center; }
+.loader-label { font-size: var(--fs-sm); letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); }
+.inline-loader { display: flex; align-items: center; gap: 0.5rem; }
+
+/* Skeletons: the shapes of what's coming, with a slow sheen. */
+.skeleton { display: grid; gap: 0.5rem; }
+.skeleton-cards { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.skeleton-row, .skeleton-card {
+  display: block;
+  border-radius: var(--r-sm);
+  background: linear-gradient(90deg, var(--panel) 0%, color-mix(in srgb, var(--panel), var(--text) 7%) 50%, var(--panel) 100%) 0 0 / 300% 100%;
+  border: 1px solid var(--line);
+  animation: skeleton-sheen 1.6s linear infinite;
+}
+.skeleton-row { height: 2.4rem; }
+.skeleton-card { height: 96px; border-radius: var(--r-panel); }
+@keyframes skeleton-sheen { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+
+/* The card a phone or board shows until it reaches the GM's screen. */
+.waiting-screen { min-height: 70vh; justify-content: center; }
+.waiting-card { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; padding: 2rem 1.5rem; text-align: center; }
+.waiting-card h2 { margin: 0.3rem 0 0; }
+.waiting-card p { margin: 0; }
+.waiting-card .loader { font-size: 1.4rem; height: 2.4rem; }
+.waiting-icon { width: 2.2rem; height: 2.2rem; color: var(--hp); }
+.waiting-actions { justify-content: center; align-items: center; gap: 1rem; margin-top: 0.6rem; }
+.waiting-back { display: inline-flex; align-items: center; gap: 0.35em; }
+
+/* Toasts: bottom centre, above everything, clear of a phone's home bar. */
+.toaster { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: var(--z-toast); display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(440px, calc(100vw - 32px)); pointer-events: none; }
+.toast {
+  pointer-events: auto;
+  display: flex; align-items: center; gap: 0.6rem; width: 100%;
+  padding: 0.6rem 0.5rem 0.6rem 0.85rem;
+  background: var(--panel); color: var(--text);
+  border: 1px solid var(--line); border-left: 3px solid var(--accent);
+  border-radius: var(--r-panel);
+  box-shadow: 0 8px 24px #0007;
+  animation: toast-in var(--dur) var(--ease-out);
+}
+.toast > span { flex: 1; }
+.toast-ok { border-left-color: var(--ok); }
+.toast-ok > svg { color: var(--ok); }
+.toast-bad { border-left-color: var(--hp); }
+.toast-bad > svg { color: var(--hp); }
+.toast-info > svg { color: var(--accent); }
+button.toast-close { background: none; border: none; padding: 0.2rem; color: var(--muted); clip-path: none; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }

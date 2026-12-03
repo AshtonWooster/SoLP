@@ -16,6 +16,7 @@ import { NpcEditor } from "../components/npc/NpcEditor.tsx";
 import { EffectLibraryContext, useLibraryValue } from "../components/effects/library.tsx";
 import { TopBar } from "../components/TopBar.tsx";
 import { db, friendlyError } from "../firebase.ts";
+import { PageLoader, InlineLoader } from "../components/feedback/Loader.tsx";
 
 const EXPORT_FORMAT = "solp-characters";
 
@@ -265,7 +266,7 @@ export function Npcs() {
     [npcs, players, current],
   );
 
-  if (game.loading) return <main className="center muted">Loading…</main>;
+  if (game.loading) return <PageLoader />;
   if (!isGm) {
     return (
       <>
@@ -373,7 +374,7 @@ export function Npcs() {
             + New character
           </button>
           <input aria-label="Search characters" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
-          {raw === undefined && <p className="muted">Loading…</p>}
+          {raw === undefined && <InlineLoader />}
           {raw && Object.keys(raw).length === 0 && <p className="muted small">No characters yet. Make one, or import some.</p>}
           {raw && (
             <NpcFolderList

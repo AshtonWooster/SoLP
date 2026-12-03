@@ -11,9 +11,11 @@ import { applyTheme, savedTheme } from "./theme.ts";
 import { Home } from "./screens/Home.tsx";
 import { Login, Signup } from "./screens/Auth.tsx";
 import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
+import { Toaster } from "./components/feedback/Toast.tsx";
 import "./fonts.css";
 import "./styles.css";
 import "./themes.css";
+import { PageLoader } from "./components/feedback/Loader.tsx";
 
 applyTheme(savedTheme());
 
@@ -58,8 +60,9 @@ function OldLibraryLink() {
 }
 
 function Loading() {
-  return <main className="center muted">Loading…</main>;
+  return <PageLoader />;
 }
+
 
 /** Sends logged-out visitors to the login page, then back here afterwards. */
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -129,6 +132,7 @@ function App() {
           </Routes>
         </Suspense>
       </BrowserRouter>
+      <Toaster />
     </AuthContext.Provider>
   );
 }

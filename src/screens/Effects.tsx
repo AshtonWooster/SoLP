@@ -16,6 +16,7 @@ import { useVfxLibrary } from "../components/vfx/useVfx.ts";
 import { StableLabel } from "../components/StableLabel.tsx";
 import { ImageUpload } from "../components/ImageUpload.tsx";
 import { LibraryStatusIcon } from "../components/effects/StatusIcons.tsx";
+import { PageLoader } from "../components/feedback/Loader.tsx";
 
 const SAVE_DELAY_MS = 500;
 
@@ -156,7 +157,7 @@ export function Effects() {
     [library, kind, search, onlyWaiting],
   );
 
-  if (game.loading) return <main className="center muted">Loading…</main>;
+  if (game.loading) return <PageLoader />;
   if (!member) {
     return (
       <>

@@ -17,6 +17,7 @@ import { proficiencyChecks } from "../../shared/proficiencies.ts";
 import { linkLibrary } from "../../shared/effects.ts";
 import { TopBar } from "../components/TopBar.tsx";
 import { db, friendlyError } from "../firebase.ts";
+import { PageLoader } from "../components/feedback/Loader.tsx";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 const SAVE_DELAY_MS = 800;
@@ -211,7 +212,7 @@ export function CharacterSheet() {
       </>
     );
   }
-  if (game.loading) return <main className="center muted">Loading…</main>;
+  if (game.loading) return <PageLoader />;
   const owner = game.data?.members[uid];
   if (!owner || owner.role !== "player") {
     return (

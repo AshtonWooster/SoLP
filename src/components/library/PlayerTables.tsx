@@ -7,13 +7,14 @@ import { cleanRollTable } from "../../../shared/randomTables.ts";
 import type { TableAction, TableState } from "../../../shared/types.ts";
 import { usePlayerLibrary } from "./LibraryParts.tsx";
 import { RollTableView } from "./RollTableParts.tsx";
+import { InlineLoader } from "../feedback/Loader.tsx";
 
 export function PlayerTables({ gameId, uid, table, act }: { gameId: string; uid?: string; table: TableState; act: (a: TableAction) => Promise<boolean> }) {
   const lib = usePlayerLibrary(gameId, uid, true);
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState("");
   if (lib.error) return <p className="error">{lib.error}</p>;
-  if (!lib.entries) return <p className="muted">Loading…</p>;
+  if (!lib.entries) return <InlineLoader />;
   const tables = Object.entries(lib.entries)
     .filter(([, e]) => e.kind === "table" && cleanRollTable(e.rolls).playersRoll)
     .sort((a, b) => a[1].name.localeCompare(b[1].name));

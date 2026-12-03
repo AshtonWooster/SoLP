@@ -11,6 +11,7 @@ import { useAuth, useDoc } from "../api.ts";
 import { TopBar } from "../components/TopBar.tsx";
 import { PublishForm } from "../components/workshop/PublishForm.tsx";
 import { db, friendlyError } from "../firebase.ts";
+import { PageLoader } from "../components/feedback/Loader.tsx";
 
 export function PublishCharacter() {
   const { id = "" } = useParams();
@@ -34,7 +35,7 @@ export function PublishCharacter() {
     })().catch((err) => setError(err instanceof Error && !(err as { code?: string }).code ? err.message : friendlyError(err)));
   }, [user, allowed, id, game.data]);
 
-  if (game.loading) return <main className="center muted">Loading…</main>;
+  if (game.loading) return <PageLoader />;
   return (
     <>
       <TopBar />

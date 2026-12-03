@@ -26,6 +26,7 @@ import { uploadImage, IMAGE_ACCEPT } from "../ImageUpload.tsx";
 import { Markdown } from "../library/Markdown.tsx";
 import { useGmLibrary } from "../library/LibraryParts.tsx";
 import { Overlay } from "../player/Overlay.tsx";
+import { InlineLoader, Skeleton } from "../feedback/Loader.tsx";
 
 type Threads = Record<string, MessageThread>;
 
@@ -96,7 +97,7 @@ export function MessagesPanel({
   const [starting, setStarting] = useState(false);
   const names = Object.fromEntries(Object.entries(game.members).map(([u, m]) => [u, m.displayName]));
   const canWrite = isGm || playersCanMessageGm(game);
-  if (threads === undefined) return <p className="muted">Loading…</p>;
+  if (threads === undefined) return <Skeleton rows={4} />;
   if (open && threads[open]) {
     return <ThreadView gameId={gameId} id={open} thread={threads[open]} uid={uid} names={names} canWrite={canWrite} isGm={isGm} entries={entries} onOpenEntry={onOpenEntry} onBack={() => setOpen(null)} />;
   }
@@ -269,7 +270,7 @@ function ThreadView({
       </div>
       {thread.members.length > 2 && <p className="muted small">With {thread.members.filter((u) => u !== uid).map((u) => names[u] ?? "a former player").join(", ")}</p>}
       <div className="post-list" aria-live="polite">
-        {posts === undefined && <p className="muted">Loading…</p>}
+        {posts === undefined && <InlineLoader />}
         {posts?.length === 0 && <p className="muted small">No messages yet.</p>}
         {posts?.map(([pid, p]) => (
           <div key={pid} className={`post${p.by === uid ? " mine" : ""}`}>
@@ -379,7 +380,7 @@ export function PhoneMessages({ gameId, game, uid }: { gameId: string; game: Gam
 export function EntryReader({ entry, onClose }: { entry: LibraryEntry | null | undefined; onClose: () => void }) {
   return (
     <Overlay title={entry?.name ?? "Library entry"} onClose={onClose}>
-      {entry === undefined && <p className="muted">Loading…</p>}
+      {entry === undefined && <InlineLoader />}
       {entry === null && <p className="muted">This isn't shared with you yet.</p>}
       {entry?.url && entry.kind === "image" && <img className="post-image" src={entry.url} alt="" />}
       {entry && <Markdown body={entry.body ?? ""} />}
