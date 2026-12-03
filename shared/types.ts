@@ -49,7 +49,7 @@ export interface UserDoc {
   theme?: ThemeId;
   /** Motion and feedback switches (shared/prefs.ts). Missing fields take their defaults. */
   prefs?: Partial<Prefs>;
-  /** Games hidden from this person's front page (shared/usability.ts). They're still in them. */
+  /** Retired: games once hidden from the front page. Nothing reads it now; every game shows. Kept so saved profiles still save. */
   hiddenGames?: string[];
 }
 

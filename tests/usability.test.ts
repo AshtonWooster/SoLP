@@ -12,11 +12,9 @@ import {
   phoneLog,
   phoneTurnOrder,
   setupSteps,
-  toggleHidden,
   undoable,
   undoLabel,
   UndoStack,
-  visibleGames,
 } from "../shared/usability.ts";
 
 const gm: Actor = { uid: "gm", role: "gm", displayName: "GM" };
@@ -102,18 +100,6 @@ test("handing over keeps co-GMs as GMs, and works to a co-GM", () => {
   const toCo = handedOver(game, "co")!;
   assert.equal(toCo.gmId, "co");
   assert.deepEqual(Object.fromEntries(Object.entries(toCo.members).map(([u, m]) => [u, m.role])), { gm: "player", co: "gm", p1: "player" });
-});
-
-test("hidden games stay off the front page until shown", () => {
-  const games = [{ id: "a" }, { id: "b" }, { id: "c" }];
-  const v = visibleGames(games, ["b"]);
-  assert.deepEqual(v.shown.map((g) => g.id), ["a", "c"]);
-  assert.deepEqual(v.hidden.map((g) => g.id), ["b"]);
-  assert.deepEqual(visibleGames(games, undefined).shown.length, 3);
-  assert.deepEqual(toggleHidden(["a"], "b", true), ["a", "b"]);
-  assert.deepEqual(toggleHidden(["a", "b"], "a", false), ["b"]);
-  assert.deepEqual(toggleHidden(["a"], "a", true), ["a"]);
-  assert.equal(toggleHidden(Array.from({ length: 200 }, (_, i) => `g${i}`), "new", true).length, 200);
 });
 
 test("dice expressions: read, rolled and written out", () => {
