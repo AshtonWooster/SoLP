@@ -16,6 +16,9 @@ import { EffectLibraryContext, useLibraryValue } from "../components/effects/lib
 import { proficiencyChecks } from "../../shared/proficiencies.ts";
 import { linkLibrary } from "../../shared/effects.ts";
 import { TopBar } from "../components/TopBar.tsx";
+import { PrintSheet } from "../components/PrintSheet.tsx";
+import { Printer } from "lucide-react";
+import { gameStatFormulas } from "../../shared/formulas.ts";
 import { db, friendlyError } from "../firebase.ts";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 
@@ -270,6 +273,7 @@ export function CharacterSheet() {
   return (
     <EffectLibraryContext.Provider value={effects}>
       <TopBar />
+      <PrintSheet c={linkInventory(sheet, library)} owner={owner.displayName} gameName={game.data!.name} formulas={gameStatFormulas(game.data)} />
       <main className={"sheet wide" + (tab === "sheet" ? " creator-mode" : "")}>
         <header className="sheet-header">
           <Link to={`/games/${id}`} className="muted">← {game.data!.name}</Link>
@@ -281,6 +285,9 @@ export function CharacterSheet() {
             </span>
           </p>
           {!canEdit && <p className="muted">Only {owner.displayName} and the GM can edit this sheet.</p>}
+          <button type="button" className="small print-btn" onClick={() => window.print()}>
+            <Printer aria-hidden="true" /> Print or save as PDF
+          </button>
           {isMine && playersCanPublishCharacter(game.data) && (
             <p className="small">
               <Link to={`/games/${id}/publish-character`}>Publish this character to the Workshop</Link>

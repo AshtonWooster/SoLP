@@ -2762,3 +2762,30 @@ svg.tool-icon { grid-row: 1 / span 2; width: 1.35rem; height: 1.35rem; margin-to
 .gm-dice-quick { gap: 6px; }
 .gm-dice-history { display: grid; gap: 4px; font-size: var(--fs-s); }
 .tp-story { gap: 6px; align-items: center; margin: 6px 0; }
+
+/* The printed character sheet (usability 10b): hidden on screen; on paper it's all there is. */
+.print-sheet { display: none; }
+.print-btn { display: inline-flex; align-items: center; gap: 6px; }
+.print-btn svg { width: 15px; height: 15px; }
+@media print {
+  @page { margin: 14mm; }
+  body * { visibility: hidden; }
+  body { background: #fff !important; }
+  .print-sheet, .print-sheet * { visibility: visible; }
+  .print-sheet {
+    display: block; position: absolute; inset: 0 auto auto 0; width: 100%;
+    color: #000; background: #fff; font: 10.5pt/1.4 Georgia, "Times New Roman", serif;
+  }
+  .print-sheet h1 { font-size: 20pt; margin: 0 0 2pt; color: #000; }
+  .print-sheet h2 { font-size: 12pt; margin: 10pt 0 4pt; padding-bottom: 2pt; border-bottom: 1px solid #000; color: #000; text-transform: none; letter-spacing: 0; }
+  .print-sheet h3 { font-size: 11pt; margin: 6pt 0 2pt; color: #000; }
+  .print-sheet p, .print-sheet li { margin: 2pt 0; color: #000; }
+  .print-sheet header { display: flex; gap: 12pt; align-items: center; }
+  .print-sheet header img { width: 70pt; height: 70pt; object-fit: cover; border: 1px solid #000; }
+  .print-sheet table { border-collapse: collapse; width: 100%; }
+  .print-sheet th, .print-sheet td { text-align: left; padding: 2pt 6pt 2pt 0; border-bottom: 1px solid #bbb; color: #000; font-weight: normal; }
+  .print-sheet th { font-weight: bold; }
+  .ps-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16pt; }
+  .print-sheet section, .ps-gear, .print-sheet tr { break-inside: avoid; }
+  .print-sheet ul { margin: 0; padding-left: 14pt; }
+}
