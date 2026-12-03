@@ -1025,6 +1025,8 @@ export type TableAction =
   // Random tables (shared/randomTables.ts).
   /** GM: post a roll made in their tab to the log and the board. */
   | { type: "tableRoll"; lines: string[] }
+  /** The GM rolls dice for everyone to see (a hidden roll never leaves the GM's screen). */
+  | { type: "gmRoll"; expr: string; label?: string }
   /** A player rolls on a shared table (Game setting "Players can roll on shared tables"); the host rolls. */
   | { type: "rollTable"; entryId: string }
   // Prepared encounters (shared/encounters.ts).

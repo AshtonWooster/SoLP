@@ -1,8 +1,9 @@
-import { ArrowDown, ArrowUp, CalendarDays, Clapperboard, CloudFog, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, ScrollText, Swords, Tent, Undo2, Users, X, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarDays, Clapperboard, CloudFog, Dices, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, ScrollText, Swords, Tent, Undo2, Users, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTakeoverCheck } from "../net/takeover.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { inviteLink } from "../../shared/invites.ts";
+import { GmDiceMenu, type GmRollEntry } from "../components/dice/GmDice.tsx";
 import { useDialogFocus } from "../components/useDialogFocus.ts";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { RoundCard } from "../motion/RoundCard.tsx";
@@ -111,6 +112,9 @@ export function Gm() {
   };
   // A GM character picked from the Characters menu, waiting for the GM to click a tile for it.
   const [placing, setPlacing] = useState<{ templateId: string; template: NpcTemplate } | null>(null);
+  // The GM's dice rolls (usability 9C): hidden ones are kept here only, while this screen is open.
+  const [rolls, setRolls] = useState<GmRollEntry[]>([]);
+  const addRoll = (e: Omit<GmRollEntry, "id">) => setRolls((r) => [...r.slice(-30), { ...e, id: Date.now() + Math.random() }]);
   // A popup to players being written in the Popups menu, kept while the menu is closed.
   const [popupDraft, setPopupDraft] = useState<PopupDraft>(BLANK_DRAFT);
   useEffect(() => {
@@ -377,6 +381,9 @@ export function Gm() {
               wide
             >
               {() => <GmClocksMenu table={table} act={act} calendarShown={playersCanSeeCalendar(game.data)} settingsHref={`/games/${id}/settings`} />}
+            </ToolbarMenu>
+            <ToolbarMenu icon={Dices} title="Dice" label="Dice">
+              {() => <GmDiceMenu act={act} history={rolls} addHistory={addRoll} />}
             </ToolbarMenu>
             <span className="rail-sep" aria-hidden="true" />
             <ToolbarMenu icon={Maximize}

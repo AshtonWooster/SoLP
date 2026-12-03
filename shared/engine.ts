@@ -32,6 +32,7 @@ import {
   type EngineContext,
 } from "./combat.ts";
 import { ActionError, clamp, log, occupied, type Actor } from "./core.ts";
+import { parseDice, rollDice } from "./dice.ts";
 import {
   addMapItem,
   arrangeMapItem,
@@ -646,6 +647,15 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       gmOnly();
       postTableRoll(table, { lines: action.lines, by: ctx?.rollBy ?? "The GM", uid: ctx?.rollBy ? ctx.rollUid : undefined }, now(ctx));
       return true;
+    case "gmRoll": {
+      gmOnly();
+      const terms = parseDice(action.expr);
+      if (!terms) throw new ActionError("Roll something like 2d6+1 or d20.");
+      const r = rollDice(terms);
+      const what = String(action.label ?? "").trim().slice(0, 60);
+      log(table, `The GM rolls ${what ? `${what}, ` : ""}${r.text}.`);
+      return true;
+    }
     case "rollTable":
       throw new ActionError("Your GM's screen rolls for you: try again.");
     case "placeEncounter": {
