@@ -1,4 +1,4 @@
-import { Eye, EyeOff, ScrollText, Square, SquareCheck, X } from "lucide-react";
+import { Eye, EyeOff, Gift, ScrollText, Square, SquareCheck, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { collection, doc, onSnapshot, query, where, writeBatch } from "firebase/firestore";
 import type { ItemTemplate } from "../../../shared/character.ts";
@@ -12,6 +12,8 @@ import {
   newClue,
   newObjective,
   newQuest,
+  type Objective,
+  objectivePays,
   OBJECTIVE_MAX,
   payProblem,
   progressLabel,
@@ -37,6 +39,7 @@ import { uploadImage } from "../ImageUpload.tsx";
 import { type Entries, type PlayerName, SharingPicker, useGmLibrary } from "../library/LibraryParts.tsx";
 import { Markdown } from "../library/Markdown.tsx";
 import { RewardTargets } from "../rewards/RewardTargets.tsx";
+import { ObjectiveRewardFields, objectiveRewardLabel, payObjective } from "./ObjectiveReward.tsx";
 
 const gmDoc = (gameId: string, id: string) => doc(db, "games", gameId, "questsGm", id);
 const pubDoc = (gameId: string, id: string) => doc(db, "games", gameId, "quests", id);
@@ -199,6 +202,7 @@ export function QuestEditor({
   players,
   onDeleted,
   onOpenEntry,
+  onPay,
 }: {
   gameId: string;
   id: string;
@@ -208,7 +212,10 @@ export function QuestEditor({
   onDeleted: () => void;
   /** Opens a library entry a [[link]] names. */
   onOpenEntry?: (id: string) => void;
+  /** On the GM screen: hands out an objective's reward and handout as it's ticked done. True if they went out. */
+  onPay?: (o: Objective) => boolean;
 }) {
+  const [rewardOpen, setRewardOpen] = useState<string>();
   const { quest, change, status, setStatus } = useQuestDraft(gameId, id, saved);
   const items = useCollection<ItemTemplate>(`games/${gameId}/items`);
   const [mode, setMode] = useState<"write" | "read">(quest.body ? "read" : "write");
@@ -310,15 +317,49 @@ export function QuestEditor({
         </h3>
         <ul className="plain quest-objectives">
           {quest.objectives.map((o) => (
-            <li key={o.id} className={"row quest-objective" + (o.hidden ? " hidden-part" : "")}>
-              <input type="checkbox" aria-label={`Done: ${o.text}`} checked={o.done} onChange={(e) => setObjective(o.id, { done: e.target.checked })} />
-              <input className="grow" value={o.text} maxLength={OBJECTIVE_MAX} aria-label="Objective" onChange={(e) => setObjective(o.id, { text: e.target.value }, false)} />
-              <button type="button" className="chip" title={o.hidden ? "Players can't see this objective" : "Players see this objective"} onClick={() => setObjective(o.id, { hidden: !o.hidden })}>
-                {o.hidden ? <><EyeOff aria-hidden="true" /> Hidden</> : <><Eye aria-hidden="true" /> Shown</>}
-              </button>
-              <button type="button" className="icon" aria-label={`Remove ${o.text}`} onClick={() => change({ objectives: quest.objectives.filter((x) => x.id !== o.id) })}>
-                <X aria-hidden="true" />
-              </button>
+            <li key={o.id} className={"quest-objective-wrap" + (o.hidden ? " hidden-part" : "")}>
+              <div className="row quest-objective">
+                <input
+                  type="checkbox"
+                  aria-label={`Done: ${o.text}`}
+                  checked={o.done}
+                  onChange={(e) => {
+                    const done = e.target.checked;
+                    setObjective(o.id, { done, ...(done && onPay && objectivePays(o) && onPay(o) ? { paidAt: Date.now() } : {}) });
+                  }}
+                />
+                <input className="grow" value={o.text} maxLength={OBJECTIVE_MAX} aria-label="Objective" onChange={(e) => setObjective(o.id, { text: e.target.value }, false)} />
+                <button
+                  type="button"
+                  className={"chip" + (o.reward || o.handout ? " active" : "")}
+                  aria-expanded={rewardOpen === o.id}
+                  title="What finishing this objective hands out"
+                  onClick={() => setRewardOpen(rewardOpen === o.id ? undefined : o.id)}
+                >
+                  <Gift aria-hidden="true" /> Reward
+                </button>
+                <button type="button" className="chip" title={o.hidden ? "Players can't see this objective" : "Players see this objective"} onClick={() => setObjective(o.id, { hidden: !o.hidden })}>
+                  {o.hidden ? <><EyeOff aria-hidden="true" /> Hidden</> : <><Eye aria-hidden="true" /> Shown</>}
+                </button>
+                <button type="button" className="icon" aria-label={`Remove ${o.text}`} onClick={() => change({ objectives: quest.objectives.filter((x) => x.id !== o.id) })}>
+                  <X aria-hidden="true" />
+                </button>
+              </div>
+              {rewardOpen === o.id && (
+                <div className="objective-reward-box">
+                  <ObjectiveRewardFields objective={o} items={items} entries={entries} onChange={(patch) => setObjective(o.id, patch, false)} />
+                  <p className="muted small">
+                    {o.paidAt
+                      ? `Handed out: ${objectiveRewardLabel(o, entries)}.`
+                      : "Handed out once, when you tick it done on the GM screen, to the players and in the way picked in the Quests menu. A handout is shown as a popup and shared in their Library."}
+                  </p>
+                </div>
+              )}
+              {rewardOpen !== o.id && (o.reward || o.handout) && (
+                <p className="muted small objective-reward-line">
+                  {o.paidAt ? "Handed out" : "Reward"}: {objectiveRewardLabel(o, entries)}
+                </p>
+              )}
             </li>
           ))}
         </ul>
@@ -549,6 +590,7 @@ export function QuestView({ quest, entries, onOpenEntry }: { quest: PublicQuest;
           {quest.objectives.map((o) => (
             <li key={o.id} className={o.done ? "done" : ""}>
               {o.done ? <SquareCheck aria-hidden="true" /> : <Square aria-hidden="true" />} {o.text}
+              {o.reward && <span className="muted small"> · Reward: {o.reward}{o.paid ? " (handed out)" : ""}</span>}
             </li>
           ))}
         </ul>
@@ -609,10 +651,24 @@ export function QuestLog({ quests, entries, onOpenEntry }: { quests: Record<stri
 }
 
 /** The whole quest editor, inside the GM screen's Quests menu. Reads the library for givers and [[links]]. */
-function GmQuestEdit({ gameId, id, quest, players, onDeleted }: { gameId: string; id: string; quest: Quest; players: PlayerName[]; onDeleted: () => void }) {
+function GmQuestEdit({
+  gameId,
+  id,
+  quest,
+  players,
+  onDeleted,
+  onPay,
+}: {
+  gameId: string;
+  id: string;
+  quest: Quest;
+  players: PlayerName[];
+  onDeleted: () => void;
+  onPay: (o: Objective, entries: Entries) => boolean;
+}) {
   const entries = useGmLibrary(gameId);
   if (!entries) return <p className="muted small">Loading the library…</p>;
-  return <QuestEditor key={id} gameId={gameId} id={id} saved={quest} entries={entries} players={players} onDeleted={onDeleted} />;
+  return <QuestEditor key={id} gameId={gameId} id={id} saved={quest} entries={entries} players={players} onDeleted={onDeleted} onPay={(o) => onPay(o, entries)} />;
 }
 
 /**
@@ -628,8 +684,23 @@ export function GmQuestsMenu({ gameId, act, players }: { gameId: string; act: (a
   const [payPick, setPayPick] = useState<string[]>();
   const [pile, setPile] = useState(false);
   const libraryHref = (id?: string) => `/library/${gameId}?section=quests${id ? `&quest=${encodeURIComponent(id)}` : ""}`;
+  // The library is read only for a quest whose objectives hand something out.
+  const shown = selected ? quests?.[selected] : undefined;
+  const entries = useGmLibrary(shown?.objectives.some((o) => o.handout) ? gameId : null);
   if (!quests) return <p className="muted">Loading quests…</p>;
   const q = selected ? quests[selected] : undefined;
+  const sharedTo = q?.visibility === "some" ? q.sharedWith : undefined;
+  const payTo = payPick ?? sharedTo ?? [];
+  /** Hands out an objective's reward and handout to the players picked below. */
+  const payFor = (quest: Quest, questId: string, o: Objective, lib = entries) => {
+    if (o.handout && !lib) {
+      setNote("The library is still loading: try again in a moment.");
+      return false;
+    }
+    const ok = payObjective({ gameId, act, questId, quest, objective: o, to: payTo, pile, entries: lib });
+    if (ok) setNote(`Handed out for "${o.text}".`);
+    return ok;
+  };
   const open = (i: string | undefined, edit = false) => (setSelected(i), setEditing(edit), setNote(""), setPayPick(undefined), setPile(false));
   if (!q || !selected) {
     return (
@@ -671,7 +742,7 @@ export function GmQuestsMenu({ gameId, act, players }: { gameId: string; act: (a
             Done editing
           </button>
         </div>
-        <GmQuestEdit gameId={gameId} id={selected} quest={q} players={players} onDeleted={() => open(undefined)} />
+        <GmQuestEdit gameId={gameId} id={selected} quest={q} players={players} onDeleted={() => open(undefined)} onPay={(o, lib) => payFor(q, selected, o, lib)} />
       </div>
     );
   }
@@ -682,10 +753,8 @@ export function GmQuestsMenu({ gameId, act, players }: { gameId: string; act: (a
       setNote(friendlyError(err));
     }
   };
-  const to = q.visibility === "some" ? q.sharedWith : undefined;
+  const to = sharedTo;
   const problem = payProblem(q);
-  // Who gets the reward: the players the quest is shared with, unless the GM picks others.
-  const payTo = payPick ?? to ?? [];
   const nameOf = (uid: string) => players.find((p) => p.uid === uid)?.name ?? "a player";
   return (
     <div className="lib-menu quest-menu">
@@ -703,11 +772,39 @@ export function GmQuestsMenu({ gameId, act, players }: { gameId: string; act: (a
       {q.objectives.length > 0 && (
         <ul className="plain quest-objectives">
           {q.objectives.map((o) => (
-            <li key={o.id} className={"row quest-objective" + (o.hidden ? " hidden-part" : "")}>
+            <li key={o.id} className={"row wrap quest-objective" + (o.hidden ? " hidden-part" : "")}>
               <label className="row grow">
-                <input type="checkbox" checked={o.done} onChange={(e) => void save({ objectives: q.objectives.map((x) => (x.id === o.id ? { ...x, done: e.target.checked } : x)) })} />
-                {o.text}
+                <input
+                  type="checkbox"
+                  checked={o.done}
+                  onChange={(e) => {
+                    const done = e.target.checked;
+                    // Ticking it done hands out its reward and handout, once.
+                    const paid = done && objectivePays(o) && payFor(q, selected, o);
+                    void save({ objectives: q.objectives.map((x) => (x.id === o.id ? { ...x, done, ...(paid ? { paidAt: Date.now() } : {}) } : x)) });
+                  }}
+                />
+                <span>
+                  {o.text}
+                  {(o.reward || o.handout) && (
+                    <span className="muted small objective-reward-line">
+                      {" "}
+                      <Gift aria-hidden="true" /> {objectiveRewardLabel(o, entries)}
+                      {o.paidAt ? " (handed out)" : ""}
+                    </span>
+                  )}
+                </span>
               </label>
+              {o.done && objectivePays(o) && (
+                <button
+                  type="button"
+                  className="chip"
+                  title="It was ticked done away from the GM screen, so it hasn't gone out yet"
+                  onClick={() => payFor(q, selected, o) && void save({ objectives: q.objectives.map((x) => (x.id === o.id ? { ...x, paidAt: Date.now() } : x)) })}
+                >
+                  Hand out
+                </button>
+              )}
               {o.hidden && (
                 <button type="button" className="chip" onClick={() => void save({ objectives: q.objectives.map((x) => (x.id === o.id ? { ...x, hidden: false } : x)) })}>
                   Show to players
@@ -716,6 +813,12 @@ export function GmQuestsMenu({ gameId, act, players }: { gameId: string; act: (a
             </li>
           ))}
         </ul>
+      )}
+      {((q.reward && !q.paidAt) || q.objectives.some(objectivePays)) && (
+        <div className="quest-reward-targets">
+          <h4 className="small muted">Rewards go to</h4>
+          <RewardTargets players={players} to={payTo} setTo={setPayPick} pile={pile} setPile={setPile} />
+        </div>
       )}
       {q.clues.length > 0 && (
         <div className="quest-clues-view">
@@ -755,7 +858,6 @@ export function GmQuestsMenu({ gameId, act, players }: { gameId: string; act: (a
           </p>
           {!q.paidAt && (
             <>
-              <RewardTargets players={players} to={payTo} setTo={setPayPick} pile={pile} setPile={setPile} />
               <button
                 type="button"
                 className="big-button"

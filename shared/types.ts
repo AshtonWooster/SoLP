@@ -1017,6 +1017,9 @@ export type TableAction =
       reward: { itemId?: string; itemName?: string; count?: number; ahn?: number; more?: { itemId: string; itemName?: string; count?: number }[] };
       to?: string[];
       pile?: boolean;
+      /** Pays one objective's reward instead of the quest's: its id and its text, for the popup. */
+      objectiveId?: string;
+      objective?: string;
     }
   /** A player takes one of an item from a loot pile sent to them. */
   | { type: "takeLoot"; popupId: string; itemId: string }

@@ -153,3 +153,46 @@ test("an encounter saved before loot piles pays each player, as before", () => {
   w.act({ type: "endCombat" });
   assert.deepEqual([w.sheets.ann.ahn, w.sheets.bo.ahn, w.sheets.cy.ahn], [5, 5, 5]);
 });
+
+test("an objective can carry a reward and a handout, saved clean and shown to players in words", async () => {
+  const { cleanQuest, objectivePays, questChanges } = await import("../shared/quests.ts");
+  const q = cleanQuest({ title: "Q", objectives: [{ id: "o1", text: "Find the ledger", done: false, reward: { ahn: 20 }, handout: "letter1" }, { id: "o2", text: "Plain", done: false, handout: "bad id!" }] });
+  assert.deepEqual(q.objectives[0].reward, { ahn: 20 });
+  assert.equal(q.objectives[0].handout, "letter1");
+  assert.equal(q.objectives[1].handout, undefined);
+  assert.equal(objectivePays(q.objectives[0]), true);
+  assert.equal(objectivePays(q.objectives[1]), false);
+  assert.equal(objectivePays({ ...q.objectives[0], paidAt: 5 }), false);
+  // Players read the reward in words, never which entry the handout is.
+  const pub = publicQuest(q).objectives[0];
+  assert.deepEqual(pub, { id: "o1", text: "Find the ledger", done: false, reward: "20 Ahn" });
+  // Handing it out goes in the quest's history.
+  const after = { ...q, objectives: [{ ...q.objectives[0], done: true, paidAt: 9 }, q.objectives[1]] };
+  assert.match(questChanges(q, after, 9).map((l) => l.text).join("\n"), /Handed out for "Find the ledger": 20 Ahn and a handout/);
+  // An objective saved before rewards reads as it did.
+  assert.deepEqual(cleanQuest({ objectives: [{ id: "o", text: "x", done: true }] }).objectives[0], { id: "o", text: "x", done: true });
+});
+
+test("an objective's reward pays once, apart from the quest's own", () => {
+  const w = world();
+  const pay = { type: "payQuest" as const, questId: "q9", title: "Heist", reward: { ahn: 10 }, objectiveId: "o1", objective: "Case the bank", to: ["ann"] };
+  assert.ok(w.act(pay));
+  assert.equal(w.sheets.ann.ahn, 10);
+  assert.equal(w.sheets.bo.ahn, 0);
+  assert.equal(popupsFor(w.table, "ann")[0].title, "Objective done: Heist: Case the bank");
+  assert.throws(() => w.act(pay), /objective's reward has already been paid/);
+  // Another objective, and the quest itself, still pay.
+  assert.ok(w.act({ ...pay, objectiveId: "o2" }));
+  assert.ok(w.act({ type: "payQuest", questId: "q9", title: "Heist", reward: { ahn: 1 } }));
+  assert.equal(w.sheets.ann.ahn, 21);
+  assert.throws(() => w.act({ ...pay, objectiveId: "../x" }), /objective is gone/);
+});
+
+test("a handout is shared with the players it went to, never narrowing who could read it", async () => {
+  const { sharingWith } = await import("../shared/library.ts");
+  assert.deepEqual(sharingWith({ visibility: "gm", sharedWith: [] }, []), { visibility: "all", sharedWith: [] });
+  assert.deepEqual(sharingWith({ visibility: "gm", sharedWith: [] }, ["ann"]), { visibility: "some", sharedWith: ["ann"] });
+  assert.deepEqual(sharingWith({ visibility: "some", sharedWith: ["bo"] }, ["ann"]), { visibility: "some", sharedWith: ["bo", "ann"] });
+  assert.equal(sharingWith({ visibility: "some", sharedWith: ["ann", "bo"] }, ["ann"]), undefined);
+  assert.equal(sharingWith({ visibility: "all", sharedWith: [] }, ["ann"]), undefined);
+});

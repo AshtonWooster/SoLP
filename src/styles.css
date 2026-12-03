@@ -3068,3 +3068,16 @@ svg.tool-icon { grid-row: 1 / span 2; width: 1.35rem; height: 1.35rem; margin-to
 .enc-gm-edit, .enc-gm-edit .enc-editor, .enc-gm-edit .enc-editor > * { min-width: 0; max-width: 100%; }
 .enc-gm-edit select { max-width: 100%; }
 .enc-gm-edit .enc-picker { max-height: 260px; }
+/* Objective rewards and handouts (quest editor and the GM screen's Quests menu). */
+.quest-objective-wrap { display: flex; flex-direction: column; gap: 4px; }
+.objective-reward-box { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; margin-left: 26px; border: 1px dashed var(--line); border-radius: var(--r-ctl); }
+.objective-reward-line { margin: 0 0 0 26px; }
+.quest-objective .objective-reward-line { margin: 0; }
+.objective-reward-line svg { width: 0.9em; height: 0.9em; vertical-align: -0.1em; }
+.quest-reward-targets h4 { margin: 4px 0 0; }
+/* The quest editor inside the GM screen's narrow Quests menu: rows wrap instead of running off the edge. */
+.quest-menu .quest-editor { min-width: 0; max-width: 100%; }
+.quest-menu .quest-editor .quest-objective { flex-wrap: wrap; }
+.quest-menu .quest-editor .quest-objective > .grow { min-width: 0; flex: 1 1 140px; }
+.quest-menu .quest-editor form.row > .grow { min-width: 0; }
+.quest-menu .objective-reward-box { margin-left: 0; }
