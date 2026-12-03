@@ -179,15 +179,3 @@ export function handedOver(
   );
   return { gmId: toUid, members };
 }
-
-/** The front page's games, without the ones this person hid (usability 8B). */
-export function visibleGames<T extends { id: string }>(games: T[], hidden: string[] | undefined): { shown: T[]; hidden: T[] } {
-  const set = new Set(hidden ?? []);
-  return { shown: games.filter((g) => !set.has(g.id)), hidden: games.filter((g) => set.has(g.id)) };
-}
-
-/** Hiding or showing a game again; keeps at most 200 ids, newest kept. */
-export function toggleHidden(hidden: string[] | undefined, gameId: string, hide: boolean): string[] {
-  const rest = (hidden ?? []).filter((id) => id !== gameId);
-  return (hide ? [...rest, gameId] : rest).slice(-200);
-}

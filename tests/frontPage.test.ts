@@ -19,3 +19,10 @@ test("the Campaign library links back to its game", () => {
   assert.match(header, /<Link to=\{`\/games\/\$\{gameId\}`\} className="lib-back">/);
   assert.match(header, /Back to \{game\.name \|\| "the game"\}/);
 });
+
+test("every game you're in shows on the front page: hiding games is gone", () => {
+  const home = read("../src/screens/Home.tsx");
+  const membership = read("../src/components/GameMembership.tsx");
+  assert.doesNotMatch(home, /hiddenGames|Show hidden games/);
+  assert.doesNotMatch(membership, /hiddenGames|Hide from my games/);
+});
