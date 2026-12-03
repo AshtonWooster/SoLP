@@ -1,10 +1,11 @@
+import { Sparkle } from "lucide-react";
 import type { InventoryItem, ItemTemplate, PageType } from "../../../shared/character.ts";
 import { DieEffectNames } from "../effects/library.tsx";
 import { blankDice, blankTemplate, ITEM_KINDS } from "../../../shared/ruleset.ts";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 import { NumberInput } from "../Fields.tsx";
 import { DiceIcon, DIE_NAMES, dieClass, dieRange } from "../player/DiceIcon.tsx";
-import { ArtPicker, DieEditor, TYPE_ICONS, TYPE_LABELS } from "../player/LorCard.tsx";
+import { ArtPicker, DieEditor, TYPE_LABELS, TypeIcon } from "../player/LorCard.tsx";
 import { RulesText } from "../rules/RulesRef.tsx";
 
 type ItemLike = ItemTemplate | InventoryItem;
@@ -67,7 +68,7 @@ export function ItemCard({ item, size = "full", onClick, selected, note }: { ite
           {usable && (
             <>
               <div className="muted small">
-                {TYPE_ICONS[page!.type]} {TYPE_LABELS[page!.type]} · {page!.cost} Light
+                <TypeIcon type={page!.type} /> {TYPE_LABELS[page!.type]} · {page!.cost} Light
               </div>
               {page!.effect && (
                 <p className="pv-page-effect">
@@ -147,7 +148,7 @@ export function ItemCardEditor({ item, onChange, onRemove, artFolder }: { item: 
       </div>
       <p className="muted small item-kind-hint">{ITEM_KINDS.find((k) => k.value === item.kind)?.hint}</p>
       <input className="pv-name pv-name-input" aria-label="Item name" placeholder="Item name" value={item.name} onChange={(e) => set({ name: e.target.value })} />
-      <ArtPicker folder={artFolder} image={item.image} fallback="✦" onChange={(image) => set({ image })} />
+      <ArtPicker folder={artFolder} image={item.image} fallback={<Sparkle aria-hidden="true" />} onChange={(image) => set({ image })} />
       {usable && (
         <>
           <label className="inline small">
@@ -155,7 +156,7 @@ export function ItemCardEditor({ item, onChange, onRemove, artFolder }: { item: 
             <select aria-label="Page type" value={page.type} onChange={(e) => setPage({ type: e.target.value as PageType })}>
               {(Object.keys(TYPE_LABELS) as PageType[]).map((t) => (
                 <option key={t} value={t}>
-                  {TYPE_ICONS[t]} {TYPE_LABELS[t]}
+                  {TYPE_LABELS[t]}
                 </option>
               ))}
             </select>

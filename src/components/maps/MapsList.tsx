@@ -1,3 +1,4 @@
+import { ChevronDown, ChevronRight, Pencil, Trash2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { newId } from "../../../shared/engine.ts";
 import { groupMaps } from "../../../shared/mapFolders.ts";
@@ -121,25 +122,25 @@ export function MapList({ table, editingId, onPick, act }: { table: TableState; 
                     />
                   ) : (
                     <button className="map-folder-toggle" aria-expanded={open} onClick={() => toggle(f.id)}>
-                      <span aria-hidden>{open ? "▾" : "▸"}</span> <span className="map-folder-name">{f.name}</span>{" "}
+                      {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />} <span className="map-folder-name">{f.name}</span>{" "}
                       <span className="muted small">{f.maps.length}</span>
                     </button>
                   )}
                   {act && renaming !== f.id && (
                     <>
                       <button className="icon" aria-label={`Rename ${f.name}`} title="Rename" onClick={() => setRenaming(f.id)}>
-                        ✎
+                        <Pencil aria-hidden="true" />
                       </button>
                       <ConfirmButton
                         className="icon danger"
                         aria-label={`Delete ${f.name}`}
                         title="Delete the folder (its maps stay)"
-                        confirmLabel="🗑"
+                        confirmLabel={<Trash2 aria-hidden="true" />}
                         confirmHint="Tap again to delete the folder. Its maps stay."
                         ms={3000}
                         onConfirm={() => act({ type: "deleteMapFolder", folderId: f.id })}
                       >
-                        🗑
+                        <Trash2 aria-hidden="true" />
                       </ConfirmButton>
                     </>
                   )}
@@ -224,7 +225,7 @@ export function MapPreview({
             {map.name} {current && <span className="badge-soft players-here">Players here</span>}
           </h2>
           <button className="icon" aria-label="Close" onClick={onClose}>
-            ✕
+            <X aria-hidden="true" />
           </button>
         </div>
         <div className="overlay-body">

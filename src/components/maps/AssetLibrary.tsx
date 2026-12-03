@@ -1,3 +1,4 @@
+import { Image as ImageIcon } from "lucide-react";
 import { useState } from "react";
 import { doc, setDoc } from "firebase/firestore";
 import { assetId, type LibraryEntry, libraryEntries, type MapAsset, newAsset, removedAsset, searchLibrary } from "../../../shared/mapAssets.ts";
@@ -80,7 +81,7 @@ export function AssetLibrary({
     return (
       <aside className="me-library closed" aria-label="Asset library">
         <button className="me-library-rail" onClick={() => setOpen(true)} title="Show the asset library" aria-label="Show the asset library" aria-expanded={false}>
-          <span aria-hidden="true">🖼</span>
+          <ImageIcon aria-hidden="true" />
           <span className="me-library-rail-label">Assets{entries.length ? ` (${entries.length})` : ""}</span>
         </button>
       </aside>

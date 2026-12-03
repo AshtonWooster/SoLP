@@ -1,3 +1,4 @@
+import { Crosshair, Sparkle, Sparkles, Swords, X, Zap, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import type { Dice, DiceKind, Page, PageType } from "../../../shared/character.ts";
 import { blankDice } from "../../../shared/ruleset.ts";
@@ -7,13 +8,19 @@ import { DiceIcon, DIE_NAMES, dieClass } from "./DiceIcon.tsx";
 import { DieEffectSlots } from "../effects/library.tsx";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 
-export const TYPE_ICONS: Record<PageType, string> = {
-  melee: "⚔",
-  ranged: "➶",
-  massSummation: "✸",
-  massIndividual: "✸",
-  instant: "⚡",
+const TYPE_ICON_SHAPES: Record<PageType, LucideIcon> = {
+  melee: Swords,
+  ranged: Crosshair,
+  massSummation: Sparkle,
+  massIndividual: Sparkles,
+  instant: Zap,
 };
+
+/** A Page type's emblem: drawn, not an emoji, so it takes the theme's colours on every device. */
+export function TypeIcon({ type, className }: { type: PageType; className?: string }) {
+  const Icon = TYPE_ICON_SHAPES[type] ?? Swords;
+  return <Icon className={className} aria-hidden="true" />;
+}
 
 export const TYPE_LABELS: Record<PageType, string> = {
   melee: "Melee",
@@ -49,11 +56,11 @@ export function PvCard({
           {page.cost}
         </span>
         <span className="pv-type" title={TYPE_LABELS[page.type]}>
-          {TYPE_ICONS[page.type]}
+          <TypeIcon type={page.type} />
         </span>
       </div>
       <div className="pv-name">{page.name || "Unnamed"}</div>
-      <div className="pv-art">{page.image ? <img src={page.image} alt="" /> : <span className="pc-icon big">{TYPE_ICONS[page.type]}</span>}</div>
+      <div className="pv-art">{page.image ? <img src={page.image} alt="" /> : <span className="pc-icon big"><TypeIcon type={page.type} /></span>}</div>
       <div className="pv-bottom">
         {page.dice.map((d) => (
           <DiceIcon key={d.id} dice={d} size={size === "thumb" ? 14 : size === "hand" ? 20 : 24} />
@@ -113,8 +120,8 @@ export function DieEditor({ dice, onChange, onRemove }: { dice: Dice; onChange: 
       >
         Counter
       </button>
-      <ConfirmButton className="icon die-remove" aria-label="Remove dice" confirmLabel="✕" confirmHint="Tap again to remove this die" onConfirm={onRemove}>
-        ✕
+      <ConfirmButton className="icon die-remove" aria-label="Remove dice" confirmLabel={<X aria-hidden="true" />} confirmHint="Tap again to remove this die" onConfirm={onRemove}>
+        <X aria-hidden="true" />
       </ConfirmButton>
       <input
         className="die-effect-in"
@@ -129,7 +136,7 @@ export function DieEditor({ dice, onChange, onRemove }: { dice: Dice; onChange: 
 }
 
 /** The 4:3 art area of a card being edited: tap it to upload an image (without a folder, it only shows the art). */
-export function ArtPicker({ folder, image, fallback, onChange }: { folder?: string; image?: string; fallback: string; onChange: (image: string | undefined) => void }) {
+export function ArtPicker({ folder, image, fallback, onChange }: { folder?: string; image?: string; fallback: React.ReactNode; onChange: (image: string | undefined) => void }) {
   const { busy, error, pick, editor } = useImageUpload(folder ?? "", "art", (url) => onChange(url));
   if (!folder) return <div className="pv-art">{image ? <img src={image} alt="" /> : <span className="pc-icon big">{fallback}</span>}</div>;
   return (
@@ -187,13 +194,13 @@ export function PageCardEditor({
         <select className="pv-type-select" aria-label="Page type" value={page.type} onChange={(e) => set({ type: e.target.value as PageType })}>
           {(Object.keys(TYPE_LABELS) as PageType[]).map((t) => (
             <option key={t} value={t}>
-              {TYPE_ICONS[t]} {TYPE_LABELS[t]}
+              {TYPE_LABELS[t]}
             </option>
           ))}
         </select>
       </div>
       <input className="pv-name pv-name-input" aria-label="Page name" placeholder="Page name" value={page.name} onChange={(e) => set({ name: e.target.value })} />
-      <ArtPicker folder={artFolder} image={page.image} fallback={TYPE_ICONS[page.type]} onChange={(image) => set({ image })} />
+      <ArtPicker folder={artFolder} image={page.image} fallback=<TypeIcon type={page.type} /> onChange={(image) => set({ image })} />
       <ul className="pv-edit-dice">
         {page.dice.map((d, i) => (
           <DieEditor

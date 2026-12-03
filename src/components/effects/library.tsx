@@ -1,5 +1,6 @@
 // The game's effect library as character sheets and Page editors use it: Passives, Proficiencies and
 // Dice effects are picked from menus of the shared library instead of typed on each sheet.
+import { X } from "lucide-react";
 import { createContext, useContext, useMemo, useRef, useState } from "react";
 import { collection, doc, setDoc } from "firebase/firestore";
 import type { Character, Dice, Passive, Proficiency } from "../../../shared/character.ts";
@@ -205,7 +206,7 @@ function SlotRow({
           {def && automated(def) && <span className={"chip static" + (isLive(def) ? " ok" : " warn")}>{isLive(def) ? "Automated" : "Waiting for approval"}</span>}
           {cost != null && <span className="chip static">Cost {cost}</span>}
           <button type="button" className="icon" aria-label={`Remove ${name || "it"}`} disabled={disabled} onClick={onRemove}>
-            ✕
+            <X aria-hidden="true" />
           </button>
         </span>
       </div>
@@ -480,7 +481,7 @@ export function DieEffectSlots({ dice, onChange }: { dice: Dice; onChange: (d: D
         <span key={id} className="chip static die-effect-chip" title={lib.library[id] ? undefined : "Deleted from the effect library"}>
           {lib.library[id]?.name ?? "(deleted)"}
           <button type="button" className="link" aria-label={`Remove ${lib.library[id]?.name ?? "effect"} from this die`} onClick={() => set(ids.filter((x) => x !== id))}>
-            ✕
+            <X aria-hidden="true" />
           </button>
         </span>
       ))}

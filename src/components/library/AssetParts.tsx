@@ -1,3 +1,4 @@
+import { Folder } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { ItemTemplate, NpcTemplate } from "../../../shared/character.ts";
 import type { EffectDef } from "../../../shared/effects.ts";
@@ -58,7 +59,7 @@ export function AssetList({ rows, search, selected, onSelect }: { rows: AssetRow
     <div className="lib-tree">
       {groups.map((g) => (
         <section key={g.group || "-"} className="lib-asset-group">
-          {g.group && groups.length > 1 && <h4 className="muted small">📁 {g.group}</h4>}
+          {g.group && groups.length > 1 && <h4 className="muted small"><Folder aria-hidden="true" /> {g.group}</h4>}
           <ul className="plain">
             {g.rows.map((r) => (
               <li key={r.id}>

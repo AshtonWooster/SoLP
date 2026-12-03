@@ -1,3 +1,4 @@
+import { Move } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
 import { HOME, isHome, MAX_ZOOM, MIN_ZOOM, panBy, stageStyle, wheelFactor, ZOOM_STEP, zoomAt, type Point, type View } from "../zoom.ts";
 
@@ -90,7 +91,7 @@ export function MapView({ children }: { children: ReactNode }) {
           onClick={() => setPanMode((p) => !p)}
           title={panMode ? "Stop panning (Esc)" : "Drag the map with the left button or one finger. You can also hold the middle mouse button anywhere on the map."}
         >
-          ✥ Pan
+          <Move aria-hidden="true" /> Pan
         </button>
         <button type="button" onClick={() => setView(HOME)} disabled={isHome(view)} title="Show the whole map again">
           ⟲ Reset view

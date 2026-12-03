@@ -1,3 +1,4 @@
+import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { fogAreas, type FogRect } from "../../../shared/fog.ts";
 import type { MapInfo } from "../../../shared/types.ts";
@@ -101,10 +102,10 @@ export function FogTools({ mode, setMode, onAll }: { mode: FogMode; setMode: (m:
       <span className="muted small">Fog</span>
       <span className="seg">
         <button className={mode === "hide" ? "on" : ""} aria-pressed={mode === "hide"} onClick={() => pick("hide")} title="Drag across the map to hide an area from players (Esc to stop)">
-          ▦ Hide area
+          <EyeOff aria-hidden="true" /> Hide area
         </button>
         <button className={mode === "reveal" ? "on" : ""} aria-pressed={mode === "reveal"} onClick={() => pick("reveal")} title="Drag across the map to show an area to players (Esc to stop)">
-          ▢ Reveal area
+          <Eye aria-hidden="true" /> Reveal area
         </button>
       </span>
       <button onClick={() => onAll(true)} title="Cover the whole map; then reveal areas as the party explores">

@@ -1,3 +1,4 @@
+import { BookText, ChevronDown, ChevronRight, Dices, FileText, Folder, Image as ImageIcon, Landmark, Music, Swords, User, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { collection, deleteDoc, doc, getDoc, onSnapshot, query, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
@@ -139,7 +140,13 @@ export async function uploadLibraryFile(gameId: string, file: File): Promise<Pic
   return { kind, url: await getDownloadURL(r), contentType: file.type, size: file.size };
 }
 
-export const KIND_ICON: Record<LibraryKind, string> = { folder: "📁", doc: "📄", image: "🖼", pdf: "📕", audio: "🎵", person: "🧑", faction: "🏛", table: "🎲", encounter: "⚔" };
+const KIND_ICONS: Record<LibraryKind, LucideIcon> = { folder: Folder, doc: FileText, image: ImageIcon, pdf: BookText, audio: Music, person: User, faction: Landmark, table: Dices, encounter: Swords };
+
+/** Each kind of library entry's icon, in the theme's colours. */
+export function KindIcon({ kind }: { kind: LibraryKind }) {
+  const Icon = KIND_ICONS[kind];
+  return <Icon className="kind-icon" aria-hidden="true" />;
+}
 
 export function kindLabel(kind: LibraryKind): string {
   return kind === "folder" ? "Folder" : (LIBRARY_KINDS.find((k) => k.key === kind)?.label ?? kind);
@@ -212,13 +219,13 @@ export function LibraryTree({
           >
             {isFolder ? (
               <button type="button" className="lib-twisty" aria-label={isOpen ? `Close ${e.name}` : `Open ${e.name}`} aria-expanded={isOpen} onClick={() => toggle(id)}>
-                {isOpen ? "▾" : "▸"}
+                {isOpen ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
               </button>
             ) : (
               <span className="lib-twisty" aria-hidden />
             )}
             <button type="button" className="lib-row-name" aria-current={selected === id ? "true" : undefined} onClick={() => (isFolder ? (toggle(id), onSelect(id)) : onSelect(id))}>
-              <span aria-hidden>{KIND_ICON[e.kind]}</span> {e.name}
+              <KindIcon kind={e.kind} /> {e.name}
             </button>
             {names && !isFolder && e.visibility !== "gm" && (
               <span className="lib-shared" title={`Shared with ${sharingLabel(e, names)}`}>
@@ -252,7 +259,7 @@ export function EntryList({ list, entries, selected, onSelect }: { list: [string
           <li key={id}>
             <div className={"lib-row" + (selected === id ? " on" : "")}>
               <button type="button" className="lib-row-name" aria-current={selected === id ? "true" : undefined} onClick={() => onSelect(id)}>
-                <span aria-hidden>{KIND_ICON[e.kind]}</span> {e.name}
+                <KindIcon kind={e.kind} /> {e.name}
                 {folder && <span className="muted small"> · {folder}</span>}
               </button>
             </div>
@@ -513,7 +520,7 @@ export function EntryEditor({
     <article className="lib-editor">
       <header className="lib-editor-head">
         <span aria-hidden className="lib-kind-icon">
-          {KIND_ICON[entry.kind]}
+          <KindIcon kind={entry.kind} />
         </span>
         <input
           className="lib-name"

@@ -1,5 +1,6 @@
 // The GM screen's Scenes menu (shared/scenes.ts): the running order with Next scene, a preview of
 // what a scene will change before it plays, one-step undo, and the scene editor.
+import { ArrowDown, ArrowUp, Play, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { NpcTemplate } from "../../../shared/character.ts";
 import { cleanEncounter, encounterPlacement } from "../../../shared/encounters.ts";
@@ -78,7 +79,7 @@ export function GmScenesMenu({ gameId, table, act, templates, party }: { gameId:
           {last.warnings?.length ? (
             <ul className="scene-warnings small">
               {last.warnings.map((w) => (
-                <li key={w}>⚠ Skipped. {w}</li>
+                <li key={w}><TriangleAlert aria-hidden="true" /> Skipped. {w}</li>
               ))}
             </ul>
           ) : null}
@@ -101,17 +102,17 @@ export function GmScenesMenu({ gameId, table, act, templates, party }: { gameId:
             {list.map(({ scene, index }) => (
               <li key={scene.id} className={"scene-row" + (table.sceneAt === scene.id ? " current" : "")}>
                 <button type="button" className="sound-play" title="Preview and play" aria-label={`Play ${scene.name}`} onClick={() => setPreviewing(previewing === scene.id ? null : scene.id)}>
-                  ▶
+                  <Play aria-hidden="true" />
                 </button>
                 <span className="scene-name">
                   {scene.name}
                   {table.sceneAt === scene.id && <span className="muted small"> · last played</span>}
                 </span>
                 <button type="button" className="icon small" aria-label="Move up" disabled={index === 0} onClick={() => act({ type: "moveScene", sceneId: scene.id, to: index - 1 })}>
-                  ↑
+                  <ArrowUp aria-hidden="true" />
                 </button>
                 <button type="button" className="icon small" aria-label="Move down" disabled={index === scenes.length - 1} onClick={() => act({ type: "moveScene", sceneId: scene.id, to: index + 1 })}>
-                  ↓
+                  <ArrowDown aria-hidden="true" />
                 </button>
                 <button type="button" className="small" onClick={() => setEditing(editing === scene.id ? null : scene.id)}>
                   {editing === scene.id ? "Close" : "Edit"}
@@ -162,7 +163,7 @@ function Preview({ scene, table, names, loading, onPlay, onCancel }: { scene: Sc
       {!loading && warnings.length > 0 && (
         <ul className="scene-warnings small">
           {warnings.map((w) => (
-            <li key={w}>⚠ {w}</li>
+            <li key={w}><TriangleAlert aria-hidden="true" /> {w}</li>
           ))}
         </ul>
       )}

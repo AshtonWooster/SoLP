@@ -1,13 +1,7 @@
 import type { Page } from "../../../shared/character.ts";
 import { diceLabel, PAGE_TYPES } from "../EquipmentEditor.tsx";
+import { TypeIcon } from "./LorCard.tsx";
 
-export const TYPE_ICONS: Record<Page["type"], string> = {
-  melee: "⚔",
-  ranged: "➶",
-  massSummation: "✸",
-  massIndividual: "✸",
-  instant: "⚡",
-};
 
 /** A Page as a card: art (or a type icon), Light cost, name, dice and effect. */
 export function PageCard({
@@ -33,7 +27,7 @@ export function PageCard({
       aria-label={`${page.name || "Page"}, ${page.cost} Light`}
     >
       <span className="pc-cost">{page.cost}</span>
-      <span className="pc-art">{page.image ? <img src={page.image} alt="" /> : <span className="pc-icon">{TYPE_ICONS[page.type]}</span>}</span>
+      <span className="pc-art">{page.image ? <img src={page.image} alt="" /> : <span className="pc-icon"><TypeIcon type={page.type} /></span>}</span>
       <span className="pc-name">{page.name || "Unnamed"}</span>
       <span className="pc-type">{type}</span>
       <span className="pc-dice">

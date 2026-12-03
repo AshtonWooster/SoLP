@@ -3,7 +3,7 @@ import { canPopup, entryPopup, folderPath, parentOf, searchLibrary } from "../..
 import type { PlayerListEntry } from "../../../shared/players.ts";
 import { POPUP_TEXT_MAX } from "../../../shared/popups.ts";
 import type { TableAction, TableState } from "../../../shared/types.ts";
-import { EntryList, EntryView, KIND_ICON, LibraryTree, useGmLibrary } from "./LibraryParts.tsx";
+import { EntryList, EntryView, KindIcon, LibraryTree, useGmLibrary } from "./LibraryParts.tsx";
 import { usePersonNpc } from "./PeopleParts.tsx";
 import { GmTableRoller } from "./RollTableParts.tsx";
 import { GmEncounterPlacer } from "./EncounterParts.tsx";
@@ -70,7 +70,7 @@ export function GmLibraryMenu({
         </div>
         {crumbs.length > 0 && <p className="muted small">{crumbs.map((c) => c.name).join(" / ")}</p>}
         <h3>
-          <span aria-hidden>{KIND_ICON[entry.kind]}</span> {entry.name}
+          <KindIcon kind={entry.kind} /> {entry.name}
         </h3>
         <div className="lib-menu-view">
           <EntryView entry={entry} entries={entries} onOpen={(i) => (setSelected(i), setSent(""))} gm gameId={gameId} id={selected} />

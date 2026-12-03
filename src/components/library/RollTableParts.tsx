@@ -1,6 +1,7 @@
 // Random tables in the Campaign library (shared/randomTables.ts): the editor on the library page,
 // the read view with Roll privately, and the GM screen's Roll for the table with loot handed out
 // through popups (shared/rewards.ts).
+import { Dices, TriangleAlert, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ItemTemplate } from "../../../shared/character.ts";
 import type { LibraryEntry } from "../../../shared/library.ts";
@@ -140,7 +141,7 @@ export function RollTableEditor({
                 {r.itemId || r.ahn || r.entryId || r.tableId ? "◆" : "+"}
               </button>
               <button type="button" className="icon danger" aria-label="Remove row" onClick={() => update({ ...t, rows: t.rows.filter((x) => x.id !== r.id) })}>
-                ✕
+                <X aria-hidden="true" />
               </button>
             </div>
             {open !== r.id && (r.itemId || r.ahn || r.entryId || r.tableId) ? (
@@ -231,7 +232,7 @@ export function RollTableEditor({
       {problems.length > 0 && (
         <ul className="rt-problems small" role="status">
           {problems.map((p) => (
-            <li key={p}>⚠ {p}</li>
+            <li key={p}><TriangleAlert aria-hidden="true" /> {p}</li>
           ))}
         </ul>
       )}
@@ -252,7 +253,7 @@ export function RollResultView({ result, entries, onOpen }: { result: RollResult
   return (
     <div className="rt-result" role="status">
       <p className="rt-result-head">
-        🎲 <strong className="num">{result.roll || "–"}</strong> {lines[0].replace(/^.*?→ /, "→ ")}
+        <Dices aria-hidden="true" /> <strong className="num">{result.roll || "–"}</strong> {lines[0].replace(/^.*?→ /, "→ ")}
       </p>
       {lines.slice(1).map((l, i) => (
         <p key={i} className="muted small">
@@ -433,7 +434,7 @@ export function TableRollCard({ table }: { table: TableState }) {
   return (
     <aside className="table-roll-card" role="status" onClick={() => setShowing(undefined)}>
       <p className="muted small">{roll.by} rolled</p>
-      <p className="rt-result-head">🎲 {roll.lines[0]}</p>
+      <p className="rt-result-head"><Dices aria-hidden="true" /> {roll.lines[0]}</p>
       {roll.lines.slice(1).map((l, i) => (
         <p key={i} className="muted small">
           {l}

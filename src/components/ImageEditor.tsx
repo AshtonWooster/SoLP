@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { clampCrop, coverScale, defaultCrop, frameAspect, type ImageCrop, type ImageKind, MAX_ZOOM } from "../imageSize.ts";
@@ -58,7 +59,7 @@ export function ImageEditor({ file, kind, title = "Adjust image", onDone, onCanc
         <div className="overlay-head">
           <h2>{title}</h2>
           <button className="icon" aria-label="Cancel" onClick={onCancel}>
-            ✕
+            <X aria-hidden="true" />
           </button>
         </div>
         <div className="overlay-body">

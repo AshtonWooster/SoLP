@@ -1,3 +1,4 @@
+import { Eye, EyeOff, ImagePlus, Lock, LockOpen, MapPin, MousePointer2, Redo2, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { NpcTemplate } from "../../../shared/character.ts";
 import { newId } from "../../../shared/engine.ts";
@@ -290,7 +291,7 @@ export function MapEditor({
       <div className="me-toolbar" role="toolbar" aria-label="Map editor tools">
         <div className="seg">
           <button className={tool === "select" ? "on" : ""} onClick={() => setTool("select")} title="Select, drag and resize (Esc)">
-            ↖ Select
+            <MousePointer2 aria-hidden="true" /> Select
           </button>
           <button
             className={tool === "pin" ? "on" : ""}
@@ -298,7 +299,7 @@ export function MapEditor({
               setTool("pin");
               setFogMode(null);
             }} title="Click the map to drop a pin with a note">
-            📍 Pin
+            <MapPin aria-hidden="true" /> Pin
           </button>
         </div>
         <UploadButton gameId={gameId} onUploaded={(url, file) => (saveToLibrary(gameId, url, file).catch(() => {}), addImage(url, assetName(file)))} onError={setError} />
@@ -318,10 +319,10 @@ export function MapEditor({
         </label>
         <span className="seg">
           <button onClick={undo} disabled={!hist.undo.length} title="Undo (Ctrl+Z)" aria-label="Undo">
-            ↶
+            <Undo2 aria-hidden="true" />
           </button>
           <button onClick={redo} disabled={!hist.redo.length} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
-            ↷
+            <Redo2 aria-hidden="true" />
           </button>
         </span>
         <span className="seg">
@@ -482,7 +483,7 @@ export function MapEditor({
                     title="Show or hide while you edit (players aren't affected)"
                     onClick={() => setLayers({ ...layers, [l.key]: { ...layers[l.key], show: !layers[l.key].show } })}
                   >
-                    {layers[l.key].show ? "👁" : "◌"}
+                    {layers[l.key].show ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
                   </button>
                   {l.key === "background" ? (
                     // The background can't be locked; an empty slot keeps its eye in line with the others.
@@ -494,7 +495,7 @@ export function MapEditor({
                       title="Lock: clicks go through to the layers below"
                       onClick={() => setLayers({ ...layers, [l.key]: { ...layers[l.key], lock: !layers[l.key].lock } })}
                     >
-                      {layers[l.key].lock ? "🔒" : "🔓"}
+                      {layers[l.key].lock ? <Lock aria-hidden="true" /> : <LockOpen aria-hidden="true" />}
                     </button>
                   )}
                 </li>
@@ -542,7 +543,7 @@ function UploadButton({ gameId, onUploaded, onError }: { gameId: string; onUploa
   return (
     <>
       <label className={"button-like" + (busy ? " disabled" : "")} title="Add an image to the asset layer">
-        <StableLabel labels={["🖼 Add image", "Uploading…"]} show={busy ? 1 : 0} />
+        <StableLabel labels={[<><ImagePlus aria-hidden="true" /> Add image</>, "Uploading…"]} show={busy ? 1 : 0} />
         <input
           type="file"
           accept={IMAGE_ACCEPT}

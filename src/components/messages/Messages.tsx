@@ -1,6 +1,6 @@
 // Private messages (shared/messages.ts): the GM screen's Messages menu and the phone's Messages
 // button, both with unread counts. Everything goes through Firestore; nothing touches the table.
-import { Mail } from "lucide-react";
+import { Camera, FileText, Mail, X } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { collection, doc, getDoc, limitToLast, onSnapshot, orderBy, query, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import { newId } from "../../../shared/id.ts";
@@ -280,7 +280,7 @@ function ThreadView({
             {p.attachment?.kind === "image" && <img className="post-image" src={p.attachment.url} alt="" />}
             {p.attachment?.kind === "entry" && (
               <button type="button" className="chip" onClick={() => p.attachment?.kind === "entry" && onOpenEntry?.(p.attachment.id)} disabled={!onOpenEntry}>
-                📄 {p.attachment.name}
+                <FileText aria-hidden="true" /> {p.attachment.name}
               </button>
             )}
           </div>
@@ -291,9 +291,9 @@ function ThreadView({
         <form className="stack composer" onSubmit={submit}>
           {attachment && (
             <div className="row attachment-chip">
-              <span className="chip static">{attachment.kind === "image" ? "📷 Image attached" : `📄 ${attachment.name}`}</span>
+              <span className="chip static">{attachment.kind === "image" ? <><Camera aria-hidden="true" /> Image attached</> : <><FileText aria-hidden="true" /> {attachment.name}</>}</span>
               <button type="button" className="icon" aria-label="Remove attachment" onClick={() => setAttachment(undefined)}>
-                ✕
+                <X aria-hidden="true" />
               </button>
             </div>
           )}

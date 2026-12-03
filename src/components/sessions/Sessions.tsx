@@ -1,5 +1,6 @@
 // Sessions between sessions (shared/sessions.ts): planning the next one and answering it on the game
 // page, the next session on the front page, and ending one from the GM screen.
+import { X } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { collection, deleteDoc, deleteField, doc, getDoc, limit, onSnapshot, orderBy, query, setDoc, updateDoc, where } from "firebase/firestore";
@@ -229,7 +230,7 @@ export function SessionsPanel({ gameId, game, uid, isGm }: { gameId: string; gam
               <strong>{s.title}</strong>
               {isGm && (
                 <ConfirmButton className="icon danger" confirmLabel="Delete?" aria-label={`Delete ${s.title}`} onConfirm={() => remove(id)}>
-                  ✕
+                  <X aria-hidden="true" />
                 </ConfirmButton>
               )}
             </div>
@@ -384,7 +385,7 @@ function PlanForm({ gameId, count, onDone }: { gameId: string; count: number; on
           </label>
           {times.length > 1 && (
             <button type="button" className="icon" aria-label={`Remove option ${i + 1}`} onClick={() => setTimes(times.filter((_, j) => j !== i))}>
-              ✕
+              <X aria-hidden="true" />
             </button>
           )}
         </div>

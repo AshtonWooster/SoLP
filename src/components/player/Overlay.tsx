@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useDrag } from "../drag.ts";
@@ -32,7 +33,7 @@ export function Overlay({ title, onClose, children }: { title: string; onClose: 
         <header className="overlay-head" {...drag.handle}>
           <h2>{title}</h2>
           <button type="button" className="icon" aria-label="Close" onClick={onClose}>
-            ✕
+            <X aria-hidden="true" />
           </button>
         </header>
         <div className="overlay-body">{children}</div>

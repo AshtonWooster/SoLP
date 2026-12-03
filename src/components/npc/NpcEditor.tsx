@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { doc, setDoc } from "firebase/firestore";
@@ -393,7 +394,7 @@ function DeckTab({ t, update, gameId, gear }: { t: NpcTemplate; update: Update; 
                       +
                     </button>
                     <button type="button" className="icon" aria-label={`Take ${page.name || "page"} out of the deck`} onClick={() => setCopies(page.id, 0)}>
-                      ✕
+                      <X aria-hidden="true" />
                     </button>
                   </>
                 }

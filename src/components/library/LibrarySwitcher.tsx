@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { collection, getDocs, query, where } from "firebase/firestore";
@@ -82,7 +83,7 @@ export function LibrarySwitcher({ uid, gameId, gameName }: { uid: string; gameId
       <button type="button" className="lib-switch-button" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)}>
         <span className="muted small">Library of</span>
         <strong>{gameName}</strong>
-        <span aria-hidden="true" className="lib-switch-caret">▾</span>
+        <ChevronDown aria-hidden="true" />
       </button>
       {open && (
         <div className="lib-switch-menu panel" role="menu" aria-label="Switch library">

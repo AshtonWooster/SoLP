@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { doc, setDoc } from "firebase/firestore";
@@ -28,7 +29,7 @@ export function StatusVfxPicker({ gameId, statusId, library }: { gameId: string;
           {d.name || "Unnamed"}
           {d.play !== "loop" && <span className="muted">&nbsp;· {playLabel(d.play)}</span>}
           <button type="button" className="chip-x" aria-label={`Take ${d.name} off`} onClick={() => set(id, d, false)}>
-            ✕
+            <X aria-hidden="true" />
           </button>
         </span>
       ))}
