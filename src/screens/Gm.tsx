@@ -181,6 +181,16 @@ export function Gm() {
       />
     );
   }
+  if (link === "host" && snapshot.status === "closed") {
+    return (
+      <HostGone
+        gameId={id}
+        title="The table closed for the Map editor"
+        text="The Map editor closed this table so maps could be edited there. The table was saved first. Run it again here when you're ready; phones and the board reconnect on their own."
+        action={{ label: "Run the table here", onClick: () => window.location.reload() }}
+      />
+    );
+  }
   if (link === "join" && (snapshot.status === "waiting" || snapshot.status === "closed")) {
     return (
       <HostGone
