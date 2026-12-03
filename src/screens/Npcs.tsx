@@ -1,3 +1,4 @@
+import { ChevronDown, ChevronRight, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { collection, deleteDoc, deleteField, doc, getDocs, query, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
@@ -186,24 +187,24 @@ function NpcFolderList({
                   />
                 ) : (
                   <button type="button" className="map-folder-toggle" aria-expanded={open} onClick={() => toggle(fid)}>
-                    <span aria-hidden>{open ? "▾" : "▸"}</span> <span className="map-folder-name">{folder.name}</span> <span className="muted small">{items.length}</span>
+                    {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />} <span className="map-folder-name">{folder.name}</span> <span className="muted small">{items.length}</span>
                   </button>
                 )}
                 {renaming !== fid && (
                   <>
                     <button type="button" className="icon" aria-label={`Rename ${folder.name}`} title="Rename" onClick={() => setRenaming(fid)}>
-                      ✎
+                      <Pencil aria-hidden="true" />
                     </button>
                     <ConfirmButton
                       className="icon danger"
                       aria-label={`Delete ${folder.name}`}
                       title="Delete the folder (its characters stay)"
-                      confirmLabel="🗑"
+                      confirmLabel={<Trash2 aria-hidden="true" />}
                       confirmHint="Tap again to delete the folder. Its characters stay."
                       ms={3000}
                       onConfirm={() => onDeleteFolder(fid)}
                     >
-                      🗑
+                      <Trash2 aria-hidden="true" />
                     </ConfirmButton>
                   </>
                 )}

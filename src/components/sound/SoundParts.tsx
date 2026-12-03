@@ -1,6 +1,7 @@
 // Music and the soundboard on screen (shared/sound.ts): the player that each screen runs (the board,
 // phones with the Game setting on, the GM's screen if they ask), the phone's own volume and mute,
 // and the GM screen's Sound menu.
+import { Pause, Play, SkipBack, SkipForward, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { collection, getDocs, query, where } from "firebase/firestore";
 import type { LibraryEntry } from "../../../shared/library.ts";
@@ -105,7 +106,7 @@ export function SoundPlayer({ sound, offset = 0, volume = 1, muted = false }: { 
       )}
       {blocked && live && !muted && (
         <button type="button" className="sound-unlock" onClick={() => (setBlocked(false), setUnlock((n) => n + 1))}>
-          <span aria-hidden>🔊</span> Tap to hear the music
+          <Volume2 aria-hidden="true" /> Tap to hear the music
         </button>
       )}
     </>
@@ -151,7 +152,7 @@ export function PhoneSoundControls({ sound, local }: { sound: SoundState | undef
   return (
     <div className="phone-sound">
       <button type="button" className="phone-sound-toggle" aria-expanded={open} onClick={() => setOpen(!open)} title="Music volume on this phone">
-        <span aria-hidden>{local.muted ? "🔇" : "🔊"}</span> {name ?? "Music"}
+        {local.muted ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />} {name ?? "Music"}
       </button>
       {open && (
         <div className="phone-sound-panel">
@@ -305,7 +306,7 @@ export function GmSoundMenu({ gameId, table, act, phonesOn, settingsHref, here }
                   title={p.tracks.length ? `Play on ${LAYER_LABEL[layer].toLowerCase()}` : "Add tracks first"}
                   onClick={() => act({ type: "playSound", layer, tracks: p.tracks, loop: p.loop, shuffle: p.shuffle, playlistId: p.id, name: p.name })}
                 >
-                  ▶
+                  <Play aria-hidden="true" />
                 </button>
                 <span className="sound-playlist-name">
                   {p.name}
@@ -348,7 +349,7 @@ export function GmSoundMenu({ gameId, table, act, phonesOn, settingsHref, here }
               </button>
               {padsEdit && (
                 <button type="button" className="icon danger small" aria-label={`Remove ${p.name}`} onClick={() => act({ type: "saveSoundboard", pads: pads.filter((x) => x.id !== p.id) })}>
-                  ✕
+                  <X aria-hidden="true" />
                 </button>
               )}
             </span>
@@ -407,13 +408,13 @@ function LayerControls({ layer, state, volume, now, act }: { layer: SoundLayer; 
       </div>
       <div className="row wrap sound-controls">
         <button type="button" className="icon" disabled={!state} title="Previous track" aria-label="Previous track" onClick={() => ctl("previous")}>
-          ⏮
+          <SkipBack aria-hidden="true" />
         </button>
         <button type="button" className="icon" disabled={!state} title={paused ? "Resume" : "Pause"} aria-label={paused ? "Resume" : "Pause"} onClick={() => ctl(paused ? "resume" : "pause")}>
-          {paused ? "▶" : "⏸"}
+          {paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
         </button>
         <button type="button" className="icon" disabled={!state} title="Next track" aria-label="Next track" onClick={() => ctl("next")}>
-          ⏭
+          <SkipForward aria-hidden="true" />
         </button>
         <button type="button" className="small" disabled={!state || fading} onClick={() => ctl("fade")}>
           Fade out
@@ -452,7 +453,7 @@ function PlaylistEditor({ gameId, playlist, onChange, onDelete }: { gameId: stri
             <span className="sound-track-name">{t.name}</span>
             <span className="muted small">{t.durationMs ? formatTime(t.durationMs) : linkKind(t.url) === "file" ? "?" : linkKind(t.url) === "youtube" ? "YouTube" : "SoundCloud"}</span>
             <button type="button" className="icon danger small" aria-label={`Remove ${t.name}`} onClick={() => onChange({ ...playlist, tracks: playlist.tracks.filter((x) => x.id !== t.id) })}>
-              ✕
+              <X aria-hidden="true" />
             </button>
           </li>
         ))}

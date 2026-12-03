@@ -1,3 +1,4 @@
+import { ArrowDown, ArrowUp, Check, Play, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { collection, deleteDoc, doc, setDoc, updateDoc } from "firebase/firestore";
@@ -145,13 +146,13 @@ function LayerCard({ gameId, layer, index, count, onChange, onMove, onRemove }: 
         </strong>
         <span className="row">
           <button type="button" className="icon" aria-label="Move behind" title="Move behind" disabled={index === 0} onClick={() => onMove(-1)}>
-            ↑
+            <ArrowUp aria-hidden="true" />
           </button>
           <button type="button" className="icon" aria-label="Move in front" title="Move in front" disabled={index === count - 1} onClick={() => onMove(1)}>
-            ↓
+            <ArrowDown aria-hidden="true" />
           </button>
           <button type="button" className="icon" aria-label={`Remove ${layerLabel(layer.type)}`} title="Remove" onClick={onRemove}>
-            ✕
+            <X aria-hidden="true" />
           </button>
         </span>
       </div>
@@ -237,7 +238,7 @@ function Preview({ def }: { def: VfxDef }) {
         </div>
         {once && (
           <button type="button" onClick={() => setReplay((r) => r + 1)}>
-            ▶ Play again
+            <Play aria-hidden="true" /> Play again
           </button>
         )}
       </div>
@@ -256,7 +257,7 @@ function StatusLinks({ def, effects, onChange }: { def: VfxDef; effects: [string
           const on = def.statuses.includes(id);
           return (
             <button key={id} type="button" className={"chip" + (on ? " active" : "")} aria-pressed={on} onClick={() => onChange(linkStatus(def, id, !on))}>
-              {on ? "✓ " : ""}
+              {on ? <><Check aria-hidden="true" /> </> : ""}
               {e.name || "Unnamed"}
             </button>
           );

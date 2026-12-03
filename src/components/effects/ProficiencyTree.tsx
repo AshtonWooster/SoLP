@@ -1,6 +1,7 @@
 // The Proficiency tree (shared/proficiencies.ts) drawn like a skill tree: one row per tier, with a
 // line from each prerequisite down to the Proficiencies that need it. The character sheet uses it to
 // pick Proficiencies; the effect library uses it to see and edit the whole tree.
+import { BookPlus, Check, Cog, PenLine, X } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { EffectDef } from "../../../shared/effects.ts";
 import {
@@ -18,10 +19,10 @@ import { PRIMARY_STATS, SECONDARY_STATS } from "../../../shared/ruleset.ts";
 /** How a node looks: picked by the character, open to pick, locked by its requirements, or waiting on the GM. */
 export type NodeState = "picked" | "open" | "locked" | "pending" | "plain";
 
-const MODE_BADGE: Record<ProficiencyMode, { icon: string; label: string }> = {
-  automated: { icon: "⚙", label: "Automated" },
-  page: { icon: "🂠", label: "Adds a Page" },
-  manual: { icon: "✎", label: "Words only" },
+const MODE_BADGE: Record<ProficiencyMode, { icon: React.ReactNode; label: string }> = {
+  automated: { icon: <Cog aria-hidden="true" />, label: "Automated" },
+  page: { icon: <BookPlus aria-hidden="true" />, label: "Adds a Page" },
+  manual: { icon: <PenLine aria-hidden="true" />, label: "Words only" },
 };
 
 /** "Justice 2 · Prudence 3": a node's Stat requirements, short. */
@@ -131,7 +132,7 @@ export function ProficiencyTree({
                       {mode.icon}
                     </span>
                     <strong>{n.def.name || "Unnamed"}</strong>
-                    {state === "picked" && <span className="prof-node-check" aria-label="Picked">✓</span>}
+                    {state === "picked" && <span className="prof-node-check" aria-label="Picked"><Check aria-hidden="true" /></span>}
                   </span>
                   {needs && <span className="prof-node-needs small">{needs}</span>}
                   {state === "pending" && <span className="prof-node-needs small warn-text">Waiting for approval</span>}
@@ -149,7 +150,7 @@ export function ProficiencyTree({
 export function TreeLegend({ picking }: { picking?: boolean }) {
   return (
     <p className="prof-legend muted small">
-      ⚙ Automated · 🂠 Adds a Page to the Auxiliary Deck · ✎ Words only (the GM handles it)
+      <Cog aria-hidden="true" /> Automated · <BookPlus aria-hidden="true" /> Adds a Page to the Auxiliary Deck · <PenLine aria-hidden="true" /> Words only (the GM handles it)
       {picking ? " · Lines show what each one needs first." : ""}
     </p>
   );
@@ -206,7 +207,7 @@ export function StatFilterBar({ filter, onChange, matches, total }: { filter: St
                 />
               )}
               <button type="button" className="link" aria-label={`Stop filtering by ${statLabel(r.stat)}`} onClick={() => toggle(r.stat)}>
-                ✕
+                <X aria-hidden="true" />
               </button>
             </div>
           ))}

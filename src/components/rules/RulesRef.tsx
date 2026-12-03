@@ -5,7 +5,7 @@
 // <RulesProvider> goes around a screen: it loads the index, draws the panel when it's open, and
 // lets <RulesText> anywhere inside turn keywords into links. Without a provider (or with it turned
 // off, as on a player's phone while the GM hasn't allowed it) <RulesText> is plain text.
-import { BookOpen } from "lucide-react";
+import { BookOpen, X } from "lucide-react";
 import { createContext, Fragment, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { EffectDef } from "../../../shared/effects.ts";
 import {
@@ -108,7 +108,7 @@ function RulesShell({ shell, onClose, children }: { shell: "float" | "overlay"; 
       <header className="popup-head" {...drag.handle}>
         <strong>Rules</strong>
         <button type="button" className="icon" aria-label="Close" onClick={onClose}>
-          ✕
+          <X aria-hidden="true" />
         </button>
       </header>
       <div className="popup-body">{children}</div>

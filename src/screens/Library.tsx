@@ -1,3 +1,4 @@
+import { BookOpen, Landmark, Library as LibraryIcon, ScrollText } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import type { Character } from "../../shared/character.ts";
@@ -12,7 +13,7 @@ import {
   EntryEditor,
   EntryList,
   EntryView,
-  KIND_ICON,
+  KindIcon,
   LibraryTree,
   moveEntry,
   type PlayerName,
@@ -215,7 +216,7 @@ function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
               </button>
               {LIBRARY_KINDS.map((k) => (
                 <button key={k.key} type="button" className={"chip" + (kind === k.key ? " active" : "")} onClick={() => setKind(kind === k.key ? "" : k.key)}>
-                  {KIND_ICON[k.key]} {k.plural}
+                  <KindIcon kind={k.key} /> {k.plural}
                 </button>
               ))}
             </div>
@@ -315,13 +316,13 @@ function SectionTabs({ section, onPick }: { section: LibrarySection; onPick: (s:
   return (
     <nav className="row wrap lib-sections" aria-label="Library sections">
       <button type="button" className={"chip" + (section === "files" ? " active" : "")} aria-current={section === "files" ? "page" : undefined} onClick={() => onPick("files")}>
-        📚 Documents & files
+        <BookOpen aria-hidden="true" /> Documents & files
       </button>
       <button type="button" className={"chip" + (section === "people" ? " active" : "")} aria-current={section === "people" ? "page" : undefined} onClick={() => onPick("people")}>
-        🏛 People & factions
+        <Landmark aria-hidden="true" /> People & factions
       </button>
       <button type="button" className={"chip" + (section === "quests" ? " active" : "")} aria-current={section === "quests" ? "page" : undefined} onClick={() => onPick("quests")}>
-        📜 Quests
+        <ScrollText aria-hidden="true" /> Quests
       </button>
       {ASSET_TYPES.map((t) => (
         <button key={t.key} type="button" className={"chip" + (section === t.key ? " active" : "")} aria-current={section === t.key ? "page" : undefined} onClick={() => onPick(t.key)}>
@@ -438,16 +439,16 @@ function PlayerLibrary({ gameId, game, uid }: { gameId: string; game: GameDoc; u
       const tabs = (hasPeople || questsOn) && (
         <nav className="row wrap lib-sections" aria-label="Library sections">
           <button type="button" className={"chip" + (!board && !questTab ? " active" : "")} onClick={() => setParams({}, { replace: true })}>
-            📚 Everything
+            <LibraryIcon aria-hidden="true" /> Everything
           </button>
           {hasPeople && (
             <button type="button" className={"chip" + (board ? " active" : "")} onClick={() => setParams({ section: "people" }, { replace: true })}>
-              🏛 People & factions
+              <Landmark aria-hidden="true" /> People & factions
             </button>
           )}
           {questsOn && (
             <button type="button" className={"chip" + (questTab ? " active" : "")} onClick={() => setParams({ section: "quests" }, { replace: true })}>
-              📜 Quests
+              <ScrollText aria-hidden="true" /> Quests
             </button>
           )}
         </nav>
@@ -521,7 +522,7 @@ function PlayerLibrary({ gameId, game, uid }: { gameId: string; game: GameDoc; u
             ) : entry ? (
               <article className="lib-editor">
                 <h2>
-                  <span aria-hidden>{KIND_ICON[entry.kind]}</span> {entry.name}
+                  <KindIcon kind={entry.kind} /> {entry.name}
                 </h2>
                 <EntryView entry={entry} entries={entries} onOpen={select} gameId={gameId} id={selected} showRep={showRep} />
               </article>

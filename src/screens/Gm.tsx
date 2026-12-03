@@ -1,3 +1,4 @@
+import { ArrowDown, ArrowUp, ChevronDown, Music, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import type { GameDoc, GmMeta, TableAction, TableState, Token } from "../../shared/types.ts";
@@ -345,7 +346,7 @@ export function Gm() {
               title="Music and soundboard"
               label={
                 <>
-                  Sound{table.sound?.music || table.sound?.ambience ? <span className="count-badge" aria-label="Playing">♪</span> : null}
+                  Sound{table.sound?.music || table.sound?.ambience ? <span className="count-badge" aria-label="Playing"><Music aria-hidden="true" /></span> : null}
                 </>
               }
               wide
@@ -566,14 +567,14 @@ function ToolbarMenu({
   return (
     <div className="toolbar-menu" ref={ref}>
       <button className={open ? "on" : ""} aria-expanded={open} disabled={disabled} title={disabled ? disabledTitle : undefined} onClick={() => setOpen((o) => !o)}>
-        {label} <span className="muted">▾</span>
+        {label} <ChevronDown aria-hidden="true" />
       </button>
       {open && !disabled && (
         <div className={"toolbar-dropdown" + (wide ? " wide" : "")} role="dialog" aria-label={title} ref={drag.ref} style={drag.style}>
           <header className="popup-head" {...drag.handle}>
             <strong>{title}</strong>
             <button type="button" className="icon" aria-label="Close" onClick={() => setOpen(false)}>
-              ✕
+              <X aria-hidden="true" />
             </button>
           </header>
           <div className="popup-body">{children(() => setOpen(false))}</div>
@@ -692,7 +693,7 @@ function EnemyTurnPopup({ table, act }: { table: TableState; act: (action: Table
         <span className="swatch" style={{ background: token.color }} />
         <strong className="turn-popup-title">{token.name}'s turn</strong>
         <button type="button" className="icon" aria-label="Close" onClick={() => setHiddenFor(turnKey)}>
-          ✕
+          <X aria-hidden="true" />
         </button>
       </header>
       <div className="popup-body">
@@ -734,13 +735,13 @@ function CombatPanel({ table, act, speed }: { table: TableState; act: (action: T
         controls={(tokenId, i) => (
           <>
             <button aria-label="Move up" disabled={i === 0} onClick={() => act({ type: "reorderCombatant", tokenId, dir: -1 })}>
-              ↑
+              <ArrowUp aria-hidden="true" />
             </button>
             <button aria-label="Move down" disabled={i === combat.order.length - 1} onClick={() => act({ type: "reorderCombatant", tokenId, dir: 1 })}>
-              ↓
+              <ArrowDown aria-hidden="true" />
             </button>
             <button aria-label="Remove from turn order" onClick={() => act({ type: "removeCombatant", tokenId })}>
-              ✕
+              <X aria-hidden="true" />
             </button>
           </>
         )}

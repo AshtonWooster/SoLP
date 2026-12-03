@@ -1,6 +1,7 @@
 // Export and import packages (.solp files, shared/packages.ts): the GM ticks what to take from this
 // game, or opens a package and picks what to do about each clash. Reads the game's libraries once
 // when the page opens; nothing here listens live.
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { collection, doc, getDoc, getDocs, orderBy, query, setDoc, where, writeBatch } from "firebase/firestore";
@@ -196,7 +197,7 @@ function ExportPanel({ gameId, uid, game, assets }: { gameId: string; uid: strin
               <div className="row package-group-head">
                 <input type="checkbox" aria-label={`All ${label.toLowerCase()}`} checked={all} onChange={(e) => setPicked(new Set([...[...picked].filter((k) => !k.startsWith(`${key}:`)), ...(e.target.checked ? list.map(([i]) => `${key}:${i}`) : [])]))} />
                 <button type="button" className="link" aria-expanded={open.has(key)} onClick={() => setOpen(new Set(open.has(key) ? [...open].filter((k) => k !== key) : [...open, key]))}>
-                  {open.has(key) ? "▾" : "▸"} {label}
+                  {open.has(key) ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />} {label}
                 </button>
                 <span className="muted small">
                   {some ? `${some} of ${list.length}` : list.length}

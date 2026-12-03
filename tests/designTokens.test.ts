@@ -36,3 +36,10 @@ test("every theme sets the shape tokens, and the base rules use them", () => {
 test("anything that moves honours reduce motion", () => {
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after/);
 });
+
+test("controls use drawn icons, not emoji, and the icons size with their text", () => {
+  assert.match(styles, /svg\.lucide \{[^}]*width: 1\.1em/);
+  assert.match(styles, /:focus-visible \{ outline: 2px solid var\(--accent\)/);
+  const files = ["src/screens/Gm.tsx", "src/screens/Npcs.tsx", "src/components/maps/MapsList.tsx", "src/components/library/LibraryParts.tsx", "src/components/player/LorCard.tsx", "src/components/player/PageCard.tsx"];
+  for (const f of files) assert.doesNotMatch(read(f), /[🗑✎📜🎵⚔➶⚡]/u, f);
+});

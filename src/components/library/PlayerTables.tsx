@@ -1,6 +1,7 @@
 // A player's random tables on their phone (Game setting "Players can roll on shared tables"): the
 // tables the GM shares with them and lets players roll on. The host rolls (src/net/host.ts), and
 // the roll goes in the log for everyone.
+import { Dices } from "lucide-react";
 import { useState } from "react";
 import { cleanRollTable } from "../../../shared/randomTables.ts";
 import type { TableAction, TableState } from "../../../shared/types.ts";
@@ -22,7 +23,7 @@ export function PlayerTables({ gameId, uid, table, act }: { gameId: string; uid?
     <div className="player-tables">
       {last && (
         <div className="rt-result" role="status">
-          <p className="rt-result-head">🎲 {last.lines[0]}</p>
+          <p className="rt-result-head"><Dices aria-hidden="true" /> {last.lines[0]}</p>
           {last.lines.slice(1).map((l, i) => (
             <p key={i} className="muted small">
               {l}
@@ -36,7 +37,7 @@ export function PlayerTables({ gameId, uid, table, act }: { gameId: string; uid?
           <li key={eid}>
             <div className="row-between">
               <button type="button" className="link" aria-expanded={open === eid} onClick={() => setOpen(open === eid ? null : eid)}>
-                🎲 {e.name}
+                <Dices aria-hidden="true" /> {e.name}
               </button>
               <button
                 type="button"

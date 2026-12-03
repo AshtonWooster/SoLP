@@ -1,5 +1,6 @@
 // The sentence builder for automated effects: every blank is a menu, and the card text is written
 // from the picks as you go. See shared/effects.ts for what each piece does at the table.
+import { Play, X } from "lucide-react";
 import { useState } from "react";
 import {
   ACTION_OPTIONS,
@@ -396,7 +397,7 @@ function CheckPiece({ check, library, onChange, onRemove }: { check: Check; libr
       <span className="piece-tag">if</span>
       <span className="piece-sentence">{body}</span>
       <button type="button" className="icon" aria-label="Remove check" onClick={onRemove}>
-        ✕
+        <X aria-hidden="true" />
       </button>
     </div>
   );
@@ -411,7 +412,7 @@ function EffectList({ label, ids, options, onChange }: { label: string; ids: str
           {i > 0 && " or "}
           <Select label={`${label} ${i + 1}`} value={id} options={options} onChange={(v) => onChange(ids.map((x, j) => (j === i ? v : x)))} />
           <button type="button" className="icon" aria-label={`Remove ${label} ${i + 1}`} onClick={() => onChange(ids.filter((_, j) => j !== i))}>
-            ✕
+            <X aria-hidden="true" />
           </button>
         </span>
       ))}
@@ -528,7 +529,7 @@ function ActionPiece({
         )}
       </span>
       <button type="button" className="icon" aria-label="Remove action" onClick={onRemove}>
-        ✕
+        <X aria-hidden="true" />
       </button>
     </div>
   );
@@ -603,7 +604,7 @@ function RuleCard({
         </label>
         <span className="muted small">{whens.find((o) => o.value === rule.when)?.hint}</span>
         <button type="button" className="icon" aria-label="Remove rule" onClick={onRemove}>
-          ✕
+          <X aria-hidden="true" />
         </button>
       </div>
       {rule.checks.map((c, i) => (
@@ -657,7 +658,8 @@ function TryIt({ def, library }: { def: EffectDef; library: Record<string, Effec
     <section className="try-it">
       <div className="row wrap">
         <button type="button" onClick={() => setResult(tryEffect(def, library, stacks))}>
-          ▶ Try it
+          <Play aria-hidden="true" />
+              Try it
         </button>
         {def.kind === "status" && (
           <label className="inline">
@@ -834,7 +836,7 @@ function ProficiencyFields({ def, library, selfId, onChange }: { def: EffectDef;
           <span key={id} className="chip static">
             {library[id]?.name || "(deleted)"}
             <button type="button" className="link" aria-label={`Doesn't need ${library[id]?.name ?? "it"}`} onClick={() => setRequires(requires.filter((x) => x !== id))}>
-              ✕
+              <X aria-hidden="true" />
             </button>
           </span>
         ))}
@@ -864,7 +866,7 @@ function ProficiencyFields({ def, library, selfId, onChange }: { def: EffectDef;
               <NumberInput label={`Lowest ${STAT_NAMES[k] ?? k}`} value={v} min={1} max={99} onChange={(n) => setStats(stats.map((x, j) => (j === i ? [x[0], Math.max(1, Math.min(99, Math.round(n)))] : x)))} />
             </span>
             <button type="button" className="link" aria-label={`Doesn't need ${STAT_NAMES[k] ?? k}`} onClick={() => setStats(stats.filter((_, j) => j !== i))}>
-              ✕
+              <X aria-hidden="true" />
             </button>
           </span>
         ))}

@@ -1,3 +1,4 @@
+import { Check as CheckIcon, Circle } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import type { Character } from "../../../shared/character.ts";
 import { type Check, maxResources, PRIMARY_STATS, proficiencyCount, RANKS, rankTable, SECONDARY_STATS } from "../../../shared/ruleset.ts";
@@ -247,7 +248,7 @@ function SummaryStep({ c, update, isGm, canEdit, gameId, uid, checks, setStep, g
   return (
     <div className="summary-step" id="summary">
       {todo.length === 0 ? (
-        <div className="ready-banner">✓ Ready for the table</div>
+        <div className="ready-banner"><CheckIcon aria-hidden="true" /> Ready for the table</div>
       ) : (
         <div className="todo-panel">
           <h3>Still to do</h3>
@@ -256,7 +257,7 @@ function SummaryStep({ c, update, isGm, canEdit, gameId, uid, checks, setStep, g
               const fix = FIX[ch.step];
               return (
                 <li key={i}>
-                  <span>○ {ch.text}</span>
+                  <span><Circle aria-hidden="true" /> {ch.text}</span>
                   {fix && (
                     <button type="button" className="link small" onClick={() => (fix.step ? setStep(fix.step) : goTab(fix.tab!))}>
                       {fix.label} →
@@ -410,7 +411,7 @@ export function CharacterCreator(props: Props) {
           </button>
           {STEPS.map((s, i) => (
             <button key={s.key} type="button" className={"creator-step-pill" + (s.key === step ? " current" : "") + (done(s.key) ? " done" : "")} aria-current={s.key === step ? "step" : undefined} onClick={() => setStep(s.key)}>
-              <span className="pill-num">{done(s.key) ? "✓" : i + 1}</span>
+              <span className="pill-num">{done(s.key) ? <CheckIcon aria-hidden="true" /> : i + 1}</span>
               {s.label}
             </button>
           ))}

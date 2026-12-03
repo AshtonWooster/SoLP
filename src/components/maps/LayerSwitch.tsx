@@ -1,7 +1,12 @@
+import { CircleUser, MapPin, Shapes, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { TABLE_LAYERS, type TableLayer } from "../../../shared/maps.ts";
 
-const ICONS: Record<TableLayer, string> = { tokens: "♟", assets: "▧", pins: "📍" };
+const ICONS: Record<TableLayer, LucideIcon> = { tokens: CircleUser, assets: Shapes, pins: MapPin };
+const LayerIcon = ({ layer }: { layer: TableLayer }) => {
+  const Icon = ICONS[layer];
+  return <Icon aria-hidden="true" />;
+};
 
 /**
  * The small button at the bottom left of the GM's map: picks which layer clicks on the map work on
@@ -49,7 +54,7 @@ export function LayerSwitch({
               }}
             >
               <span className="layer-icon" aria-hidden="true">
-                {ICONS[l.key]}
+                <LayerIcon layer={l.key} />
               </span>
               <span>
                 {l.label}
@@ -69,7 +74,7 @@ export function LayerSwitch({
         title="Switch the map layer you're working on"
         onClick={() => setOpen(!open)}
       >
-        <span aria-hidden="true">{ICONS[layer]}</span> {current.label}
+        <LayerIcon layer={layer} /> {current.label}
       </button>
     </div>
   );

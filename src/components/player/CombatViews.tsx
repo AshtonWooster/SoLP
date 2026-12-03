@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import type { Page } from "../../../shared/character.ts";
 import { withheld } from "../../../shared/secrets.ts";
@@ -58,7 +59,7 @@ export function CycleCharacters({
         <>
           <div className="char-dropdown">
             <button type="button" className="char-dropdown-btn" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-              <Portrait token={who} size={32} /> <span>{who?.name ?? "Pick a character"}</span> <span className="muted">▾</span>
+              <Portrait token={who} size={32} /> <span>{who?.name ?? "Pick a character"}</span> <ChevronDown aria-hidden="true" />
             </button>
             {open && (
               <ul className="char-dropdown-list" role="listbox">

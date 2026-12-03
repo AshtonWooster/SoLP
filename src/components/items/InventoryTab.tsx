@@ -1,3 +1,4 @@
+import { ArrowDownToLine, ArrowUpToLine, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
@@ -68,7 +69,7 @@ function InventoryRow({
           {item.stacking && onCount && <Stepper label={`${item.name || "item"} count`} value={item.count} min={1} max={item.maxStack} onChange={onCount} />}
           {onEquip && (
             <button type="button" className="icon" title={equipped ? "Unequip" : "Equip in the Trinket Slot"} aria-label={equipped ? `Unequip ${item.name}` : `Equip ${item.name}`} onClick={onEquip}>
-              {equipped ? "⇣" : "⇡"}
+              {equipped ? <ArrowDownToLine aria-hidden="true" /> : <ArrowUpToLine aria-hidden="true" />}
             </button>
           )}
           {onUse && (
@@ -78,7 +79,7 @@ function InventoryRow({
           )}
           {onRemove && (
             <button type="button" className="icon" aria-label={`Remove ${item.name || "item"}`} onClick={onRemove}>
-              ✕
+              <X aria-hidden="true" />
             </button>
           )}
         </span>

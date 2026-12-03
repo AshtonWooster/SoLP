@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useState } from "react";
 import { DieEffectNames, useLibrary } from "./effects/library.tsx";
 import { proficiencyPages } from "../../shared/proficiencies.ts";
@@ -163,7 +164,7 @@ export function DeckTab({
                       +
                     </button>
                     <button type="button" className="icon" aria-label={`Take ${src.page.name || "page"} out of the deck`} onClick={() => setCopies(e.pageId, 0)}>
-                      ✕
+                      <X aria-hidden="true" />
                     </button>
                   </>
                 )

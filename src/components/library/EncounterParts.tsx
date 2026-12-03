@@ -1,6 +1,7 @@
 // Prepared encounters in the Campaign library (shared/encounters.ts): the editor on the library page
 // (who's in it, where they stand, starting Effects, reinforcements, loot), the read view, and the GM
 // screen's Place / Place and start combat.
+import { TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { doc, getDoc } from "firebase/firestore";
 import type { Character, ItemTemplate, NpcTemplate } from "../../../shared/character.ts";
@@ -164,7 +165,7 @@ export function EncounterEditor({ gameId, id, entry, entries, onChange }: { game
                   <NumberInput label="How many" value={g.count} min={1} max={MAX_GROUP_COUNT} onChange={(n) => { const count = Math.max(1, Math.min(MAX_GROUP_COUNT, Math.round(n))); setGroup(g.id, { count, positions: g.positions.slice(0, count) }); }} />
                 </label>
                 <button type="button" className="icon danger" aria-label="Remove group" onClick={() => update({ ...enc, groups: enc.groups.filter((x) => x.id !== g.id) })}>
-                  ✕
+                  <X aria-hidden="true" />
                 </button>
               </div>
               <div className="row wrap enc-group-more">
@@ -186,7 +187,7 @@ export function EncounterEditor({ gameId, id, entry, entries, onChange }: { game
                     {ef.name}
                     <NumberInput label={`${ef.name} stacks`} value={ef.count} min={1} max={99} onChange={(n) => setGroup(g.id, { effects: g.effects!.map((x) => (x.defId === ef.defId ? { ...x, count: Math.max(1, Math.min(99, Math.round(n))) } : x)) })} />
                     <button type="button" className="link" aria-label={`Remove ${ef.name}`} onClick={() => setGroup(g.id, { effects: g.effects!.filter((x) => x.defId !== ef.defId) })}>
-                      ✕
+                      <X aria-hidden="true" />
                     </button>
                   </span>
                 ))}
@@ -426,7 +427,7 @@ export function GmEncounterPlacer({
         {size.now} on {plan.map.name}
         {size.later ? `, ${size.later} more as reinforcements` : ""}. {plan.difficulty && <DifficultyBadge level={plan.difficulty} />}
       </p>
-      {plan.missing.length > 0 && <p className="small enc-warn">⚠ Left out (character deleted): {plan.missing.join(", ")}.</p>}
+      {plan.missing.length > 0 && <p className="small enc-warn"><TriangleAlert aria-hidden="true" /> Left out (character deleted): {plan.missing.join(", ")}.</p>}
       <div className="row wrap">
         <button type="button" className="big-button" disabled={!plan.action.spawns.length} onClick={() => place(false)}>
           Place

@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import type { Page } from "../../shared/character.ts";
@@ -81,7 +82,7 @@ export function TokenPopup({ token, gear, gm, onClose }: { token: Token; gear?: 
           </ConfirmButton>
         )}
         <button type="button" className="icon" aria-label="Close" onClick={onClose}>
-          ✕
+          <X aria-hidden="true" />
         </button>
       </header>
 
@@ -298,7 +299,7 @@ function EffectsEditor({ token, act }: { token: Token; act: (action: TableAction
               />
               {e.pending ? <span className="muted small">+{e.pending} next round</span> : null}
               <button type="button" className="icon" aria-label="Remove effect" onClick={() => save(effects.filter((_, j) => j !== i))}>
-                ✕
+                <X aria-hidden="true" />
               </button>
             </div>
             <p className="muted small">
@@ -316,7 +317,7 @@ function EffectsEditor({ token, act }: { token: Token; act: (action: TableAction
               />
               <NumberField value={e.count} onCommit={(n) => save(effects.map((x, j) => (j === i ? { ...x, count: n } : x)))} />
               <button type="button" className="icon" aria-label="Remove effect" onClick={() => save(effects.filter((_, j) => j !== i))}>
-                ✕
+                <X aria-hidden="true" />
               </button>
             </div>
             <input

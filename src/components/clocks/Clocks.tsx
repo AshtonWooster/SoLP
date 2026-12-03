@@ -1,5 +1,6 @@
 // Clocks and calendar on screen (shared/clocks.ts): the GM's Clocks menu on the GM screen, and the
 // strip of shown clocks, timers and the date on the board and phones.
+import { CloudSun, Moon, Sun, Sunrise, Sunset, Swords, Timer as TimerIcon, X, type LucideIcon } from "lucide-react";
 import { DifficultyBadge } from "../library/EncounterParts.tsx";
 import { useEffect, useState } from "react";
 import {
@@ -70,12 +71,18 @@ export function ClockFace({ clock, size = 56, onPick }: { clock: Pick<Clock, "se
   );
 }
 
+const TOD_ICONS: Record<string, LucideIcon> = { Night: Moon, Dawn: Sunrise, Morning: CloudSun, Afternoon: Sun, Evening: Sunset };
+function TimeOfDayIcon({ label }: { label: string }) {
+  const Icon = TOD_ICONS[label] ?? Sun;
+  return <Icon aria-hidden="true" />;
+}
+
 /** The calendar as a line: "🌤 14 March, Year 3 · 08:30". */
 export function CalendarLine({ calendar }: { calendar: Calendar }) {
   const tod = timeOfDay(calendar.minute);
   return (
     <span className="calendar-line">
-      <span aria-hidden>{tod.icon}</span> {formatDate(calendar)} · {formatTime(calendar.minute)} <span className="muted">({tod.label})</span>
+      <TimeOfDayIcon label={tod.label} /> {formatDate(calendar)} · {formatTime(calendar.minute)} <span className="muted">({tod.label})</span>
     </span>
   );
 }
@@ -95,7 +102,7 @@ export function TrackerStrip({ table, offset = 0, className = "" }: { table: Tab
     <section className={"tracker-strip " + className} aria-label="Clocks and calendar">
       {difficulty && (
         <span className="tracker-encounter">
-          <span aria-hidden>⚔</span> <DifficultyBadge level={difficulty} guide={false} />
+          <Swords aria-hidden="true" /> <DifficultyBadge level={difficulty} guide={false} />
         </span>
       )}
       {table.calendar && <CalendarLine calendar={table.calendar} />}
@@ -112,7 +119,7 @@ export function TrackerStrip({ table, offset = 0, className = "" }: { table: Tab
         const left = timerLeft(t, now);
         return (
           <span key={t.id} className={"tracker-timer" + (left === 0 ? " done" : timerRunning(t, now) ? " running" : "")} role="timer">
-            <span aria-hidden>⏱</span> <span className="tracker-name">{t.name}</span> <strong className="num">{left === 0 ? "Time's up" : formatDuration(left)}</strong>
+            <TimerIcon aria-hidden="true" /> <span className="tracker-name">{t.name}</span> <strong className="num">{left === 0 ? "Time's up" : formatDuration(left)}</strong>
           </span>
         );
       })}
@@ -217,8 +224,8 @@ function ClockRow({ clock, act }: { clock: Clock; act: Act }) {
             onChange={(e) => setName(e.target.value)}
             onBlur={() => name.trim() && name !== clock.name && act({ type: "saveClock", clock: { id: clock.id, name } })}
           />
-          <ConfirmButton className="icon danger" aria-label={`Delete ${clock.name}`} confirmLabel="✕?" onConfirm={() => act({ type: "removeClock", clockId: clock.id })}>
-            ✕
+          <ConfirmButton className="icon danger" aria-label={`Delete ${clock.name}`} confirmLabel={<X aria-hidden="true" />} onConfirm={() => act({ type: "removeClock", clockId: clock.id })}>
+            <X aria-hidden="true" />
           </ConfirmButton>
         </div>
         <div className="row wrap clock-controls">
@@ -278,8 +285,8 @@ function TimerRow({ timer, now, act }: { timer: Timer; now: number; act: Act }) 
         </button>
         <span className="grow" />
         <ShowToggle what="timer" shown={!!timer.shown} onChange={(shown) => act({ type: "saveTimer", timer: { id: timer.id, shown } })} />
-        <ConfirmButton className="icon danger" aria-label={`Delete ${timer.name}`} confirmLabel="✕?" onConfirm={() => act({ type: "removeTimer", timerId: timer.id })}>
-          ✕
+        <ConfirmButton className="icon danger" aria-label={`Delete ${timer.name}`} confirmLabel={<X aria-hidden="true" />} onConfirm={() => act({ type: "removeTimer", timerId: timer.id })}>
+          <X aria-hidden="true" />
         </ConfirmButton>
       </div>
     </li>

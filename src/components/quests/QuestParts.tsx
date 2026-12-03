@@ -1,3 +1,4 @@
+import { Eye, EyeOff, ScrollText, Square, SquareCheck, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { collection, doc, onSnapshot, query, where, writeBatch } from "firebase/firestore";
 import type { ItemTemplate } from "../../../shared/character.ts";
@@ -238,7 +239,7 @@ export function QuestEditor({
     <article className="lib-editor quest-editor">
       <header className="lib-editor-head">
         <span aria-hidden className="lib-kind-icon">
-          📜
+          <ScrollText aria-hidden="true" />
         </span>
         <input className="lib-name" aria-label="Quest title" value={quest.title} maxLength={QUEST_TITLE_MAX} onChange={(e) => change({ title: e.target.value }, false)} />
         <span className={"save-state" + (status === "Saved" ? " saved" : "")} role="status">
@@ -310,10 +311,10 @@ export function QuestEditor({
               <input type="checkbox" aria-label={`Done: ${o.text}`} checked={o.done} onChange={(e) => setObjective(o.id, { done: e.target.checked })} />
               <input className="grow" value={o.text} maxLength={OBJECTIVE_MAX} aria-label="Objective" onChange={(e) => setObjective(o.id, { text: e.target.value }, false)} />
               <button type="button" className="chip" title={o.hidden ? "Players can't see this objective" : "Players see this objective"} onClick={() => setObjective(o.id, { hidden: !o.hidden })}>
-                {o.hidden ? "🙈 Hidden" : "👁 Shown"}
+                {o.hidden ? <><EyeOff aria-hidden="true" /> Hidden</> : <><Eye aria-hidden="true" /> Shown</>}
               </button>
               <button type="button" className="icon" aria-label={`Remove ${o.text}`} onClick={() => change({ objectives: quest.objectives.filter((x) => x.id !== o.id) })}>
-                ✕
+                <X aria-hidden="true" />
               </button>
             </li>
           ))}
@@ -346,10 +347,10 @@ export function QuestEditor({
               <textarea value={c.text ?? ""} maxLength={CLUE_TEXT_MAX} rows={2} aria-label="Clue" onChange={(e) => setClue(c.id, { text: e.target.value }, false)} />
               <div className="row">
                 <button type="button" className={"chip" + (c.revealed ? " active" : "")} onClick={() => setClue(c.id, { revealed: !c.revealed })}>
-                  {c.revealed ? "👁 Revealed" : "🙈 Hidden"}
+                  {c.revealed ? <><Eye aria-hidden="true" /> Revealed</> : <><EyeOff aria-hidden="true" /> Hidden</>}
                 </button>
                 <button type="button" className="icon" aria-label="Remove clue" onClick={() => change({ clues: quest.clues.filter((x) => x.id !== c.id) })}>
-                  ✕
+                  <X aria-hidden="true" />
                 </button>
               </div>
             </li>
@@ -499,7 +500,7 @@ export function QuestView({ quest, entries, onOpenEntry }: { quest: PublicQuest;
         <ul className="plain quest-checklist">
           {quest.objectives.map((o) => (
             <li key={o.id} className={o.done ? "done" : ""}>
-              <span aria-hidden>{o.done ? "☑" : "☐"}</span> {o.text}
+              {o.done ? <SquareCheck aria-hidden="true" /> : <Square aria-hidden="true" />} {o.text}
             </li>
           ))}
         </ul>
