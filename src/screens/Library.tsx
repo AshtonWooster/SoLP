@@ -1,4 +1,4 @@
-import { BookOpen, Landmark, Library as LibraryIcon, ScrollText } from "lucide-react";
+import { ArrowLeft, BookOpen, Landmark, Library as LibraryIcon, ScrollText } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import type { Character } from "../../shared/character.ts";
@@ -73,7 +73,13 @@ function Header({ gameId, game, children }: { gameId: string; game: GameDoc; chi
   const { user } = useAuth();
   return (
     <header className="sheet-header lib-header">
-      {user && <LibrarySwitcher uid={user.id} gameId={gameId} gameName={game.name} />}
+      <div className="lib-header-nav">
+        <Link to={`/games/${gameId}`} className="lib-back">
+          <ArrowLeft aria-hidden="true" />
+          Back to {game.name || "the game"}
+        </Link>
+        {user && <LibrarySwitcher uid={user.id} gameId={gameId} gameName={game.name} />}
+      </div>
       <h1>Campaign library</h1>
       {children}
     </header>
