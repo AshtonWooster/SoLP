@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { isPlaceholder, LEGAL } from "../../shared/legal.ts";
 import { Footer } from "../components/Footer.tsx";
 import { TopBar } from "../components/TopBar.tsx";
-import { openConsent } from "../consent.ts";
 
 // These are templates written from what the app actually stores. They aren't legal advice:
 // fill in the details in shared/legal.ts and have someone qualified review them before launch.
@@ -89,8 +88,7 @@ export function Privacy() {
       <p>
         We use this information only to provide SoLP: to log you in, save and sync your games, connect devices during
         play, and keep the service secure. Where the GDPR or UK GDPR applies, our legal basis is performing our agreement
-        with you (the Terms of Service) and our legitimate interest in keeping the service secure. Loading theme fonts from
-        Google Fonts is based on your consent, which you can change at any time.
+        with you (the Terms of Service) and our legitimate interest in keeping the service secure.
       </p>
 
       <h2>Services we rely on</h2>
@@ -106,14 +104,6 @@ export function Privacy() {
         <li>
           <strong>Google STUN servers</strong> help devices on different networks find each other during play. They see your
           IP address. If a relay (TURN) server is configured for this site, connections that can't go direct pass through it.
-        </li>
-        <li>
-          <strong>Google Fonts</strong>, only if you allow it in the cookie banner: some themes load fonts from Google, which
-          sees your IP address. See{" "}
-          <a href="https://developers.google.com/fonts/faq/privacy" target="_blank" rel="noreferrer">
-            Google Fonts' privacy FAQ
-          </a>
-          .
         </li>
       </ul>
       <p>These providers may process data outside your country, including in the United States, under their own safeguards (such as Standard Contractual Clauses).</p>
@@ -285,8 +275,8 @@ export function Cookies() {
   return (
     <LegalPage title="Cookie Policy">
       <p>
-        SoLP doesn't use advertising or analytics cookies. It keeps a few things in your browser's storage so the site works,
-        and asks before loading fonts from Google.
+        SoLP doesn't use advertising or analytics cookies, and it serves its own fonts, so nothing optional is loaded from
+        other sites. It keeps a few things in your browser's storage so the site works.
       </p>
 
       <h2>Always on (needed for the site to work)</h2>
@@ -318,40 +308,11 @@ export function Cookies() {
             <td>Remembers whether the map editor snaps to the grid.</td>
             <td>Until you clear site data</td>
           </tr>
-          <tr>
-            <td>solp-consent</td>
-            <td>SoLP</td>
-            <td>Remembers your choice in the cookie banner.</td>
-            <td>Until you clear site data</td>
-          </tr>
         </tbody>
       </table>
 
-      <h2>Optional (only if you allow it)</h2>
-      <table className="legal-table">
-        <thead>
-          <tr>
-            <th>Service</th>
-            <th>What it's for</th>
-            <th>What it receives</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>Google Fonts</td>
-            <td>The Library, Reception, Facility, Limbus and Backstreets themes' fonts. Without it, themes use your device's fonts.</td>
-            <td>Your IP address and browser details, when the fonts load</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <h2>Changing your choice</h2>
-      <p>
-        <button type="button" className="link" onClick={openConsent}>
-          Open cookie preferences
-        </button>{" "}
-        (also in the footer of every page). You can also clear this site's data in your browser settings, which logs you out.
-      </p>
+      <h2>Clearing it</h2>
+      <p>You can clear this site's data in your browser settings at any time, which logs you out.</p>
       <p>
         For more about how we handle your information, see the <Link to="/privacy">Privacy Policy</Link>.
       </p>

@@ -1,6 +1,6 @@
 /*
- * Account themes (shared/account.ts). Classic is styles.css as it is; every other theme restyles every
- * page when <html data-theme> is set (src/theme.ts).
+ * Account themes (shared/account.ts). styles.css is the base every theme builds on; <html data-theme> is always
+ * set (index.html, then src/theme.ts), and each theme restyles every page from here.
  *
  * The first section is the shared skeleton: it reads --t-* tokens, so a theme is mostly a block of
  * tokens plus a few touches only it has. Rules are wrapped in :where() so they carry the same weight
@@ -9,7 +9,15 @@
  */
 
 /* ===================================== Shared skeleton ===================================== */
-:root[data-theme] { font-family: var(--f-body); }
+:root[data-theme] {
+  font-family: var(--f-body);
+  /* The shape tokens styles.css uses, from each theme's own values. */
+  --r-panel: var(--t-radius);
+  --r-ctl: var(--t-ctl-radius);
+  --r-sm: min(var(--t-ctl-radius), 4px);
+  --r-pill: var(--t-pill-radius, var(--t-ctl-radius));
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+}
 :where(:root[data-theme]) body { background: var(--t-page), var(--bg); }
 
 :where(:root[data-theme]) :is(h1, h2, h3, .brand, .brand-hero, .game-name, .tab, .overlay-head h2, .slot-vs) {
@@ -51,7 +59,7 @@
   letter-spacing: var(--t-btn-spacing, normal);
   text-transform: var(--t-btn-case, none);
 }
-:where(:root[data-theme]) button:where(:not(.token)):hover, :where(:root[data-theme]) .button-like:hover { border-color: var(--accent); color: var(--accent-hi); }
+:where(:root[data-theme]) button:where(:not(.token, .go)):hover, :where(:root[data-theme]) .button-like:hover { border-color: var(--accent); color: var(--accent-hi); }
 :where(:root[data-theme]) input, :where(:root[data-theme]) textarea, :where(:root[data-theme]) select { background: var(--t-input); }
 :where(:root[data-theme]) button.link { background: none; clip-path: none; font-family: inherit; letter-spacing: 0; font-weight: 400; text-transform: none; }
 :where(:root[data-theme]) .tab { background: none; clip-path: none; }
@@ -111,6 +119,7 @@
 
 /* =========================== Library Hall: Library of Ruina, between receptions =========================== */
 :root[data-theme="library"] {
+  --on-accent: #2a1a06;
   --bg: #100c09;
   --panel: #1b140e;
   --line: #4b3922;
@@ -167,6 +176,7 @@
 
 /* =========================== Reception: the Library of Ruina combat screen =========================== */
 :root[data-theme="reception"] {
+  --on-accent: #04202c;
   --bg: #07090c;
   --panel: #0e141b;
   --line: #26384a;
@@ -232,6 +242,7 @@
 /* ====================== Facility: Lobotomy Corporation's containment monitors ====================== */
 /* Phosphor green on black glass, amber warnings, surveillance brackets and scanlines. */
 :root[data-theme="facility"] {
+  --on-accent: #03140a;
   --bg: #050807;
   --panel: #0b1210;
   --line: #1f3a2c;
@@ -310,6 +321,7 @@
 /* =============================== Limbus: Limbus Company, elegant and grim =============================== */
 /* Black lacquer, blood crimson and bone. Italic Bodoni titles, one cut corner, thin gilt rules. */
 :root[data-theme="limbus"] {
+  --on-accent: #fbf3e6;
   --bg: #0a0708;
   --panel: #140d0f;
   --line: #3d1e24;
@@ -379,6 +391,7 @@
 /* ================================ Backstreets: the City after dark ================================ */
 /* Wet concrete, rust and hazard tape, stencilled signs; everything bolted down and worn. */
 :root[data-theme="backstreets"] {
+  --on-accent: #1a0d05;
   --bg: #121110;
   --panel: #1c1a18;
   --line: #3a3631;
@@ -450,6 +463,8 @@
 /* Paper-white panels and dark ink. Pages (and the little labels drawn over the map) stay dark islands,
  * so dice colours and Page art read the same as in every other theme. */
 :root[data-theme="daylight"] {
+  --on-accent: #ffffff;
+  --t-pill-radius: 999px;
   color-scheme: light;
   --bg: #f3efe7;
   --panel: #fffdf9;

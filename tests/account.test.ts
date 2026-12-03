@@ -3,31 +3,35 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cleanDisplayName, DEFAULT_THEME, displayNameError, isLightTheme, MAX_NAME, THEME_INFO, THEMES, themeOf } from "../shared/account.ts";
 
-test("accounts that never picked a theme keep the original Classic look", () => {
-  assert.equal(DEFAULT_THEME, "classic");
-  assert.equal(themeOf(undefined), "classic");
-  assert.equal(themeOf(null), "classic");
+test("Library Hall is the house style: accounts that never picked a theme open in it", () => {
+  assert.equal(DEFAULT_THEME, "library");
+  assert.equal(themeOf(undefined), "library");
+  assert.equal(themeOf(null), "library");
 });
 
-test("every Project Moon theme can be picked; anything else falls back to Classic", () => {
-  assert.deepEqual([...THEMES], ["classic", "library", "reception", "facility", "limbus", "backstreets", "daylight"]);
-  for (const t of ["library", "reception", "facility", "limbus", "backstreets", "daylight"]) assert.equal(themeOf(t), t);
-  assert.equal(themeOf("neon"), "classic");
-  assert.equal(themeOf(3), "classic");
+test("the retired Classic look opens as Library Hall, with nothing to migrate", () => {
+  assert.equal(themeOf("classic"), "library");
+  assert.equal((THEMES as readonly string[]).includes("classic"), false);
+});
+
+test("every Project Moon theme can be picked; anything else falls back to Library Hall", () => {
+  assert.deepEqual([...THEMES], ["library", "reception", "facility", "limbus", "backstreets", "daylight"]);
+  for (const t of THEMES) assert.equal(themeOf(t), t);
+  assert.equal(themeOf("neon"), "library");
+  assert.equal(themeOf(3), "library");
   for (const t of THEMES) assert.ok(THEME_INFO[t].name && THEME_INFO[t].description);
 });
 
-test("Daylight is the one light theme; the rest, Classic included, stay dark", () => {
+test("Daylight is the one light theme; the rest stay dark", () => {
   assert.equal(isLightTheme("daylight"), true);
   for (const t of THEMES) if (t !== "daylight") assert.equal(isLightTheme(t), false, t);
-  // Accounts that never picked a theme keep a dark background.
   assert.equal(isLightTheme(themeOf(undefined)), false);
 });
 
 test("the light theme can be picked and is stored under its own id", () => {
   assert.equal(themeOf("daylight"), "daylight");
   assert.equal(THEME_INFO.daylight.name, "Daylight");
-  assert.equal(themeOf("light"), "classic");
+  assert.equal(themeOf("light"), "library");
 });
 
 test("display names are trimmed, single-spaced and capped like signup", () => {
