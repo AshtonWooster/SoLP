@@ -1,9 +1,12 @@
 /*
- * The front page and a game's menu, drawn three ways (design/pm-menus/):
+ * The front page and a game's menu, drawn a different way for each theme (design/pm-menus/):
  *   Library Hall  → "Gilded Library": invitation envelopes with wax seals, a slow gilded ring, the tools as an open book.
  *   Reception     → "Terminal": a console clock and readout, games as rooms on a lit corridor, tools as labelled units.
  *   Limbus        → "Title Card": games as huge serif titles with a red slash, a preview card, a character title card.
- * Every other theme keeps the plain layout: the extra pieces below are hidden unless a theme shows them.
+ *   Facility      → "Monitor Wall": games as camera feeds behind static, the tools as a numbered terminal, an agent record.
+ *   Backstreets   → "Notice Wall": games as flyers taped to a wall, roll-up shutters, tools on a pegboard, a fixer license.
+ *   Daylight      → "Transit": games on a departures board, the tools as stops on a route line, your character as a ticket.
+ * The extra pieces below are hidden unless a theme shows them.
  * Everything is CSS on markup the pages already draw, so nothing here costs a read, and every animation
  * stops for Reduce motion (styles.css, "Motion").
  */
@@ -359,4 +362,351 @@
   :root[data-theme="limbus"] .big-button.banner.secondary { border-left: 0; border-top: 1px solid var(--line); }
   :root[data-theme="limbus"] .game-you { grid-template-columns: minmax(0, 1fr); }
   :root[data-theme="limbus"] .game-you-portrait { display: none; }
+}
+
+/* ========================================= Facility ========================================= */
+/* The front page is a wall of monitors: each game a camera feed behind rolling static that clears when you point at it. */
+:root[data-theme="facility"] .game-grid {
+  counter-reset: cam; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; padding: 14px;
+  background: #020403; border: 1px solid var(--line); box-shadow: inset 0 0 60px #000;
+}
+:root[data-theme="facility"] .game-grid > li { counter-increment: cam; }
+:root[data-theme="facility"] .game-tile {
+  height: auto; aspect-ratio: 16 / 10; min-height: 160px; border: 0; border-radius: 10px / 14px; padding: 14px;
+  background: linear-gradient(transparent 45%, #020403ee), radial-gradient(ellipse at 50% 70%, #1a3a28, #06120c 62%);
+  box-shadow: inset 0 0 40px #000, 0 0 0 4px #0b1510, 0 0 0 5px #1b3326;
+  transition: box-shadow 0.3s var(--ease-out);
+}
+:root[data-theme="facility"] .game-tile:hover, :root[data-theme="facility"] .game-tile:focus-visible {
+  background: linear-gradient(transparent 45%, #020403ee), radial-gradient(ellipse at 50% 70%, #1d4630, #06120c 62%);
+  box-shadow: inset 0 0 40px #000, 0 0 0 4px #0b1510, 0 0 0 5px var(--accent), 0 0 30px #59f08a33;
+}
+:root[data-theme="facility"] .game-tile:not(.new-game-tile)::after {
+  content: "CAM " counter(cam, decimal-leading-zero); position: absolute; top: 12px; left: 14px; z-index: 3; padding-left: 14px;
+  font-family: var(--f-num); font-size: 0.72rem; letter-spacing: 0.1em; color: var(--accent-hi);
+  background: radial-gradient(circle, var(--hp) 0 3.5px, transparent 4px) 0 50% / 8px 8px no-repeat;
+  animation: menu-rec 1.2s steps(1) infinite;
+}
+@keyframes menu-rec { 50% { background-size: 0 0; } }
+:root[data-theme="facility"] .game-tile > .role-badge { font-family: var(--f-num); font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase; background: none; padding: 0; color: var(--muted); }
+:root[data-theme="facility"] .game-tile > .role-badge.role-gm { color: var(--amber); }
+:root[data-theme="facility"] .game-tile .game-tile-mark {
+  top: 42%; left: 50%; translate: -50% -50%; font-size: 4.5rem; opacity: 0.35; text-shadow: 0 0 18px var(--accent); transition: opacity 0.4s;
+}
+:root[data-theme="facility"] .game-tile:hover .game-tile-mark, :root[data-theme="facility"] .game-tile:focus-visible .game-tile-mark { opacity: 0.8; }
+:root[data-theme="facility"] .game-tile:not(.new-game-tile) .game-tile-flap {
+  display: block; position: absolute; inset: -50%; z-index: 1; pointer-events: none; opacity: 0.16; transition: opacity 0.5s;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: menu-static 0.4s steps(3) infinite;
+}
+:root[data-theme="facility"] .game-tile:not(.new-game-tile) .game-tile-flap::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 25%; height: 12%; background: linear-gradient(transparent, #59f08a40, transparent);
+  animation: menu-roll 5s linear infinite;
+}
+@keyframes menu-static { 33% { transform: translate(-4%, 3%); } 66% { transform: translate(3%, -2%); } }
+@keyframes menu-roll { to { top: 75%; } }
+:root[data-theme="facility"] .game-tile:hover .game-tile-flap, :root[data-theme="facility"] .game-tile:focus-visible .game-tile-flap { opacity: 0.04; }
+:root[data-theme="facility"] .game-tile .game-name { font-size: 1.5rem; line-height: 1.05; }
+:root[data-theme="facility"] .game-tile-foot { font-family: var(--f-num); }
+:root[data-theme="facility"] .game-tile-foot .muted, :root[data-theme="facility"] .game-tile-foot .next-session { font-size: 0.74rem; }
+:root[data-theme="facility"] .game-tile-foot .next-session-when { color: var(--amber); }
+:root[data-theme="facility"] .new-game-tile { border: 1px dashed #1b3326; background: #06120c; }
+
+/* A game's menu: the main doors lit, and the tools as a numbered terminal. */
+:root[data-theme="facility"] .big-button.banner:not(.secondary) {
+  border-color: var(--accent); background: linear-gradient(90deg, #59f08a1c, #08100c); box-shadow: inset 0 0 24px #59f08a22;
+  color: var(--accent); text-shadow: 0 0 10px #59f08a66;
+}
+:root[data-theme="facility"] .screen-links.tools {
+  counter-reset: tool; position: relative; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 26px;
+  padding: 50px 18px 18px; border: 1px solid var(--line); background: #030805; box-shadow: inset 0 0 40px #000;
+}
+:root[data-theme="facility"] .screen-links.tools::before {
+  content: "TERMINAL · TOOLS                    > select a unit_"; position: absolute; left: 0; right: 0; top: 0; padding: 8px 14px; white-space: pre;
+  overflow: hidden; border-bottom: 1px solid var(--line); font-family: var(--f-num); font-size: 0.72rem; letter-spacing: 0.14em; color: var(--muted);
+}
+:root[data-theme="facility"] .screen-links.tools .big-button {
+  counter-increment: tool; grid-template-columns: 38px minmax(0, 1fr); padding: 8px 10px; border: 0; border-left: 2px solid transparent;
+  background: none; box-shadow: none; font-size: 1.25rem; color: var(--text);
+}
+:root[data-theme="facility"] .screen-links.tools .big-button svg.tool-icon { display: none; }
+:root[data-theme="facility"] .screen-links.tools .big-button::before {
+  content: "[" counter(tool) "]"; grid-row: 1 / 3; font-family: var(--f-num); font-size: 0.9rem; font-weight: 500; letter-spacing: 0; color: var(--amber); padding-top: 4px;
+}
+:root[data-theme="facility"] .screen-links.tools .big-button small { font-family: var(--f-num); font-size: 0.74rem; letter-spacing: 0; text-transform: none; color: var(--muted); }
+:root[data-theme="facility"] .screen-links.tools .big-button:hover, :root[data-theme="facility"] .screen-links.tools .big-button:focus-visible {
+  background: #59f08a12; border-left-color: var(--accent); color: var(--accent-hi); text-shadow: 0 0 8px #59f08a;
+}
+
+/* Your character as an agent record on the terminal. */
+:root[data-theme="facility"] .game-you {
+  display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 18px; align-items: center; padding: 16px 18px;
+  border: 1px solid var(--line); background: #030805; box-shadow: inset 0 0 40px #000; font-family: var(--f-num);
+}
+:root[data-theme="facility"] .game-you-portrait {
+  width: 96px; aspect-ratio: 4 / 5; display: grid; place-items: center; overflow: hidden; position: relative; border-radius: 6px;
+  background: radial-gradient(ellipse at 50% 80%, #1a3a28, #06120c 70%); border: 1px solid #1b3326;
+  font-family: var(--f-display); font-size: 2.6rem; color: var(--accent); text-shadow: 0 0 14px var(--accent);
+}
+:root[data-theme="facility"] .game-you-portrait img { width: 100%; height: 100%; object-fit: cover; filter: sepia(1) hue-rotate(80deg) saturate(1.6) brightness(0.9); }
+:root[data-theme="facility"] .game-you-portrait::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, #59f08a14 0 1px, transparent 1px 3px); }
+:root[data-theme="facility"] .game-you-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+:root[data-theme="facility"] .game-you-kicker { font-size: 0.74rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--amber); }
+:root[data-theme="facility"] .game-you-kicker::before { content: "> "; color: var(--muted); }
+:root[data-theme="facility"] .game-you-name {
+  font-family: var(--f-display); font-weight: 700; font-size: clamp(1.8rem, 4vw, 2.6rem); line-height: 1; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--accent); text-shadow: 0 0 12px #59f08a66; overflow-wrap: anywhere;
+}
+:root[data-theme="facility"] .game-you-stats { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 4px 0 0; font-size: 0.85rem; }
+:root[data-theme="facility"] .game-you-stats div { display: flex; gap: 8px; }
+:root[data-theme="facility"] .game-you-stats dt { color: var(--muted); text-transform: lowercase; }
+:root[data-theme="facility"] .game-you-stats dt::after { content: ":"; }
+:root[data-theme="facility"] .game-you-stats dd { margin: 0; color: var(--accent-hi); }
+
+@media (max-width: 700px) {
+  :root[data-theme="facility"] .screen-links.tools { grid-template-columns: minmax(0, 1fr); }
+  :root[data-theme="facility"] .screen-links.tools::before { content: "TERMINAL · TOOLS"; }
+  :root[data-theme="facility"] .game-tile { aspect-ratio: auto; min-height: 150px; }
+  :root[data-theme="facility"] .game-you { grid-template-columns: 72px minmax(0, 1fr); }
+  :root[data-theme="facility"] .game-you-portrait { width: 72px; }
+}
+
+/* ======================================== Backstreets ======================================== */
+/* A neon sign by the greeting, then each game a flyer taped to the wall, straightening when you reach for it. */
+:root[data-theme="backstreets"] .home-hero { position: relative; }
+:root[data-theme="backstreets"] .home-hero::after {
+  content: "Open late"; position: absolute; right: 0; top: 50%; translate: 0 -50%; rotate: -4deg; padding: 6px 18px;
+  font-family: var(--f-body); font-style: italic; font-weight: 800; font-size: 1.7rem; color: #ff6a7a;
+  border: 3px solid #ff6a7a; border-radius: 12px; pointer-events: none;
+  text-shadow: 0 0 6px #ff6a7a, 0 0 22px #ff2e4d; box-shadow: 0 0 12px #ff2e4d88, inset 0 0 12px #ff2e4d55;
+  animation: menu-neon 4.5s infinite;
+}
+@keyframes menu-neon { 0%, 7%, 10%, 12%, 62%, 66%, 100% { opacity: 1; } 8% { opacity: 0.35; } 11% { opacity: 0.5; } 64% { opacity: 0.6; } }
+:root[data-theme="backstreets"] .home-greet { font-size: clamp(2.4rem, 6vw, 4.6rem); line-height: 0.92; }
+:root[data-theme="backstreets"] .game-grid { gap: 34px 26px; padding-top: 12px; }
+:root[data-theme="backstreets"] .game-grid > li:nth-child(4n + 1) { --r: -2deg; --paper: #e9e0cc; }
+:root[data-theme="backstreets"] .game-grid > li:nth-child(4n + 2) { --r: 2.5deg; --paper: #f0c64a; }
+:root[data-theme="backstreets"] .game-grid > li:nth-child(4n + 3) { --r: -1deg; --paper: #d8d2c6; }
+:root[data-theme="backstreets"] .game-grid > li:nth-child(4n + 4) { --r: 1.5deg; --paper: #e3d6b8; }
+:root[data-theme="backstreets"] .game-tile:not(.new-game-tile) {
+  height: auto; min-height: 190px; overflow: visible; justify-content: flex-start; padding: 26px 20px 20px; border: 0; color: #1c1915;
+  rotate: var(--r, 0deg); box-shadow: 0 14px 24px -10px #000c;
+  background: radial-gradient(ellipse at 80% 10%, #00000014, transparent 50%), radial-gradient(ellipse at 10% 90%, #7a5a2a22, transparent 50%), var(--paper, #e9e0cc);
+  transition: rotate 0.35s cubic-bezier(0.3, 1.6, 0.5, 1), translate 0.35s var(--ease-out);
+}
+:root[data-theme="backstreets"] .game-tile:not(.new-game-tile):hover, :root[data-theme="backstreets"] .game-tile:not(.new-game-tile):focus-visible {
+  rotate: 0deg; translate: 0 -6px; box-shadow: 0 20px 30px -12px #000;
+  background: radial-gradient(ellipse at 80% 10%, #00000014, transparent 50%), var(--paper, #e9e0cc);
+}
+/* Two strips of tape hold it up. */
+:root[data-theme="backstreets"] .game-tile:not(.new-game-tile) .game-tile-flap {
+  display: block; position: absolute; left: 10px; right: 10px; top: -10px; height: 22px; z-index: 3; pointer-events: none;
+  background: linear-gradient(#d9d0b8cc, #d9d0b8cc) 4px 0 / 70px 100% no-repeat, linear-gradient(#d9d0b8cc, #d9d0b8cc) calc(100% - 4px) 0 / 70px 100% no-repeat;
+  filter: drop-shadow(0 1px 1px #0004);
+}
+:root[data-theme="backstreets"] .game-tile.has-image > .game-card-image { inset: auto 0 0; height: 45%; filter: grayscale(0.6) contrast(1.1); mix-blend-mode: multiply; }
+:root[data-theme="backstreets"] .game-tile.has-image::before { display: none; }
+:root[data-theme="backstreets"] .game-tile .game-tile-mark { display: none; }
+:root[data-theme="backstreets"] .game-tile .game-name { font-family: var(--f-display); font-weight: 900; font-size: 2.6rem; line-height: 0.88; text-transform: uppercase; white-space: normal; color: #1c1915; }
+:root[data-theme="backstreets"] .game-tile-foot { gap: 6px; }
+:root[data-theme="backstreets"] .game-tile:not(.new-game-tile) .muted { color: #3a3631; }
+:root[data-theme="backstreets"] .game-tile-foot .next-session-when { color: #b3261e; font-style: italic; font-weight: 800; font-size: 1rem; }
+:root[data-theme="backstreets"] .game-tile-foot .session-reminder { color: #1c1915; }
+/* The role is a rubber stamp. */
+:root[data-theme="backstreets"] .game-tile:not(.new-game-tile) > .role-badge {
+  top: 8px; right: -6px; rotate: 10deg; z-index: 4; padding: 1px 8px; border-radius: 0; background: none; border: 3px solid #b3261e; color: #b3261e;
+  font-family: var(--f-display); font-weight: 900; font-size: 1rem; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.85;
+}
+:root[data-theme="backstreets"] .new-game-tile { min-height: 190px; height: auto; border: 3px dashed #e8e2d655; background: none; }
+:root[data-theme="backstreets"] .new-game-tile .game-name { font-family: var(--f-display); font-weight: 900; font-size: 2.2rem; text-transform: uppercase; color: var(--accent); }
+/* The Library, Workshop and Help as street signs. */
+:root[data-theme="backstreets"] .home-door { --sign: #2a4a34; background: var(--sign); color: #f2efe4; border: 3px solid #f2efe4; border-radius: 6px; box-shadow: 0 0 0 3px var(--sign), 0 10px 20px -8px #000; }
+:root[data-theme="backstreets"] .home-door:nth-child(2) { --sign: #2b3f63; }
+:root[data-theme="backstreets"] .home-door:nth-child(3) { --sign: #6b2a1a; }
+:root[data-theme="backstreets"] .home-door:hover { border-color: #fff; box-shadow: 0 0 0 3px var(--sign), 0 14px 24px -8px #000; }
+:root[data-theme="backstreets"] .home-door-seal { border: 0; box-shadow: none; background: none; color: #f2efe4; }
+:root[data-theme="backstreets"] .home-door-title { font-family: var(--f-body); font-weight: 800; text-transform: none; letter-spacing: 0.01em; color: #fff; }
+:root[data-theme="backstreets"] .home-door .muted { color: #f2efe4cc; }
+:root[data-theme="backstreets"] .home-door-go { color: #fff; }
+:root[data-theme="backstreets"] .home-door.gilt-corners::after { display: none; }
+
+/* A game's menu: the main doors are roll-up shutters, the tools metal plates hung on a pegboard. */
+:root[data-theme="backstreets"] .big-button.banner { position: relative; overflow: hidden; min-height: 140px; border: 6px solid #2a2622; background: radial-gradient(ellipse at 50% 100%, #e86a2b55, transparent 70%), #0c0b0a; box-shadow: inset 0 10px 20px #000; }
+:root[data-theme="backstreets"] .big-button.banner[data-label]::after {
+  content: attr(data-label); position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; padding: 0 14px 14px; text-align: center;
+  font-family: var(--f-display); font-weight: 900; font-size: 2.1rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--hazard); text-shadow: 0 2px 0 #0008;
+  background:
+    repeating-linear-gradient(135deg, var(--hazard) 0 10px, #121110 10px 20px) bottom / 100% 14px no-repeat,
+    repeating-linear-gradient(180deg, #4a4540 0 10px, #36322e 10px 12px, #575049 12px 13px);
+  transition: translate 0.6s cubic-bezier(0.6, 0, 0.3, 1);
+}
+:root[data-theme="backstreets"] .big-button.banner.secondary[data-label]::after { color: var(--text); font-size: 1.8rem; }
+:root[data-theme="backstreets"] .big-button.banner:hover::after, :root[data-theme="backstreets"] .big-button.banner:focus-visible::after { translate: 0 -88%; }
+:root[data-theme="backstreets"] .screen-links.tools {
+  gap: 18px; padding: 24px; border: 6px solid #2a2622; box-shadow: inset 0 0 40px #0008;
+  background: radial-gradient(circle, #2a2016 0 3px, transparent 3.5px) 0 0 / 26px 26px, linear-gradient(#7a6040, #5f4a30);
+}
+:root[data-theme="backstreets"] .screen-links.tools .big-button {
+  position: relative; overflow: visible; border: 0; border-radius: 3px; padding: 14px 16px 12px; color: #1c1915; transform-origin: 50% -12px;
+  background:
+    radial-gradient(circle at 35% 35%, #eee, #555 70%, transparent 72%) 5px 5px / 7px 7px no-repeat,
+    radial-gradient(circle at 35% 35%, #eee, #555 70%, transparent 72%) calc(100% - 5px) 5px / 7px 7px no-repeat,
+    radial-gradient(circle at 35% 35%, #eee, #555 70%, transparent 72%) 5px calc(100% - 5px) / 7px 7px no-repeat,
+    radial-gradient(circle at 35% 35%, #eee, #555 70%, transparent 72%) calc(100% - 5px) calc(100% - 5px) / 7px 7px no-repeat,
+    linear-gradient(160deg, #c9ccc8, #8d918f);
+  box-shadow: 0 6px 10px -4px #000a, inset 0 1px 0 #fff8;
+  font-family: var(--f-display); font-weight: 900; font-size: 1.45rem; line-height: 1;
+}
+:root[data-theme="backstreets"] .screen-links.tools .big-button::before { content: ""; position: absolute; left: 50%; top: -14px; width: 2px; height: 14px; background: #222; }
+:root[data-theme="backstreets"] .screen-links.tools .big-button:first-child {
+  background:
+    radial-gradient(circle at 35% 35%, #eee, #555 70%, transparent 72%) 5px 5px / 7px 7px no-repeat,
+    radial-gradient(circle at 35% 35%, #eee, #555 70%, transparent 72%) calc(100% - 5px) 5px / 7px 7px no-repeat,
+    linear-gradient(160deg, #f2c230, #c99a1a);
+}
+:root[data-theme="backstreets"] .screen-links.tools .big-button svg.tool-icon { color: #3a2a1a; }
+:root[data-theme="backstreets"] .screen-links.tools .big-button small { font-family: var(--f-body); font-weight: 500; font-size: 0.8rem; text-transform: none; letter-spacing: 0; color: #3a3631; }
+:root[data-theme="backstreets"] .screen-links.tools .big-button:hover, :root[data-theme="backstreets"] .screen-links.tools .big-button:focus-visible { animation: menu-swing 0.8s ease-out; }
+@keyframes menu-swing { 20% { rotate: 4deg; } 45% { rotate: -3deg; } 70% { rotate: 1.5deg; } 100% { rotate: 0deg; } }
+
+/* Your character as a laminated fixer license, with a glint across it. */
+:root[data-theme="backstreets"] .game-you {
+  display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 18px; padding: 18px; max-width: 640px; position: relative; overflow: hidden;
+  border-radius: 12px; color: #1c1915; rotate: -1.2deg; background: linear-gradient(135deg, #e9e0cc, #cfc3a8); box-shadow: 0 18px 30px -14px #000, inset 0 0 0 1px #fff6;
+}
+:root[data-theme="backstreets"] .game-you::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(110deg, transparent 40%, #ffffff55 50%, transparent 60%);
+  translate: -100% 0; animation: menu-shimmer 6s ease-in-out infinite;
+}
+:root[data-theme="backstreets"] .game-you-portrait {
+  aspect-ratio: 3 / 4; display: grid; place-items: center; overflow: hidden; border: 3px solid #fff;
+  background: linear-gradient(#5a524a, #2a2622); color: #e9e0cc; font-family: var(--f-display); font-weight: 900; font-size: 3.2rem;
+}
+:root[data-theme="backstreets"] .game-you-portrait img { width: 100%; height: 100%; object-fit: cover; }
+:root[data-theme="backstreets"] .game-you-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+:root[data-theme="backstreets"] .game-you-kicker { font-family: var(--f-display); font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; font-size: 0.85rem; color: #8a2d12; }
+:root[data-theme="backstreets"] .game-you-name { font-family: var(--f-display); font-weight: 900; font-size: clamp(2.2rem, 5vw, 3.4rem); line-height: 0.9; text-transform: uppercase; overflow-wrap: anywhere; }
+:root[data-theme="backstreets"] .game-you-stats { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 6px 0 0; font-size: 0.9rem; }
+:root[data-theme="backstreets"] .game-you-stats div { display: contents; }
+:root[data-theme="backstreets"] .game-you-stats dt { font-weight: 700; text-transform: uppercase; font-size: 0.7rem; letter-spacing: 0.1em; color: #5a524a; align-self: center; }
+:root[data-theme="backstreets"] .game-you-stats dd { margin: 0; font-weight: 600; }
+
+@media (max-width: 700px) {
+  :root[data-theme="backstreets"] .home-hero::after { position: static; translate: none; margin-top: 10px; font-size: 1.3rem; }
+  :root[data-theme="backstreets"] .game-tile:not(.new-game-tile) > .role-badge { right: 4px; }
+  :root[data-theme="backstreets"] .big-button.banner { min-height: 110px; }
+  :root[data-theme="backstreets"] .big-button.banner[data-label]::after { font-size: 1.6rem; }
+  :root[data-theme="backstreets"] .game-you { grid-template-columns: 84px minmax(0, 1fr); rotate: none; }
+}
+
+/* ========================================= Daylight ========================================= */
+/* Your games on a departures board: each one a coloured line, in rows. */
+:root[data-theme="daylight"] .game-grid {
+  grid-template-columns: minmax(0, 1fr); gap: 0; overflow: hidden; border-radius: 14px;
+  background: var(--panel); box-shadow: 0 1px 2px #3a2a1014, 0 8px 28px #3a2a1012;
+}
+:root[data-theme="daylight"] .game-grid::before {
+  content: "Departures"; padding: 11px 22px; background: var(--text); color: var(--bg);
+  font-size: 0.75rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+}
+:root[data-theme="daylight"] .game-grid > li { --c: #a8690f; }
+:root[data-theme="daylight"] .game-grid > li:nth-child(4n + 2) { --c: #2e6cc4; }
+:root[data-theme="daylight"] .game-grid > li:nth-child(4n + 3) { --c: #3b8a3f; }
+:root[data-theme="daylight"] .game-grid > li:nth-child(4n + 4) { --c: #c0392b; }
+:root[data-theme="daylight"] .game-grid > li + li .game-tile { border-top: 1px solid var(--line); }
+:root[data-theme="daylight"] .game-tile {
+  height: auto; display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 4px 18px; padding: 16px 22px;
+  border: 0; border-radius: 0; background: none; box-shadow: none; transition: background 0.2s, box-shadow 0.25s;
+}
+:root[data-theme="daylight"] .game-tile:hover, :root[data-theme="daylight"] .game-tile:focus-visible { background: #fff7e8; box-shadow: inset 4px 0 0 var(--c); }
+:root[data-theme="daylight"] .game-tile .game-tile-mark, :root[data-theme="daylight"] .game-tile > .game-card-image {
+  position: static; grid-area: 1 / 1; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--c); color: #fff; opacity: 1; font-family: var(--f-body); font-weight: 800; font-size: 1.25rem; line-height: 1;
+  box-shadow: 0 0 0 3px var(--panel), 0 0 0 5px var(--c); animation: menu-flip 0.5s both;
+}
+:root[data-theme="daylight"] .game-grid > li:nth-child(2) :is(.game-tile-mark, .game-card-image) { animation-delay: 0.08s; }
+:root[data-theme="daylight"] .game-grid > li:nth-child(3) :is(.game-tile-mark, .game-card-image) { animation-delay: 0.16s; }
+@keyframes menu-flip { 0% { transform: rotateX(90deg); } 60% { transform: rotateX(-12deg); } 100% { transform: none; } }
+:root[data-theme="daylight"] .game-tile.has-image::before { display: none; }
+:root[data-theme="daylight"] .game-tile-foot { grid-area: 1 / 2; }
+:root[data-theme="daylight"] .game-tile > .role-badge { position: static; grid-area: 1 / 3; padding: 4px 12px; background: #26211c0f; color: var(--text); font-weight: 700; }
+:root[data-theme="daylight"] .game-tile > .role-badge.role-gm { background: #a8690f1f; color: var(--accent-hi); }
+:root[data-theme="daylight"] .game-tile .game-name { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.01em; }
+:root[data-theme="daylight"] .game-tile-foot .next-session-when strong { font-variant-numeric: tabular-nums; }
+:root[data-theme="daylight"] .new-game-tile { grid-template-columns: 52px minmax(0, 1fr); justify-items: start; text-align: left; row-gap: 0; }
+:root[data-theme="daylight"] .new-game-tile .new-game-seal { grid-area: 1 / 1 / 3 / 2; rotate: none; width: 46px; height: 46px; margin: 0; border-radius: 50%; border: 2px dashed var(--accent); }
+:root[data-theme="daylight"] .new-game-tile .new-game-seal > svg { rotate: none; }
+:root[data-theme="daylight"] .new-game-tile .game-name { grid-column: 2; color: var(--text); }
+:root[data-theme="daylight"] .new-game-tile .muted { grid-column: 2; }
+:root[data-theme="daylight"] .home-door { border: 0; border-radius: 12px; }
+:root[data-theme="daylight"] .home-door-seal { border: 0; box-shadow: none; background: #a8690f14; }
+:root[data-theme="daylight"] .home-door.gilt-corners::after { display: none; }
+
+/* A game's menu: the main door dark, and the tools as stops on a route line, coloured by kind, with a train riding it. */
+:root[data-theme="daylight"] .big-button.banner:not(.secondary) { background: var(--text); color: #fff; border-color: var(--text); }
+:root[data-theme="daylight"] .big-button.banner:not(.secondary) small { color: #d6cdbf; }
+:root[data-theme="daylight"] .big-button.banner:not(.secondary) .banner-icon { color: #f0b54a; }
+:root[data-theme="daylight"] .big-button.banner { border-radius: 14px; transition: translate 0.2s var(--ease-out); }
+:root[data-theme="daylight"] .big-button.banner:hover { translate: 0 -2px; }
+:root[data-theme="daylight"] .screen-links.tools {
+  position: relative; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 24px 0; padding: 24px 24px 20px;
+  border-radius: 14px; background: var(--panel); box-shadow: 0 1px 2px #3a2a1014, 0 8px 28px #3a2a1012;
+}
+:root[data-theme="daylight"] .screen-links.tools::after {
+  content: ""; position: absolute; top: 33px; left: 24px; width: 16px; height: 16px; border-radius: 50%; background: #fff; z-index: 2;
+  box-shadow: 0 0 0 3px var(--text); animation: menu-train 12s ease-in-out infinite;
+}
+@keyframes menu-train { 0% { left: 24px; } 45%, 55% { left: calc(100% - 40px); } 100% { left: 24px; } }
+:root[data-theme="daylight"] .screen-links.tools .big-button { --c: #a8690f; }
+:root[data-theme="daylight"] .screen-links.tools .big-button[data-kind="collection"] { --c: #2e6cc4; }
+:root[data-theme="daylight"] .screen-links.tools .big-button[data-kind="system"] { --c: #3b8a3f; }
+:root[data-theme="daylight"] .screen-links.tools .big-button {
+  position: relative; display: flex; flex-direction: column; gap: 4px; padding: 44px 14px 0 0; border: 0; border-radius: 0;
+  background: linear-gradient(var(--c), var(--c)) 0 13px / 100% 8px no-repeat; box-shadow: none; font-size: 1.05rem; color: var(--text);
+}
+:root[data-theme="daylight"] .screen-links.tools .big-button svg.tool-icon { display: none; }
+:root[data-theme="daylight"] .screen-links.tools .big-button::before {
+  content: ""; position: absolute; left: 0; top: 4px; width: 26px; height: 26px; box-sizing: border-box; border-radius: 50%;
+  background: #fff; border: 5px solid var(--c); z-index: 1; transition: transform 0.2s var(--ease-out), border-width 0.2s;
+}
+:root[data-theme="daylight"] .screen-links.tools .big-button small { font-family: var(--f-body); font-weight: 400; font-size: 0.85rem; line-height: 1.35; color: var(--muted); }
+:root[data-theme="daylight"] .screen-links.tools .big-button:hover, :root[data-theme="daylight"] .screen-links.tools .big-button:focus-visible {
+  background: linear-gradient(var(--c), var(--c)) 0 13px / 100% 8px no-repeat; color: var(--accent-hi);
+}
+:root[data-theme="daylight"] .screen-links.tools .big-button:hover::before { transform: scale(1.12); border-width: 8px; }
+
+/* Your character as a ticket, with a stub to tear off. */
+:root[data-theme="daylight"] .game-you {
+  display: grid; grid-template-columns: minmax(0, 1fr) 140px; position: relative; overflow: hidden; border-radius: 16px;
+  background: var(--panel); box-shadow: 0 1px 2px #3a2a1014, 0 8px 28px #3a2a1012;
+}
+:root[data-theme="daylight"] .game-you::before, :root[data-theme="daylight"] .game-you::after {
+  content: ""; position: absolute; right: 129px; width: 22px; height: 22px; border-radius: 50%; background: var(--bg);
+}
+:root[data-theme="daylight"] .game-you::before { top: -11px; }
+:root[data-theme="daylight"] .game-you::after { bottom: -11px; }
+:root[data-theme="daylight"] .game-you-text { grid-area: 1 / 1; display: flex; flex-direction: column; gap: 6px; padding: 22px 24px; border-right: 2px dashed var(--line); min-width: 0; }
+:root[data-theme="daylight"] .game-you-kicker { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+:root[data-theme="daylight"] .game-you-name { font-size: clamp(2rem, 4.6vw, 3rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1; overflow-wrap: anywhere; }
+:root[data-theme="daylight"] .game-you-stats { display: flex; flex-wrap: wrap; gap: 8px 26px; margin: 8px 0 0; }
+:root[data-theme="daylight"] .game-you-stats dt { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; }
+:root[data-theme="daylight"] .game-you-stats dd { margin: 0; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+:root[data-theme="daylight"] .game-you-portrait {
+  grid-area: 1 / 2; align-self: center; justify-self: center; width: 76px; height: 76px; border-radius: 50%; overflow: hidden; display: grid; place-items: center;
+  background: var(--accent); color: #fff; font-weight: 800; font-size: 2rem; box-shadow: 0 0 0 3px var(--panel), 0 0 0 5px var(--accent);
+}
+:root[data-theme="daylight"] .game-you-portrait img { width: 100%; height: 100%; object-fit: cover; }
+
+@media (max-width: 700px) {
+  :root[data-theme="daylight"] .game-tile { grid-template-columns: 44px minmax(0, 1fr); padding: 14px 16px; }
+  :root[data-theme="daylight"] .game-tile > .role-badge { grid-area: 2 / 2; justify-self: start; }
+  :root[data-theme="daylight"] .game-tile .game-tile-mark, :root[data-theme="daylight"] .game-tile > .game-card-image { width: 40px; height: 40px; font-size: 1.05rem; }
+  :root[data-theme="daylight"] .screen-links.tools { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 20px 18px; }
+  :root[data-theme="daylight"] .screen-links.tools::after { display: none; }
+  :root[data-theme="daylight"] .screen-links.tools .big-button { padding: 2px 0 18px 42px; background: linear-gradient(var(--c), var(--c)) 9px 0 / 8px 100% no-repeat; }
+  :root[data-theme="daylight"] .screen-links.tools .big-button:hover { background: linear-gradient(var(--c), var(--c)) 9px 0 / 8px 100% no-repeat; }
+  :root[data-theme="daylight"] .screen-links.tools .big-button::before { top: 0; }
+  :root[data-theme="daylight"] .game-you { grid-template-columns: minmax(0, 1fr) 96px; }
+  :root[data-theme="daylight"] .game-you::before, :root[data-theme="daylight"] .game-you::after { right: 85px; }
+  :root[data-theme="daylight"] .game-you-portrait { width: 56px; height: 56px; font-size: 1.5rem; }
 }

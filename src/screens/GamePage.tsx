@@ -61,14 +61,14 @@ export function GamePage() {
           {isGm ? (
             <>
               <div className="screen-banners">
-                <Link className="big-button banner" data-tour="run-game" to={`/games/${id}/gm`} onClick={() => markSetupVisited(id, "run")}>
+                <Link className="big-button banner" data-tour="run-game" data-label="Run the game" to={`/games/${id}/gm`} onClick={() => markSetupVisited(id, "run")}>
                   <Swords className="banner-icon" aria-hidden="true" />
                   <span>
                     Run the game
                     <small>GM controls, for your laptop. Keep it open during play: it hosts the table.</small>
                   </span>
                 </Link>
-                <Link className="big-button banner secondary" data-tour="board" to={`/games/${id}/board`}>
+                <Link className="big-button banner secondary" data-tour="board" data-label="Open the board" to={`/games/${id}/board`}>
                   <MonitorPlay className="banner-icon" aria-hidden="true" />
                   <span>
                     Open the board
@@ -131,14 +131,14 @@ export function GamePage() {
           ) : (
             <>
             <div className="screen-banners">
-              <Link className="big-button banner" data-tour="table-view" to={`/games/${id}/play`}>
+              <Link className="big-button banner" data-tour="table-view" data-label="Open my table view" to={`/games/${id}/play`}>
                 <Smartphone className="banner-icon" aria-hidden="true" />
                 <span>
                   Open my table view
                   <small>Your character, hand and party, on your phone</small>
                 </span>
               </Link>
-              <Link className="big-button banner secondary" data-tour="board" to={`/games/${id}/board`}>
+              <Link className="big-button banner secondary" data-tour="board" data-label="Open the board" to={`/games/${id}/board`}>
                 <MonitorPlay className="banner-icon" aria-hidden="true" />
                 <span>
                   Open the board
@@ -217,7 +217,7 @@ export function GamePage() {
 
 /**
  * Your character, large, above a player's menu: a portrait in a gilt oval (Library Hall), an agent file
- * (Reception) or a title card (Limbus). Other themes hide it (themes-menus.css). Only data the page already has.
+ * (Reception), a title card (Limbus), an agent record (Facility), a fixer license (Backstreets) or a ticket (Daylight). Only data the page already has.
  */
 function YouCard({ c, status }: { c: Character; status: string }) {
   const name = c.name || "Unnamed";

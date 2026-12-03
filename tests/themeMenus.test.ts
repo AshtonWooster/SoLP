@@ -15,17 +15,21 @@ test("the menu styles load after the themes they build on", () => {
   assert.ok(themes > 0 && menus > themes);
 });
 
-test("the extra menu pieces are hidden unless Library Hall, Reception or Limbus draws them", () => {
+test("the extra menu pieces are hidden unless a theme draws them", () => {
   const hidden = css.match(/^([^{\n]+)\{ display: none; \}/m);
   assert.ok(hidden, "one rule hides them all");
   for (const piece of EXTRAS) assert.ok(hidden![1].includes(piece), `${piece} is hidden by default`);
-  // Any rule that shows a piece again belongs to one of the three themes.
+  // Any rule that shows a piece again belongs to one theme.
   for (const rule of css.matchAll(/^([^{}\n]+)\{[^}]*display: (?:block|flex|grid)/gm)) {
     const sel = rule[1];
     if (!EXTRAS.some((p) => sel.includes(p))) continue;
-    assert.match(sel, /data-theme="(library|reception|limbus)"/, `${sel.trim()} is scoped to a theme`);
+    assert.match(sel, /data-theme="(library|reception|limbus|facility|backstreets|daylight)"/, `${sel.trim()} is scoped to a theme`);
   }
-  for (const theme of ["facility", "backstreets", "daylight"]) assert.ok(!css.includes(`data-theme="${theme}"`), `${theme} keeps its layout`);
+  // Every theme draws its own front page and menu.
+  for (const theme of ["library", "reception", "limbus", "facility", "backstreets", "daylight"]) {
+    assert.ok(css.includes(`:root[data-theme="${theme}"] .game-tile`), `${theme} styles the game tiles`);
+    assert.ok(css.includes(`:root[data-theme="${theme}"] .game-you {`), `${theme} styles your character`);
+  }
 });
 
 test("every menu animation has keyframes, so Reduce motion's rule can stop it", () => {
@@ -40,6 +44,8 @@ test("the pages draw the pieces the themes style, from data they already load", 
   for (const cls of ["home-ring", "home-stats", "game-tile-flap", "home-preview"]) assert.ok(home.includes(`"${cls}"`), cls);
   const game = read("../src/screens/GamePage.tsx");
   assert.ok(game.includes('className="game-you"'));
+  // Backstreets' shutters print each main door's name, so every banner carries one.
+  assert.equal((game.match(/className="big-button banner[^"]*"[^>]*data-label="[^"]+"/g) ?? []).length, (game.match(/className="big-button banner/g) ?? []).length, "every banner has a label");
   assert.equal((game.match(/data-kind="(prep|collection|system)"/g) ?? []).length, (game.match(/className="big-button secondary"/g) ?? []).length, "every tool has a kind");
   assert.match(read("../src/components/TopBar.tsx"), /theme === "reception" && <ConsoleClock \/>/);
 });
