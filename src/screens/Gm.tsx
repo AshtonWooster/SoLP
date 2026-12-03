@@ -1,6 +1,8 @@
 import { ArrowDown, ArrowUp, CalendarDays, Clapperboard, CloudFog, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, ScrollText, Swords, Tent, Users, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTakeoverCheck } from "../net/takeover.ts";
+import { CopyButton } from "../components/CopyButton.tsx";
+import { inviteLink } from "../../shared/invites.ts";
 import { useDialogFocus } from "../components/useDialogFocus.ts";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { RoundCard } from "../motion/RoundCard.tsx";
@@ -510,7 +512,12 @@ export function Gm() {
           )}
         </div>
         <ul className="gm-players plain" aria-label="Players">
-          {players.length === 0 && <li className="muted">No players yet.</li>}
+          {players.length === 0 && (
+            <li className="muted row">
+              No players yet.
+              {meta.data?.inviteCode && <CopyButton text={inviteLink(location.origin, meta.data.inviteCode)} label="Copy invite link" />}
+            </li>
+          )}
           {players.map((p) => (
             <li key={p.uid} className="gm-player">
               <span className="game-player-name">

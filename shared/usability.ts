@@ -56,3 +56,34 @@ export function phoneLog(log: string[] | undefined, max = 60): { text: string; d
     .map((line) => ({ text: line.trim(), detail: line.startsWith(" ") }))
     .filter((l) => l.text);
 }
+
+/** A step on the GM's "Get your first session ready" card (usability 6A). */
+export interface SetupStep {
+  key: SetupKey;
+  label: string;
+  hint: string;
+  done: boolean;
+}
+export type SetupKey = "invite" | "characters" | "map" | "enemies" | "session" | "run";
+
+/**
+ * The first-session steps and which are done. Steps the game itself shows (players, their
+ * characters, a planned session) tick themselves; the others tick once the GM has opened them,
+ * which this device remembers (`visited`), so the card never costs a database read.
+ */
+export function setupSteps(game: { players: number; withCharacters: number; sessionPlanned: boolean }, visited: SetupKey[]): SetupStep[] {
+  const seen = (k: SetupKey) => visited.includes(k);
+  return [
+    { key: "invite", label: "Invite your players", hint: "Send them the invite link. It walks them through making an account.", done: game.players > 0 },
+    {
+      key: "characters",
+      label: "Players make their characters",
+      hint: "Each player opens Create my character on this page.",
+      done: game.players > 0 && game.withCharacters >= game.players,
+    },
+    { key: "map", label: "Build a map", hint: "Background, tokens, pins and notes, in the Map editor.", done: seen("map") },
+    { key: "enemies", label: "Make some enemies", hint: "In the Character editor, then place them from the GM screen's Characters menu.", done: seen("enemies") },
+    { key: "session", label: "Plan the first session", hint: "Pick a time, or a few for players to choose from.", done: game.sessionPlanned || seen("session") },
+    { key: "run", label: "Run the game, and open the board on the big screen", hint: "Keep the GM screen open during play: it hosts the table.", done: seen("run") },
+  ];
+}

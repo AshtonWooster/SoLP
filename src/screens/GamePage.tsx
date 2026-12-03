@@ -8,6 +8,7 @@ import { type GameDoc, type GmMeta, playersCanCreateEffects, playersCanCreateIte
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { inviteLink } from "../../shared/invites.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
+import { markSetupVisited, SetupCard } from "../components/SetupCard.tsx";
 import { PlayerPreview } from "../components/PlayerPreview.tsx";
 import { TopBar } from "../components/TopBar.tsx";
 import { SessionsPanel } from "../components/sessions/Sessions.tsx";
@@ -54,7 +55,7 @@ export function GamePage() {
           {isGm ? (
             <>
               <div className="screen-banners">
-                <Link className="big-button banner" to={`/games/${id}/gm`}>
+                <Link className="big-button banner" to={`/games/${id}/gm`} onClick={() => markSetupVisited(id, "run")}>
                   <Swords className="banner-icon" aria-hidden="true" />
                   <span>
                     Run the game
@@ -69,8 +70,15 @@ export function GamePage() {
                   </span>
                 </Link>
               </div>
+              <SetupCard
+                gameId={id}
+                players={players.length}
+                withCharacters={players.filter((p) => characters?.[p.uid]).length}
+                sessionPlanned={!!game.data.nextSession}
+                inviteUrl={meta.data?.inviteCode ? inviteLink(location.origin, meta.data.inviteCode) : ""}
+              />
               <div className="screen-links tools">
-                <Link className="big-button secondary" to={`/games/${id}/gm?tab=maps`}>
+                <Link className="big-button secondary" to={`/games/${id}/gm?tab=maps`} onClick={() => markSetupVisited(id, "map")}>
                   <MapIcon className="tool-icon" aria-hidden="true" />
                   Map editor
                   <small>Build maps in layers: background, images, tokens, pins and notes. Hide anything from players.</small>
@@ -80,7 +88,7 @@ export function GamePage() {
                   Campaign library
                   <small>Lore, handouts and notes in folders, plus every map, character, item and effect you've made, in one place</small>
                 </Link>
-                <Link className="big-button secondary" to={`/games/${id}/npcs`}>
+                <Link className="big-button secondary" to={`/games/${id}/npcs`} onClick={() => markSetupVisited(id, "enemies")}>
                   <Users className="tool-icon" aria-hidden="true" />
                   Character editor
                   <small>Build enemies, allies and other characters to place on the map</small>

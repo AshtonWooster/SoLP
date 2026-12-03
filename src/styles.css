@@ -2742,3 +2742,16 @@ svg.tool-icon { grid-row: 1 / span 2; width: 1.35rem; height: 1.35rem; margin-to
   .gm-toolbar .toolbar-dropdown { left: calc(100% + 8px); }
 }
 .overlay-box:focus, .toolbar-dropdown:focus { outline: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The GM's first-session checklist on the game page (usability 6A). */
+.setup-card { display: grid; gap: 10px; margin: 18px 0; }
+.setup-card header { gap: 10px; }
+.setup-card header h2 { margin: 0; flex: 1; font-size: var(--fs-l, 1.15rem); }
+.setup-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.setup-steps li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.setup-num { display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 50%; font-size: var(--fs-s); }
+.setup-num svg { width: 15px; height: 15px; }
+.setup-steps li.done .setup-num { border-color: var(--accent); color: var(--accent); background: var(--accent-soft, transparent); }
+.setup-steps li.done .setup-text > :first-child { opacity: 0.65; text-decoration: line-through; text-decoration-thickness: 1px; }
+.setup-text { display: grid; gap: 1px; }
+.setup-text small { font-size: var(--fs-xs, 0.8rem); }
