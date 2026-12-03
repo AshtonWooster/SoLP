@@ -1,12 +1,14 @@
 // Account settings: each person's display name and the look of the app on their devices.
 
-/** "classic" is the original look, so accounts that never pick a theme see no change. */
-export const THEMES = ["classic", "library", "reception", "facility", "limbus", "backstreets", "daylight"] as const;
+/**
+ * Every theme is Project Moon styled. Library Hall is the house style: accounts that never picked a theme, and
+ * accounts saved on the retired "classic" look, open in it.
+ */
+export const THEMES = ["library", "reception", "facility", "limbus", "backstreets", "daylight"] as const;
 export type ThemeId = (typeof THEMES)[number];
-export const DEFAULT_THEME: ThemeId = "classic";
+export const DEFAULT_THEME: ThemeId = "library";
 
 export const THEME_INFO: Record<ThemeId, { name: string; description: string }> = {
-  classic: { name: "Classic", description: "The original SoLP look." },
   library: { name: "Library Hall", description: "Warm umber and gold leaf, small caps, leather-dark Pages." },
   reception: { name: "Reception", description: "Steel black with cut corners and Pages that glow by rarity." },
   facility: { name: "Facility", description: "Containment monitors: phosphor green, amber warnings, scanlines." },
@@ -26,7 +28,7 @@ export function isLightTheme(theme: ThemeId): boolean {
   return LIGHT_THEMES.includes(theme);
 }
 
-/** Any stored value, made safe: unknown or missing themes fall back to Classic. */
+/** Any stored value, made safe: unknown, missing or retired themes ("classic") fall back to Library Hall. */
 export function themeOf(value: unknown): ThemeId {
   return THEMES.includes(value as ThemeId) ? (value as ThemeId) : DEFAULT_THEME;
 }

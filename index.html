@@ -4,7 +4,20 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="theme-color" content="#14110f" />
+    <meta name="theme-color" content="#100c09" />
+    <!-- Paint the saved theme's background before the app loads, so a dark theme never flashes white. -->
+    <script>
+      (function () {
+        var bg = { library: "#100c09", reception: "#07090c", facility: "#050807", limbus: "#0a0708", backstreets: "#121110", daylight: "#f3efe7" };
+        var t = "library";
+        try { t = localStorage.getItem("solp-theme") || t; } catch (e) {}
+        if (!bg[t]) t = "library";
+        var root = document.documentElement;
+        root.dataset.theme = t;
+        root.dataset.tone = t === "daylight" ? "light" : "dark";
+        root.style.background = bg[t];
+      })();
+    </script>
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />

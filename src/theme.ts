@@ -1,18 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { DEFAULT_THEME, isLightTheme, themeOf, type ThemeId } from "../shared/account.ts";
-import { fontsAllowed } from "../shared/consent.ts";
-import { onConsentChange, readConsent } from "./consent.ts";
 
 const KEY = "solp-theme";
-const FONTS: Partial<Record<ThemeId, string>> = {
-  library: "family=Alegreya+Sans:wght@400;500;700&family=Cormorant+SC:wght@500;600;700",
-  reception: "family=Barlow:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&family=Saira+Condensed:wght@500;600;700;800",
-  facility: "family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Rajdhani:wght@500;600;700",
-  limbus: "family=Bodoni+Moda:ital,wght@0,500;0,700;1,500;1,700&family=Libre+Franklin:wght@400;500;600",
-  backstreets: "family=Archivo:wght@400;500;600;700&family=Big+Shoulders+Stencil+Display:wght@600;700;800",
-};
 const THEME_COLOR: Record<ThemeId, string> = {
-  classic: "#14110f",
   library: "#100c09",
   reception: "#07090c",
   facility: "#050807",
@@ -51,20 +41,12 @@ export function savedTheme(): ThemeId {
 /** Switches the whole app's look: styles key off <html data-theme> (src/themes.css). */
 export function applyTheme(theme: ThemeId) {
   const root = document.documentElement;
-  if (theme === DEFAULT_THEME) delete root.dataset.theme;
-  else root.dataset.theme = theme;
+  root.dataset.theme = theme;
+  // index.html paints this before the app loads; keep it in step so a theme change repaints the edges too.
+  root.style.background = THEME_COLOR[theme];
   const tone = isLightTheme(theme) ? "light" : "dark";
   root.dataset.tone = tone;
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLOR[theme]);
-  // Google Fonts sees the visitor's IP address, so themed fonts wait for a yes in the cookie banner.
-  const fonts = fontsAllowed(readConsent()) ? FONTS[theme] : undefined;
-  if (fonts && !document.getElementById(`fonts-${theme}`)) {
-    const link = document.createElement("link");
-    link.id = `fonts-${theme}`;
-    link.rel = "stylesheet";
-    link.href = `https://fonts.googleapis.com/css2?${fonts}&display=swap`;
-    document.head.appendChild(link);
-  }
   try {
     localStorage.setItem(KEY, theme);
   } catch {
@@ -72,9 +54,3 @@ export function applyTheme(theme: ThemeId) {
   }
   window.dispatchEvent(new CustomEvent(THEME_CHANGE_EVENT, { detail: { theme, light: tone === "light" } }));
 }
-
-// A change in the cookie banner applies straight away: load the theme's fonts, or drop them.
-onConsentChange((c) => {
-  if (c.fonts) applyTheme(savedTheme());
-  else document.querySelectorAll('link[id^="fonts-"]').forEach((l) => l.remove());
-});

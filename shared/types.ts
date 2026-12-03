@@ -44,7 +44,7 @@ export interface User {
 export interface UserDoc {
   displayName: string;
   email: string;
-  /** The look of the app on this person's devices (shared/account.ts). Missing means Classic. */
+  /** The look of the app on this person's devices (shared/account.ts). Missing (or the retired "classic") means Library Hall. */
   theme?: ThemeId;
 }
 

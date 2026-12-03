@@ -11,7 +11,7 @@ import { applyTheme, savedTheme } from "./theme.ts";
 import { Home } from "./screens/Home.tsx";
 import { Login, Signup } from "./screens/Auth.tsx";
 import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
-import { CookieBanner } from "./components/CookieBanner.tsx";
+import "./fonts.css";
 import "./styles.css";
 import "./themes.css";
 
@@ -128,7 +128,6 @@ function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
-        <CookieBanner />
       </BrowserRouter>
     </AuthContext.Provider>
   );
