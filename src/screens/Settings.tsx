@@ -515,8 +515,9 @@ export function Settings() {
 
   const kick = async (uid: string, name: string) => {
     try {
-      await removePlayerFn({ gameId: id, uid });
-      setMessage({ at: "players", text: `${name} was removed from the game, with their character, items, effects and images.` });
+      const { data } = await removePlayerFn({ gameId: id, uid });
+      const code = data.inviteCode ? ` The invite code is now ${data.inviteCode}, so the old one can't bring them back.` : "";
+      setMessage({ at: "players", text: `${name} was removed from the game, with their character, items, effects and images.${code}` });
     } catch (err) {
       setMessage({ at: "players", text: friendlyError(err) });
     }
@@ -617,7 +618,7 @@ export function Settings() {
                   </ul>
                 )}
                 <p className="muted small">
-                  <strong>Make GM</strong> hands the game to that player; you stay in it as a player. Kicking removes a player from the game and disconnects them from the table. Their character sheet, the items and effects they made, and the images they uploaded are deleted for good. To keep them out, make a new code too.
+                  <strong>Make GM</strong> hands the game to that player; you stay in it as a player. Kicking removes a player from the game and disconnects them from the table. Their character sheet, the items and effects they made, and the images they uploaded are deleted for good. The invite code changes too, so the old one can't bring them back.
                 </p>
                 {note("players")}
               </section>

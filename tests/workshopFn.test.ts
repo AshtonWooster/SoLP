@@ -162,7 +162,8 @@ test("Workshop characters: players add one as their own sheet only with the sett
   await assert.rejects(addToGame(db, bucket, p1, { listingId, gameId: "g1", forUid: "gm" }), /only for yourself/);
   await addToGame(db, bucket, p1, { listingId, gameId: "g1" });
   const mine = (await db.doc("games/g1/characters/p1").get()).data()!;
-  assert.deepEqual([mine.ownerId, mine.name, mine.rank], ["p1", "Roland", 5]);
+  // Only the GM changes Rank, so a player's Workshop character starts at the usual Rank.
+  assert.deepEqual([mine.ownerId, mine.name, mine.rank], ["p1", "Roland", 9]);
   assert.match(mine.portrait, /games%2Fg1%2Fusers%2Fp1%2Fworkshop%2F/);
   // What it uses from the effect library is theirs, and waits for the GM unless players may make effects.
   const effects = (await db.collection("games/g1/effects").get()).docs.map((d) => d.data());
@@ -174,6 +175,47 @@ test("Workshop characters: players add one as their own sheet only with the sett
   const look = await addToGame(db, bucket, gm, { listingId, gameId: "g1", forUid: "p1", dryRun: true });
   assert.equal(look.sheetExists, true);
   await addToGame(db, bucket, gm, { listingId, gameId: "g1", forUid: "p1", replaceSheet: true });
+  // The GM gives it as it is, Rank and all.
+  assert.equal((await db.doc("games/g1/characters/p1").get()).get("rank"), 5);
+});
+
+test("Workshop characters a player adds go through the game's approvals: approved listings only, locked parts pending, not in combat", async () => {
+  const sheet = { ...blankCharacter("ada", "Roland"), rank: 1, primary: { fortitude: 5, prudence: 5, justice: 5, temperance: 5 }, ahn: 99999 };
+  await db.doc("games/g3").set({ name: "G3", gmId: "gm", memberIds: ["gm", "ada"], members: {}, createdAt: 1, settings: { playersPublishCharacter: true, playersAddWorkshopCharacters: true, playerEdit: { stats: false } } });
+  await db.doc("games/g3/characters/ada").set(blankCharacter("ada", "Ada"));
+  // A new publisher's listing waits for an admin, and its creator can't bring it into a game meanwhile.
+  await db.doc("publicProfiles/ada").set({ trusted: false }, { merge: true });
+  const { listingId, state } = await publish(ada, pkg({ characters: { ada: sheet } }), { type: "character", gameId: "g3" });
+  assert.equal(state, "pending");
+  await assert.rejects(addToGame(db, bucket, ada, { listingId, gameId: "g3", replaceSheet: true }), /isn't available/);
+  await moderate(db, boss, { action: "approve", listingId, n: 1 });
+
+  // Not during combat.
+  await db.doc("games/g3/table/status").set({ combat: true });
+  await assert.rejects(addToGame(db, bucket, ada, { listingId, gameId: "g3", replaceSheet: true }), /during combat/);
+  await db.doc("games/g3/table/status").set({ combat: false });
+
+  await addToGame(db, bucket, ada, { listingId, gameId: "g3", replaceSheet: true });
+  const got = (await db.doc("games/g3/characters/ada").get()).data()!;
+  assert.equal(got.name, "Roland", "free parts change at once");
+  assert.equal(got.rank, 9, "Rank stays the GM's");
+  assert.deepEqual(got.primary, { fortitude: 0, prudence: 0, justice: 0, temperance: 0 }, "Stats wait for the GM");
+  assert.deepEqual(got.pendingEdits.stats.primary, sheet.primary);
+  assert.equal(got.ahn, 99999, "Inventory is the player's to edit in this game");
+});
+
+test("pictures linked from other websites are refused when publishing, and left out when adding", async () => {
+  const outside = normalizeNpc({ ...blankNpc(), name: "Spy", portrait: "https://tracker.example/pixel.png" });
+  await assert.rejects(publish(ada, pkg({ npcs: { a: outside } }), {}, {}), /links to other websites/);
+  // A listing published before the check: written straight to Storage as the functions keep it.
+  const { listingId } = await publish(ada, pkg({ npcs: { a: thug() } }));
+  const n = (await listing(listingId)).version;
+  const kept = zipSync({ "package.json": new TextEncoder().encode(JSON.stringify(pkg({ npcs: { a: outside } }))) });
+  await bucket.file(`workshop/${listingId}/${n}/package.solp`).save(Buffer.from(kept), { contentType: "application/zip" });
+  await addToGame(db, bucket, gm, { listingId, gameId: "g1" });
+  const [npc] = (await db.collection("games/g1/enemies").get()).docs.map((d) => d.data());
+  assert.equal(npc.name, "Spy");
+  assert.ok(!String(npc.portrait ?? "").includes("tracker.example"));
 });
 
 test("unlisted listings stay addable by link; hidden ones aren't", async () => {

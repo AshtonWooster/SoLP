@@ -1,0 +1,200 @@
+import { BookOpen, ChevronLeft, ChevronRight, Compass, Crown, LifeBuoy, Search, Smartphone, type LucideIcon } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Link, NavLink, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { PRESET_EFFECTS } from "../../shared/effects.ts";
+import { HELP_GROUPS, HELP_TOPICS, type HelpGroup, type HelpTopic, neighbours, RULES_TOPIC, searchHelp, topicById, topicsIn } from "../../shared/help.ts";
+import type { LibraryEntry } from "../../shared/library.ts";
+import { Footer } from "../components/Footer.tsx";
+import { Markdown } from "../components/library/Markdown.tsx";
+import { RulesBook } from "../components/rules/RulesRef.tsx";
+import { TopBar } from "../components/TopBar.tsx";
+
+export const HELP_ICONS: Record<HelpGroup, LucideIcon> = { start: Compass, players: Smartphone, gms: Crown, rules: BookOpen, faq: LifeBuoy };
+
+/** Every topic as a library entry, so [[Title]] in a topic's text links to that topic. */
+const TOPIC_ENTRIES: Record<string, LibraryEntry> = Object.fromEntries(
+  HELP_TOPICS.map((t) => [t.id, { kind: "doc", name: t.title, visibility: "all", sharedWith: [], createdAt: 0, updatedAt: 0 } satisfies LibraryEntry]),
+);
+
+/**
+ * The top bar's Help (shared/help.ts): tutorials for players and GMs, how a tabletop RPG works,
+ * the full ruleset, and common fixes. Static text, so it reads nothing from the database, and it
+ * works logged out too.
+ */
+export function Help() {
+  const { topic: topicId } = useParams();
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [query, setQuery] = useState("");
+  const topic = topicById(topicId);
+  const hits = useMemo(() => searchHelp(query), [query]);
+
+  useEffect(() => {
+    document.title = topic ? `${topic.title} · Help · SoLP` : "Help · SoLP";
+    return () => {
+      document.title = "SoLP";
+    };
+  }, [topic]);
+  // A new topic starts at the top, and clears the search that led to it.
+  useEffect(() => {
+    window.scrollTo?.({ top: 0 });
+    setQuery("");
+  }, [topicId]);
+
+  const open = (id: string) => navigate(`/help/${id}`);
+  const searching = query.trim().length > 0;
+
+  return (
+    <>
+      <TopBar />
+      <main className={"help" + (topic ? " help-reading" : " help-home")}>
+        <header className="help-hero">
+          <p className="help-kicker">
+            <span className="ornament" aria-hidden="true" />
+            Help
+            <span className="ornament" aria-hidden="true" />
+          </p>
+          {topic ? (
+            <p className="help-crumbs">
+              <Link to="/help">Help</Link> <span aria-hidden="true">›</span> {HELP_GROUPS.find((g) => g.id === topic.group)?.title}
+            </p>
+          ) : (
+            <>
+              <h1>How can we help?</h1>
+              <p className="muted help-lede">Tutorials for players and GMs, how a tabletop RPG works, and the full ruleset.</p>
+            </>
+          )}
+          <label className="help-search">
+            <Search aria-hidden="true" />
+            <input type="search" placeholder="Search help (combat, invite, Light…)" aria-label="Search help" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+        </header>
+
+        {searching ? (
+          <section className="help-results" aria-label="Search results">
+            {hits.length ? (
+              <ul className="help-topic-list">
+                {hits.map((t) => (
+                  <TopicLink key={t.id} t={t} />
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">
+                Nothing in Help matches “{query.trim()}”. Try the <Link to={`/help/${RULES_TOPIC}`}>ruleset</Link>, which has its own search.
+              </p>
+            )}
+          </section>
+        ) : topic ? (
+          <div className="help-layout">
+            <HelpNav current={topic.id} />
+            <article className="panel help-article">
+              <h1>{topic.title}</h1>
+              <p className="muted help-blurb">{topic.blurb}</p>
+              {topic.id === RULES_TOPIC ? (
+                <RulesBook effects={PRESET_EFFECTS} at={params.get("s") ?? ""} onGo={(to) => setParams(to ? { s: to } : {})} />
+              ) : (
+                <Markdown body={topic.body} entries={TOPIC_ENTRIES} onOpen={open} />
+              )}
+              <PrevNext id={topic.id} />
+            </article>
+          </div>
+        ) : (
+          <div className="help-groups">
+            {HELP_GROUPS.map((g) => {
+              const Icon = HELP_ICONS[g.id];
+              return (
+                <section key={g.id} className={`panel help-group help-group-${g.id}`}>
+                  <h2>
+                    <Icon className="help-group-icon" aria-hidden="true" />
+                    {g.title}
+                  </h2>
+                  <p className="muted small">{g.blurb}</p>
+                  <ul className="help-topic-list">
+                    {topicsIn(g.id).map((t) => (
+                      <TopicLink key={t.id} t={t} />
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
+        )}
+      </main>
+      <Footer />
+    </>
+  );
+}
+
+function TopicLink({ t }: { t: HelpTopic }) {
+  return (
+    <li>
+      <Link to={`/help/${t.id}`} className="help-topic-link">
+        <strong>{t.title}</strong>
+        <span className="muted small">{t.blurb}</span>
+      </Link>
+    </li>
+  );
+}
+
+/** Every topic, by group, beside the one being read. On a phone it folds into one line. */
+function HelpNav({ current }: { current: string }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [current]);
+  return (
+    <nav className={"help-nav" + (open ? " open" : "")} aria-label="Help topics">
+      <button type="button" className="help-nav-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        All topics
+      </button>
+      <div className="help-nav-groups">
+        {HELP_GROUPS.map((g) => {
+          const Icon = HELP_ICONS[g.id];
+          return (
+            <div key={g.id} className="help-nav-group">
+              <h2>
+                <Icon aria-hidden="true" />
+                {g.title}
+              </h2>
+              <ul>
+                {topicsIn(g.id).map((t) => (
+                  <li key={t.id}>
+                    <NavLink to={`/help/${t.id}`} className="help-nav-link">
+                      {t.title}
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
+function PrevNext({ id }: { id: string }) {
+  const { prev, next } = neighbours(id);
+  return (
+    <nav className="help-prevnext" aria-label="More topics">
+      {prev ? (
+        <Link to={`/help/${prev.id}`} className="help-step prev">
+          <ChevronLeft aria-hidden="true" />
+          <span>
+            <span className="muted small">Previous</span>
+            {prev.title}
+          </span>
+        </Link>
+      ) : (
+        <span />
+      )}
+      {next && (
+        <Link to={`/help/${next.id}`} className="help-step next">
+          <span>
+            <span className="muted small">Next</span>
+            {next.title}
+          </span>
+          <ChevronRight aria-hidden="true" />
+        </Link>
+      )}
+    </nav>
+  );
+}

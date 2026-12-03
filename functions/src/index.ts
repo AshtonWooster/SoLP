@@ -2,16 +2,16 @@
 // the GM deleting the game or removing a player, and someone deleting their account; everything that writes
 // to the public Workshop (functions/src/workshop.ts); plus a weekly cleanup of unused images.
 // Live play never calls a function; the GM's browser hosts the table (see src/net).
-import { randomInt } from "node:crypto";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
-import { getFirestore, type Transaction } from "firebase-admin/firestore";
+import { getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { HttpsError, onCall, type CallableRequest } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { deleteAccountData } from "./deleteAccount.ts";
 import { deleteGameAsGm } from "./deleteGame.ts";
 import { handOverGame, removePlayerAsGm } from "./removePlayer.ts";
+import { replaceInviteCode, unusedInviteCode } from "./inviteCodes.ts";
 import { sweepImages } from "./sweepImages.ts";
 import * as workshop from "./workshop.ts";
 import { newTable } from "../../shared/engine.ts";
@@ -21,8 +21,6 @@ import type { GameDoc, GameRole, GmMeta, UserDoc } from "../../shared/types.ts";
 
 initializeApp();
 const db = getFirestore();
-
-const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no I/O/0/1, easy to read aloud
 
 function requireUid(req: CallableRequest): string {
   if (!req.auth) throw new HttpsError("unauthenticated", "Please log in.");
@@ -35,29 +33,17 @@ async function displayNameOf(req: CallableRequest): Promise<string> {
   return doc?.displayName || req.auth!.token.name || req.auth!.token.email || "Player";
 }
 
-function newInviteCode(): string {
-  return Array.from({ length: 6 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join("");
-}
-
-/** An invite code no other game uses, read inside the transaction that claims it. */
-async function unusedInviteCode(tx: Transaction): Promise<string> {
-  let code = newInviteCode();
-  for (let i = 0; (await tx.get(db.doc(`inviteCodes/${code}`))).exists; i++) {
-    if (i > 5) throw new HttpsError("internal", "Couldn't create an invite code. Try again.");
-    code = newInviteCode();
-  }
-  return code;
-}
-
 export const createGame = onCall(async (req) => {
   const uid = requireUid(req);
   const name = String(req.data?.name ?? "").trim().slice(0, 60);
   if (!name) throw new HttpsError("invalid-argument", "Give your game a name.");
+  // A few new games a day per account, so a script can't make games to fill with uploads.
+  await workshop.useLimit(db, uid, "createGame", Date.now());
   const displayName = await displayNameOf(req);
   const gameRef = db.collection("games").doc();
 
   await db.runTransaction(async (tx) => {
-    const code = await unusedInviteCode(tx);
+    const code = await unusedInviteCode(db, tx);
     const game: GameDoc = {
       name,
       gmId: uid,
@@ -116,17 +102,11 @@ export const newGameInviteCode = onCall(async (req) => {
   const gameId = String(req.data?.gameId ?? "");
   if (!gameId || gameId.includes("/")) throw new HttpsError("invalid-argument", "No such game.");
   const gameRef = db.doc(`games/${gameId}`);
-  const metaRef = gameRef.collection("gm").doc("meta");
 
   const code = await db.runTransaction(async (tx) => {
     const game = (await tx.get(gameRef)).data() as GameDoc | undefined;
     if (!game || game.gmId !== uid) throw new HttpsError("permission-denied", "Only the GM can change the invite code.");
-    const old = ((await tx.get(metaRef)).data() as GmMeta | undefined)?.inviteCode;
-    const code = await unusedInviteCode(tx);
-    if (old) tx.delete(db.doc(`inviteCodes/${old}`));
-    tx.set(db.doc(`inviteCodes/${code}`), { gameId });
-    tx.set(metaRef, { inviteCode: code } satisfies GmMeta);
-    return code;
+    return replaceInviteCode(db, gameId, tx);
   });
   return { code };
 });
@@ -138,11 +118,14 @@ export const deleteGame = onCall(async (req) => {
   return { ok: true };
 });
 
-/** The GM removes a player, with their character sheet, the items and effects they made, and their images. */
+/**
+ * The GM removes a player, with their character sheet, the items and effects they made, and their
+ * images. The invite code changes too, so the old one can't bring them back.
+ */
 export const removePlayer = onCall(async (req) => {
   const uid = requireUid(req);
-  await removePlayerAsGm(db, getStorage().bucket(), uid, String(req.data?.gameId ?? ""), String(req.data?.uid ?? ""));
-  return { ok: true };
+  const { inviteCode } = await removePlayerAsGm(db, getStorage().bucket(), uid, String(req.data?.gameId ?? ""), String(req.data?.uid ?? ""));
+  return { ok: true, inviteCode };
 });
 
 /** A player leaves the game (removePlayer with their own uid). The GM hands the game to a player. */

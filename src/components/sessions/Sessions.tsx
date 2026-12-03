@@ -4,7 +4,7 @@ import { X } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { collection, deleteDoc, deleteField, doc, getDoc, limit, onSnapshot, orderBy, query, setDoc, updateDoc, where } from "firebase/firestore";
-import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
+import { getBytes, ref, uploadBytes } from "firebase/storage";
 import { newId } from "../../../shared/id.ts";
 import { newEntry, type LibraryEntry } from "../../../shared/library.ts";
 import {
@@ -156,7 +156,7 @@ export function SessionsPanel({ gameId, game, uid, isGm }: { gameId: string; gam
   const [planning, setPlanning] = useState(false);
   const [error, setError] = useState("");
   const [reading, setReading] = useState<[string, LibraryEntry] | null>(null);
-  const [log, setLog] = useState<{ title: string; url: string } | null>(null);
+  const [log, setLog] = useState<{ title: string; path: string } | null>(null);
 
   // The GM's page keeps the front page's next session current (a passed session gives way to the next).
   useEffect(() => {
@@ -298,8 +298,8 @@ export function SessionsPanel({ gameId, game, uid, isGm }: { gameId: string; gam
                       Read the recap
                     </button>
                   )}
-                  {isGm && s.logUrl && (
-                    <button type="button" onClick={() => setLog({ title: s.title, url: s.logUrl! })}>
+                  {isGm && (s.logUrl || s.logLines !== undefined) && (
+                    <button type="button" onClick={() => setLog({ title: s.title, path: sessionLogPath(gameId, id) })}>
                       Log ({s.logLines ?? 0} lines)
                     </button>
                   )}
@@ -329,7 +329,7 @@ export function SessionsPanel({ gameId, game, uid, isGm }: { gameId: string; gam
           <Markdown body={reading[1].body ?? ""} />
         </Overlay>
       )}
-      {log && <LogReader title={log.title} url={log.url} onClose={() => setLog(null)} />}
+      {log && <LogReader title={log.title} path={log.path} onClose={() => setLog(null)} />}
     </section>
   );
 }
@@ -412,16 +412,17 @@ function PlanForm({ gameId, count, onDone }: { gameId: string; count: number; on
 }
 
 /** The GM reads a played session's archived log. */
-function LogReader({ title, url, onClose }: { title: string; url: string; onClose: () => void }) {
+/** A saved log, read through the Storage rules (GM only): it keeps what the GM hid from players. */
+function LogReader({ title, path, onClose }: { title: string; path: string; onClose: () => void }) {
   const [lines, setLines] = useState<string[] | null | undefined>(undefined);
   useEffect(() => {
-    fetch(url)
-      .then((r) => r.json() as Promise<ArchivedLog>)
+    getBytes(ref(storage, path))
+      .then((b) => JSON.parse(new TextDecoder().decode(b)) as ArchivedLog)
       .then(
         (j) => setLines(Array.isArray(j.lines) ? j.lines.map(String) : []),
         () => setLines(null),
       );
-  }, [url]);
+  }, [path]);
   return (
     <Overlay title={`${title}: table log`} onClose={onClose}>
       {lines === undefined && <InlineLoader />}
@@ -476,7 +477,6 @@ export function GmSessionMenu({ gameId, game, soFar, onEnded }: { gameId: string
       const r = ref(storage, sessionLogPath(gameId, id));
       const file: ArchivedLog = { sessionId: id, title: base.title, endedAt: at, lines };
       await uploadBytes(r, new Blob([JSON.stringify(file)], { type: "application/json" }), { contentType: "application/json" });
-      const logUrl = await getDownloadURL(r);
       const who = players.filter(([u]) => attended.has(u)).map(([u]) => u);
       let recapId: string | undefined;
       if (recap) {
@@ -490,7 +490,7 @@ export function GmSessionMenu({ gameId, game, soFar, onEnded }: { gameId: string
         });
         await setDoc(doc(db, "games", gameId, "library", recapId), { ...newEntry("doc", { name: recapName(base.title, at), body, now: at, by: auth.currentUser?.uid }), recap: true, sessionId: id });
       }
-      const played: GameSession = cleanSession({ ...base, status: "played", endedAt: at, attended: who, logUrl, logLines: lines.length, ...(recapId ? { recapId } : {}) }, at);
+      const played: GameSession = cleanSession({ ...base, status: "played", endedAt: at, attended: who, logLines: lines.length, ...(recapId ? { recapId } : {}) }, at);
       await setDoc(sessionRef(gameId, id), played);
       onEnded();
       const after = { ...(sessions ?? {}), [id]: played };

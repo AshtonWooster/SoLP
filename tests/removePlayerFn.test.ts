@@ -26,6 +26,7 @@ const png = (path: string) => bucket.file(path).save(Buffer.from("png"), { conte
 
 beforeEach(async () => {
   await db.recursiveDelete(db.collection("games"));
+  await db.recursiveDelete(db.collection("inviteCodes"));
   await bucket.deleteFiles({ prefix: "games/" });
   const game = db.doc("games/g");
   await game.set({
@@ -49,6 +50,8 @@ beforeEach(async () => {
   await png("games/g/users/p1/art/b.png");
   await png("games/g/users/p2/portrait/c.png");
   await png("games/g/assets/maps/m.png");
+  await game.collection("gm").doc("meta").set({ inviteCode: "OLDONE" });
+  await db.doc("inviteCodes/OLDONE").set({ gameId: "g" });
 });
 
 const exists = async (path: string) => (await db.doc(path).get()).exists;
@@ -107,4 +110,13 @@ test("the GM hands the game to a player, and stays on as a player", async () => 
   assert.deepEqual(game.memberIds, ["gm", "p1", "p2"]);
   // Only the new GM can hand it on.
   await assert.rejects(handOverGame(db, "gm", "g", "p1"), { code: "permission-denied" });
+});
+
+test("the invite code changes, so the removed player can't rejoin with the old one", async () => {
+  const { inviteCode } = await removePlayerAsGm(db, bucket, "gm", "g", "p1");
+  assert.match(inviteCode, /^[A-Z0-9]{6}$/);
+  assert.notEqual(inviteCode, "OLDONE");
+  assert.equal(await exists("inviteCodes/OLDONE"), false);
+  assert.deepEqual((await db.doc(`inviteCodes/${inviteCode}`).get()).data(), { gameId: "g" });
+  assert.deepEqual((await db.doc("games/g/gm/meta").get()).data(), { inviteCode });
 });
