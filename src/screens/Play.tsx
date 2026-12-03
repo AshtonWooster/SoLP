@@ -4,7 +4,7 @@ import { deleteField, doc, updateDoc } from "firebase/firestore";
 import { RoundCard } from "../motion/RoundCard.tsx";
 import type { Character, InventoryItem, ItemTemplate, Page } from "../../shared/character.ts";
 import { activeToken, canRecoverFromPanic, canRevive, revivable, validTargets } from "../../shared/engine.ts";
-import { blankCharacter, linkInventory, loadedAmmo, moveCost, pageRange, PANIC_TYPES, PANIC_UPKEEPS, STAGGER_UPKEEPS, STAGGERED_RESISTANCE, asMeleeWithoutAmmo, isAmmo, isMassAttack, PRIMARY_STATS, SECONDARY_STATS, STORY_DIE, useItemIn } from "../../shared/ruleset.ts";
+import { blankCharacter, linkInventory, loadedAmmo, moveCost, pageRange, PANIC_TYPES, PANIC_UPKEEPS, STAGGER_UPKEEPS, STAGGERED_RESISTANCE, asMeleeWithoutAmmo, isAmmo, isMassAttack, PRIMARY_STATS, SECONDARY_STATS, STORY_DIE, usedAtTable, useItemIn } from "../../shared/ruleset.ts";
 import { partsNeedingApproval, proposeEdits, withProposals } from "../../shared/permissions.ts";
 import { ammoSwitchedFromInventory, playersCanOpenRules, playersCanSeeQuests, playersCanRollTables, playersCanStoryRoll, rangedPagesUseAmmo, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
 import { QuestLog, usePlayerQuests } from "../components/quests/QuestParts.tsx";
@@ -281,6 +281,12 @@ export function Play() {
   };
   const useItem = (itemId: string) => {
     if (!c) return;
+    // Automated effects run on the GM's screen, which also counts down the uses.
+    const item = c.inventory.items.find((i) => i.id === itemId);
+    if (item && usedAtTable(item)) {
+      void act({ type: "useItem", itemId }).then((ok) => ok && setNotice(`Used ${item.name || "the item"}.`));
+      return;
+    }
     // Uses count down against the item's current details from the library.
     change("inventory", { "inventory.items": useItemIn(c.inventory.items, itemId) }, (d) => {
       d.inventory.items = useItemIn(linkInventory(d, library).inventory.items, itemId);

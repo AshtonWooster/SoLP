@@ -503,10 +503,10 @@ export function DieEffectSlots({ dice, onChange }: { dice: Dice; onChange: (d: D
 }
 
 /**
- * Automated effects on a Trinket being edited: Passives from the shared library (no dice), on for
- * whoever has the Trinket in their Trinket Slot.
+ * Automated effects slotted on an item, with no dice needed: Passives on a Trinket (on while it's in
+ * the Trinket Slot), Dice effects on an Item (run when it's used, or carried by the shot it's Ammo for).
  */
-export function TrinketEffectSlots({ ids, onChange, max }: { ids: string[]; onChange: (ids: string[]) => void; max: number }) {
+export function ItemEffectSlots({ ids, onChange, max, kind = "passive", hint }: { ids: string[]; onChange: (ids: string[]) => void; max: number; kind?: "passive" | "die"; hint: string }) {
   const lib = useLibrary();
   if (!lib) return null;
   return (
@@ -529,20 +529,20 @@ export function TrinketEffectSlots({ ids, onChange, max }: { ids: string[]; onCh
           />
         );
       })}
-      {ids.length < max && <LibrarySelect kind="passive" label="+ Add an automated effect…" exclude={ids} onPick={(id) => onChange([...ids, id])} />}
-      <p className="muted small">Passives from the effect library. They work while the Trinket is in a Trinket Slot.</p>
+      {ids.length < max && <LibrarySelect kind={kind} label="+ Add an automated effect…" exclude={ids} onPick={(id) => onChange([...ids, id])} />}
+      <p className="muted small">{hint}</p>
     </div>
   );
 }
 
-/** The names of the automated effects on a Trinket, for showing on its card. */
-export function TrinketEffectNames({ ids }: { ids?: string[] }) {
+/** The names of the automated effects on an item, for showing on its card ("While equipped:", "When used:"…). */
+export function ItemEffectNames({ ids, label = "While equipped:" }: { ids?: string[]; label?: string }) {
   const lib = useLibrary();
   const names = (ids ?? []).map((id) => lib?.library[id]?.name).filter((n): n is string => !!n);
   if (!names.length) return null;
   return (
     <ul className="trinket-effect-names small" aria-label="Automated effects">
-      <li className="label">While equipped:</li>
+      <li className="label">{label}</li>
       {names.map((n) => (
         <li key={n} className="effect">
           {n}

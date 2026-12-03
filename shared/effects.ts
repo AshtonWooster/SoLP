@@ -80,7 +80,7 @@ export const WHEN_OPTIONS: { value: When; label: string; hint: string }[] = [
 
 /** A Dice effect's When, worded for the die it's on. Only these make sense for a die. */
 export const DIE_WHEN_OPTIONS: { value: When; label: string; hint: string }[] = [
-  { value: "use", label: "When this die's Page is used", hint: "On Use: right after paying its Light" },
+  { value: "use", label: "When this die's Page is used", hint: "On Use: right after paying its Light (on an item: when the item is used)" },
   { value: "roll", label: "When this die is rolled", hint: "Change its Power here" },
   { value: "hit", label: "When this die hits", hint: "It lands on someone; add damage here" },
   { value: "clashWin", label: "When this die wins a Clash", hint: "It beats the other die" },
@@ -1467,6 +1467,8 @@ export interface TriggerOptions<T> {
   nth?: number;
   /** The die lands One-Sided (true) or in a Clash (false). */
   oneSided?: boolean;
+  /** Dice effects on an item being used (a medkit): they run like Dice effects, with no die. */
+  itemEffects?: string[];
 }
 
 export const noResult = (): TriggerResult => ({
@@ -1570,6 +1572,7 @@ export function runTrigger<T extends EffectHolder>(ops: EffectOps<T>, when: When
     }
     // Dice effects run for the die they're slotted on, when it's the holder's own die.
     if (opts.only !== "character" && dieIsMine) sources.push(...(opts.die?.effectIds ?? []).map((defId) => ({ defId, kinds: ["die" as EffectKind] })));
+    if (opts.only !== "character") sources.push(...(opts.itemEffects ?? []).map((defId) => ({ defId, kinds: ["die" as EffectKind] })));
     for (const src of sources) fire(ops, holder, src, (r) => r.when === when, opts, result);
     if (holder.effects) holder.effects = holder.effects.filter(keep);
   } finally {

@@ -145,8 +145,10 @@ On the GM screen, **Characters → Place** puts a copy on the map: enemies start
 On the game page, **Item library** (GM only) is where the GM makes every item in the game; players can't create their own. Items are cards, edited in place like Pages:
 
 - **Usable:** a Page with a Light cost, type and dice. It goes in the Auxiliary Deck in combat, and can be **Consumable** with a number of uses (players can also tap **Use** outside combat).
-- **Item:** a Material, Ammo or story piece, with a description.
-- **Trinket:** a description; active only in the Trinket Slot.
+- **Item:** a Material, Ammo or story piece, with a description. Tick **Usable** (and optionally **Consumable**) for something players use from their inventory, like a medkit. Up to 3 **automated effects** (Dice effects from the effect library, no dice needed on the item): when a player uses the item from their phone, the effects' "When this die's Page is used" rules run on their character (a medkit's "Recover 10 Health (I)" heals them); on **Ammo**, they ride on each Offensive die of the Ranged Page it's fired with (Burn on hit, extra damage...). In combat, items are used during your own Combat Actions.
+- **Trinket:** a description and up to 3 automated Passives; active only in the Trinket Slot.
+
+Every item has one description box. A Usable item saved with a separate Page effect shows that text in its description, and it moves there for good the next time the item is edited (no migration).
 
 Any of them can be **Stacking**, up to a max per Slot. Inventories link to the library, so the GM's edits reach every inventory holding the item. Libraries are per game: **Export items** saves them to a file, **Import items** loads one, and **Copy items from another game** copies the library of another game you GM. The GM can also edit any player's inventory from their sheet.
 

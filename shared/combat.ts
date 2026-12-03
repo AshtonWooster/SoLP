@@ -38,6 +38,8 @@ import {
   STAGGERED_RESISTANCE,
   UPKEEP_LIGHT,
   isAmmo,
+  isUsable,
+  useItemIn,
   PARTIAL_COVER,
   pageRange,
   spendOne,
@@ -1773,6 +1775,47 @@ function findAmmo(token: Token, itemId: string | undefined, ctx: EngineContext) 
   const item = itemId ? ammo.find((i) => i.id === itemId) : (loaded ?? ammo[0]);
   if (!item) throw new ActionError("That Ammo isn't in the inventory.");
   return { uid, items: sheet.inventory.items, item: linked(item) };
+}
+
+// ---- Using items (a medkit, a flashbang) ----
+
+/**
+ * A player uses a Usable Item from their inventory. A consumable one counts down its uses on their
+ * sheet; its automated effects (Dice effects from the library) run their "When … used" rules on the
+ * player's character, so a medkit heals whoever uses it. In combat it's used during their own Combat
+ * Actions. Tools aren't used here: they're Pages in the Auxiliary Deck.
+ */
+export function useItem(table: TableState, actor: Actor, itemId: string, ctx?: EngineContext) {
+  if (actor.role === "gm") throw new ActionError("Players use their own items.");
+  const sheets = ctx?.sheets;
+  const sheet = sheets?.sheet(actor.uid);
+  if (!sheets || !sheet) throw new ActionError("Your character sheet isn't loaded yet.");
+  const saved = sheet.inventory.items.find((i) => i.id === itemId);
+  if (!saved) throw new ActionError("That item isn't in your inventory.");
+  // The GM's library has the item's current details (usable, uses, effects).
+  const template = saved.templateId ? sheets.item(saved.templateId) : undefined;
+  const item = template ? linkItem(saved, { [saved.templateId!]: template }) : saved;
+  if (item.kind === "tool") throw new ActionError(`${item.name || "That item"} is used as a Page from your Auxiliary Deck.`);
+  if (!isUsable(item)) throw new ActionError(`${item.name || "That item"} can't be used.`);
+  const effects = item.kind === "item" ? (item.effectIds ?? []) : [];
+  const token = Object.values(table.tokens).find((t) => t.side === "player" && t.ownerId === actor.uid);
+  if (effects.length) {
+    if (!token) throw new ActionError("Your character isn't on the table.");
+    if (knockedOut(token)) throw new ActionError(`${token.name} is Knocked Out.`);
+  }
+  const c = table.combat;
+  if (c && token && c.order.some((x) => x.tokenId === token.id)) {
+    if (activeToken(table)?.id !== token.id || c.phase !== "actions") throw new ActionError("In combat, use items during your own Combat Actions.");
+  }
+  if (!item.consumable && !effects.length) throw new ActionError(`${item.name || "That item"} does nothing when used.`);
+  const name = item.name || "an item";
+  if (item.consumable) {
+    const items = useItemIn(sheet.inventory.items.map((i) => (i.id === itemId ? item : i)), itemId);
+    sheets.save(actor.uid, { items });
+    const left = items.find((i) => i.id === itemId);
+    log(table, `${token?.name ?? actor.displayName} uses ${name}${left ? "" : " (the last one)"}.`);
+  } else log(table, `${token?.name ?? actor.displayName} uses ${name}.`);
+  if (token && effects.length) trigger(table, "use", token, { other: token, only: "die", itemEffects: effects });
 }
 
 /** A Ranged Page fired without Ammo, kept in play under its own id (the card is unchanged). */

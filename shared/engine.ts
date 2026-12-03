@@ -23,6 +23,7 @@ import {
   pinnedBy,
   rollSpeed,
   slot,
+  useItem,
   sortOrder,
   storyRoll,
   markSpeedRoll,
@@ -605,6 +606,9 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
         ...(action.ammo ? { ammo: String(action.ammo).slice(0, 80) } : {}),
         resolveNow: action.resolveNow === true,
       });
+      return true;
+    case "useItem":
+      useItem(table, actor, String(action.itemId).slice(0, 80), ctx);
       return true;
     case "setCover":
       inCombat();

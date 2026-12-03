@@ -284,7 +284,7 @@ New settings start off, so a game behaves the same until you change it. Next: [[
 
 ## Items and effects
 
-- **Item library:** every item players can own: Usable items (Pages for the Auxiliary Deck), plain Items, Ammo and Trinkets.
+- **Item library:** every item players can own: Usable items (Pages for the Auxiliary Deck), plain Items, Ammo and Trinkets. Items and Trinkets can carry automated effects with no dice: a medkit heals whoever uses it, Ammo adds its effect to the shot.
 - **Effect library:** Status effects (Burn, Bleed, Poise and others are built in), Passives, Proficiencies and Dice effects. Build automated ones from menus (no code), and **Try it** against a Dummy.
 
 ## Notes and lore

@@ -971,6 +971,11 @@ export type TableAction =
    * `resolveNow`: a Page from an Offensive Weapon that starts a Clash resolves it right away (Game setting "Weapon properties").
    */
   | { type: "slot"; targets?: string[]; targetDie?: number; unopposed?: boolean; ammo?: string; resolveNow?: boolean }
+  /**
+   * A player uses a Usable Item from their inventory (not a Tool: those are Auxiliary Pages). Its uses
+   * count down, and its automated effects' "When … used" rules run on their character (a medkit heals).
+   */
+  | { type: "useItem"; itemId: string }
   // Clocks and calendar (shared/clocks.ts). GM only.
   /** Add a progress clock (no id) or change one. */
   | { type: "saveClock"; clock: Partial<Clock> }

@@ -1,11 +1,11 @@
 // The GM's item library and inventories. Run with `npm run test:engine`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Inventory, ItemTemplate, Page } from "../shared/character.ts";
+import type { Inventory, InventoryItem, ItemTemplate, Page } from "../shared/character.ts";
 import { applyAction, type Actor, type EngineContext } from "../shared/engine.ts";
 import { PRESET_EFFECTS, type EffectDef } from "../shared/effects.ts";
-import type { TableState, Token } from "../shared/types.ts";
-import { addFromLibrary, auxiliaryDeck, blankCharacter, blankTemplate, cleanTemplate, equipTrinket, inventoryChecks, linkedEffects, linkInventory, linkItem, splitTrinkets, trinketIn } from "../shared/ruleset.ts";
+import type { TableAction, TableState, Token } from "../shared/types.ts";
+import { addFromLibrary, auxiliaryDeck, blankCharacter, blankTemplate, cleanTemplate, equipTrinket, inventoryChecks, itemEffectsWork, itemText, linkedEffects, linkInventory, linkItem, splitTrinkets, trinketIn } from "../shared/ruleset.ts";
 
 const potion: ItemTemplate = { ...blankTemplate("item"), name: "Potion", stacking: true, maxStack: 3 };
 const sword: ItemTemplate = { ...blankTemplate("item"), name: "Old Sword" };
@@ -140,9 +140,9 @@ test("a Trinket never stacks: cleaning drops stacking, and each one added takes 
   assert.deepEqual(i.items.map((x) => [x.count, x.stacking]), [[1, false], [1, false]]);
 });
 
-test("a Trinket keeps up to three automated effects, without repeats; other kinds keep none", () => {
+test("a Trinket keeps up to three automated effects, without repeats; Tools keep none", () => {
   assert.deepEqual(charm.effectIds, ["sharp", "tough", "x"]);
-  assert.equal(cleanTemplate({ name: "Rock", kind: "item", effectIds: ["sharp"] })!.effectIds, undefined);
+  assert.equal(cleanTemplate({ name: "Flare", kind: "tool", effectIds: ["sharp"] })!.effectIds, undefined);
   assert.equal(cleanTemplate({ name: "Plain", kind: "trinket", effectIds: [] })!.effectIds, undefined);
 });
 
@@ -258,4 +258,120 @@ test("a Trinket's automated effect works in combat while equipped", () => {
   };
   assert.equal(run(false), 25, "in a Slot, the Ring does nothing: the Flare hits for 5");
   assert.equal(run(true), 23, "in the Trinket Slot, the Ring's Sharp adds 2 Power");
+});
+
+// ---- Items with automated effects, and one description box ----
+
+const mend: EffectDef = {
+  name: "Mend",
+  kind: "die",
+  decay: "none",
+  rules: [{ id: "r1", when: "use", checks: [], actions: [{ kind: "heal", target: { who: "me" }, amount: { kind: "number", n: 10 } }] }],
+};
+
+test("Items keep up to three automated effects (no dice needed), without repeats", () => {
+  const kit = cleanTemplate({ name: "Medkit", kind: "item", usable: true, consumable: true, maxUses: 2, effectIds: ["mend", "mend", "a", "b", "c", 4] })!;
+  assert.deepEqual(kit.effectIds, ["mend", "a", "b"]);
+  assert.equal(kit.usable, true);
+  assert.equal(kit.consumable, true);
+  assert.equal(kit.page, undefined, "no Page or dice");
+  assert.equal(cleanTemplate({ name: "Rock", kind: "item", effectIds: [] })!.effectIds, undefined);
+  // Library edits reach inventories, effects included.
+  const c = { ...blankCharacter("p1", "Roland"), inventory: add(inv(2), "kit", { ...kit, effectIds: undefined }) };
+  assert.deepEqual(linkInventory(c, { kit }).inventory.items[0].effectIds, ["mend", "a", "b"]);
+});
+
+test("itemEffectsWork: a Trinket's always (while equipped), an Item's only when it's Usable or Ammo", () => {
+  assert.equal(itemEffectsWork({ kind: "trinket" }), true);
+  assert.equal(itemEffectsWork({ kind: "item" }), false);
+  assert.equal(itemEffectsWork({ kind: "item", usable: true }), true);
+  assert.equal(itemEffectsWork({ kind: "item", ammo: true }), true);
+  assert.equal(itemEffectsWork({ kind: "tool", usable: true }), false);
+});
+
+test("one description box: an old Page effect shows in it, first, without changing the saved item", () => {
+  assert.equal(itemText({ description: "A small bomb." }), "A small bomb.");
+  assert.equal(itemText({ description: "", page: { effect: "On Use: Burn 2" } as Page }), "On Use: Burn 2");
+  assert.equal(itemText({ description: "A small bomb.", page: { effect: "On Use: Burn 2" } as Page }), "On Use: Burn 2\n\nA small bomb.");
+  assert.equal(itemText({ description: "On Use: Burn 2. A small bomb.", page: { effect: "On Use: Burn 2" } as Page }), "On Use: Burn 2. A small bomb.", "never shown twice");
+  // The Auxiliary Page shows the one description as its card text.
+  const flare = cleanTemplate({ name: "Flare", kind: "tool", description: "Bright.", page: { effect: "On Use: Blind 1", dice: [] } })!;
+  const c = linkInventory({ ...blankCharacter("p1", "Roland"), inventory: add(inv(2), "flare", flare) }, { flare });
+  assert.equal(auxiliaryDeck(c)[0].page.effect, "On Use: Blind 1\n\nBright.");
+  assert.equal(flare.page!.effect, "On Use: Blind 1", "nothing is migrated");
+});
+
+/** Roland (player) next to a Rat, with a sheet whose inventory the host can read and save. */
+function itemTable(items: InventoryItem[], library: Record<string, ItemTemplate> = {}) {
+  const token = (id: string, side: Token["side"], x: number, extra: Partial<Token> = {}): Token => ({
+    id, name: id, side, x, y: 2, color: "#fff",
+    resources: { hp: 10, maxHp: 30, stagger: 20, maxStagger: 20, light: 3, maxLight: 5, sanity: 0, maxSanity: 15 },
+    ...extra,
+  });
+  const bite: Page = { id: "bite", name: "Bite", kind: "basic", cost: 0, type: "melee", dice: [{ id: "b1", kind: "pierce", counter: false, sides: 1, basePower: 0 }], effect: "" };
+  const table: TableState = {
+    map: { name: "m", width: 16, height: 10 },
+    tokens: { roland: token("roland", "player", 2, { ownerId: "p1", justice: 100 }), rat: token("rat", "enemy", 3, { justice: -100, pages: [bite] }) },
+    log: [],
+  };
+  const sheet = { ahn: 0, inventory: { slotCount: 9, items, trinket: null } as Inventory };
+  const ctx: EngineContext = {
+    loadout: (id) => (id === "roland" ? { pages: { bite }, deck: Array(12).fill("bite"), aux: [] } : undefined),
+    effectDef: (id) => ({ ...PRESET_EFFECTS, mend })[id],
+    sheets: {
+      players: () => ["p1"],
+      sheet: (uid) => (uid === "p1" ? sheet : undefined),
+      item: (id) => library[id],
+      save: (_uid, change) => void (change.items && (sheet.inventory.items = change.items)),
+    },
+  };
+  const gm: Actor = { uid: "gm", role: "gm", displayName: "GM" };
+  const p1: Actor = { uid: "p1", role: "player", displayName: "P1" };
+  return { table, sheet, gm, p1, act: (a: TableAction, who: Actor = p1) => applyAction(table, a, who, ctx) };
+}
+
+const kitItem = (extra: Partial<InventoryItem> = {}): InventoryItem => ({ id: "kit", name: "Medkit", description: "", kind: "item", stacking: true, count: 2, maxStack: 5, usable: true, consumable: true, maxUses: 1, uses: 1, effectIds: ["mend"], ...extra });
+
+test("using a medkit runs its effect on the user and spends one", () => {
+  const s = itemTable([kitItem()]);
+  s.act({ type: "useItem", itemId: "kit" });
+  assert.equal(s.table.tokens.roland.resources.hp, 20, "Mend: Recover 10 Health (I)");
+  assert.equal(s.sheet.inventory.items[0].count, 1);
+  assert.ok(s.table.log.some((l) => l.includes("roland uses Medkit.")));
+  s.act({ type: "useItem", itemId: "kit" });
+  assert.equal(s.table.tokens.roland.resources.hp, 30);
+  assert.equal(s.sheet.inventory.items.length, 0, "the last one leaves its Slot");
+  assert.ok(s.table.log.some((l) => l.includes("uses Medkit (the last one)")));
+  assert.throws(() => s.act({ type: "useItem", itemId: "kit" }), /isn't in your inventory/);
+});
+
+test("a non-consumable Usable item with effects is used again and again; the GM's library edits count", () => {
+  const library: Record<string, ItemTemplate> = { lib: cleanTemplate({ name: "Healing Charm", kind: "item", usable: true, effectIds: ["mend"] })! };
+  const s = itemTable([{ id: "c1", templateId: "lib", name: "old", description: "", kind: "item", stacking: false, count: 1, maxStack: 1 }], library);
+  s.act({ type: "useItem", itemId: "c1" });
+  s.act({ type: "useItem", itemId: "c1" });
+  assert.equal(s.table.tokens.roland.resources.hp, 30);
+  assert.equal(s.sheet.inventory.items.length, 1, "nothing spent");
+});
+
+test("only Usable Items are used this way; never by the GM, never a Tool, never without a token for effects", () => {
+  const s = itemTable([kitItem({ usable: false }), { ...kitItem(), id: "flare", kind: "tool" }, kitItem({ id: "rock", effectIds: undefined, consumable: false })]);
+  assert.throws(() => s.act({ type: "useItem", itemId: "kit" }), /can't be used/);
+  assert.throws(() => s.act({ type: "useItem", itemId: "flare" }), /Auxiliary Deck/);
+  assert.throws(() => s.act({ type: "useItem", itemId: "rock" }), /does nothing/);
+  assert.throws(() => s.act({ type: "useItem", itemId: "kit" }, s.gm), /Players use their own items/);
+  const away = itemTable([kitItem()]);
+  delete away.table.tokens.roland;
+  assert.throws(() => away.act({ type: "useItem", itemId: "kit" }), /isn't on the table/);
+  assert.equal(away.sheet.inventory.items[0].count, 2, "nothing spent");
+});
+
+test("in combat, an item is used during the player's own Combat Actions", () => {
+  const s = itemTable([kitItem()]);
+  s.act({ type: "startCombat", tokenIds: ["roland", "rat"] }, s.gm);
+  s.act({ type: "useItem", itemId: "kit" });
+  assert.equal(s.table.tokens.roland.resources.hp, 20);
+  s.act({ type: "endTurn" });
+  assert.throws(() => s.act({ type: "useItem", itemId: "kit" }), /your own Combat Actions/);
+  assert.equal(s.sheet.inventory.items[0].count, 1);
 });
