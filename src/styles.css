@@ -1243,6 +1243,9 @@ button.link .stable-label > span { text-decoration: underline; }
 /* ---- Game settings ---- */
 .settings-page { max-width: 1180px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
 .settings-body { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.settings-cols { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; }
+.settings-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.settings-col > * { margin: 0; }
 .settings-tabs { margin: 0; }
 /* On a desktop the tabs run down the left and the settings use the width beside them. */
 @media (min-width: 900px) {
@@ -1252,7 +1255,8 @@ button.link .stable-label > span { text-decoration: underline; }
   .settings-tabs .tab { text-align: left; border-radius: var(--r-ctl); white-space: normal; }
   .settings-body { display: block; columns: 2 380px; column-gap: 16px; }
   .settings-body > * { break-inside: avoid; margin: 0 0 16px; }
-  .settings-body > [aria-label="Presets"], .settings-body > .settings-note, .settings-body > .settings-wide { column-span: all; }
+  .settings-body > [aria-label="Presets"], .settings-body > .settings-note, .settings-body > .settings-wide, .settings-body > .settings-cols { column-span: all; }
+  .settings-cols { grid-template-columns: 1fr 1fr; }
 }
 .settings-group > summary { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; cursor: pointer; list-style: none; }
 .settings-group > summary::-webkit-details-marker { display: none; }

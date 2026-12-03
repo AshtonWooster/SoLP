@@ -166,6 +166,16 @@ function Toggle({ label, hint, more, nested, on, onChange }: { label: string; hi
 
 const sameFormulas = (a: StatFormulas, b: StatFormulas) => STAT_FORMULA_FIELDS.every(({ key }) => a[key].trim() === b[key].trim());
 
+/** Lays sections out in two fixed columns (alternating), one on narrow screens. */
+function SettingsColumns({ children }: { children: React.ReactNode[] }) {
+  return (
+    <div className="settings-cols">
+      <div className="settings-col">{children.filter((_, i) => i % 2 === 0)}</div>
+      <div className="settings-col">{children.filter((_, i) => i % 2 === 1)}</div>
+    </div>
+  );
+}
+
 /** The GM edits how Rank and Stats set max Health, Stagger Resist, Sanity and Light, with a preview by Rank. */
 function StatFormulasSection({ game, note, onSave }: { game: GameDoc; note: string; onSave: (f: StatFormulas) => Promise<void> }) {
   const saved = gameStatFormulas(game);
@@ -603,25 +613,30 @@ export function Settings() {
             <>
               <Presets game={g} tab={tab} onApply={applyPreset} />
               {note(area)}
-              {SWITCH_GROUPS.filter((gr) => gr.tab === tab).map((gr) => (
-                <SwitchGroupSection key={gr.id} game={g} group={gr} onSet={setSwitch} />
-              ))}
+              {/* Two fixed columns: opening a group grows it in place instead of reflowing the others. */}
+              <SettingsColumns>
+                {[
+                  ...SWITCH_GROUPS.filter((gr) => gr.tab === tab).map((gr) => <SwitchGroupSection key={gr.id} game={g} group={gr} onSet={setSwitch} />),
+                  ...(tab === "rules"
+                    ? [
+                        <StatFormulasSection
+                          key="formulas"
+                          game={g}
+                          note={message?.at === "formulas" ? message.text : ""}
+                          onSave={async (f) => {
+                            try {
+                              await updateDoc(ref, { "settings.statFormulas": Object.fromEntries(STAT_FORMULA_FIELDS.map(({ key }) => [key, f[key].trim()])) });
+                              setMessage({ at: "formulas", text: "Stat formulas saved. Characters at the table update right away." });
+                            } catch (err) {
+                              setMessage({ at: "formulas", text: friendlyError(err) });
+                            }
+                          }}
+                        />,
+                      ]
+                    : []),
+                ]}
+              </SettingsColumns>
             </>
-          )}
-
-          {tab === "rules" && (
-            <StatFormulasSection
-              game={g}
-              note={message?.at === "formulas" ? message.text : ""}
-              onSave={async (f) => {
-                try {
-                  await updateDoc(ref, { "settings.statFormulas": Object.fromEntries(STAT_FORMULA_FIELDS.map(({ key }) => [key, f[key].trim()])) });
-                  setMessage({ at: "formulas", text: "Stat formulas saved. Characters at the table update right away." });
-                } catch (err) {
-                  setMessage({ at: "formulas", text: friendlyError(err) });
-                }
-              }}
-            />
           )}
 
           {tab === "danger" && (
