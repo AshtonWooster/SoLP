@@ -1,6 +1,6 @@
 import type { Page } from "../../shared/character.ts";
-import { pinnedBy, validTargets } from "../../shared/engine.ts";
-import { isMassAttack, pageRange } from "../../shared/ruleset.ts";
+import { canAttackUnopposed, pinnedBy, validTargets } from "../../shared/engine.ts";
+import { isMassAttack, moveCost, pageRange } from "../../shared/ruleset.ts";
 import type { Card, PageSource, TableAction, TableState, Token } from "../../shared/types.ts";
 import { PageSummary } from "./PageSummary.tsx";
 
@@ -57,6 +57,8 @@ export function ActionPanel({ table, token, canAct, send }: Props) {
   const aimedPage = aim && c.pages[aim.pageId];
   const targets = aimedPage ? validTargets(table, token, aimedPage) : [];
   const mass = aimedPage && isMassAttack(aimedPage.type);
+  // A Defensive Weapon's Page can target someone out of range, but only to Clash.
+  const inRange = (t: Token) => !!aimedPage && moveCost(token, t) <= pageRange(aimedPage);
   const pinned = pinnedBy(table, token);
   const mySlots = c.slots.filter((s) => s.ownerId === token.id);
   const counters = c.counters[token.id] ?? [];
@@ -121,14 +123,21 @@ export function ActionPanel({ table, token, canAct, send }: Props) {
           <div className="row wrap">
             {targets.length === 0 && <span className="muted small">No one in range ({aimedPage.type}, {pageRange(aimedPage)} tiles).</span>}
             {targets.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                className={aim.targets.includes(t.id) ? "picked" : ""}
-                onClick={() => send(mass ? { type: "aimTarget", tokenId: t.id } : { type: "slot", targets: [t.id] })}
-              >
-                {t.name}
-              </button>
+              <span key={t.id} className="aim-target">
+                <button
+                  type="button"
+                  className={aim.targets.includes(t.id) ? "picked" : ""}
+                  onClick={() => send(mass ? { type: "aimTarget", tokenId: t.id } : { type: "slot", targets: [t.id] })}
+                >
+                  {t.name}
+                </button>
+                {/* Unopposed: a One-Sided attack, unless their Page is aimed at this character (then it must Clash). */}
+                {!mass && inRange(t) && canAttackUnopposed(table, token, aimedPage, t.id) && (
+                  <button type="button" className="unopposed" title={`Attack ${t.name} without clashing with their Page`} onClick={() => send({ type: "slot", targets: [t.id], unopposed: true })}>
+                    Unopposed
+                  </button>
+                )}
+              </span>
             ))}
           </div>
           {/* Cancel first: the Use button's label grows with the count, and nothing sits after it to be pushed. */}

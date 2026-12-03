@@ -1592,6 +1592,32 @@ export function guardDice(table: TableState, user: Token, page: Page, targetId: 
     .map((s) => s.die);
 }
 
+/**
+ * The Speed Dice of `targetId` holding a Page aimed at `user` that nothing has answered yet: a Page
+ * not already in a Clash, or a Mass Attack `user` hasn't clashed with. While any are left, `user`
+ * can't attack `targetId` Unopposed: to target them, they must Clash with one of these.
+ */
+export function threatDice(table: TableState, user: Token, targetId: string): number[] {
+  const c = table.combat;
+  if (!c || targetId === user.id) return [];
+  return c.slots
+    .filter((s) => {
+      const p = c.pages[s.pageId];
+      if (s.ownerId !== targetId || !p || p.type === "instant" || !s.targets.some((t) => t.tokenId === user.id)) return false;
+      if (isMassAttack(p.type)) return !c.slots.some((x) => x.ownerId === user.id && x.clashWith === s.id);
+      return !s.clashWith;
+    })
+    .map((s) => s.die)
+    .filter((d, i, all) => all.indexOf(d) === i)
+    .sort((a, b) => a - b);
+}
+
+/** Whether `user` may slot `page` against `targetId` Unopposed: not while they have a Page aimed at `user`. */
+export function canAttackUnopposed(table: TableState, user: Token, page: Page, targetId: string): boolean {
+  if (isMassAttack(page.type) || page.type === "instant") return false;
+  return threatDice(table, user, targetId).length === 0;
+}
+
 export function aim(table: TableState, actor: Actor, source: PageSource, cardId?: string, die?: number) {
   const token = actingToken(table, actor);
   const src: PageSource = source === "aux" || source === "ego" ? source : "hand";
@@ -1648,10 +1674,19 @@ export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?
   const aimed = a.cardId ? pile(c.decks[token.id], a.source)?.find((x) => x.id === a.cardId) : undefined;
   const cost = Math.max(0, page.cost - (aimed?.discount?.round === c.round ? aimed.discount.n : 0));
   if (token.resources.light < cost) throw new ActionError(`${page.name} costs ${cost} Light; ${token.name} has ${token.resources.light}.`);
-  const targetDie = !mass && opts.targetDie !== undefined ? opts.targetDie : 0;
+  // Someone with a Page aimed at you can't be attacked Unopposed: to target them, Clash with that Page.
+  const threats = !mass && page.type !== "instant" ? threatDice(table, token, ids[0]) : [];
+  const targetDie = mass ? 0 : opts.targetDie !== undefined ? opts.targetDie : (threats[0] ?? 0);
   if (targetDie > 0) {
     const theirs = c.order.find((x) => x.tokenId === ids[0])?.dice ?? 0;
     if (targetDie >= theirs) throw new ActionError(`${table.tokens[ids[0]]?.name ?? "The target"} has no Speed Die ${targetDie + 1}.`);
+  }
+  if (threats.length > 0 && opts.unopposed) {
+    throw new ActionError(`${table.tokens[ids[0]].name} has a Page aimed at ${token.name}: Clash with it to target them.`);
+  }
+  if (threats.length > 0 && !threats.includes(targetDie)) {
+    const which = threats.map((d) => `Speed Die ${d + 1}`).join(" or ");
+    throw new ActionError(`${table.tokens[ids[0]].name} has a Page aimed at ${token.name}: Clash with it (${which}) to target them.`);
   }
   // A Defensive Weapon's Page aimed past its range can only Clash with a Page aimed at an ally within it.
   const far = !mass && distance(token, table.tokens[ids[0]]) > pageRange(page);

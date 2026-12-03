@@ -1,5 +1,5 @@
 import type { Dice, Page } from "../../../shared/character.ts";
-import { guardDice } from "../../../shared/engine.ts";
+import { guardDice, threatDice } from "../../../shared/engine.ts";
 import { isMassAttack, moveCost, pageRange } from "../../../shared/ruleset.ts";
 import type { TableState } from "../../../shared/types.ts";
 import { DiceIcon, dieRange } from "./DiceIcon.tsx";
@@ -46,7 +46,8 @@ export function ClashPreview({ mine, theirs, theirName }: { mine: Page; theirs: 
  * when they have more than one) or attack Unopposed. A die holding a Page shows a clash preview.
  * With the Game setting "Weapon properties": a Page from an Offensive Weapon can resolve the Clash
  * right away, and a Defensive Weapon's Page aimed at a target out of range can only Clash with
- * their Page aimed at an ally within range.
+ * their Page aimed at an ally within range. A target whose Page is aimed at you can't be attacked
+ * Unopposed: you can only Clash with that Page.
  */
 export function SlotChoice({
   table,
@@ -70,6 +71,8 @@ export function SlotChoice({
   // A Defensive Weapon guarding an ally: past the Page's range, only the dice whose Page is aimed at an ally within it.
   const guarding = !!me && !!target && moveCost(me, target) > pageRange(page);
   const guard = guarding && me ? guardDice(table, me, page, targetId) : [];
+  // Their Pages aimed at you: Clash with one of them, or don't target them.
+  const threats = me ? threatDice(table, me, targetId) : [];
   const offensive = page.weaponStyle === "offensive";
   const held = (i: number) => c.slots.find((s) => s.ownerId === targetId && s.die === i && c.pages[s.pageId]?.type !== "instant");
   // Mirrors the engine: a free Page on that die clashes; a Mass Attack only if it's aimed at you.
@@ -89,12 +92,13 @@ export function SlotChoice({
   };
   const option = (i: number, label: string) => {
     const theirs = clashesWith(i);
-    const disabled = guarding && !guard.includes(i);
+    const forced = threats.length > 0 && !threats.includes(i);
+    const disabled = (guarding && !guard.includes(i)) || forced;
     return (
       <>
         <button type="button" className="die-pick" disabled={disabled} onClick={() => onPick({ targetDie: i })}>
           <strong>{label}</strong>
-          <span className="muted small">{disabled ? `${describe(i)}: not aimed at an ally within your range` : describe(i)}</span>
+          <span className="muted small">{forced ? `${describe(i)}: Clash with their Page aimed at you first` : disabled ? `${describe(i)}: not aimed at an ally within your range` : describe(i)}</span>
           {theirs && <ClashPreview mine={page} theirs={theirs} theirName={target?.name ?? "Their"} />}
         </button>
         {offensive && theirs && !isMassAttack(theirs.type) && !disabled && (
@@ -109,6 +113,7 @@ export function SlotChoice({
   return (
     <Overlay title={`Use ${page.name || "Page"} on ${target?.name ?? "target"}`} onClose={onClose}>
       <h3 className="slot-choice-head">Clash</h3>
+      {threats.length > 0 && <p className="muted small slot-forced">{target?.name}'s Page is aimed at you: Clash with it to target them. You can't attack them Unopposed.</p>}
       {guarding && <p className="muted small">Defensive Weapon: {target?.name} is out of range, but you can Clash with their Page aimed at an ally within your range.</p>}
       {count > 1 ? (
         <>
@@ -127,7 +132,7 @@ export function SlotChoice({
           <span className="muted small">Slot against their Speed Die</span>
         </button>
       )}
-      {!guarding && (
+      {!guarding && threats.length === 0 && (
         <>
           <h3 className="slot-choice-head">Unopposed</h3>
           <button type="button" className="die-pick" onClick={() => onPick({ unopposed: true })}>
