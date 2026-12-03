@@ -6,6 +6,7 @@ import { pendingCount } from "../../shared/permissions.ts";
 import { playerList } from "../../shared/players.ts";
 import { type GameDoc, type GmMeta, playersCanCreateEffects, playersCanCreateItems, playersCanReadLibrary, weaponPropertiesOn } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
+import { inviteLink } from "../../shared/invites.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { PlayerPreview } from "../components/PlayerPreview.tsx";
 import { TopBar } from "../components/TopBar.tsx";
@@ -136,7 +137,7 @@ export function GamePage() {
                 <small>
                   {characters?.[user!.id]
                     ? `${characters[user!.id].name || "Unnamed"} · ${characterStatus(characters[user!.id], weaponPropertiesOn(game.data))}`
-                    : "Follow the rulebook's six steps"}
+                    : "License, Stats, Personality, then your gear"}
                 </small>
               </Link>
               {playersCanReadLibrary(game.data) && (
@@ -165,7 +166,7 @@ export function GamePage() {
         <aside className="game-players">
           <div className="row-between">
             <h3>Players ({players.length})</h3>
-            {isGm && meta.data?.inviteCode && <CopyButton text={meta.data.inviteCode} label="Copy invite code" />}
+            {isGm && meta.data?.inviteCode && <CopyButton text={inviteLink(location.origin, meta.data.inviteCode)} label="Copy invite link" />}
           </div>
           {players.length === 0 && <p className="muted">No players yet.</p>}
           <ul className="plain">

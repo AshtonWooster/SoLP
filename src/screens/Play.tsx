@@ -39,6 +39,7 @@ import { buzz } from "../prefs.ts";
 import { useWakeLock } from "../components/player/wakeLock.ts";
 import { Check, Dices, Flag, RefreshCw, Scroll } from "lucide-react";
 import { InlineLoader } from "../components/feedback/Loader.tsx";
+import { ConfirmButton } from "../components/ConfirmButton.tsx";
 
 type Category = "combat" | "ego" | "aux";
 /** Statuses that just ask for the next pick; the target popup asks for those itself. */
@@ -184,6 +185,24 @@ export function Play() {
   const sheetUrl = `/games/${id}/characters/${user?.id}`;
   const r = mine?.resources;
 
+  // No character yet: only the way to make one, not a hand, resources and actions with nothing behind them.
+  if (!characterDoc.loading && !characterDoc.data && !characterDoc.error) {
+    return (
+      <main className="player-screen player-welcome">
+        <div className="player-nochar panel">
+          <h2>Welcome to {gameDoc.data?.name ?? "the table"}</h2>
+          <p className="muted">Make your character first. Your Health, hand and actions show up here once you have one.</p>
+          <Link className="big-button" to={sheetUrl}>
+            Create my character
+          </Link>
+          <Link className="small" to={`/games/${id}`}>
+            ← Back to the game
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
   // Why the current selection can't be used yet; "" when it can.
   const problem = (() => {
     if (!combat) return "Combat hasn't started";
@@ -240,11 +259,10 @@ export function Play() {
     if (page && selectedCard && canAct && inRange.has(tokenId)) use(category, selectedCard, [tokenId]);
   };
 
-  const endTurn = () => {
-    const affordable = cardsIn("combat").some((x) => (combat?.pages[x.pageId]?.cost ?? Infinity) <= (r?.light ?? 0));
-    if (freeDice.length > 0 && affordable && !confirm("You still have a free Speed Die and a Page you can afford. End your turn?")) return;
-    void act({ type: "endTurn" });
-  };
+  // With a free Speed Die and a Page you can afford, End turn asks for a second tap first.
+  const affordable = cardsIn("combat").some((x) => (combat?.pages[x.pageId]?.cost ?? Infinity) <= (r?.light ?? 0));
+  const endTurnAsks = freeDice.length > 0 && affordable;
+  const endTurn = () => void act({ type: "endTurn" });
 
   // On parts of the sheet the GM approves (game settings), a change waits in the sheet's pendingEdits instead.
   const needApproval = partsNeedingApproval(gameDoc.data);
@@ -376,14 +394,6 @@ export function Play() {
         </button>
       )}
 
-      {!c && (
-        <div className="player-nochar">
-          <p className="muted">You don't have a character in this game yet.</p>
-          <Link className="big-button" to={sheetUrl}>
-            Create my character
-          </Link>
-        </div>
-      )}
 
       {/* ---- Middle: your slotted Pages, with a clash preview for each clash (like Cycle characters) ---- */}
       {combat && mine && myDice > 0 && (
@@ -459,12 +469,18 @@ export function Play() {
             ))}
           </div>
         </div>
-        {canAct && (
-          <button type="button" className="big-button end-turn" onClick={endTurn}>
-            <Check aria-hidden="true" />
-            End turn
-          </button>
-        )}
+        {canAct &&
+          (endTurnAsks ? (
+            <ConfirmButton className="big-button end-turn" confirmLabel="End anyway?" confirmHint="You still have a free Speed Die and a Page you can afford." ms={3000} onConfirm={endTurn}>
+              <Check aria-hidden="true" />
+              End turn
+            </ConfirmButton>
+          ) : (
+            <button type="button" className="big-button end-turn" onClick={endTurn}>
+              <Check aria-hidden="true" />
+              End turn
+            </button>
+          ))}
       </section>
 
       {/* ---- Popups ---- */}
