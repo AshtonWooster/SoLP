@@ -10,6 +10,9 @@ import { HttpsError } from "firebase-functions/v2/https";
 import { strFromU8, unzipSync, zipSync } from "fflate";
 import { newId } from "../../shared/id.ts";
 import { FILE_REF, findClashes, packageSummary, planImport, swapStrings, upgradePackage, type ClashChoice, type GameAssets, type SolpPackage } from "../../shared/packages.ts";
+import type { Character } from "../../shared/character.ts";
+import { partsNeedingApproval } from "../../shared/permissions.ts";
+import { blankCharacter } from "../../shared/ruleset.ts";
 import type { GameDoc, SavedMap, TableState } from "../../shared/types.ts";
 import { playersCanAddWorkshopCharacters, playersCanCreateEffects, playersCanCreateItems, playersCanPublishCharacter } from "../../shared/types.ts";
 import {
@@ -27,7 +30,9 @@ import {
   isAutomated,
   listingFlags,
   MAX_VERSIONS,
+  outsideLinks,
   packagePath,
+  playerSheetFromWorkshop,
   rankRange,
   rasterType,
   REPORT_REASONS,
@@ -93,8 +98,8 @@ async function saveWithUrl(files: WorkshopFiles, path: string, bytes: Uint8Array
   return `${base}/v0/b/${files.name}/o/${encodeURIComponent(path)}?alt=media&token=${token}`;
 }
 
-/** Takes a turn at something rate-limited, or refuses with how long to wait. */
-async function useLimit(db: Firestore, uid: string, kind: LimitKind, now: number): Promise<void> {
+/** Takes a turn at something rate-limited, or refuses with how long to wait (also used by createGame). */
+export async function useLimit(db: Firestore, uid: string, kind: LimitKind, now: number): Promise<void> {
   const ref = db.doc(`workshopLimits/${uid}`);
   await db.runTransaction(async (tx) => {
     const got = takeLimit((await tx.get(ref)).data() as Limits | undefined, kind, now);
@@ -332,13 +337,14 @@ export async function addToGame(db: Firestore, files: WorkshopFiles, caller: Cal
   const listingId = needId(data?.listingId);
   const gameId = needId(data?.gameId, "game");
   const listing = (await db.doc(`workshop/${listingId}`).get()).data() as Listing | undefined;
-  const mine = listing && (listing.creatorUid === caller.uid || caller.admin);
+  const game = (await db.doc(`games/${gameId}`).get()).data() as GameDoc | undefined;
+  const isGm = !!game && game.gmId === caller.uid;
+  // A GM may try out their own listing before it's approved; a player brings only approved versions.
+  const mine = !!listing && isGm && (listing.creatorUid === caller.uid || caller.admin);
   if (!listing || (!listing.visible && !mine)) throw new HttpsError("not-found", "That listing isn't available.");
   const version = listing.version || (mine ? listing.latest : 0);
   if (!version) throw new HttpsError("failed-precondition", "That listing hasn't been approved yet.");
-  const game = (await db.doc(`games/${gameId}`).get()).data() as GameDoc | undefined;
   if (!game) throw new HttpsError("not-found", "No such game.");
-  const isGm = game.gmId === caller.uid;
   const character = listing.type === "character";
   const forUid = character ? (isGm ? str(data.forUid, 128) : caller.uid) : "";
   if (!isGm) {
@@ -348,7 +354,8 @@ export async function addToGame(db: Firestore, files: WorkshopFiles, caller: Cal
   }
   if (character && (!forUid || forUid === game.gmId || !game.memberIds.includes(forUid))) throw new HttpsError("invalid-argument", "Pick the player who gets this character.");
   const sheetRef = character ? db.doc(`games/${gameId}/characters/${forUid}`) : undefined;
-  const sheetExists = sheetRef ? (await sheetRef.get()).exists : false;
+  const savedSheet = sheetRef ? ((await sheetRef.get()).data() as Character | undefined) : undefined;
+  const sheetExists = !!savedSheet;
 
   const pkgFile = files.file(packagePath(listingId, version));
   if (!(await pkgFile.exists())[0]) throw new HttpsError("not-found", "That version's package is gone.");
@@ -360,6 +367,10 @@ export async function addToGame(db: Firestore, files: WorkshopFiles, caller: Cal
   const result: AddResult = { version, clashes: clashes.map((c) => ({ kind: c.kind, id: c.id, name: c.name })), sheetExists };
   if (data.dryRun) return result;
   if (sheetExists && data.replaceSheet !== true) throw new HttpsError("already-exists", "That player has a character in this game already. Choose to replace it, or pick someone else.");
+  // Players can't change their Combat Deck mid-combat (firestore.rules), so they can't swap sheets then either.
+  if (!isGm && (await db.doc(`games/${gameId}/table/status`).get()).get("combat") === true) {
+    throw new HttpsError("failed-precondition", "You can't bring in a character during combat. Try again once it ends.");
+  }
   await useLimit(db, caller.uid, "add", now);
 
   // Images land in the game: a player's with their own pictures, the rest with the GM's assets.
@@ -372,6 +383,8 @@ export async function addToGame(db: Firestore, files: WorkshopFiles, caller: Cal
   }
   const refs = JSON.stringify(pkg.contents).match(new RegExp(`${FILE_REF}files/[\\w.-]+`, "g")) ?? [];
   for (const r of refs) to[r] ??= "";
+  // Pictures linked from other websites (in listings published before those were refused) are left out.
+  for (const l of outsideLinks(pkg.contents)) to[l] = "";
   const swapped = { ...pkg, contents: swapStrings(pkg.contents, to) };
   // A player doesn't choose: what the game has by that name already is used.
   const choices = isGm ? (data.choices ?? {}) : Object.fromEntries(clashes.map((c) => [c.id, "skip" as const]));
@@ -394,7 +407,12 @@ export async function addToGame(db: Firestore, files: WorkshopFiles, caller: Cal
     if (!isGm && w.kind === "effects") doc = { ...doc, createdBy: caller.uid, approved: playersCanCreateEffects(game) };
     await put(`games/${gameId}/${COLLECTION[w.kind]}/${w.id}`, doc);
   }
-  if (sheetRef && plan.characters[0]) await put(sheetRef.path, { ...plan.characters[0].doc, ownerId: forUid } as unknown as Record<string, unknown>);
+  if (sheetRef && plan.characters[0]) {
+    const sheet: Character = { ...plan.characters[0].doc, ownerId: forUid };
+    // The GM gives a character as it is; a player's own goes through the game's approvals like any edit.
+    const doc = isGm ? sheet : playerSheetFromWorkshop(sheet, savedSheet ?? blankCharacter(forUid, sheet.name), partsNeedingApproval(game));
+    await put(sheetRef.path, doc as unknown as Record<string, unknown>);
+  }
   await batch.commit();
   const t = plan.table;
   if (isGm && (t.maps?.length || t.scenes?.length || t.playlists?.length)) {

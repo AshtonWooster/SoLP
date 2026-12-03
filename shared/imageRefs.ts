@@ -40,9 +40,17 @@ export interface StoredFile {
   size: number;
 }
 
-/** Files nothing references that are older than the grace period. */
+/**
+ * A played session's saved log (sessionLogPath in shared/sessions.ts). Kept until its game is
+ * deleted: sessions no longer store a link to it (a link would let players read what the GM hid).
+ */
+export function isSessionLog(name: string): boolean {
+  return /^games\/[^/]+\/sessions\/[^/]+\/log\.json$/.test(name);
+}
+
+/** Files nothing references that are older than the grace period (session logs are never swept). */
 export function unusedFiles(files: StoredFile[], used: Set<string>, now: number, graceMs = SWEEP_GRACE_MS): StoredFile[] {
-  return files.filter((f) => !used.has(f.name) && now - f.created > graceMs);
+  return files.filter((f) => !used.has(f.name) && !isSessionLog(f.name) && now - f.created > graceMs);
 }
 
 /** Most images one run marks for deletion; the rest wait for a later run. Keeps the saved list well under Firestore's 1 MiB. */

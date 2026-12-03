@@ -10,6 +10,8 @@ import type { Character, NpcTemplate } from "./character.ts";
 import type { EffectDef } from "./effects.ts";
 import type { LibraryEntry } from "./library.ts";
 import { assetName, PACKAGE_KINDS, type ClashChoice, type PackageKind, type SolpPackage } from "./packages.ts";
+import { proposeEdits } from "./permissions.ts";
+import type { PlayerEditKey } from "./types.ts";
 
 /** Every listing is published under this one license; creators can't pick another. */
 export const WORKSHOP_LICENSE = "CC BY-NC 4.0";
@@ -272,6 +274,33 @@ export function typeFits(type: WorkshopType, pkg: SolpPackage): boolean {
  * documents, handouts, people, scenes and music wait for a later update (the highest copyright
  * risk), and the GM's private notes never leave the game.
  */
+/**
+ * Strings that are links to other sites (the whole string is the link): in a package these are
+ * pictures every player's browser would load from someone else's server, telling it who's playing.
+ * Links written inside text (a description, a table row) are left alone.
+ */
+export function outsideLinks(value: unknown, into = new Set<string>()): Set<string> {
+  if (typeof value === "string") {
+    if (/^\s*(https?:)?\/\/\S+\s*$/i.test(value)) into.add(value);
+  } else if (Array.isArray(value)) {
+    for (const v of value) outsideLinks(v, into);
+  } else if (value && typeof value === "object") {
+    for (const v of Object.values(value)) outsideLinks(v, into);
+  }
+  return into;
+}
+
+/**
+ * A player's own sheet from a Workshop character they add (functions/src/workshop.ts): the same as if
+ * they'd typed it in. Rank stays as it was (only the GM changes it), and parts of the sheet the GM
+ * approves keep their saved values, with the character's in pendingEdits for the GM to approve.
+ */
+export function playerSheetFromWorkshop(sheet: Character, saved: Character, needApproval: PlayerEditKey[]): Character {
+  const view: Character = { ...sheet, ownerId: saved.ownerId, rank: saved.rank };
+  delete view.pendingEdits;
+  return proposeEdits(view, saved, needApproval);
+}
+
 export function contentProblems(pkg: SolpPackage, type: WorkshopType): string[] {
   const c = pkg.contents;
   const out: string[] = [];
@@ -286,6 +315,7 @@ export function contentProblems(pkg: SolpPackage, type: WorkshopType): string[] 
   if (!out.length && !typeFits(type, pkg)) out.push(`This package doesn't hold a ${typeLabel(type).toLowerCase()}.`);
   // Images must travel inside the package, not as links into someone's game.
   if (/https?:\/\/[^"\s]*\/v0\/b\/[^/"\s]+\/o\//.test(JSON.stringify(c))) out.push("Put the images in the package (some are still links into your game).");
+  else if (outsideLinks(c).size) out.push("Put the images in the package (some are links to other websites).");
   return out;
 }
 
@@ -426,9 +456,13 @@ function stripWebp(b: Uint8Array): Uint8Array {
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 
-/** How often one account may do each thing, enforced in the Cloud Functions. */
+/**
+ * How often one account may do each thing, enforced in the Cloud Functions. Creating games isn't
+ * part of the Workshop but uses the same counter, so open sign-up can't make games without end.
+ */
 export const LIMITS = {
   publish: { n: 10, ms: DAY },
+  createGame: { n: 10, ms: DAY },
   comment: { n: 20, ms: HOUR },
   report: { n: 20, ms: DAY },
   rate: { n: 60, ms: HOUR },
@@ -454,6 +488,9 @@ export function afterRating(l: Pick<Listing, "ratingSum" | "ratingCount">, befor
   const ratingCount = Math.max(0, l.ratingCount - (before ? 1 : 0) + (after ? 1 : 0));
   return { ratingSum, ratingCount, ratingAvg: ratingCount ? Math.round((ratingSum / ratingCount) * 100) / 100 : 0 };
 }
+
+/** Each account's one upload slot (storage.rules allows no other name), so uploads can't pile up. */
+export const UPLOAD_ID = "upload";
 
 /** Storage paths (storage.rules): the creator's upload, then where the functions keep it. */
 export const uploadPath = (uid: string, uploadId: string, part: "package" | "thumb") => `workshopUploads/${uid}/${uploadId}.${part === "package" ? "solp" : "thumb"}`;
