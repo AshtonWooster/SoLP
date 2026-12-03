@@ -44,7 +44,7 @@ export function ClashPreview({ mine, theirs, theirName }: { mine: Page; theirs: 
 /**
  * Asked when slotting a single-target Page: one list of the target's Speed Dice. Pick a die, then
  * Clash with its Page or (when it isn't aimed at you) hit it Unopposed. A die holding a Page shows a
- * clash preview.
+ * clash preview. The GM (`gm`) has full control: Clash or Unopposed, even onto a Page aimed at them.
  * With the Game setting "Weapon properties": a Page from an Offensive Weapon can resolve the Clash
  * right away, and a Defensive Weapon's Page aimed at a target out of range can only Clash with
  * their Page aimed at an ally within range.
@@ -56,6 +56,7 @@ export function SlotChoice({
   targetId,
   onPick,
   onClose,
+  gm = false,
 }: {
   table: TableState;
   page: Page;
@@ -63,6 +64,8 @@ export function SlotChoice({
   targetId: string;
   onPick: (how: { targetDie?: number; unopposed?: boolean; resolveNow?: boolean }) => void;
   onClose: () => void;
+  /** The GM choosing for their own character: Clash or Unopposed onto any die, even one aimed at it. */
+  gm?: boolean;
 }) {
   const c = table.combat!;
   const target = table.tokens[targetId];
@@ -100,13 +103,14 @@ export function SlotChoice({
     const theirs = clashesWith(i);
     const aimedAtMe = threats.includes(i);
     const blocked = guarding && !guard.includes(i);
-    const canUnopposed = !guarding && !aimedAtMe && open.includes(i) && !!theirs;
+    const canUnopposed = !guarding && !!theirs && (gm || (!aimedAtMe && open.includes(i)));
+    const you = gm ? (me?.name ?? "them") : "you";
     const note = blocked
-      ? "Not aimed at an ally within your range"
-      : aimedAtMe
+      ? `Not aimed at an ally within ${gm ? `${you}'s` : "your"} range`
+      : aimedAtMe && !gm
         ? "Aimed at you: you can only Clash with it"
         : theirs
-          ? "Not aimed at you: Clash with it, or hit Unopposed"
+          ? `${aimedAtMe ? "Aimed" : "Not aimed"} at ${you}: Clash with it, or hit Unopposed`
           : "";
     return (
       <div className={"die-card" + (blocked ? " disabled" : "")}>
@@ -121,7 +125,7 @@ export function SlotChoice({
             {theirs ? "Clash" : "Attack"}
           </button>
           {canUnopposed && (
-            <button type="button" onClick={() => onPick({ targetDie: i, unopposed: true })} title="Hits One-Sided on your turn without a Clash">
+            <button type="button" onClick={() => onPick({ targetDie: i, unopposed: true })} title={`Hits One-Sided on ${gm ? `${you}'s` : "your"} turn without a Clash`}>
               Unopposed
             </button>
           )}

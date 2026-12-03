@@ -8,7 +8,8 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { RoundCard } from "../motion/RoundCard.tsx";
 import type { GameDoc, GmMeta, TableAction, TableState, Token } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc, useStatFormulas } from "../api.ts";
-import { activeToken } from "../../shared/engine.ts";
+import { activeToken, gmAsksClash } from "../../shared/engine.ts";
+import { SlotChoice } from "../components/player/SlotChoice.tsx";
 import { aimTargets, Grid } from "../components/Grid.tsx";
 import { useClashPlayback } from "../components/ClashFx.tsx";
 import { useSpeedRollPlayback } from "../components/SpeedRollFx.tsx";
@@ -79,6 +80,8 @@ export function Gm() {
   const rulesEffects = useEffectLibrary(isGm ? id : null);
   const online = new Set(snapshot.online);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** The target the GM tapped for a single-target Page while it holds a Page: Clash with it, or go Unopposed. */
+  const [choosing, setChoosing] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
   // Game Mode runs the table; Edit Mode (?mode=edit) opens the map editor on this same screen. The
   // GM's view there is theirs alone: players stay on the table's map until the GM moves them.
@@ -217,6 +220,13 @@ export function Gm() {
   };
 
   const table = snapshot.table;
+  /** Target someone with the Page being aimed. If they have a Page slotted, the GM picks Clash or Unopposed first. */
+  const target = (tokenId: string) => {
+    if (table && gmAsksClash(table, tokenId)) setChoosing(tokenId);
+    else act({ type: "slot", targets: [tokenId] });
+  };
+  const choiceAim = choosing ? table?.combat?.aim : undefined;
+  const choicePage = choiceAim && (table!.combat!.pages[choiceAim.pageId] ?? table!.tokens[choiceAim.tokenId]?.pages?.find((p) => p.id === choiceAim.pageId));
   const selected = selectedId ? table?.tokens[selectedId] : undefined;
   const players = playerList(id, game.data!, characters, true);
   // Finished popups stay in the menu's record but don't count as up.
@@ -524,7 +534,8 @@ export function Gm() {
                     const aim = table.combat?.aim;
                     if (aim && aimTargets(table).targetable.has(t.id)) {
                       const page = table.combat!.pages[aim.pageId] ?? table.tokens[aim.tokenId]?.pages?.find((p) => p.id === aim.pageId);
-                      act(page && isMassAttack(page.type) ? { type: "aimTarget", tokenId: t.id } : { type: "slot", targets: [t.id] });
+                      if (page && isMassAttack(page.type)) act({ type: "aimTarget", tokenId: t.id });
+                      else target(t.id);
                       return;
                     }
                     setSelectedId(t.id === selectedId ? null : t.id);
@@ -546,7 +557,21 @@ export function Gm() {
               </MapView>
             </div>
           )}
-          {table?.combat && !(speed?.whole && speed.stage === "roll") && <EnemyTurnPopup table={table} act={act} />}
+          {table?.combat && !(speed?.whole && speed.stage === "roll") && <EnemyTurnPopup table={table} act={act} onTarget={target} />}
+          {choosing && choiceAim && choicePage && table?.tokens[choosing] && (
+            <SlotChoice
+              gm
+              table={table}
+              page={choicePage}
+              meId={choiceAim.tokenId}
+              targetId={choosing}
+              onClose={() => setChoosing(null)}
+              onPick={(how) => {
+                setChoosing(null);
+                act({ type: "slot", targets: [choosing], ...how });
+              }}
+            />
+          )}
           {selected && (
             <TokenPopup
               key={selected.id}
@@ -701,7 +726,7 @@ function RestMenu({ table, characters, act, onDone }: { table: TableState; chara
  * On a GM character's turn, their Combat Actions pop up over the map, so the side panel never has
  * to scroll. Closing it hides it for this turn; the next GM character's turn brings it back.
  */
-function EnemyTurnPopup({ table, act }: { table: TableState; act: (action: TableAction) => boolean }) {
+function EnemyTurnPopup({ table, act, onTarget }: { table: TableState; act: (action: TableAction) => boolean; onTarget: (tokenId: string) => void }) {
   const token = gmTurnToken(table);
   const combat = table.combat!;
   const turnKey = `${combat.round}:${combat.turn}:${token?.id}`;
@@ -725,7 +750,7 @@ function EnemyTurnPopup({ table, act }: { table: TableState; act: (action: Table
         </button>
       </header>
       <div className="popup-body">
-        <ActionPanel table={table} token={token} canAct send={(a) => void act(a)} />
+        <ActionPanel table={table} token={token} canAct send={(a) => void act(a)} onTarget={onTarget} />
       </div>
     </aside>
   );

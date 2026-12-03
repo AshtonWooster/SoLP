@@ -560,7 +560,6 @@ select { font: inherit; color: var(--text); background: var(--bg); border: 1px s
 .aim-box { border: 1px dashed var(--accent); border-radius: var(--r-panel); padding: 10px; display: flex; flex-direction: column; gap: 6px; }
 .aim-box button.picked { border-color: var(--hp); color: var(--hp); }
 .aim-box .aim-target { display: inline-flex; gap: 2px; }
-.aim-box .aim-target .unopposed { font-size: 0.8em; opacity: 0.85; }
 .slot-list li { padding: 3px 0; }
 .clash-tag { margin-left: 6px; font-size: var(--fs-xs); font-weight: 700; color: var(--accent); border: 1px solid var(--accent); border-radius: var(--r-pill); padding: 0 6px; }
 .cover-tag { color: var(--p-light, #e0b84a); border-color: currentColor; }

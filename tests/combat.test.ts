@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Dice, DiceKind, Page, PageType } from "../shared/character.ts";
-import { activeToken, applyAction, type Actor, type EngineContext, type Loadout } from "../shared/engine.ts";
+import { activeToken, applyAction, clashableDice, gmAsksClash, type Actor, type EngineContext, type Loadout } from "../shared/engine.ts";
 import { STARTING_HAND } from "../shared/ruleset.ts";
 import type { TableAction, TableState, Token } from "../shared/types.ts";
 
@@ -835,28 +835,74 @@ test("once the Page aimed at you is in a Clash, you can attack its owner Unoppos
   assert.match(s.table.log.at(-1)!, /unopposed/);
 });
 
-test("the GM can attack a player Unopposed while that player's Page is aimed at someone else, but not at the GM's character", () => {
+test("the GM has full control: their character can go Unopposed even onto a player's Page aimed at it", () => {
   const goblin = token("goblin", "enemy", 1, 2, { justice: -150, pages: [page("stab", "melee", [die("pierce", 3)])] });
   const s = setup([page("slash", "melee", [die("slash", 6)])], [page("bite", "melee", [die("pierce", 4)])], undefined, [goblin]);
   play(s, "slash", ["rat"]); // Roland's Page is aimed at the Rat.
   endTurn(s, p1);
-  // The Rat is targeted, so it has to Clash with Roland's Page.
+  // Tapping Roland asks the GM: Clash with his Page, or go Unopposed.
   const bite = s.c().decks.rat.hand.find((x) => x.pageId === "bite")!;
   s.act({ type: "aim", source: "hand", cardId: bite.id }, gm);
-  assert.throws(() => s.act({ type: "slot", targets: ["roland"], unopposed: true }, gm), /roland's Speed Die 1 holds a Page aimed at rat: Clash with it/);
-  s.act({ type: "clearAim" }, gm);
+  assert.equal(gmAsksClash(s.table, "roland"), true);
+  assert.deepEqual(clashableDice(s.table, s.table.tokens.rat, "roland"), [0]);
+  // The Rat is targeted by Roland, but the GM may still pick Unopposed: no Clash, both land One-Sided.
+  s.act({ type: "slot", targets: ["roland"], unopposed: true }, gm);
+  const slash = s.c().slots.find((x) => x.ownerId === "roland")!;
+  assert.equal(s.c().slots.find((x) => x.ownerId === "rat")!.clashWith, undefined);
+  assert.equal(slash.clashWith, undefined);
+  assert.equal(slash.targets[0].tokenId, "rat", "Roland's Page still faces the Rat");
+  assert.match(s.table.log.at(-1)!, /rat slots bite against roland, unopposed/);
   endTurn(s);
-  // The Goblin isn't: it can attack Roland Unopposed, leaving his Page aimed at the Rat.
+  // The Goblin isn't targeted: it can go Unopposed too, leaving Roland's Page aimed at the Rat.
   assert.equal(activeToken(s.table)!.id, "goblin");
   const stab = s.c().decks.goblin.hand.find((x) => x.pageId === "stab")!;
   s.act({ type: "aim", source: "hand", cardId: stab.id }, gm);
   s.act({ type: "slot", targets: ["roland"], unopposed: true }, gm);
   assert.equal(s.c().slots.find((x) => x.ownerId === "goblin")!.clashWith, undefined);
-  const slash = s.c().slots.find((x) => x.ownerId === "roland")!;
-  assert.equal(slash.targets[0].tokenId, "rat", "Roland's Page still faces the Rat");
-  assert.equal(slash.clashWith, undefined);
   assert.match(s.table.log.at(-1)!, /goblin slots stab against roland, unopposed/);
 });
+
+test("the GM can still choose to Clash with a player's Page aimed at their character", () => {
+  const s = setup([page("slash", "melee", [die("slash", 6)])], [page("bite", "melee", [die("pierce", 4)])]);
+  play(s, "slash", ["rat"]);
+  endTurn(s, p1);
+  const bite = s.c().decks.rat.hand.find((x) => x.pageId === "bite")!;
+  s.act({ type: "aim", source: "hand", cardId: bite.id }, gm);
+  s.act({ type: "slot", targets: ["roland"], targetDie: 0 }, gm);
+  const slash = s.c().slots.find((x) => x.ownerId === "roland")!;
+  assert.equal(s.c().slots.find((x) => x.ownerId === "rat")!.clashWith, slash.id);
+  assert.equal(slash.clashWith, s.c().slots.find((x) => x.ownerId === "rat")!.id);
+});
+
+test("the GM's screen asks Clash or Unopposed only when the target holds a Page it could Clash with", () => {
+  const s = setup([page("slash", "melee", [die("slash", 6)]), page("sweep", "massSummation", [die("slash", 3)])], [page("bite", "melee", [die("pierce", 4)]), page("howl", "massSummation", [die("slash", 2)])]);
+  endTurn(s, p1); // Roland slots nothing.
+  const bite = s.c().decks.rat.hand.find((x) => x.pageId === "bite")!;
+  s.act({ type: "aim", source: "hand", cardId: bite.id }, gm);
+  assert.equal(gmAsksClash(s.table, "roland"), false, "an empty Speed Die: the tap just attacks");
+  // A Mass Attack being aimed never asks.
+  s.act({ type: "clearAim" }, gm);
+  const howl = s.c().decks.rat.hand.find((x) => x.pageId === "howl");
+  assert.ok(howl, "howl in the Rat's hand");
+  s.act({ type: "aim", source: "hand", cardId: howl.id }, gm);
+  assert.equal(gmAsksClash(s.table, "roland"), false);
+  s.act({ type: "clearAim" }, gm);
+  // Nothing aimed: nothing to ask.
+  assert.equal(gmAsksClash(s.table, "roland"), false);
+});
+
+test("the forced Clash still holds for players, and for the GM acting for a player's character", () => {
+  const s = setup([page("slash", "melee", [die("slash", 6)])], [page("bite", "melee", [die("pierce", 4)])]);
+  endTurn(s, p1);
+  enemyPlay(s, "bite", ["roland"]);
+  endTurn(s);
+  const card = s.c().decks.roland.hand.find((x) => x.pageId === "slash")!;
+  s.act({ type: "aim", source: "hand", cardId: card.id });
+  assert.equal(gmAsksClash(s.table, "rat"), false, "a player's Page isn't the GM's to choose");
+  assert.throws(() => s.act({ type: "slot", targets: ["rat"], unopposed: true }, gm), /Clash with it/);
+  assert.throws(() => s.act({ type: "slot", targets: ["rat"], unopposed: true }), /Clash with it/);
+});
+
 test("a single-target Page can clash with the target's chosen Speed Die", () => {
   const s = setup([page("slash", "melee", [die("slash", 6)])], [page("bite", "melee", [die("pierce", 4)]), page("claw", "melee", [die("slash", 2)])]);
   s.c().order.find((x) => x.tokenId === "rat")!.dice = 2;
