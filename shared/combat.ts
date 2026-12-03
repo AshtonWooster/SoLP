@@ -1639,6 +1639,49 @@ export function unopposedDice(table: TableState, user: Token, targetId: string):
   return Array.from({ length: count }, (_, i) => i).filter((i) => !threats.includes(i));
 }
 
+/**
+ * The Speed Dice of `targetId` holding a Page that `user`'s Page would Clash with: a Page not
+ * already in a Clash (a Mass Attack only when it's aimed at `user`). The GM's screen asks Clash or
+ * Unopposed only when there's one of these.
+ */
+export function clashableDice(table: TableState, user: Token, targetId: string): number[] {
+  const c = table.combat;
+  if (!c || targetId === user.id) return [];
+  return c.slots
+    .filter((s) => {
+      const p = c.pages[s.pageId];
+      if (s.ownerId !== targetId || s.clashWith || !p || p.type === "instant") return false;
+      return !isMassAttack(p.type) || s.targets.some((t) => t.tokenId === user.id);
+    })
+    .map((s) => s.die)
+    .filter((d, i, all) => all.indexOf(d) === i)
+    .sort((a, b) => a - b);
+}
+
+/**
+ * Whether the GM has full control over `token`'s Clashes: the GM acting for one of their own (not a
+ * player's) characters may go Unopposed onto any of the target's Speed Dice, even one holding a Page
+ * aimed at that character. Players (and the GM acting for a player's character) must Clash with it.
+ */
+export function gmChoosesClash(actor: Pick<Actor, "role">, token: Token): boolean {
+  return actor.role === "gm" && token.side !== "player";
+}
+
+/**
+ * On the GM's screen, whether tapping `targetId` for the Page being aimed should ask Clash or
+ * Unopposed first: a single-target Page aimed by one of the GM's own characters, at someone with a
+ * Page it could Clash with. Otherwise the tap slots it straight away.
+ */
+export function gmAsksClash(table: TableState, targetId: string): boolean {
+  const c = table.combat;
+  const a = c?.aim;
+  const token = a && table.tokens[a.tokenId];
+  if (!c || !a || !token || !gmChoosesClash({ role: "gm" }, token)) return false;
+  const page = c.pages[a.pageId] ?? token.pages?.find((p) => p.id === a.pageId);
+  if (!page || isMassAttack(page.type) || page.type === "instant") return false;
+  return clashableDice(table, token, targetId).length > 0;
+}
+
 /** Whether `user` may slot `page` against `targetId` Unopposed: onto any of their Speed Dice not aimed at `user`. */
 export function canAttackUnopposed(table: TableState, user: Token, page: Page, targetId: string): boolean {
   if (isMassAttack(page.type) || page.type === "instant") return false;
@@ -1703,6 +1746,8 @@ export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?
   if (token.resources.light < cost) throw new ActionError(`${page.name} costs ${cost} Light; ${token.name} has ${token.resources.light}.`);
   // A Speed Die holding a Page aimed at you can only be Clashed, never hit Unopposed. Their other dice
   // can be Clashed or hit Unopposed. With no die chosen, a Clash goes to the Page aimed at you.
+  // The GM, acting for their own character, has full control: Clash or go Unopposed onto any die.
+  const gmFree = gmChoosesClash(actor, token);
   const threats = !mass && page.type !== "instant" ? threatDice(table, token, ids[0]) : [];
   const open = !mass && opts.unopposed ? unopposedDice(table, token, ids[0]) : [];
   const targetDie = mass ? 0 : opts.targetDie !== undefined ? opts.targetDie : opts.unopposed ? (open[0] ?? threats[0] ?? 0) : (threats[0] ?? 0);
@@ -1710,7 +1755,7 @@ export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?
     const theirs = c.order.find((x) => x.tokenId === ids[0])?.dice ?? 0;
     if (targetDie >= theirs) throw new ActionError(`${table.tokens[ids[0]]?.name ?? "The target"} has no Speed Die ${targetDie + 1}.`);
   }
-  if (opts.unopposed && threats.includes(targetDie)) {
+  if (opts.unopposed && !gmFree && threats.includes(targetDie)) {
     throw new ActionError(`${table.tokens[ids[0]].name}'s Speed Die ${targetDie + 1} holds a Page aimed at ${token.name}: Clash with it, or go Unopposed onto a die that isn't aimed at ${token.name}.`);
   }
   // A Defensive Weapon's Page aimed past its range can only Clash with a Page aimed at an ally within it.

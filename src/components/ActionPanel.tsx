@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Page } from "../../shared/character.ts";
-import { canAttackUnopposed, pinnedBy, validTargets } from "../../shared/engine.ts";
-import { isMassAttack, moveCost, pageRange, usableItems, usesLeft } from "../../shared/ruleset.ts";
+import { pinnedBy, validTargets } from "../../shared/engine.ts";
+import { isMassAttack, pageRange, usableItems, usesLeft } from "../../shared/ruleset.ts";
 import type { Card, PageSource, TableAction, TableState, Token } from "../../shared/types.ts";
 import { PageSummary } from "./PageSummary.tsx";
 import { SpeedDiceRows } from "./player/CombatViews.tsx";
@@ -22,6 +22,8 @@ interface Props {
   /** Whether this screen may act for them right now. */
   canAct: boolean;
   send: (a: TableAction) => void;
+  /** Picks a single-target Page's target; the GM screen asks Clash or Unopposed first when the target has a Page slotted. */
+  onTarget?: (tokenId: string) => void;
 }
 
 type Category = "hand" | "ego" | "aux";
@@ -38,7 +40,7 @@ const CATEGORIES: { key: Category; label: string }[] = [
  * card to aim it, then pick targets here or on the board. The GM uses this for their own
  * characters; the Auxiliary tab also holds the Usable Items the character carries.
  */
-export function ActionPanel({ table, token, canAct, send }: Props) {
+export function ActionPanel({ table, token, canAct, send, onTarget }: Props) {
   const c = table.combat!;
   const actions = c.phase === "actions";
   const live = canAct && actions;
@@ -48,8 +50,6 @@ export function ActionPanel({ table, token, canAct, send }: Props) {
   const aimedPage = aim && c.pages[aim.pageId];
   const targets = aimedPage ? validTargets(table, token, aimedPage) : [];
   const mass = aimedPage && isMassAttack(aimedPage.type);
-  // A Defensive Weapon's Page can target someone out of range, but only to Clash.
-  const inRange = (t: Token) => !!aimedPage && moveCost(token, t) <= pageRange(aimedPage);
   const pinned = pinnedBy(table, token);
   const dice = c.order.find((x) => x.tokenId === token.id)?.dice ?? 0;
   const counters = c.counters[token.id] ?? [];
@@ -168,16 +168,10 @@ export function ActionPanel({ table, token, canAct, send }: Props) {
                 <button
                   type="button"
                   className={aim.targets.includes(t.id) ? "picked" : ""}
-                  onClick={() => send(mass ? { type: "aimTarget", tokenId: t.id } : { type: "slot", targets: [t.id] })}
+                  onClick={() => (mass ? send({ type: "aimTarget", tokenId: t.id }) : onTarget ? onTarget(t.id) : send({ type: "slot", targets: [t.id] }))}
                 >
                   {t.name}
                 </button>
-                {/* Unopposed: a One-Sided attack, unless their Page is aimed at this character (then it must Clash). */}
-                {!mass && inRange(t) && canAttackUnopposed(table, token, aimedPage, t.id) && (
-                  <button type="button" className="unopposed" title={`Attack ${t.name} without clashing with their Page`} onClick={() => send({ type: "slot", targets: [t.id], unopposed: true })}>
-                    Unopposed
-                  </button>
-                )}
               </span>
             ))}
           </div>
