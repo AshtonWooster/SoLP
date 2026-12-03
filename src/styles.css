@@ -200,7 +200,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 }
 @media (max-width: 520px) {
   .home { gap: 20px; padding-top: 20px; }
-  /* A phone shows the three doors as one compact row, so the games are on the first screen. */
+  /* A phone shows the three doors as one compact row under the games. */
   .home-doors { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .home-door { flex-direction: column; gap: 6px; padding: 12px 6px; text-align: center; }
   .home-door-body > .muted, .home-door-go { display: none; }
@@ -2497,6 +2497,9 @@ button.go { background: var(--accent); color: var(--on-accent); border-color: va
 .topbar-link.active { color: var(--accent); }
 .lib-hub { max-width: 720px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
 .lib-switch { position: relative; align-self: flex-start; }
+.lib-header-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.lib-back { display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; min-height: 32px; }
+.lib-back svg { width: 16px; height: 16px; flex: none; }
 .lib-switch-button { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px; background: transparent; border: 1px solid var(--line); color: var(--text); font: inherit; cursor: pointer; }
 .lib-switch-caret { color: var(--muted); }
 .lib-switch-menu { position: absolute; z-index: var(--z-menu); top: calc(100% + 6px); left: 0; min-width: 280px; max-width: min(420px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 8px; padding: 10px; }
