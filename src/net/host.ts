@@ -27,7 +27,7 @@ import {
   type SeatProfile,
 } from "../../shared/engine.ts";
 import { cleanEffect, type EffectDef } from "../../shared/effects.ts";
-import { currentMapId, playerView } from "../../shared/maps.ts";
+import { playerView } from "../../shared/maps.ts";
 import { popupsFor } from "../../shared/popups.ts";
 import { tableForGm, tableForPlayers } from "../../shared/secrets.ts";
 import { MAX_ROLL_DEPTH, rollLines, rollOn, type RollTable } from "../../shared/randomTables.ts";
@@ -38,6 +38,7 @@ import { clearLog, logClearedAt, logClearRequested } from "../../shared/clearLog
 import { sessionLog, startNewLog } from "../../shared/core.ts";
 import type { TableParts } from "../../shared/packages.ts";
 import { autosaveWrites, loadedNotes, type LastSaved } from "../../shared/autosave.ts";
+import { upgradeTable } from "../../shared/mapEditor.ts";
 import { proficiencyPages } from "../../shared/proficiencies.ts";
 import { auxiliaryDeck, cleanDeck, equipmentPages, linkedEffects, linkInventory, maxResources, useItemIn, withWeaponRanges } from "../../shared/ruleset.ts";
 import type {
@@ -58,7 +59,8 @@ import { undoable, undoLabel, UndoStack } from "../../shared/usability.ts";
 import { gathered, newPeerConnection, SIGNAL_MAX_AGE_MS } from "./rtc.ts";
 
 export interface HostSnapshot {
-  status: "starting" | "hosting" | "replaced" | "error";
+  /** closed: the GM closed this table from the Map editor (its session was removed); it saved first. */
+  status: "starting" | "hosting" | "replaced" | "closed" | "error";
   error?: string;
   table?: TableState;
   notes: Record<string, string>;
@@ -197,9 +199,18 @@ export class Host {
       this.unsubs.push(
         onSnapshot(this.sessionRef(), (snap) => {
           const s = snap.data() as SessionDoc | undefined;
-          if (s && s.sessionId !== this.sessionId && !this.stopped) {
+          if (this.stopped || snap.metadata.hasPendingWrites) return;
+          if (s && s.sessionId !== this.sessionId) {
             this.shutdown("Hosting moved to another GM screen.");
             this.update({ status: "replaced" });
+          } else if (!s) {
+            // The GM chose to edit maps in the standalone Map editor (shared/mapEditor.ts), which
+            // removes the session: save once, so the editor reads the latest table, then stop.
+            this.stopped = true;
+            void this.flush().finally(() => {
+              this.shutdown("The GM closed the table.");
+              this.update({ status: "closed" });
+            });
           }
         }),
         onSnapshot(
@@ -650,32 +661,4 @@ export class Host {
   private send(peer: Peer, msg: HostMessage) {
     if (peer.channel?.readyState === "open") peer.channel.send(JSON.stringify(msg));
   }
-}
-
-/** Fill in what tables saved by older versions are missing, so screens can rely on it. */
-function upgradeTable(t: TableState): TableState {
-  t.tokens ??= {};
-  t.log ??= [];
-  t.map ??= newTable().map;
-  currentMapId(t);
-  const c = t.combat;
-  if (c) {
-    c.order ??= [];
-    c.turn ??= 0;
-    c.round ??= 1;
-    c.phase ??= "actions";
-    c.movementLeft ??= 0;
-    c.pages ??= {};
-    c.decks ??= {};
-    c.slots ??= [];
-    c.counters ??= {};
-    for (const d of Object.values(c.decks)) {
-      d.draw ??= [];
-      d.hand ??= [];
-      d.discard ??= [];
-      d.aux ??= [];
-      d.auxUsed ??= [];
-    }
-  }
-  return t;
 }

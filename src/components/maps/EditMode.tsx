@@ -22,6 +22,7 @@ export function MapWorkspace({
   mapId,
   onMapId,
   onEditToken,
+  standalone,
 }: {
   gameId: string;
   table: TableState;
@@ -31,6 +32,8 @@ export function MapWorkspace({
   onMapId: (mapId: string) => void;
   /** Open a token's stats (GM screen only: back to Game Mode with it selected). */
   onEditToken?: (tokenId: string) => void;
+  /** The standalone Map editor: the game isn't running, so players see changes when it next opens. */
+  standalone?: boolean;
 }) {
   const [previewId, setPreviewId] = useState<string | null>(null);
   const editing = editingMapId(table, mapId);
@@ -39,7 +42,8 @@ export function MapWorkspace({
     <div className={"me-banner" + (onTable ? " live" : "")}>
       {onTable ? (
         <span>
-          <strong>Players are on this map.</strong> They see your changes as you make them, except anything hidden.
+          <strong>Players are on this map.</strong>{" "}
+          {standalone ? "They'll see your changes when the game next opens, except anything hidden." : "They see your changes as you make them, except anything hidden."}
         </span>
       ) : (
         <>

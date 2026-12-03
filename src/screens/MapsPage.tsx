@@ -1,29 +1,31 @@
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import type { GameDoc, TableAction } from "../../shared/types.ts";
 import { useAuth, useDoc } from "../api.ts";
-import { useTakeoverCheck } from "../net/takeover.ts";
-import { useHost } from "../net/hooks.ts";
+import { useMapEditorTable } from "../net/useMapEditor.ts";
 import { TopBar } from "../components/TopBar.tsx";
 import { TableError } from "../components/TableError.tsx";
 import { PageLoader } from "../components/feedback/Loader.tsx";
-import { ConnectionBadge } from "../components/Status.tsx";
 import { MapWorkspace } from "../components/maps/EditMode.tsx";
+import { isGameGm } from "../../shared/gms.ts";
 import { useState } from "react";
 
 /**
- * The map editor as its own page, opened from the game page: the top bar stays, and the GM screen's
- * table tools don't. It opens the game's table the way the GM screen does, so edits save the same
- * way and players already at the table see changes to their map.
+ * The Map editor as its own menu, opened from the game page: the top bar stays, and nothing of the
+ * live game opens. It doesn't host the table (no WebRTC, no session for phones and the board), reads
+ * the saved table once and saves only the parts that change (src/net/mapEditor.ts). If a GM screen
+ * is running the game, the GM edits maps there in Edit Mode, or closes it to edit here.
  */
 export function MapsPage() {
   const { id = "" } = useParams();
   const { user } = useAuth();
   const game = useDoc<GameDoc>(`games/${id}`);
-  const isGm = !!user && game.data?.gmId === user.id;
-  const takeover = useTakeoverCheck(id, isGm);
-  const { snapshot, host } = useHost(id, user, takeover.status === "go" ? game.data : undefined);
+  const isGm = !!user && isGameGm(game.data, user.id);
+  const { snapshot, editor } = useMapEditorTable(id, user, isGm);
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const [error, setError] = useState("");
+  const mapParam = params.get("map");
+  const gmEditLink = `/games/${id}/gm?mode=edit${mapParam ? `&map=${encodeURIComponent(mapParam)}` : ""}`;
 
   const page = (body: React.ReactNode) => (
     <div className="maps-page">
@@ -34,20 +36,25 @@ export function MapsPage() {
 
   if (game.error) return <TableError error={game.error} gameId={id} />;
   if (game.loading) return <PageLoader />;
-  if (!isGm) return <TableError error="Only the GM can edit this game's maps." gameId={id} />;
-  if (takeover.status === "checking") return <PageLoader />;
-  if (takeover.status === "ask") {
+  if (!isGm) return <TableError error="Only the game's GMs can edit its maps." gameId={id} />;
+  if (snapshot.status === "error") return <TableError error={snapshot.error ?? "Couldn't open the maps."} gameId={id} />;
+  if (snapshot.status === "checking" || snapshot.status === "loading") return page(<PageLoader />);
+  if (snapshot.status === "ask") {
+    const since = snapshot.since ? new Date(snapshot.since).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }) : "earlier";
     return page(
       <main className="center waiting-screen">
-        <div className="waiting-card panel" role="alertdialog" aria-labelledby="takeover-title">
-          <h2 id="takeover-title">Your table may be open on another screen</h2>
+        <div className="waiting-card panel" role="alertdialog" aria-labelledby="maps-live-title">
+          <h2 id="maps-live-title">This game may be running on the GM screen</h2>
           <p className="muted">
-            The GM screen for this game may be running somewhere else. Editing maps here moves the table to this page, and that screen stops. Use Edit Mode on the GM screen to
-            edit maps while the game runs.
+            A GM screen for this game opened {since}. While it runs, edit maps there in Edit Mode, so players see your changes. If that screen is closed, or you're done
+            with it, close the table and edit maps here: phones and the board wait until a GM screen opens again.
           </p>
           <div className="row waiting-actions">
-            <button type="button" className="big-button" autoFocus onClick={takeover.takeOver}>
-              Edit maps here
+            <button type="button" className="big-button" autoFocus onClick={() => navigate(gmEditLink)}>
+              Edit maps on the GM screen
+            </button>
+            <button type="button" onClick={() => void editor?.closeLiveAndEdit()}>
+              Close the table and edit here
             </button>
             <Link to={`/games/${id}`}>← Back to the game</Link>
           </div>
@@ -55,12 +62,26 @@ export function MapsPage() {
       </main>,
     );
   }
-  if (snapshot.status === "replaced") return <TableError error="This game's table is now open on another screen. Close this page, or reload to edit maps here." gameId={id} />;
-  if (snapshot.status === "error") return <TableError error={snapshot.error ?? "Couldn't open the table."} gameId={id} />;
+  if (snapshot.status === "live") {
+    return page(
+      <main className="center waiting-screen">
+        <div className="waiting-card panel" role="alertdialog" aria-labelledby="maps-live-title">
+          <h2 id="maps-live-title">The game opened on the GM screen</h2>
+          <p className="muted">Your map edits are saved. The GM screen is running the game now, so keep editing maps there in Edit Mode, where players see your changes.</p>
+          <div className="row waiting-actions">
+            <button type="button" className="big-button" autoFocus onClick={() => navigate(gmEditLink)}>
+              Edit maps on the GM screen
+            </button>
+            <Link to={`/games/${id}`}>← Back to the game</Link>
+          </div>
+        </div>
+      </main>,
+    );
+  }
 
   const act = (action: TableAction): boolean => {
     try {
-      host?.act(action);
+      editor?.act(action);
       setError("");
       return true;
     } catch (err) {
@@ -77,15 +98,13 @@ export function MapsPage() {
           ← {game.data!.name}
         </Link>
         <h1 className="maps-page-title">Map editor</h1>
-        <Link to={`/games/${id}/gm?mode=edit${params.get("map") ? `&map=${encodeURIComponent(params.get("map")!)}` : ""}`}>Run the game from here</Link>
-        {error && <span className="error">{error}</span>}
-        <ConnectionBadge status={snapshot.status} />
+        <Link to={gmEditLink}>Run the game</Link>
+        {(error || snapshot.error) && <span className="error">{error || snapshot.error}</span>}
+        <span className={"badge " + (snapshot.saving ? "bad" : "ok")} aria-live="polite">
+          {snapshot.saving ? "Saving…" : "Saved"}
+        </span>
       </header>
-      {!table ? (
-        <p className="muted">Opening the maps…</p>
-      ) : (
-        <MapWorkspace gameId={id} table={table} act={act} mapId={params.get("map")} onMapId={(mapId) => setParams({ map: mapId }, { replace: true })} />
-      )}
+      {table && <MapWorkspace gameId={id} table={table} act={act} standalone mapId={mapParam} onMapId={(mapId) => setParams({ map: mapId }, { replace: true })} />}
     </main>,
   );
 }
