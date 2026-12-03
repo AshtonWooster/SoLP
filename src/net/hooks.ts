@@ -4,12 +4,14 @@ import { Client, type ClientSnapshot } from "./client.ts";
 import { Host, type HostSnapshot } from "./host.ts";
 import { connectionToast } from "../components/feedback/connectionToast.ts";
 import { toast } from "../components/feedback/toastStore.ts";
+import { isGameGm } from "../../shared/gms.ts";
+import type { TableAction, TableState } from "../../shared/types.ts";
 
 /** Hosts the game's live table in this tab while the GM screen is open. */
 export function useHost(gameId: string, user: User | null | undefined, game: GameDoc | undefined) {
   const [snapshot, setSnapshot] = useState<HostSnapshot>({ status: "starting", notes: {}, online: [] });
   const hostRef = useRef<Host | null>(null);
-  const isGm = !!user && !!game && game.gmId === user.id;
+  const isGm = isGameGm(game, user?.id);
 
   useEffect(() => {
     if (!isGm || !user || !game) return;
@@ -67,4 +69,69 @@ export function useClient(gameId: string, uid: string | undefined, view: View) {
   }, [gameId, uid, view]);
 
   return { snapshot, client: clientRef.current };
+}
+
+/** How this GM screen reaches the table: hosting it, or joined to another GM screen that does. */
+export type GmMode = "host" | "join";
+
+export interface GmTable {
+  status: HostSnapshot["status"] | ClientSnapshot["status"];
+  /** Why it isn't connected, or the hosting error. */
+  message?: string;
+  table?: TableState;
+  notes: Record<string, string>;
+  online: string[];
+  /** What Undo would take back, if anything. */
+  undo?: string;
+  /** Joined: the host's clock minus this one's. */
+  hostOffset?: number;
+  /** Hosting only: the Host itself (ending a session needs it). */
+  host: Host | null;
+  /** Applies a GM action. Hosting, throws if not allowed; joined, reports a refusal through onError. */
+  act: (action: TableAction, onError: (message: string) => void) => void;
+  /** Takes back the last GM action. False when there was nothing to undo. */
+  doUndo: () => boolean;
+}
+
+/**
+ * The GM screen's table (multiple GM tabs): the first GM screen hosts it; another one, on this
+ * account or a co-GM's, can join it like the board does and gets the GM's full view. No extra reads
+ * or writes beyond a board's connection.
+ */
+export function useGmTable(gameId: string, user: User | null | undefined, game: GameDoc | undefined, mode: GmMode | undefined): GmTable {
+  const hosted = useHost(gameId, user, mode === "host" ? game : undefined);
+  const joined = useClient(gameId, mode === "join" ? user?.id : undefined, "gm");
+  if (mode === "join") {
+    const s = joined.snapshot;
+    const client = joined.client;
+    return {
+      status: s.status,
+      message: s.message,
+      table: s.table,
+      notes: s.notes ?? {},
+      online: s.online,
+      undo: s.undo,
+      hostOffset: s.hostOffset,
+      host: null,
+      act: (action, onError) => void client?.act(action).catch((err: Error) => onError(err.message)),
+      doUndo: () => {
+        if (!s.undo || !client) return false;
+        void client.undo().catch(() => {});
+        return true;
+      },
+    };
+  }
+  const s = hosted.snapshot;
+  const host = hosted.host;
+  return {
+    status: s.status,
+    message: s.error,
+    table: s.table,
+    notes: s.notes,
+    online: s.online,
+    undo: s.undo,
+    host,
+    act: (action) => host?.act(action),
+    doUndo: () => !!host?.undo(),
+  };
 }

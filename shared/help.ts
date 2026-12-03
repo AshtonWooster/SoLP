@@ -321,6 +321,12 @@ Click any token to edit its Health, Stagger, Sanity, Light and Effects, or open 
 
 Anyone in the game can open **the board** on a TV or tablet: the shared map, without anything you've hidden. Log in there as yourself.
 
+## More GM screens and co-GMs
+
+Open the GM screen on a second tab or device and it asks: **Join the table** runs it from there too, with both screens live and one shared **Undo**. **Move hosting here** makes the new screen the server instead. End the session from the hosting screen.
+
+In **Game settings**, **Make co-GM** lets a player run the game with you: they open the GM screen, edit maps, characters and the library, and change settings. Only you, the owner, choose GMs, hand the game over or delete it. A co-GM can **Step down to player** from the game page. **Hand over** makes someone else the owner and you a player; everything GMs made stays with the game.
+
 Next: [[Run combat]].`,
   },
   {

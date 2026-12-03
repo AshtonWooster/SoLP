@@ -25,6 +25,7 @@ import { TrackerStrip } from "../components/clocks/Clocks.tsx";
 import { SoundPlayer } from "../components/sound/SoundParts.tsx";
 import { TableRollCard } from "../components/library/RollTableParts.tsx";
 import { PageLoader } from "../components/feedback/Loader.tsx";
+import { isGameGm } from "../../shared/gms.ts";
 
 /**
  * The shared table display, usually on a big screen; any member can open it. In combat it shows
@@ -35,7 +36,7 @@ export function Board() {
   const { id = "" } = useParams();
   const { user } = useAuth();
   const game = useDoc<GameDoc>(`games/${id}`);
-  const isGm = !!user && game.data?.gmId === user.id;
+  const isGm = isGameGm(game.data, user?.id);
   const isMember = !!user && !!game.data?.members[user.id];
   const { snapshot, client } = useClient(id, isMember ? user.id : undefined, "board");
   const [moving, setMoving] = useState(false);

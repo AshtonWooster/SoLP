@@ -4,13 +4,14 @@ import type { SessionDoc } from "../../shared/types.ts";
 import { db } from "../firebase.ts";
 
 /**
- * Before a GM screen starts hosting: is the table already open on another GM screen? Opening it here
- * would move hosting and stop that one, so the GM is asked first. One read when the screen opens.
- * A screen that closed without saying so (a crashed tab) leaves its note behind, so the question
- * says "may be"; answering it once is all that costs.
+ * Before a GM screen starts hosting: is the table already open on another GM screen? If so, the GM
+ * picks: join that table from here (multiple GM tabs, the default), or move hosting here, which stops
+ * that one. One read when the screen opens. A screen that closed without saying so (a crashed tab)
+ * leaves its note behind, so the question says "may be"; joining then finds nobody and offers to run it.
+ * status "go" hosts here; "join" joins the running table.
  */
 export function useTakeoverCheck(gameId: string, isGm: boolean) {
-  const [state, setState] = useState<{ status: "checking" | "ask" | "go"; since?: number }>({ status: "checking" });
+  const [state, setState] = useState<{ status: "checking" | "ask" | "go" | "join"; since?: number }>({ status: "checking" });
   useEffect(() => {
     if (!isGm) return;
     let live = true;
@@ -26,7 +27,7 @@ export function useTakeoverCheck(gameId: string, isGm: boolean) {
       live = false;
     };
   }, [gameId, isGm]);
-  return { ...state, takeOver: () => setState({ status: "go" }) };
+  return { ...state, takeOver: () => setState({ status: "go" }), join: () => setState((s) => ({ ...s, status: "join" })) };
 }
 
 const key = (gameId: string) => `solp.hosted.${gameId}`;

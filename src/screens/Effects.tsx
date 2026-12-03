@@ -17,6 +17,7 @@ import { StableLabel } from "../components/StableLabel.tsx";
 import { ImageUpload } from "../components/ImageUpload.tsx";
 import { LibraryStatusIcon } from "../components/effects/StatusIcons.tsx";
 import { PageLoader } from "../components/feedback/Loader.tsx";
+import { isGameGm } from "../../shared/gms.ts";
 
 const SAVE_DELAY_MS = 500;
 
@@ -127,7 +128,7 @@ export function Effects() {
   const { id = "" } = useParams();
   const { user } = useAuth();
   const game = useDoc<GameDoc>(`games/${id}`);
-  const isGm = !!user && game.data?.gmId === user.id;
+  const isGm = isGameGm(game.data, user?.id);
   const member = !!user && !!game.data?.members[user.id];
   // Players' effects work right away when the GM lets players make effects; otherwise they wait for approval.
   const autoApprove = isGm || playersCanCreateEffects(game.data);

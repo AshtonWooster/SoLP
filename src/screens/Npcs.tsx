@@ -17,6 +17,7 @@ import { EffectLibraryContext, useLibraryValue } from "../components/effects/lib
 import { TopBar } from "../components/TopBar.tsx";
 import { db, friendlyError } from "../firebase.ts";
 import { PageLoader, InlineLoader } from "../components/feedback/Loader.tsx";
+import { isGameGm } from "../../shared/gms.ts";
 
 const EXPORT_FORMAT = "solp-characters";
 
@@ -229,7 +230,7 @@ export function Npcs() {
   const { id = "" } = useParams();
   const { user } = useAuth();
   const game = useDoc<GameDoc>(`games/${id}`);
-  const isGm = !!user && game.data?.gmId === user.id;
+  const isGm = isGameGm(game.data, user?.id);
   const effects = useLibraryValue(isGm ? id : "", user?.id, isGm);
   const raw = useCollection<NpcTemplate>(isGm ? `games/${id}/enemies` : null);
   const players = useCollection<Character>(isGm ? `games/${id}/characters` : null);
@@ -245,7 +246,7 @@ export function Npcs() {
   useEffect(() => {
     if (!user) return;
     getDocs(query(collection(db, "games"), where("memberIds", "array-contains", user.id)))
-      .then((snap) => setOtherGames(snap.docs.filter((d) => d.id !== id && (d.data() as GameDoc).gmId === user.id).map((d) => ({ id: d.id, name: (d.data() as GameDoc).name }))))
+      .then((snap) => setOtherGames(snap.docs.filter((d) => d.id !== id && isGameGm(d.data() as GameDoc, user.id)).map((d) => ({ id: d.id, name: (d.data() as GameDoc).name }))))
       .catch(() => setOtherGames([]));
   }, [user, id]);
 

@@ -10,7 +10,8 @@ import { HttpsError, onCall, type CallableRequest } from "firebase-functions/v2/
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { deleteAccountData } from "./deleteAccount.ts";
 import { deleteGameAsGm } from "./deleteGame.ts";
-import { handOverGame, removePlayerAsGm } from "./removePlayer.ts";
+import { handOverGame, removePlayerAsGm, setGameRole } from "./removePlayer.ts";
+import { isGameGm } from "../../shared/gms.ts";
 import { replaceInviteCode, unusedInviteCode } from "./inviteCodes.ts";
 import { sweepImages } from "./sweepImages.ts";
 import * as workshop from "./workshop.ts";
@@ -109,7 +110,7 @@ export const newGameInviteCode = onCall(async (req) => {
 
   const code = await db.runTransaction(async (tx) => {
     const game = (await tx.get(gameRef)).data() as GameDoc | undefined;
-    if (!game || game.gmId !== uid) throw new HttpsError("permission-denied", "Only the GM can change the invite code.");
+    if (!game || !isGameGm(game, uid)) throw new HttpsError("permission-denied", "Only the GM can change the invite code.");
     return replaceInviteCode(db, gameId, tx);
   });
   return { code };
@@ -136,6 +137,14 @@ export const removePlayer = onCall(async (req) => {
 export const handOver = onCall(async (req) => {
   const uid = requireUid(req);
   await handOverGame(db, uid, String(req.data?.gameId ?? ""), String(req.data?.uid ?? ""));
+  return { ok: true };
+});
+
+/** The owner makes a player a co-GM or a co-GM a player again; a co-GM steps down to player (shared/gms.ts). */
+export const setRole = onCall(async (req) => {
+  const uid = requireUid(req);
+  const role = req.data?.role === "gm" ? "gm" : "player";
+  await setGameRole(db, uid, String(req.data?.gameId ?? ""), String(req.data?.uid ?? ""), role);
   return { ok: true };
 });
 

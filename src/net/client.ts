@@ -21,6 +21,8 @@ export interface ClientSnapshot {
   popups?: PlayerPopup[];
   /** The host's clock minus this device's, in ms, so timers count down alike everywhere (shared/clocks.ts). */
   hostOffset?: number;
+  /** A GM screen that joined the table: what Undo would take back, if anything. */
+  undo?: string;
 }
 
 const CONNECT_TIMEOUT_MS = 15_000;
@@ -107,16 +109,25 @@ export class Client {
 
   /** Sends an action to the host. Resolves when applied; rejects with the host's reason if refused. */
   act(action: TableAction): Promise<void> {
+    return this.request((id) => ({ t: "act", id, action }));
+  }
+
+  /** A GM screen that joined the table: takes back the last GM action on the host. */
+  undo(): Promise<void> {
+    return this.request((id) => ({ t: "undo", id }));
+  }
+
+  // ---- internals ----
+
+  private request(msg: (id: number) => PeerMessage): Promise<void> {
     const channel = this.attempt?.channel;
     if (!channel || channel.readyState !== "open") return Promise.reject(new Error("Not connected to the GM."));
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
-      channel.send(JSON.stringify({ t: "act", id, action } satisfies PeerMessage));
+      channel.send(JSON.stringify(msg(id)));
     });
   }
-
-  // ---- internals ----
 
   private update(patch: Partial<ClientSnapshot>) {
     this.snapshot = { ...this.snapshot, ...patch };
@@ -200,6 +211,7 @@ export class Client {
         online: msg.online,
         notes: msg.notes,
         popups: msg.popups,
+        undo: msg.undo,
         ...(typeof msg.now === "number" ? { hostOffset: msg.now - Date.now() } : {}),
       });
     } else if (msg.t === "ack") {
