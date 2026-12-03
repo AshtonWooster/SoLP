@@ -757,7 +757,7 @@ test("a player can't attack Unopposed someone whose Page is aimed at them: they 
   endTurn(s);
   const card = s.c().decks.roland.hand.find((x) => x.pageId === "slash")!;
   s.act({ type: "aim", source: "hand", cardId: card.id });
-  assert.throws(() => s.act({ type: "slot", targets: ["rat"], unopposed: true }), /rat has a Page aimed at roland: Clash with it/);
+  assert.throws(() => s.act({ type: "slot", targets: ["rat"], unopposed: true }), /rat's Speed Die 1 holds a Page aimed at roland: Clash with it/);
   assert.equal(s.c().decks.roland.hand.some((x) => x.id === card.id), true, "nothing was paid or played");
   s.act({ type: "slot", targets: ["rat"] });
   const bite = s.c().slots.find((x) => x.pageId === "bite")!;
@@ -781,6 +781,36 @@ test("with a Page aimed at you on one Speed Die, you can only Clash with that di
   assert.equal(s.c().slots.find((x) => x.ownerId === "roland")!.clashWith, bite.id);
   assert.equal(claw.clashWith, undefined);
   assert.equal(claw.targets[0].tokenId, "angela");
+});
+
+test("with two Speed Dice, you can go Unopposed onto the one that isn't aimed at you", () => {
+  const s = withAngela([page("slash", "melee", [die("slash", 6)])], [page("bite", "melee", [die("pierce", 4)]), page("claw", "melee", [die("slash", 2)])]);
+  s.c().order.find((x) => x.tokenId === "rat")!.dice = 2;
+  endTurn(s, p1);
+  enemyPlay(s, "claw", ["angela"]); // Die 1, at Angela.
+  enemyPlay(s, "bite", ["roland"]); // Die 2, at Roland.
+  while (activeToken(s.table)!.id !== "roland") endTurn(s);
+  const card = s.c().decks.roland.hand.find((x) => x.pageId === "slash")!;
+  s.act({ type: "aim", source: "hand", cardId: card.id });
+  assert.throws(() => s.act({ type: "slot", targets: ["rat"], targetDie: 1, unopposed: true }), /Speed Die 2 holds a Page aimed at roland/);
+  s.act({ type: "slot", targets: ["rat"], targetDie: 0, unopposed: true });
+  const slash = s.c().slots.find((x) => x.ownerId === "roland")!;
+  assert.equal(slash.clashWith, undefined);
+  assert.equal(slash.targets[0].die, 0);
+  assert.equal(s.c().slots.find((x) => x.pageId === "claw")!.targets[0].tokenId, "angela", "the Rake still faces Angela");
+  assert.match(s.table.log.at(-1)!, /unopposed/);
+});
+
+test("Unopposed with no die chosen goes onto the first die not aimed at you", () => {
+  const s = withAngela([page("slash", "melee", [die("slash", 6)])], [page("bite", "melee", [die("pierce", 4)])]);
+  s.c().order.find((x) => x.tokenId === "rat")!.dice = 2;
+  endTurn(s, p1);
+  enemyPlay(s, "bite", ["roland"]); // Die 1, at Roland; die 2 is empty.
+  while (activeToken(s.table)!.id !== "roland") endTurn(s);
+  const card = s.c().decks.roland.hand.find((x) => x.pageId === "slash")!;
+  s.act({ type: "aim", source: "hand", cardId: card.id });
+  s.act({ type: "slot", targets: ["rat"], unopposed: true });
+  assert.equal(s.c().slots.find((x) => x.ownerId === "roland")!.targets[0].die, 1);
 });
 
 test("once the Page aimed at you is in a Clash, you can attack its owner Unopposed again", () => {
@@ -807,7 +837,7 @@ test("the GM can attack a player Unopposed while that player's Page is aimed at 
   // The Rat is targeted, so it has to Clash with Roland's Page.
   const bite = s.c().decks.rat.hand.find((x) => x.pageId === "bite")!;
   s.act({ type: "aim", source: "hand", cardId: bite.id }, gm);
-  assert.throws(() => s.act({ type: "slot", targets: ["roland"], unopposed: true }, gm), /roland has a Page aimed at rat: Clash with it/);
+  assert.throws(() => s.act({ type: "slot", targets: ["roland"], unopposed: true }, gm), /roland's Speed Die 1 holds a Page aimed at rat: Clash with it/);
   s.act({ type: "clearAim" }, gm);
   endTurn(s);
   // The Goblin isn't: it can attack Roland Unopposed, leaving his Page aimed at the Rat.

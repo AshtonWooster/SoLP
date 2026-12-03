@@ -1,5 +1,5 @@
 import type { Dice, Page } from "../../../shared/character.ts";
-import { guardDice, threatDice } from "../../../shared/engine.ts";
+import { guardDice, threatDice, unopposedDice } from "../../../shared/engine.ts";
 import { isMassAttack, moveCost, pageRange } from "../../../shared/ruleset.ts";
 import type { TableState } from "../../../shared/types.ts";
 import { DiceIcon, dieRange } from "./DiceIcon.tsx";
@@ -46,8 +46,8 @@ export function ClashPreview({ mine, theirs, theirName }: { mine: Page; theirs: 
  * when they have more than one) or attack Unopposed. A die holding a Page shows a clash preview.
  * With the Game setting "Weapon properties": a Page from an Offensive Weapon can resolve the Clash
  * right away, and a Defensive Weapon's Page aimed at a target out of range can only Clash with
- * their Page aimed at an ally within range. A target whose Page is aimed at you can't be attacked
- * Unopposed: you can only Clash with that Page.
+ * their Page aimed at an ally within range. While a target has a Page aimed at you, a Clash has to be
+ * with that Page, and Unopposed only goes onto their other Speed Dice.
  */
 export function SlotChoice({
   table,
@@ -73,6 +73,7 @@ export function SlotChoice({
   const guard = guarding && me ? guardDice(table, me, page, targetId) : [];
   // Their Pages aimed at you: Clash with one of them, or don't target them.
   const threats = me ? threatDice(table, me, targetId) : [];
+  const open = me ? unopposedDice(table, me, targetId) : [];
   const offensive = page.weaponStyle === "offensive";
   const held = (i: number) => c.slots.find((s) => s.ownerId === targetId && s.die === i && c.pages[s.pageId]?.type !== "instant");
   // Mirrors the engine: a free Page on that die clashes; a Mass Attack only if it's aimed at you.
@@ -113,7 +114,7 @@ export function SlotChoice({
   return (
     <Overlay title={`Use ${page.name || "Page"} on ${target?.name ?? "target"}`} onClose={onClose}>
       <h3 className="slot-choice-head">Clash</h3>
-      {threats.length > 0 && <p className="muted small slot-forced">{target?.name}'s Page is aimed at you: Clash with it to target them. You can't attack them Unopposed.</p>}
+      {threats.length > 0 && <p className="muted small slot-forced">{target?.name}'s Page is aimed at you: Clash with it, or go Unopposed onto a Speed Die that isn't aimed at you.</p>}
       {guarding && <p className="muted small">Defensive Weapon: {target?.name} is out of range, but you can Clash with their Page aimed at an ally within your range.</p>}
       {count > 1 ? (
         <>
@@ -139,6 +140,21 @@ export function SlotChoice({
             <strong>Unopposed attack</strong>
             <span className="muted small">Hits One-Sided on your turn without clashing with their Page.</span>
           </button>
+        </>
+      )}
+      {!guarding && threats.length > 0 && open.length > 0 && (
+        <>
+          <h3 className="slot-choice-head">Unopposed</h3>
+          <ul className="plain dice-list">
+            {open.map((i) => (
+              <li key={i}>
+                <button type="button" className="die-pick" onClick={() => onPick({ targetDie: i, unopposed: true })}>
+                  <strong>Unopposed onto Speed Die {i + 1}</strong>
+                  <span className="muted small">{describe(i)}: not aimed at you. Hits One-Sided on your turn without a Clash.</span>
+                </button>
+              </li>
+            ))}
+          </ul>
         </>
       )}
     </Overlay>
