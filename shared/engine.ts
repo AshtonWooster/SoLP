@@ -23,6 +23,7 @@ import {
   pinnedBy,
   rollSpeed,
   slot,
+  useItem,
   sortOrder,
   storyRoll,
   markSpeedRoll,
@@ -65,7 +66,7 @@ import { cleanSecrets } from "./secrets.ts";
 import type { Resources, Side, SpawnData, TableAction, TableState, Token, TokenGearInfo } from "./types.ts";
 
 export { activeToken, canRecoverFromPanic, canRevive, ActionError, newId, type Actor, type EngineContext };
-export { canAttackUnopposed, guardDice, pinnedBy, revivable, threatDice, unopposedDice, validTargets } from "./combat.ts";
+export { ammoLoaded, canAttackUnopposed, guardDice, pinnedBy, revivable, threatDice, unopposedDice, validTargets } from "./combat.ts";
 export type { Loadout } from "./combat.ts";
 
 const PLAYER_COLORS = ["#4fb3bf", "#e0b04f", "#9b7ede", "#6cc070", "#e07a9b", "#5c8fe0"];
@@ -605,6 +606,9 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
         ...(action.ammo ? { ammo: String(action.ammo).slice(0, 80) } : {}),
         resolveNow: action.resolveNow === true,
       });
+      return true;
+    case "useItem":
+      useItem(table, actor, String(action.itemId).slice(0, 80), ctx);
       return true;
     case "setCover":
       inCombat();

@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import type { Character, InventoryItem, Page } from "../../../shared/character.ts";
-import { isAmmo, isUsable, loadedAmmo, PRIMARY_STATS, rankTable, SECONDARY_STATS } from "../../../shared/ruleset.ts";
+import { hasUse, isAmmo, isUsable, loadedAmmo, PRIMARY_STATS, rankTable, SECONDARY_STATS } from "../../../shared/ruleset.ts";
 import { SecondaryStatIcon, StatIcon } from "../LorIcons.tsx";
 import { PageCard } from "./PageCard.tsx";
 
@@ -101,7 +101,7 @@ export function InfoPanel({ panel, c, sheetUrl, onOpenPage, onUseItem, onRaiseSt
               <span className="muted small">{i.kind === "tool" ? "Tool" : i.kind === "trinket" ? "Trinket" : i.ammo ? "Ammo" : "Item"}</span>
               {loaded?.id === i.id && <span className="badge-soft ammo-loaded">Loaded</span>}
               {i.consumable && isUsable(i) && <span className="muted small"> · {i.uses ?? i.maxUses ?? 1}/{i.maxUses ?? 1} uses</span>}
-              {onUseItem && i.consumable && isUsable(i) && (
+              {onUseItem && hasUse(i) && (
                 <button type="button" onClick={() => onUseItem(i.id)}>
                   Use
                 </button>

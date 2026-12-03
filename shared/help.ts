@@ -284,7 +284,7 @@ New settings start off, so a game behaves the same until you change it. Next: [[
 
 ## Items and effects
 
-- **Item library:** every item players can own: Usable items (Pages for the Auxiliary Deck), plain Items, Ammo and Trinkets.
+- **Item library:** every item players can own: Usable items (Pages for the Auxiliary Deck), plain Items, Ammo and Trinkets. Items and Trinkets can carry automated effects with no dice: a medkit heals whoever uses it, Ammo adds its effect to the shot.
 - **Effect library:** Status effects (Burn, Bleed, Poise and others are built in), Passives, Proficiencies and Dice effects. Build automated ones from menus (no code), and **Try it** against a Dummy.
 
 ## Notes and lore
@@ -343,7 +343,7 @@ Next: [[Run combat]].`,
 ## Things players will ask about
 
 - **Ranged Pages and cover:** tap a Ranged Page's arrow to give its target Partial or Full Cover.
-- **Ammo:** with the Game setting on, firing a Ranged Page asks which Ammo to spend.
+- **Ammo:** with the Game setting on, slotting a Ranged Page asks which Ammo to load; it's spent when the Page fires.
 - **Status effects:** give them from a token's panel (**Give an automated effect**) and set the stacks.
 
 **Prepared encounters** in the Campaign library let you set up a fight ahead of time and place it in one click.`,

@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Character, Dice, DiceKind, Inventory, InventoryItem, ItemTemplate, Page, PageType, Weapon } from "../shared/character.ts";
+import { PRESET_EFFECTS, type EffectDef } from "../shared/effects.ts";
 import { applyAction, validTargets, type Actor, type EngineContext, type Loadout } from "../shared/engine.ts";
 import { cleanTemplate, isAmmo, loadedAmmo, MAX_WEAPON_RANGE, pageRange, spendOne, WEAPON_RANGE, weaponRange, withWeaponRanges } from "../shared/ruleset.ts";
 import { ammoSwitchedFromInventory, rangedPagesUseAmmo, type GameDoc, type TableAction, type TableState, type Token } from "../shared/types.ts";
@@ -26,7 +27,7 @@ function token(id: string, side: Token["side"], x: number, y: number, extra: Par
 const item = (id: string, extra: Partial<InventoryItem> = {}): InventoryItem => ({ id, name: id, description: "", kind: "item", stacking: true, count: 1, maxStack: 20, ...extra });
 
 /** Roland (player, always first) next to a Rat (enemy), with Roland's inventory for Ammo. */
-function setup(playerPages: Page[], enemyPages: Page[] = [], opts: { ammo?: boolean; switchAmmo?: boolean; loadedAmmo?: string; items?: InventoryItem[]; library?: Record<string, ItemTemplate> } = {}) {
+function setup(playerPages: Page[], enemyPages: Page[] = [], opts: { ammo?: boolean; switchAmmo?: boolean; loadedAmmo?: string; items?: InventoryItem[]; library?: Record<string, ItemTemplate>; effects?: Record<string, EffectDef> } = {}) {
   const table: TableState = {
     map: { name: "m", width: 16, height: 10 },
     tokens: {
@@ -40,6 +41,7 @@ function setup(playerPages: Page[], enemyPages: Page[] = [], opts: { ammo?: bool
   const ctx: EngineContext = {
     loadout: (id) => (id === "roland" ? loadout : undefined),
     rangedAmmo: () => !!opts.ammo,
+    effectDef: (id) => opts.effects?.[id] ?? PRESET_EFFECTS[id],
     ammoFromInventory: () => !!opts.switchAmmo,
     sheets: {
       players: () => ["p1"],
@@ -288,7 +290,13 @@ test("with the setting off, Ranged Pages fire with no Ammo and spend none", () =
   assert.equal(slotOf(s, "roland").ammo, undefined);
 });
 
-test("with the setting on, a Ranged Page spends one of the Ammo stack the player picks", () => {
+/** Ends Roland's turn and the Rat's, so Roland's slotted Pages resolve at the start of the next round. */
+const resolveRound = (s: S) => {
+  endTurn(s, p1);
+  endTurn(s);
+};
+
+test("with the setting on, a Ranged Page loads the Ammo the player picks and spends it when it resolves", () => {
   const s = setup([page("shot", "ranged", [die("pierce", 3)]), page("swing", "melee", [die("slash", 3)])], [], {
     ammo: true,
     items: [item("rope"), item("bullets", { ammo: true, count: 3 }), item("slugs", { ammo: true, count: 1 })],
@@ -296,11 +304,15 @@ test("with the setting on, a Ranged Page spends one of the Ammo stack the player
   assert.throws(() => play(s, "shot", ["rat"], { ammo: "rope" }), /isn't in the inventory/);
   play(s, "shot", ["rat"], { ammo: "slugs" });
   assert.equal(slotOf(s, "roland").ammo, "slugs");
-  assert.deepEqual(s.sheet.inventory.items.map((i) => `${i.id}:${i.count}`), ["rope:1", "bullets:3"], "the last slug leaves its Slot");
+  assert.equal(slotOf(s, "roland").ammoId, "slugs");
   assert.ok(s.table.log.some((l) => l.includes("loads slugs (the last one)")));
+  assert.equal(s.sheet.inventory.items.length, 3, "nothing is spent while it's only slotted");
+  resolveRound(s);
+  assert.deepEqual(s.sheet.inventory.items.map((i) => `${i.id}:${i.count}`), ["rope:1", "bullets:3"], "fired: the last slug leaves its Slot");
+  assert.ok(s.table.log.some((l) => l.includes("roland fires slugs (the last one)")));
   // Melee Pages need none.
-  s.c().slots = [];
   play(s, "swing", ["rat"]);
+  resolveRound(s);
   assert.equal(s.sheet.inventory.items.length, 2);
 });
 
@@ -311,6 +323,7 @@ test("an inventory item counts as Ammo when the GM marks its library item as Amm
   s.act({ type: "aim", source: "hand", cardId: card.id }, gm);
   s.act({ type: "slot", targets: ["rat"] }, gm);
   assert.equal(slotOf(s, "roland").ammo, "Arrows");
+  resolveRound(s);
   assert.equal(s.sheet.inventory.items[0].count, 1);
 });
 
@@ -356,6 +369,7 @@ test("with the setting on, a Ranged Page fires the Ammo the player switched to w
   });
   play(s, "shot", ["rat"]);
   assert.equal(slotOf(s, "roland").ammo, "slugs");
+  resolveRound(s);
   assert.deepEqual(s.sheet.inventory.items.map((i) => `${i.id}:${i.count}`), ["bullets:3", "slugs:1"]);
 });
 
@@ -368,9 +382,10 @@ test("once the switched-to Ammo runs out, Ranged Pages fire the first Ammo left"
   });
   play(s, "shot", ["rat"]);
   assert.equal(slotOf(s, "roland").ammo, "slugs");
-  s.c().slots = [];
+  resolveRound(s);
   play(s, "shot", ["rat"]);
   assert.equal(slotOf(s, "roland").ammo, "bullets");
+  resolveRound(s);
   assert.deepEqual(s.sheet.inventory.items.map((i) => `${i.id}:${i.count}`), ["bullets:2"]);
 });
 
@@ -465,4 +480,61 @@ test("Counter Dice aren't rolled against a Mass Attack, and they're kept", () =>
   // The Sweep resolves: the Counter Evade doesn't answer it, so the Slash 4 lands.
   assert.equal(s.hp("roland"), 26);
   assert.equal(s.c().counters.roland.length, 1, "the Counter Die is kept");
+});
+
+// ---- Ammo spent on firing, and Ammo effects ----
+
+test("Ammo loaded in a slotted Page can't be loaded twice: the next shot takes another stack, or has none", () => {
+  const s = setup([page("shot", "ranged", [die("pierce", 3)])], [], { ammo: true, items: [item("slugs", { ammo: true, count: 1 }), item("bullets", { ammo: true, count: 1 })] });
+  s.c().order.find((x) => x.tokenId === "roland")!.dice = 3;
+  play(s, "shot", ["rat"], { ammo: "slugs" });
+  assert.throws(() => play(s, "shot", ["rat"], { ammo: "slugs" }), /already loaded/);
+  play(s, "shot", ["rat"]);
+  assert.equal(s.c().slots.at(-1)!.ammoId, "bullets", "an unpicked shot takes Ammo that's still free");
+  play(s, "shot", ["rat"]);
+  assert.equal(s.c().pages[s.c().slots.at(-1)!.pageId].noAmmo, true, "none left to load: used as a Melee Page");
+  assert.equal(s.sheet.inventory.items.length, 2, "nothing spent yet");
+});
+
+test("a Ranged Page that never fires spends no Ammo (Full Cover, hold fire)", () => {
+  const s = setup([page("shot", "ranged", [die("pierce", 3)])], [], { ammo: true, items: [item("bullets", { ammo: true, count: 2 })] });
+  play(s, "shot", ["rat"]);
+  s.act({ type: "setCover", slotId: slotOf(s, "roland").id, cover: "full" }, gm);
+  s.act({ type: "coverChoice", slotId: slotOf(s, "roland").id, fire: false });
+  resolveRound(s);
+  assert.equal(s.sheet.inventory.items[0].count, 2);
+});
+
+test("in a Clash, the Ranged Page's Ammo is spent once", () => {
+  const s = setup([page("shot", "ranged", [die("pierce", 3)])], [page("bite", "melee", [die("pierce", 2)])], { ammo: true, items: [item("bullets", { ammo: true, count: 3 })] });
+  endTurn(s, p1);
+  enemyPlay(s, "bite", ["roland"]);
+  endTurn(s);
+  play(s, "shot", ["rat"]);
+  assert.ok(slotOf(s, "roland").clashWith, "a Clash");
+  endTurn(s, p1);
+  endTurn(s);
+  assert.equal(s.sheet.inventory.items[0].count, 2);
+  assert.equal(s.table.log.filter((l) => l.includes("roland fires bullets")).length, 1);
+});
+
+test("Ammo with automated effects: each Offensive die of the shot carries them, the Page itself is unchanged", () => {
+  const library: Record<string, ItemTemplate> = { inc: cleanTemplate({ name: "Incendiary", kind: "item", stacking: true, maxStack: 20, ammo: true, effectIds: ["burnOnHit"] })! };
+  const s = setup([page("shot", "ranged", [die("pierce", 3), die("evade", 2)])], [], { ammo: true, items: [item("i1", { templateId: "inc", count: 2 })], library });
+  play(s, "shot", ["rat"]);
+  const used = s.c().pages[slotOf(s, "roland").pageId];
+  assert.notEqual(used.id, "shot");
+  assert.deepEqual(used.dice[0].effectIds, ["burnOnHit"]);
+  assert.equal(used.dice[1].effectIds, undefined, "Defensive dice don't");
+  assert.equal(s.c().pages.shot.dice[0].effectIds, undefined);
+});
+
+test("an Ammo's Dice effect works on the shot: Burn on hit", () => {
+  const burnOnHit: EffectDef = { name: "Burn on hit", kind: "die", decay: "none", rules: [{ id: "r1", when: "hit", checks: [], actions: [{ kind: "give", effectId: "preset:burn", target: { who: "them" }, amount: { kind: "number", n: 2 } }] }] };
+  const library: Record<string, ItemTemplate> = { inc: cleanTemplate({ name: "Incendiary", kind: "item", stacking: true, maxStack: 20, ammo: true, effectIds: ["burnOnHit"] })! };
+  const s = setup([page("shot", "ranged", [die("pierce", 3)])], [], { ammo: true, items: [item("i1", { templateId: "inc", count: 2 })], library, effects: { burnOnHit } });
+  play(s, "shot", ["rat"]);
+  resolveRound(s);
+  assert.ok((s.table.tokens.rat.effects ?? []).some((e) => e.defId === "preset:burn" && e.count >= 1), "the Rat burns");
+  assert.equal(s.sheet.inventory.items[0].count, 1);
 });

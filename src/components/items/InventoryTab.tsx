@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import type { Character, InventoryItem, ItemTemplate } from "../../../shared/character.ts";
-import { addFromLibrary, equipTrinket, isAmmo, isUsable, ITEM_KINDS, linkInventory, loadedAmmo, splitTrinkets, stacks, trinketIn, useItemIn } from "../../../shared/ruleset.ts";
+import { addFromLibrary, equipTrinket, isAmmo, isUsable, ITEM_KINDS, linkInventory, loadedAmmo, splitTrinkets, stacks, trinketIn, usedAtTable, useItemIn } from "../../../shared/ruleset.ts";
 import { AmmoSwitch } from "./AmmoSwitch.tsx";
 import { NumberInput, Stepper } from "../Fields.tsx";
 import { PEEK_WIDTH, peekPosition } from "../peek.ts";
@@ -216,7 +216,8 @@ export function InventoryTab({
                 ? () => update((d) => void (d.inventory = equipTrinket(d.inventory, i, isTrinket)))
                 : undefined
             }
-            onUse={item.consumable && isUsable(item) ? () => update((d) => void (d.inventory.items = useItemIn(inv.items, item.id))) : undefined}
+            // An item with automated effects is used at the table (phone), where its effects can run.
+            onUse={item.consumable && isUsable(item) && !usedAtTable(item) ? () => update((d) => void (d.inventory.items = useItemIn(inv.items, item.id))) : undefined}
             loaded={!!loaded && loaded.id === item.id}
             onPickAmmo={ammoSwitch && canEdit && isAmmo(item) ? () => setSwitching(item) : undefined}
           />

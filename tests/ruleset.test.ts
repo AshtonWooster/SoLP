@@ -110,7 +110,7 @@ test("the Auxiliary Deck holds each Tool's Page, one per item in a stack; Trinke
   c.inventory.items = [grenade, knife, ore];
   c.inventory.trinket = charm;
   assert.deepEqual(auxiliaryDeck(c).map((a) => a.copies), [3, 1]);
-  assert.equal(auxiliaryDeck(c)[0].page, grenade.page);
+  assert.deepEqual(auxiliaryDeck(c)[0].page, grenade.page);
 });
 
 test("inventory: 9 Slots, stacks within their max, only Trinkets in the Trinket Slot", () => {

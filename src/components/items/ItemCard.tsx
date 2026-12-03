@@ -1,7 +1,7 @@
 import { Sparkle } from "lucide-react";
 import type { InventoryItem, ItemTemplate, PageType } from "../../../shared/character.ts";
-import { DieEffectNames, TrinketEffectNames, TrinketEffectSlots } from "../effects/library.tsx";
-import { blankDice, blankTemplate, ITEM_KINDS, MAX_TRINKET_EFFECTS, stacks } from "../../../shared/ruleset.ts";
+import { DieEffectNames, ItemEffectNames, ItemEffectSlots } from "../effects/library.tsx";
+import { blankDice, blankTemplate, itemText, ITEM_KINDS, MAX_ITEM_EFFECTS, MAX_TRINKET_EFFECTS, stacks } from "../../../shared/ruleset.ts";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 import { NumberInput } from "../Fields.tsx";
 import { DiceIcon, DIE_NAMES, dieClass, dieRange } from "../player/DiceIcon.tsx";
@@ -70,11 +70,6 @@ export function ItemCard({ item, size = "full", onClick, selected, note }: { ite
               <div className="muted small">
                 <TypeIcon type={page!.type} /> {TYPE_LABELS[page!.type]} · {page!.cost} Light
               </div>
-              {page!.effect && (
-                <p className="pv-page-effect">
-                  <RulesText text={page!.effect} />
-                </p>
-              )}
               <ul className="pv-dice-list compact">
                 {page!.dice.map((d) => (
                   <li key={d.id} className={dieClass(d.kind)}>
@@ -90,10 +85,16 @@ export function ItemCard({ item, size = "full", onClick, selected, note }: { ite
               </ul>
             </>
           )}
-          {item.description && <p className="item-desc">{item.description}</p>}
-          {item.kind === "trinket" && <TrinketEffectNames ids={item.effectIds} />}
+          {itemText(item) && (
+            <p className="item-desc">
+              <RulesText text={itemText(item)} />
+            </p>
+          )}
+          {item.kind === "trinket" && <ItemEffectNames ids={item.effectIds} />}
+          {item.kind === "item" && <ItemEffectNames ids={item.effectIds} label={item.ammo && !item.usable ? "On each shot:" : item.ammo ? "When used or fired:" : "When used:"} />}
           <div className="item-tags">
             {stacks(item) ? <span className="badge-soft">Stacks to {item.maxStack}</span> : <span className="badge-soft">One per Slot</span>}
+            {item.kind === "item" && item.usable && <span className="badge-soft">Usable</span>}
             {item.consumable && <span className="badge-soft">{item.maxUses ?? 1} use{(item.maxUses ?? 1) === 1 ? "" : "s"}</span>}
             {item.kind === "trinket" && <span className="badge-soft">Active in the Trinket Slot</span>}
             {item.kind === "item" && item.ammo && <span className="badge-soft">Ammo</span>}
@@ -140,10 +141,13 @@ export function ItemCardEditor({ item, onChange, onRemove, artFolder }: { item: 
             set({
               kind,
               ...(kind === "tool" ? { page } : {}),
-              ...(kind !== "tool" ? { consumable: false } : {}),
+              // Trinkets and Items can be used up only when they're used: Usable Items and Tools.
+              ...(kind === "trinket" ? { usable: false } : {}),
+              ...(kind === "trinket" || (kind === "item" && !item.usable) ? { consumable: false } : {}),
               ...(kind !== "item" ? { ammo: false } : {}),
-              // Trinkets never stack.
-              ...(kind === "trinket" ? { stacking: false, maxStack: 1 } : { effectIds: undefined }),
+              // Trinkets never stack. Trinkets carry Passives, Items Dice effects: a change of kind drops them.
+              ...(kind === "trinket" ? { stacking: false, maxStack: 1 } : {}),
+              ...(kind !== item.kind ? { effectIds: undefined } : {}),
             });
           }}
         >
@@ -182,17 +186,42 @@ export function ItemCardEditor({ item, onChange, onRemove, artFolder }: { item: 
           <button type="button" className="pv-add-die" onClick={() => setPage({ dice: [...page.dice, blankDice()] })}>
             + Add dice
           </button>
-          <textarea className="pv-effect-in" aria-label="Page effect" placeholder="Page effect (On Use…)" value={page.effect} onChange={(e) => setPage({ effect: e.target.value })} />
         </>
       )}
+      {/* One description box. A Usable item's old Page effect shows in it and moves into it on the first edit. */}
       <textarea
         className="pv-effect-in item-desc-in"
         aria-label="Item description"
-        placeholder={usable ? "Description (optional)" : "What it is or does"}
-        value={item.description}
-        onChange={(e) => set({ description: e.target.value })}
+        placeholder={usable ? "What it is or does (On Use…)" : "What it is or does"}
+        value={itemText(item)}
+        onChange={(e) => set({ description: e.target.value, ...(item.page?.effect ? { page: { ...page, effect: "" } } : {}) })}
       />
-      {item.kind === "trinket" && <TrinketEffectSlots ids={item.effectIds ?? []} max={MAX_TRINKET_EFFECTS} onChange={(ids) => set({ effectIds: ids.length ? ids : undefined })} />}
+      {item.kind === "trinket" && (
+        <ItemEffectSlots
+          ids={item.effectIds ?? []}
+          max={MAX_TRINKET_EFFECTS}
+          hint="Passives from the effect library. They work while the Trinket is in a Trinket Slot."
+          onChange={(ids) => set({ effectIds: ids.length ? ids : undefined })}
+        />
+      )}
+      {item.kind === "item" && (
+        <ItemEffectSlots
+          ids={item.effectIds ?? []}
+          max={MAX_ITEM_EFFECTS}
+          kind="die"
+          hint={
+            item.usable || item.ammo
+              ? [
+                  item.usable ? "When it's used, their \"When … used\" rules run on whoever uses it (a medkit heals them)." : "",
+                  item.ammo ? "Fired as Ammo, they ride on each Offensive die of the Ranged Page." : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")
+              : "Dice effects from the effect library. Tick Usable or Ammo below for them to work."
+          }
+          onChange={(ids) => set({ effectIds: ids.length ? ids : undefined })}
+        />
+      )}
       <div className="item-edit-opts">
         {item.kind !== "trinket" && (
           <label className="inline check">
@@ -207,18 +236,24 @@ export function ItemCardEditor({ item, onChange, onRemove, artFolder }: { item: 
           </label>
         )}
         {item.kind === "item" && (
+          <label className="inline check" title="Players can use it from their inventory at the table">
+            <input type="checkbox" checked={!!item.usable} onChange={(e) => set({ usable: e.target.checked, ...(e.target.checked ? {} : { consumable: false }) })} />
+            Usable
+          </label>
+        )}
+        {item.kind === "item" && (
           <label className="inline check" title="Ranged Pages spend one when the Game setting &quot;Ranged Pages use Ammo&quot; is on">
             <input type="checkbox" checked={!!item.ammo} onChange={(e) => set({ ammo: e.target.checked })} />
             Ammo
           </label>
         )}
-        {usable && (
+        {(usable || (item.kind === "item" && item.usable)) && (
           <label className="inline check">
             <input type="checkbox" checked={!!item.consumable} onChange={(e) => set({ consumable: e.target.checked, maxUses: Math.max(1, item.maxUses ?? 1) })} />
             Consumable
           </label>
         )}
-        {usable && item.consumable && (
+        {(usable || (item.kind === "item" && item.usable)) && item.consumable && (
           <label className="inline">
             Uses
             <NumberInput label="Max uses" value={item.maxUses ?? 1} min={1} onChange={(n) => set({ maxUses: Math.max(1, Math.round(n)) })} />

@@ -38,6 +38,8 @@ import {
   STAGGERED_RESISTANCE,
   UPKEEP_LIGHT,
   isAmmo,
+  isUsable,
+  useItemIn,
   PARTIAL_COVER,
   pageRange,
   spendOne,
@@ -973,6 +975,8 @@ function clashPages(table: TableState, a: SlottedPage, b: SlottedPage) {
   const ta = owner(a);
   const tb = owner(b);
   log(table, `Clash: ${ta.name}'s ${pa.name} vs ${tb.name}'s ${pb.name}.`);
+  fireAmmo(table, a);
+  fireAmmo(table, b);
   // A Ranged Page whose target the GM marked in Partial Cover rolls 2 lower.
   const playOf = (s: SlottedPage, p: Page): PagePlay => ({ page: p, nth: s.nth, ...(p.type === "ranged" && s.cover === "partial" ? { cover: true } : {}) });
   const qa: LiveDie[] = pa.dice.filter((d) => !d.counter).map((die) => ({ die, owner: ta, pageType: pa.type, play: playOf(a, pa) }));
@@ -1097,6 +1101,7 @@ function resolveMass(table: TableState, slot: SlottedPage) {
     const hit: Token[] = [];
     for (const { ref, token } of targets) {
       const defence = defendingPage(c, slot, token.id, ref.die);
+      if (defence) fireAmmo(table, defence);
       if (!defence) {
         hit.push(token);
         check[token.id] = { result: "hit" };
@@ -1134,6 +1139,7 @@ function resolveMass(table: TableState, slot: SlottedPage) {
     const queues = new Map(
       targets.map(({ ref, token }) => {
         const defence = defendingPage(c, slot, token.id, ref.die);
+        if (defence) fireAmmo(table, defence);
         if (defence) pages[token.id] = c.pages[defence.pageId].name;
         return [token.id, { defence, dice: defence ? c.pages[defence.pageId].dice.filter((d) => !d.counter) : [] }];
       }),
@@ -1214,6 +1220,7 @@ function resolveSlot(table: TableState, slot: SlottedPage): boolean {
     log(table, `${owner.name}'s ${page.name} has no target left.`);
   } else {
     log(table, `${owner.name} uses ${page.name} on ${target.name}.`);
+    fireAmmo(table, slot);
     oneSided(table, owner, target, page, page.dice.filter((d) => !d.counter), slot.nth, page.type === "ranged" && slot.cover === "partial");
   }
   removeSlot(c, slot);
@@ -1672,8 +1679,8 @@ export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?
   // With "Ranged Pages use Ammo" on, a player's Ranged Page spends Ammo from their inventory; with
   // none, it's used as a Melee Page and every die rolls with disadvantage.
   const usesAmmo = aimedPage.type === "ranged" && token.side === "player" && !!ctx?.rangedAmmo?.();
-  const ammo = usesAmmo ? findAmmo(token, opts.ammo, ctx!) : undefined;
-  const page = usesAmmo && !ammo ? withoutAmmo(c, aimedPage) : aimedPage;
+  const ammo = usesAmmo ? findAmmo(c, token, opts.ammo, ctx!) : undefined;
+  const page = usesAmmo && !ammo ? withoutAmmo(c, aimedPage) : ammo?.item.effectIds?.length ? withAmmoEffects(c, aimedPage, ammo.item) : aimedPage;
   const ids = [...new Set(targetIds?.length ? targetIds : a.targets)];
   const mass = isMassAttack(page.type);
   if (ids.length === 0) throw new ActionError("Pick a target.");
@@ -1723,7 +1730,6 @@ export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?
     } else if (a.source === "ego") deck.ego = (deck.ego ?? []).filter((x) => x.id !== card.id);
     else deck.hand = deck.hand.filter((x) => x.id !== card.id);
   }
-  if (ammo) ctx!.sheets!.save(ammo.uid, { items: spendOne(ammo.items, ammo.item.id) });
   delete c.aim;
   // Count it, for "the first Page I use this round" and "if I haven't used a Page".
   const nth = ((c.used ??= {})[token.id] ?? 0) + 1;
@@ -1742,10 +1748,11 @@ export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?
     fromEgo: a.source === "ego",
     targets: ids.map((tokenId) => ({ tokenId, die: targetDie })),
     nth,
-    ...(ammo ? { ammo: ammo.item.name || "Ammo" } : {}),
+    // The Ammo is loaded now and spent when the Page resolves (fires); a Page that never fires spends none.
+    ...(ammo ? { ammo: ammo.item.name || "Ammo", ammoId: ammo.item.id } : {}),
   };
   const names = ids.map((id) => table.tokens[id].name).join(", ");
-  if (ammo) log(table, `${token.name} loads ${ammo.item.name || "Ammo"}${ammo.item.count > 1 ? ` (${ammo.item.count - 1} left)` : " (the last one)"}.`);
+  if (ammo) log(table, `${token.name} loads ${ammo.item.name || "Ammo"}${ammo.left > 1 ? ` (${ammo.left - 1} more to load)` : " (the last one)"}.`);
   if (page.noAmmo) log(table, `${token.name} has no Ammo: ${page.name} is used as a Melee Page, every die rolled with disadvantage.`);
 
   if (page.type === "instant") {
@@ -1798,23 +1805,108 @@ export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?
 
 // ---- Ranged Pages: Ammo and Cover (ruleset, "Cover") ----
 
+/** How many of an Ammo stack a character's slotted Pages have loaded and not fired yet. */
+export function ammoLoaded(c: CombatState | undefined, tokenId: string, itemId: string): number {
+  return (c?.slots ?? []).filter((s) => s.ownerId === tokenId && s.ammoId === itemId).length;
+}
+
 /**
  * The Ammo a player fires with: the stack they picked, else the one they switched to in their
- * inventory ("Switch Ammo from the inventory"), else their first. Undefined if they have none.
+ * inventory ("Switch Ammo from the inventory"), else their first. Ammo already loaded in their other
+ * slotted Pages doesn't count. Undefined if they have none left to load.
  */
-function findAmmo(token: Token, itemId: string | undefined, ctx: EngineContext) {
+function findAmmo(c: CombatState, token: Token, itemId: string | undefined, ctx: EngineContext) {
   const sheets = ctx.sheets;
   const uid = token.ownerId;
   const sheet = uid ? sheets?.sheet(uid) : undefined;
   if (!sheets || !uid || !sheet) throw new ActionError("Players' sheets aren't loaded yet.");
   // The GM marks Ammo in the item library, so each item is read with the library's details.
   const linked = (i: InventoryItem) => (i.templateId ? linkItem(i, { [i.templateId]: sheets.item(i.templateId)! }) : i);
-  const ammo = sheet.inventory.items.filter((i) => isAmmo(linked(i)));
+  const left = (i: InventoryItem) => i.count - ammoLoaded(c, token.id, i.id);
+  const all = sheet.inventory.items.filter((i) => isAmmo(linked(i)));
+  if (itemId) {
+    const picked = all.find((i) => i.id === itemId);
+    if (!picked) throw new ActionError("That Ammo isn't in the inventory.");
+    if (left(picked) <= 0) throw new ActionError(`All your ${picked.name || "Ammo"} is already loaded in slotted Pages.`);
+    return { uid, item: linked(picked), left: left(picked) };
+  }
+  const ammo = all.filter((i) => left(i) > 0);
   if (!ammo.length) return undefined;
-  const loaded = !itemId && ctx.ammoFromInventory?.() ? ammo.find((i) => i.id === sheet.loadedAmmo) : undefined;
-  const item = itemId ? ammo.find((i) => i.id === itemId) : (loaded ?? ammo[0]);
-  if (!item) throw new ActionError("That Ammo isn't in the inventory.");
-  return { uid, items: sheet.inventory.items, item: linked(item) };
+  const loaded = ctx.ammoFromInventory?.() ? ammo.find((i) => i.id === sheet.loadedAmmo) : undefined;
+  const item = loaded ?? ammo[0];
+  return { uid, item: linked(item), left: left(item) };
+}
+
+/**
+ * A Ranged Page fired with Ammo that carries automated effects: each Offensive die carries the Ammo's
+ * Dice effects too, for this shot only. Kept in play under its own id (the card is unchanged).
+ */
+function withAmmoEffects(c: CombatState, page: Page, ammo: InventoryItem): Page {
+  const ids = ammo.effectIds ?? [];
+  const id = `${page.id}~ammo~${ammo.templateId ?? ammo.id}~${ids.join(",")}`;
+  return (c.pages[id] ??= {
+    ...page,
+    id,
+    dice: page.dice.map((d) => (isOffensive(d.kind) && !d.counter ? { ...d, effectIds: [...new Set([...(d.effectIds ?? []), ...ids])] } : d)),
+  });
+}
+
+/**
+ * A slotted Ranged Page fires: one of the Ammo loaded when it was slotted is spent from its owner's
+ * inventory. Once per Page; a Page that never fires (Negated, its owner Staggered…) spends none.
+ */
+function fireAmmo(table: TableState, s: SlottedPage) {
+  if (!s.ammoId || s.ammoSpent) return;
+  s.ammoSpent = true;
+  const owner = table.tokens[s.ownerId];
+  const uid = owner?.ownerId;
+  const sheets = engineCtx?.sheets;
+  const sheet = uid ? sheets?.sheet(uid) : undefined;
+  const item = sheet?.inventory.items.find((i) => i.id === s.ammoId);
+  if (!sheets || !uid || !sheet || !item) return log(table, `  ${owner?.name ?? "Someone"}'s ${s.ammo ?? "Ammo"} is no longer in their inventory.`);
+  sheets.save(uid, { items: spendOne(sheet.inventory.items, item.id) });
+  log(table, `  ${owner.name} fires ${s.ammo ?? "Ammo"}${item.count > 1 ? ` (${item.count - 1} left)` : " (the last one)"}.`);
+}
+
+// ---- Using items (a medkit, a flashbang) ----
+
+/**
+ * A player uses a Usable Item from their inventory. A consumable one counts down its uses on their
+ * sheet; its automated effects (Dice effects from the library) run their "When … used" rules on the
+ * player's character, so a medkit heals whoever uses it. In combat it's used during their own Combat
+ * Actions. Tools aren't used here: they're Pages in the Auxiliary Deck.
+ */
+export function useItem(table: TableState, actor: Actor, itemId: string, ctx?: EngineContext) {
+  if (actor.role === "gm") throw new ActionError("Players use their own items.");
+  const sheets = ctx?.sheets;
+  const sheet = sheets?.sheet(actor.uid);
+  if (!sheets || !sheet) throw new ActionError("Your character sheet isn't loaded yet.");
+  const saved = sheet.inventory.items.find((i) => i.id === itemId);
+  if (!saved) throw new ActionError("That item isn't in your inventory.");
+  // The GM's library has the item's current details (usable, uses, effects).
+  const template = saved.templateId ? sheets.item(saved.templateId) : undefined;
+  const item = template ? linkItem(saved, { [saved.templateId!]: template }) : saved;
+  if (item.kind === "tool") throw new ActionError(`${item.name || "That item"} is used as a Page from your Auxiliary Deck.`);
+  if (!isUsable(item)) throw new ActionError(`${item.name || "That item"} can't be used.`);
+  const effects = item.kind === "item" ? (item.effectIds ?? []) : [];
+  const token = Object.values(table.tokens).find((t) => t.side === "player" && t.ownerId === actor.uid);
+  if (effects.length) {
+    if (!token) throw new ActionError("Your character isn't on the table.");
+    if (knockedOut(token)) throw new ActionError(`${token.name} is Knocked Out.`);
+  }
+  const c = table.combat;
+  if (c && token && c.order.some((x) => x.tokenId === token.id)) {
+    if (activeToken(table)?.id !== token.id || c.phase !== "actions") throw new ActionError("In combat, use items during your own Combat Actions.");
+  }
+  if (!item.consumable && !effects.length) throw new ActionError(`${item.name || "That item"} does nothing when used.`);
+  const name = item.name || "an item";
+  if (item.consumable) {
+    const items = useItemIn(sheet.inventory.items.map((i) => (i.id === itemId ? item : i)), itemId);
+    sheets.save(actor.uid, { items });
+    const left = items.find((i) => i.id === itemId);
+    log(table, `${token?.name ?? actor.displayName} uses ${name}${left ? "" : " (the last one)"}.`);
+  } else log(table, `${token?.name ?? actor.displayName} uses ${name}.`);
+  if (token && effects.length) trigger(table, "use", token, { other: token, only: "die", itemEffects: effects });
 }
 
 /** A Ranged Page fired without Ammo, kept in play under its own id (the card is unchanged). */

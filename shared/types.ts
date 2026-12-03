@@ -521,6 +521,13 @@ export interface SlottedPage {
   cover?: Cover;
   /** The Ammo it was fired with, by name, when the Game setting "Ranged Pages use Ammo" is on. */
   ammo?: string;
+  /**
+   * The inventory item id of that Ammo: loaded when the Page is slotted, spent when it resolves.
+   * Missing on Pages slotted before Ammo was spent on firing (theirs was spent when slotted).
+   */
+  ammoId?: string;
+  /** Set once the Page has fired and its Ammo was spent. */
+  ammoSpent?: boolean;
 }
 
 /** How much Cover the target of a Ranged Page is in (ruleset, "Cover"). */
@@ -971,6 +978,11 @@ export type TableAction =
    * `resolveNow`: a Page from an Offensive Weapon that starts a Clash resolves it right away (Game setting "Weapon properties").
    */
   | { type: "slot"; targets?: string[]; targetDie?: number; unopposed?: boolean; ammo?: string; resolveNow?: boolean }
+  /**
+   * A player uses a Usable Item from their inventory (not a Tool: those are Auxiliary Pages). Its uses
+   * count down, and its automated effects' "When … used" rules run on their character (a medkit heals).
+   */
+  | { type: "useItem"; itemId: string }
   // Clocks and calendar (shared/clocks.ts). GM only.
   /** Add a progress clock (no id) or change one. */
   | { type: "saveClock"; clock: Partial<Clock> }

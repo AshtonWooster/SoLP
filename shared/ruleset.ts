@@ -315,6 +315,16 @@ export const stacks = (i: Pick<InventoryItem, "kind" | "stacking">) => i.stackin
 /** Most automated effects one Trinket can carry. */
 export const MAX_TRINKET_EFFECTS = 3;
 
+/**
+ * Most automated effects one Item can carry: Dice effects from the effect library, which need no dice
+ * on the item. A Usable Item runs their "When … used" rules on whoever uses it (a medkit heals the
+ * user); Ammo carries them on each Offensive die of the Ranged Page it's fired with.
+ */
+export const MAX_ITEM_EFFECTS = 3;
+
+/** Whether an item's automated effects do anything: a Trinket's while equipped, an Item's when it's used or fired as Ammo. */
+export const itemEffectsWork = (i: Pick<InventoryItem, "kind" | "usable" | "ammo">) => i.kind === "trinket" || (i.kind === "item" && (!!i.usable || !!i.ammo));
+
 /** Most Dice effects one die can carry, on an item's die as on any Page's. */
 export const MAX_DIE_EFFECTS = 3;
 
@@ -365,8 +375,9 @@ export function cleanTemplate(raw: unknown): ItemTemplate | null {
   if (t.createdBy && r.pending === true) t.pending = true;
   if (r.usable === true) t.usable = true;
   if (kind === "item" && r.ammo === true) t.ammo = true;
-  if (kind === "trinket" && Array.isArray(r.effectIds)) {
-    const ids = [...new Set(r.effectIds.filter((x): x is string => typeof x === "string" && !!x).map((x) => x.slice(0, 80)))].slice(0, MAX_TRINKET_EFFECTS);
+  if (kind !== "tool" && Array.isArray(r.effectIds)) {
+    const max = kind === "trinket" ? MAX_TRINKET_EFFECTS : MAX_ITEM_EFFECTS;
+    const ids = [...new Set(r.effectIds.filter((x): x is string => typeof x === "string" && !!x).map((x) => x.slice(0, 80)))].slice(0, max);
     if (ids.length) t.effectIds = ids;
   }
   if (r.consumable === true) {
@@ -489,11 +500,24 @@ export function equipTrinket(inv: Inventory, i: number, isTrinket: (i: Inventory
   return { ...inv, items, trinket: oneTrinket(picked, false) };
 }
 
+/**
+ * An item's one description: its description, after any Page effect a Usable item saved before items
+ * had one description box. Nothing is migrated: the old text shows here until the item is next edited.
+ */
+export function itemText(i: Pick<InventoryItem, "description" | "page">): string {
+  const effect = i.page?.effect?.trim() ?? "";
+  const description = i.description?.trim() ?? "";
+  if (!effect) return i.description ?? "";
+  if (!description || description.includes(effect)) return description || effect;
+  return `${effect}\n\n${description}`;
+}
+
 /** The Auxiliary Deck: each Tool in the Inventory brings its Page (one copy per item in a stack). */
 export function auxiliaryDeck(c: Character): { item: InventoryItem; page: Page; copies: number }[] {
   return c.inventory.items
     .filter((i) => i.kind === "tool" && i.page)
-    .map((i) => ({ item: i, page: i.page!, copies: stacks(i) ? i.count : 1 }));
+    // The item's one description box is its Page's card text (a Page effect saved before stays first).
+    .map((i) => ({ item: i, page: { ...i.page!, effect: itemText(i) }, copies: stacks(i) ? i.count : 1 }));
 }
 
 export function deckChecks(c: Character): Check[] {
@@ -523,6 +547,12 @@ export function inventoryChecks(c: Character): Check[] {
 
 /** Tools are used through the Auxiliary Deck; other items only once the GM marks them usable. */
 export const isUsable = (i: InventoryItem) => i.kind === "tool" || !!i.usable;
+
+/** A Usable Item with automated effects: using it runs them at the table, so it's used through the GM's screen. */
+export const usedAtTable = (i: InventoryItem) => i.kind === "item" && !!i.usable && !!i.effectIds?.length;
+
+/** Whether an inventory item shows a Use button: it counts down its uses, or its effects do something. */
+export const hasUse = (i: InventoryItem) => (!!i.consumable && isUsable(i)) || usedAtTable(i);
 
 /**
  * Uses an item once. A consumable item counts down its uses; when the last is spent, one item

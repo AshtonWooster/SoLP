@@ -4,7 +4,7 @@ import { useParams } from "react-router-dom";
 import { RoundCard } from "../motion/RoundCard.tsx";
 import type { Character } from "../../shared/character.ts";
 import { tokenGear } from "../../shared/tokenPreview.ts";
-import type { GameDoc, TableAction } from "../../shared/types.ts";
+import { ammoSwitchedFromInventory, rangedPagesUseAmmo, type GameDoc, type TableAction } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { TokenPopup } from "../components/TokenPopup.tsx";
 import { activeToken, reachableTiles } from "../../shared/engine.ts";
@@ -116,6 +116,11 @@ export function Board() {
               fog="players"
               onTokenClick={(t) => {
                 if (aiming && targetable.has(t.id)) {
+                  // A player's Ranged Page asks which Ammo to load, which only their phone knows (their inventory).
+                  if (!mass && !isGm && aimedPage?.type === "ranged" && rangedPagesUseAmmo(game.data) && !ammoSwitchedFromInventory(game.data)) {
+                    setError("Pick the target on your phone, so you can choose which Ammo to load.");
+                    return;
+                  }
                   send(mass ? { type: "aimTarget", tokenId: t.id } : { type: "slot", targets: [t.id] });
                   return;
                 }
