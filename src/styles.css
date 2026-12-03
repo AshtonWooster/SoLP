@@ -2727,3 +2727,18 @@ svg.tool-icon { grid-row: 1 / span 2; width: 1.35rem; height: 1.35rem; margin-to
 .move-chip svg { width: 14px; height: 14px; }
 .move-hint { margin: 0 0 8px; }
 .move-map { width: min(92vw, 720px); max-height: 70vh; overflow: hidden; }
+
+/* Touchscreens have no hover (usability 5A): each rail tool shows its name under its icon. */
+@media (hover: none) {
+  .gm-main > .gm-toolbar { gap: 4px; }
+  .gm-toolbar .rail-btn { width: 58px; height: 46px; gap: 1px; align-content: center; }
+  .gm-toolbar .rail-btn > svg.lucide { width: 18px; height: 18px; }
+  .gm-toolbar .rail-btn > .rail-tip {
+    position: static; translate: none; opacity: 1; padding: 0; border: 0; background: none; box-shadow: none;
+    max-width: 54px; overflow: hidden; text-overflow: ellipsis; font-size: 10px; line-height: 1.1; color: inherit;
+  }
+  .gm-toolbar .rail-btn.on > .rail-tip { opacity: 1; }
+  .gm-toolbar .rail-tip .toolbar-map-name { display: none; }
+  .gm-toolbar .toolbar-dropdown { left: calc(100% + 8px); }
+}
+.overlay-box:focus, .toolbar-dropdown:focus { outline: none; }

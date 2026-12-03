@@ -1,5 +1,7 @@
 import { ArrowDown, ArrowUp, CalendarDays, Clapperboard, CloudFog, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, ScrollText, Swords, Tent, Users, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useTakeoverCheck } from "../net/takeover.ts";
+import { useDialogFocus } from "../components/useDialogFocus.ts";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { RoundCard } from "../motion/RoundCard.tsx";
 import type { GameDoc, GmMeta, TableAction, TableState, Token } from "../../shared/types.ts";
@@ -55,7 +57,9 @@ export function Gm() {
   const game = useDoc<GameDoc>(`games/${id}`);
   const isGm = !!user && game.data?.gmId === user.id;
   const meta = useDoc<GmMeta>(isGm ? `games/${id}/gm/meta` : null);
-  const { snapshot, host } = useHost(id, user, game.data);
+  // Already running on another GM screen? Ask before moving hosting here.
+  const takeover = useTakeoverCheck(id, isGm);
+  const { snapshot, host } = useHost(id, user, takeover.status === "go" ? game.data : undefined);
   // The map shows clash damage once its die has played; the panels show the live values.
   const { step: fx, table: mapTable } = useClashPlayback(snapshot.table);
   // Speed rolls tumble on the map and the turn order deals out once they land.
@@ -118,6 +122,26 @@ export function Gm() {
   if (game.loading) return <PageLoader />;
   if (!isGm) return <TableError error="Only the GM can open this screen." gameId={id} />;
 
+  if (takeover.status === "checking") return <PageLoader />;
+  if (takeover.status === "ask") {
+    return (
+      <main className="center waiting-screen">
+        <div className="waiting-card panel" role="alertdialog" aria-labelledby="takeover-title">
+          <h2 id="takeover-title">Your table may be open on another screen</h2>
+          <p className="muted">
+            A GM screen for this game opened {takeover.since ? new Date(takeover.since).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }) : "earlier"}. If it's still open, running the game here moves hosting to
+            this screen, and that one stops. Phones and the board reconnect on their own.
+          </p>
+          <div className="row waiting-actions">
+            <button type="button" className="big-button" autoFocus onClick={takeover.takeOver}>
+              Run it here
+            </button>
+            <Link to={`/games/${id}`}>← Back to the game</Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
   if (snapshot.status === "replaced") {
     return <TableError error="This game is now being run from another GM screen. Close this one, or reload to take over here." gameId={id} />;
   }
@@ -566,7 +590,7 @@ function ToolbarMenu({
         {badge}
       </button>
       {open && !disabled && (
-        <div className={"toolbar-dropdown" + (wide ? " wide" : "")} role="dialog" aria-label={title} ref={drag.ref} style={drag.style}>
+        <ToolbarDropdown wide={wide} title={title} drag={drag}>
           <header className="popup-head" {...drag.handle}>
             <strong>{title}</strong>
             <button type="button" className="icon" aria-label="Close" onClick={() => setOpen(false)}>
@@ -574,8 +598,18 @@ function ToolbarMenu({
             </button>
           </header>
           <div className="popup-body">{children(() => setOpen(false))}</div>
-        </div>
+        </ToolbarDropdown>
       )}
+    </div>
+  );
+}
+
+/** A rail menu's box. Focus moves into it when it opens and back to its button when it closes; Tab isn't trapped, since the map stays usable beside it. */
+function ToolbarDropdown({ wide, title, drag, children }: { wide?: boolean; title: string; drag: ReturnType<typeof useDrag<HTMLDivElement>>; children: React.ReactNode }) {
+  useDialogFocus(drag.ref, false);
+  return (
+    <div className={"toolbar-dropdown" + (wide ? " wide" : "")} role="dialog" aria-label={title} ref={drag.ref} style={drag.style} tabIndex={-1}>
+      {children}
     </div>
   );
 }

@@ -53,6 +53,7 @@ import type {
   View,
 } from "../../shared/types.ts";
 import { db } from "../firebase.ts";
+import { rememberHosted } from "./takeover.ts";
 import { gathered, newPeerConnection, SIGNAL_MAX_AGE_MS } from "./rtc.ts";
 
 export interface HostSnapshot {
@@ -187,6 +188,8 @@ export class Host {
       // Announce this tab as the host. Opening the GM screen elsewhere takes over.
       const session: SessionDoc = { sessionId: this.sessionId, hostUid: this.me.uid, startedAt: Date.now() };
       await setDoc(this.sessionRef(), session);
+      // Remembered in this tab, so reloading it doesn't ask "take over?" about itself (src/net/takeover.ts).
+      rememberHosted(this.gameId, this.sessionId);
       if (this.stopped) return;
       this.unsubs.push(
         onSnapshot(this.sessionRef(), (snap) => {
