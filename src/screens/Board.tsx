@@ -22,6 +22,7 @@ import { useStatusVfx } from "../components/vfx/useVfx.ts";
 import { TrackerStrip } from "../components/clocks/Clocks.tsx";
 import { SoundPlayer } from "../components/sound/SoundParts.tsx";
 import { TableRollCard } from "../components/library/RollTableParts.tsx";
+import { PageLoader } from "../components/feedback/Loader.tsx";
 
 /**
  * The shared table display, usually on a big screen; any member can open it. In combat it shows
@@ -65,7 +66,7 @@ export function Board() {
   }, [active?.id, combat?.round]);
 
   if (game.error) return <TableError error={game.error} gameId={id} />;
-  if (game.loading) return <main className="center muted">Loading…</main>;
+  if (game.loading) return <PageLoader />;
   if (!isMember) return <TableError error="You're not in this game." gameId={id} />;
   if (!table || snapshot.status === "closed") return <Waiting snapshot={snapshot} gameId={id} />;
 

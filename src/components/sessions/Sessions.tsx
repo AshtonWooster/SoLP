@@ -38,6 +38,7 @@ import { auth, db, friendlyError, storage } from "../../firebase.ts";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 import { Markdown } from "../library/Markdown.tsx";
 import { Overlay } from "../player/Overlay.tsx";
+import { InlineLoader } from "../feedback/Loader.tsx";
 
 type Sessions = Record<string, GameSession>;
 
@@ -221,7 +222,7 @@ export function SessionsPanel({ gameId, game, uid, isGm }: { gameId: string; gam
         </p>
       )}
       {planning && <PlanForm gameId={gameId} count={nextNumber(sessions)} onDone={() => setPlanning(false)} />}
-      {shown && sessions === undefined && <p className="muted">Loading…</p>}
+      {shown && sessions === undefined && <InlineLoader />}
       {sessions && !upcoming.length && !planning && <p className="muted">{isGm ? "Nothing planned. Propose a time, or a few for players to choose from." : "No session planned yet."}</p>}
       <ul className="plain session-list">
         {upcoming.map(([id, s]) => (
@@ -423,7 +424,7 @@ function LogReader({ title, url, onClose }: { title: string; url: string; onClos
   }, [url]);
   return (
     <Overlay title={`${title}: table log`} onClose={onClose}>
-      {lines === undefined && <p className="muted">Loading…</p>}
+      {lines === undefined && <InlineLoader />}
       {lines === null && <p className="error">Couldn't load the log.</p>}
       {lines && (
         <ol className="plain session-log">

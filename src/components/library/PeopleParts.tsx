@@ -32,6 +32,7 @@ import { useCollection, useDoc } from "../../api.ts";
 import { db, friendlyError } from "../../firebase.ts";
 import { uploadImage } from "../ImageUpload.tsx";
 import { type Entries, pictureFolder, updateEntry } from "./LibraryParts.tsx";
+import { InlineLoader } from "../feedback/Loader.tsx";
 
 const gmDoc = (gameId: string, id: string) => doc(db, "games", gameId, "libraryGm", id);
 const repDoc = (gameId: string, id: string) => doc(db, "games", gameId, "reputation", id);
@@ -183,7 +184,7 @@ export function PersonPanel({ gameId, id, entry, entries, setStatus }: { gameId:
   const factions = Object.entries(entries)
     .filter(([, e]) => e.kind === "faction")
     .sort(([, a], [, b]) => a.name.localeCompare(b.name));
-  if (loading) return <p className="muted small">Loading…</p>;
+  if (loading) return <InlineLoader />;
 
   return (
     <section className="people-panel" aria-label="Person details">
@@ -496,7 +497,7 @@ export function PeopleBoard({
   showRep?: boolean;
 }) {
   const halves = useGmHalves(gm ? gameId : null);
-  if (gm && !halves) return <p className="muted">Loading…</p>;
+  if (gm && !halves) return <InlineLoader />;
   const cols = peopleBoard(entries, gm ? gmFactionOf(halves) : undefined);
   if (!cols.length) return <p className="muted">{gm ? "No people or factions yet. Add them from Documents & files with + Person and + Faction." : "Nobody has been shared with you yet."}</p>;
   const portrait = (pid: string, e: LibraryEntry) => (gm ? halves?.[pid]?.profile?.portrait : e.card?.portrait);

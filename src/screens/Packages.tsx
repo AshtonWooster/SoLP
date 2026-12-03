@@ -32,6 +32,7 @@ import { TopBar } from "../components/TopBar.tsx";
 import { fetchPackageFiles, PublishForm } from "../components/workshop/PublishForm.tsx";
 import type { Listing } from "../../shared/workshop.ts";
 import { db, friendlyError, storage } from "../firebase.ts";
+import { PageLoader } from "../components/feedback/Loader.tsx";
 
 /** Where each kind lives in the game (maps, scenes and playlists are in the table). */
 const COLLECTION: Partial<Record<PackageKind | "libraryGm", string>> = { npcs: "enemies", items: "items", effects: "effects", vfx: "vfx", library: "library", libraryGm: "libraryGm" };
@@ -89,7 +90,7 @@ export function Packages() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isGm, id]);
 
-  if (game.loading) return <main className="center muted">Loading…</main>;
+  if (game.loading) return <PageLoader />;
   if (!isGm) {
     return (
       <>

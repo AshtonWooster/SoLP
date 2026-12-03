@@ -26,6 +26,7 @@ import {
 import { useAuth } from "../api.ts";
 import { TopBar } from "../components/TopBar.tsx";
 import { addToGameFn, auth, commentOnListingFn, db, deleteCommentFn, friendlyError, moderateFn, rateListingFn, reportListingFn, updateListingFn } from "../firebase.ts";
+import { PageLoader, InlineLoader, Skeleton } from "../components/feedback/Loader.tsx";
 
 type Row = Listing & { id: string };
 const rows = (snap: { docs: { id: string; data(): unknown }[] }): Row[] => snap.docs.map((d) => ({ ...(d.data() as Listing), id: d.id }));
@@ -172,7 +173,7 @@ export function WorkshopBrowse() {
           </label>
         </form>
         {error && <p className="error">{error}</p>}
-        {!list && !error && <p className="muted">Loading…</p>}
+        {!list && !error && <Skeleton rows={6} kind="card" />}
         {list && !shown.length && <p className="muted">Nothing here yet.</p>}
         <ul className="plain workshop-grid">
           {shown.map((l) => (
@@ -220,7 +221,7 @@ export function WorkshopListing() {
       () => {},
     );
   }, [listingId, user]);
-  if (l === undefined) return <main className="center muted">Loading…</main>;
+  if (l === undefined) return <PageLoader />;
   if (!l) {
     return (
       <>

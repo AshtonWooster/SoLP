@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { GameDoc, User, View } from "../../shared/types.ts";
 import { Client, type ClientSnapshot } from "./client.ts";
 import { Host, type HostSnapshot } from "./host.ts";
+import { connectionToast } from "../components/feedback/connectionToast.ts";
+import { toast } from "../components/feedback/toastStore.ts";
 
 /** Hosts the game's live table in this tab while the GM screen is open. */
 export function useHost(gameId: string, user: User | null | undefined, game: GameDoc | undefined) {
@@ -44,7 +46,18 @@ export function useClient(gameId: string, uid: string | undefined, view: View) {
     if (!uid) return;
     const client = new Client(gameId, uid, view);
     clientRef.current = client;
-    const unsub = client.subscribe(setSnapshot);
+    // A device that has been at the table says so when the connection drops or comes back.
+    let prev: ClientSnapshot["status"] | null = null;
+    let seated = false;
+    const unsub = client.subscribe((s) => {
+      if (prev && seated) {
+        const t = connectionToast(prev, s.status);
+        if (t) toast(t.text, t.kind);
+      }
+      if (s.status === "connected") seated = true;
+      prev = s.status;
+      setSnapshot(s);
+    });
     client.start();
     return () => {
       unsub();

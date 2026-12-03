@@ -9,10 +9,11 @@ import { TopBar } from "../components/TopBar.tsx";
 import { Footer } from "../components/Footer.tsx";
 import { StableLabel } from "../components/StableLabel.tsx";
 import { NextSessionLine, useGmSchedule, useNow } from "../components/sessions/Sessions.tsx";
+import { PageLoader, Skeleton } from "../components/feedback/Loader.tsx";
 
 export function Home() {
   const { user } = useAuth();
-  if (user === undefined) return <main className="center muted">Loading…</main>;
+  if (user === undefined) return <PageLoader />;
   if (!user) {
     return (
       <>
@@ -111,7 +112,7 @@ function Dashboard({ uid }: { uid: string }) {
         <section>
           <h2>Your games</h2>
           {error && <p className="error">{error}</p>}
-          {games === null && !error && <p className="muted">Loading…</p>}
+          {games === null && !error && <Skeleton rows={3} kind="card" />}
           {games?.length === 0 && <p className="muted">You're not in any games yet. Create one or join with an invite code.</p>}
           <ul className="game-list">
             {games?.map((g) => (

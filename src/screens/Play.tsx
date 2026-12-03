@@ -36,6 +36,7 @@ import { PlayerTables } from "../components/library/PlayerTables.tsx";
 import { ResourceTile, type HudResource } from "../components/player/Hud.tsx";
 import { useWakeLock } from "../components/player/wakeLock.ts";
 import { Check, Dices, Flag, RefreshCw, Scroll } from "lucide-react";
+import { InlineLoader } from "../components/feedback/Loader.tsx";
 
 type Category = "combat" | "ego" | "aux";
 /** Statuses that just ask for the next pick; the target popup asks for those itself. */
@@ -491,7 +492,7 @@ export function Play() {
           ) : playerQuests.quests ? (
             <QuestLog quests={playerQuests.quests} />
           ) : (
-            <p className="muted">Loading…</p>
+            <InlineLoader />
           )}
         </Overlay>
       )}

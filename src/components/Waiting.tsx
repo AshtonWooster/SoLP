@@ -1,19 +1,38 @@
 import { Link } from "react-router-dom";
+import { ArrowLeft, MonitorOff, RefreshCw } from "lucide-react";
 import type { ClientSnapshot } from "../net/client.ts";
+import { Loader } from "./feedback/Loader.tsx";
 
 /** Shown on a board or phone until it has the table from the GM's screen. */
 export function Waiting({ snapshot, gameId }: { snapshot: ClientSnapshot; gameId: string }) {
+  const { status } = snapshot;
+  const title = status === "waiting" ? "Waiting for the GM" : status === "closed" ? "Not connected" : status === "connecting" ? "Connecting" : "Reconnecting";
   const text =
     snapshot.message ??
-    (snapshot.status === "waiting"
-      ? "Waiting for the GM to open the table."
-      : snapshot.status === "connecting"
-        ? "Connecting to the GM's screen…"
-        : "Can't reach the GM's screen. Retrying…");
+    (status === "waiting"
+      ? "The table opens here as soon as the GM opens their screen."
+      : status === "connecting"
+        ? "Reaching the GM's screen…"
+        : status === "closed"
+          ? "This device was disconnected from the table."
+          : "Can't reach the GM's screen. Retrying…");
   return (
-    <main className="center">
-      <p className={snapshot.status === "closed" ? "error" : "muted"}>{text}</p>
-      <Link to={`/games/${gameId}`}>Back to the game</Link>
+    <main className="center waiting-screen">
+      <div className={"waiting-card panel" + (status === "closed" ? " closed" : "")} role="status" aria-live="polite">
+        {status === "closed" ? <MonitorOff className="waiting-icon" aria-hidden="true" /> : <Loader />}
+        <h2>{title}</h2>
+        <p className={status === "closed" ? "error" : "muted"}>{text}</p>
+        <div className="row waiting-actions">
+          {status === "closed" && (
+            <button type="button" onClick={() => location.reload()}>
+              <RefreshCw aria-hidden="true" /> Try again
+            </button>
+          )}
+          <Link to={`/games/${gameId}`} className="waiting-back">
+            <ArrowLeft aria-hidden="true" /> Back to the game
+          </Link>
+        </div>
+      </div>
     </main>
   );
 }

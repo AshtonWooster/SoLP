@@ -9,6 +9,7 @@ import { CopyButton } from "../components/CopyButton.tsx";
 import { PlayerPreview } from "../components/PlayerPreview.tsx";
 import { TopBar } from "../components/TopBar.tsx";
 import { SessionsPanel } from "../components/sessions/Sessions.tsx";
+import { PageLoader } from "../components/feedback/Loader.tsx";
 
 /** A game's home: what you can open from here depends on whether you're its GM or a player. */
 export function GamePage() {
@@ -31,7 +32,7 @@ export function GamePage() {
       </>
     );
   }
-  if (!game.data) return <main className="center muted">Loading…</main>;
+  if (!game.data) return <PageLoader />;
 
   const players = playerList(id, game.data, characters, isGm);
 

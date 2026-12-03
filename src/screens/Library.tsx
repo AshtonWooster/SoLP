@@ -27,6 +27,7 @@ import { createQuest, QuestEditor, QuestList, QuestLog, useGmQuests, usePlayerQu
 import { TopBar } from "../components/TopBar.tsx";
 import { forgetLibrary, LibrarySwitcher, rememberLibrary } from "../components/library/LibrarySwitcher.tsx";
 import { friendlyError } from "../firebase.ts";
+import { PageLoader, InlineLoader } from "../components/feedback/Loader.tsx";
 
 /**
  * The Campaign library (shared/library.ts). The GM files documents, images, PDFs and audio in
@@ -46,7 +47,7 @@ export function Library() {
     else forgetLibrary();
   }, [id, member, game.loading]);
 
-  if (game.loading) return <main className="center muted">Loading…</main>;
+  if (game.loading) return <PageLoader />;
   if (game.error || !game.data || !user || !member) {
     return (
       <>
@@ -98,7 +99,7 @@ function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
   );
   const names = Object.fromEntries(players.map((p) => [p.uid, p.name]));
 
-  if (!entries) return <main className="center muted">Loading…</main>;
+  if (!entries) return <PageLoader />;
 
   const entry = selected ? entries[selected] : undefined;
   // New things go in the folder that's open on the right, or the folder of the entry that's open.
@@ -359,7 +360,7 @@ function QuestStudio({ gameId, entries, players }: { gameId: string; entries: En
           </button>
         </div>
         {error && <p className="error small">{error}</p>}
-        {quests ? <QuestList quests={quests} selected={picked} onSelect={pick} /> : <p className="muted small">Loading…</p>}
+        {quests ? <QuestList quests={quests} selected={picked} onSelect={pick} /> : <InlineLoader />}
       </aside>
       <section className="lib-main panel">
         {quest && picked ? (
@@ -386,7 +387,7 @@ function AssetStudio({ gameId, type }: { gameId: string; type: AssetType }) {
     <div className="lib-studio">
       <aside className="lib-side panel">
         <input type="search" className="lib-search" placeholder={`Search ${label.plural.toLowerCase()}`} aria-label={`Search ${label.plural.toLowerCase()}`} value={search} onChange={(e) => setSearch(e.target.value)} />
-        {rows ? <AssetList rows={rows} search={search} selected={picked} onSelect={setPicked} /> : <p className="muted small">Loading…</p>}
+        {rows ? <AssetList rows={rows} search={search} selected={picked} onSelect={setPicked} /> : <InlineLoader />}
         {rows && (
           <p className="muted small lib-count">
             {rows.length} {rows.length === 1 ? label.label.toLowerCase() : label.plural.toLowerCase()}
@@ -428,7 +429,7 @@ function PlayerLibrary({ gameId, game, uid }: { gameId: string; game: GameDoc; u
   ) : error ? (
     <p className="error">{error}</p>
   ) : !entries ? (
-    <p className="muted">Loading…</p>
+    <InlineLoader />
   ) : !Object.keys(entries).length && !canEdit ? (
     <p className="muted">Nothing has been shared with you yet.</p>
   ) : (
@@ -462,7 +463,7 @@ function PlayerLibrary({ gameId, game, uid }: { gameId: string; game: GameDoc; u
             ) : playerQuests.quests ? (
               <QuestLog quests={playerQuests.quests} entries={entries} onOpenEntry={select} />
             ) : (
-              <p className="muted">Loading…</p>
+              <InlineLoader />
             )}
           </>
         );

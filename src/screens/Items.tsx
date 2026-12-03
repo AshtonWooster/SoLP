@@ -9,6 +9,7 @@ import { ItemCard, ItemCardEditor } from "../components/items/ItemCard.tsx";
 import { EffectLibraryContext, useLibraryValue } from "../components/effects/library.tsx";
 import { TopBar } from "../components/TopBar.tsx";
 import { db, friendlyError } from "../firebase.ts";
+import { PageLoader } from "../components/feedback/Loader.tsx";
 
 const SAVE_DELAY_MS = 500;
 /** The file format for sharing an item library between games. */
@@ -127,7 +128,7 @@ export function Items() {
     [items, kind, search],
   );
 
-  if (game.loading) return <main className="center muted">Loading…</main>;
+  if (game.loading) return <PageLoader />;
   if (!canOpen) {
     return (
       <>

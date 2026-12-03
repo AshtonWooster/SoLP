@@ -39,6 +39,7 @@ import { TopBar } from "../components/TopBar.tsx";
 import { db, deleteGameFn, friendlyError, newInviteCodeFn, removePlayerFn } from "../firebase.ts";
 import { StableLabel } from "../components/StableLabel.tsx";
 import { setScheduleShown } from "../components/sessions/Sessions.tsx";
+import { PageLoader } from "../components/feedback/Loader.tsx";
 
 /** One player: their character at a glance, a link to the sheet, and Kick. */
 function PlayerCard({ gameId, uid, displayName, character, formulas, weaponProperties, onKick }: { gameId: string; uid: string; displayName: string; character?: Character; formulas: StatFormulas; weaponProperties: boolean; onKick: () => void }) {
@@ -476,7 +477,7 @@ export function Settings() {
   // Each message shows in the part of the page whose control it's about, not at the top.
   const [message, setMessage] = useState<{ at: Area; text: string } | null>(null);
 
-  if (game.loading) return <main className="center muted">Loading…</main>;
+  if (game.loading) return <PageLoader />;
   if (!isGm) {
     return (
       <>
