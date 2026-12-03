@@ -2669,3 +2669,35 @@ svg.banner-icon { width: 2.6rem; height: 2.6rem; flex: none; color: var(--accent
 .screen-links.tools .big-button { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 10px; align-content: start; text-align: left; padding: 0.8rem 1rem; font-size: var(--fs-base); }
 .screen-links.tools .big-button small { grid-column: 2; margin-top: 2px; }
 svg.tool-icon { grid-row: 1 / span 2; width: 1.35rem; height: 1.35rem; margin-top: 2px; color: var(--accent); }
+
+/* GM table tools (answer 5B): an icon rail down the left of the map, grouped by thin rules.
+   Each tool's name shows beside it on hover or keyboard focus; menus open to the rail's right. */
+.gm-main:has(> .gm-toolbar) { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; column-gap: 12px; row-gap: 8px; }
+.gm-main > .gm-toolbar { grid-row: 1 / -1; grid-column: 1; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 6px; padding: 6px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--panel); align-self: start; max-height: 100%; overflow: visible; }
+.gm-main:has(> .gm-toolbar) > :not(.gm-toolbar) { grid-column: 2; }
+.gm-main > .gm-hint { margin: 0; justify-self: end; }
+.rail-sep { display: block; height: 1px; margin: 2px 4px; background: var(--line); }
+.gm-toolbar .rail-btn { position: relative; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; }
+.gm-toolbar .rail-btn > svg.lucide { width: 20px; height: 20px; }
+.gm-toolbar .rail-btn.on, .gm-toolbar .rail-btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-hi, var(--accent)); background: var(--active-bg, var(--accent-soft)); }
+.rail-tip {
+  position: absolute; left: calc(100% + 10px); top: 50%; translate: 0 -50%; z-index: var(--z-menu);
+  padding: 4px 9px; white-space: nowrap; pointer-events: none;
+  background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-sm);
+  font-family: var(--f-body, inherit); font-size: var(--fs-sm); font-weight: 500; letter-spacing: 0.02em; text-transform: none; font-style: normal;
+  box-shadow: 0 4px 12px #0007; opacity: 0; transition: opacity var(--dur-fast) var(--ease-out);
+}
+.rail-btn:hover > .rail-tip, .rail-btn:focus-visible > .rail-tip { opacity: 1; }
+.rail-btn.on > .rail-tip { opacity: 0; }
+.rail-tip .toolbar-map-name { width: auto; }
+.gm-toolbar .toolbar-dropdown { top: 0; left: calc(100% + 10px); }
+.gm-toolbar .fog-tools { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.gm-toolbar .fog-tools > .muted { display: none; }
+.gm-toolbar .fog-tools .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+@media (max-width: 800px) {
+  .gm-main:has(> .gm-toolbar) { display: flex; flex-direction: column; }
+  .gm-main > .gm-toolbar { flex-direction: row; flex-wrap: wrap; }
+  .rail-sep { width: 1px; height: auto; margin: 4px 2px; }
+  .gm-toolbar .toolbar-dropdown { top: calc(100% + 4px); left: 0; }
+  .rail-tip { display: none; }
+}
