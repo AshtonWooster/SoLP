@@ -314,6 +314,20 @@ test("only the GM's hosting tab can save the table", async () => {
   await assertFails(setDoc(doc(as("gm"), "games", GAME, "table", "other"), table));
 });
 
+test("the standalone Map editor saves only the parts it changed, and can close a running table", async () => {
+  const state = (who: string) => doc(as(who), "games", GAME, "table", "state");
+  await assertSucceeds(setDoc(state("gm"), { map: { name: "m", width: 4, height: 4 }, tokens: {}, log: ["kept"] }));
+  const maps = { b: { id: "b", name: "Backstreets", width: 8, height: 6, tokens: {}, positions: {} } };
+  await assertSucceeds(updateDoc(state("gm"), { maps, mapFolders: deleteField() }));
+  await assertFails(updateDoc(state("p1"), { maps }));
+  await assertFails(updateDoc(state("gm"), { extra: 1 }));
+  // Closing the table removes the session; only a GM can.
+  const session = (who: string) => doc(as(who), "games", GAME, "session", "host");
+  await assertSucceeds(setDoc(session("gm"), { sessionId: "s", hostUid: "gm", startedAt: 1 }));
+  await assertFails(deleteDoc(session("p1")));
+  await assertSucceeds(deleteDoc(session("gm")));
+});
+
 test("once a game is deleted, nobody can write into what's left of it, not even a GM tab still hosting", async () => {
   // deleteGame (functions/src) removes the game document first, then everything under it.
   await env.withSecurityRulesDisabled(async (ctx) => {

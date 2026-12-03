@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { deleteField, doc, setDoc, updateDoc } from "firebase/firestore";
 import type { Character } from "../../shared/character.ts";
@@ -74,8 +74,11 @@ function PlayerCard({ gameId, uid, displayName, character, formulas, weaponPrope
   );
 }
 
-/** The game's name and image: the name titles the game everywhere, the image shows on its page and its box on the front page. */
-function GameSection({ gameId, game }: { gameId: string; game: GameDoc }) {
+/**
+ * The game's name and image: the name titles the game everywhere, the image shows on its page and its box on the front page.
+ * The GM list (children) sits at the bottom of the same box.
+ */
+function GameSection({ gameId, game, children }: { gameId: string; game: GameDoc; children?: ReactNode }) {
   const [draft, setDraft] = useState(game.name);
   // The name's note shows beside Save name, so it doesn't push the page down; the image's shows under it.
   const [note, setNote] = useState<{ at: "name" | "image" | "description"; text: string } | null>(null);
@@ -123,8 +126,10 @@ function GameSection({ gameId, game }: { gameId: string; game: GameDoc }) {
     }
   };
   return (
-    <section className="panel settings-section" aria-label="Game">
+    <section className="panel settings-section settings-wide" aria-label="Game">
       <h2>Game</h2>
+      <div className="settings-game-grid">
+      <div className="settings-game-text">
       <form className="row wrap game-name-form" onSubmit={save}>
         <label className="field">
           <span>Name</span>
@@ -153,16 +158,19 @@ function GameSection({ gameId, game }: { gameId: string; game: GameDoc }) {
           </span>
         )}
       </div>
+      </div>
       <div className="field">
         <span>Image</span>
         <span className="muted small">Shown at the top of the game's page and behind its box on everyone's front page.</span>
         <ImageUpload folder={`games/${gameId}/assets/cover`} kind="gameCover" shape="cover" label="Game image" value={game.image} onChange={setImage} />
+      </div>
       </div>
       {note?.at === "image" && (
         <p className="muted settings-note" role="status">
           {note.text}
         </p>
       )}
+      {children}
     </section>
   );
 }
@@ -536,82 +544,92 @@ export function Settings() {
           ))}
         </nav>
 
-        <div className="settings-body" role="tabpanel">
+        <div className={tab === "danger" ? "settings-body settings-pair" : "settings-body"} role="tabpanel">
           {tab === "game" && (
             <>
-              <GameSection gameId={id} game={g} />
-
-              <section className="panel settings-section" aria-label="Invite players">
-                <h2>Invite players</h2>
-                <p className="row wrap">
-                  Invite code: <strong className="invite-code">{inviteCode ?? "…"}</strong>
-                  {inviteCode && <CopyButton text={inviteCode} label="Copy code" />}
-                  {inviteCode && (
-                    <ConfirmButton className="link small" confirmLabel="Sure?" confirmHint="The old code stops working" ms={3000} onConfirm={newCode}>
-                      New code
-                    </ConfirmButton>
-                  )}
-                </p>
-                {inviteUrl && (
-                  <p className="muted row wrap">
-                    Or share this link: <a href={inviteUrl}>{inviteUrl}</a>
-                    <CopyButton text={inviteUrl} label="Copy link" />
-                  </p>
-                )}
-                {note("invite")}
-              </section>
+              <GameSection gameId={id} game={g}>
+                <div className="settings-gm-list" aria-label="GMs">
+                  <h3>GMs ({gms.length + 1})</h3>
+                  <ul className="plain settings-gms">
+                    <li className="settings-gm row wrap">
+                      <strong>{g.members[g.gmId]?.displayName ?? "The owner"}</strong>
+                      <span className="muted small">Owner{isOwner ? " (you)" : ""}</span>
+                    </li>
+                    {gms.map(([uid, name]) => (
+                      <li key={uid} className="settings-gm row wrap">
+                        <strong>{name}</strong>
+                        <span className="muted small">Co-GM{uid === user!.id ? " (you)" : ""}</span>
+                        {isOwner && (
+                          <span className="row wrap settings-player-actions">
+                            <ConfirmButton confirmLabel="Make player?" confirmHint={`${name} stops being a GM and plays instead.`} ms={4000} aria-label={`Make ${name} a player`} onConfirm={() => setRole(uid, name, "player")}>
+                              Make player
+                            </ConfirmButton>
+                            <ConfirmButton confirmLabel="Hand over?" confirmHint={`${name} becomes the owner. You stay on as a player.`} ms={4000} aria-label={`Hand the game to ${name}`} onConfirm={() => handOver(uid, name)}>
+                              Hand over
+                            </ConfirmButton>
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  {note("gms")}
+                </div>
+              </GameSection>
 
               <section className="panel settings-section settings-wide" aria-label="Players">
                 <h2>Players ({players.length})</h2>
-                {players.length === 0 ? (
-                  <p className="muted">No players yet. Share the invite code to bring some in.</p>
-                ) : (
-                  <ul className="plain settings-players">
-                    {players.map(([uid, m]) => (
-                      <PlayerCard key={uid} gameId={id} uid={uid} displayName={m.displayName} character={characters?.[uid]} formulas={gameStatFormulas(g)} weaponProperties={weaponPropertiesOn(g)} onKick={() => kick(uid, m.displayName)} owner={isOwner ? { onCoGm: () => setRole(uid, m.displayName, "gm"), onHandOver: () => handOver(uid, m.displayName) } : undefined} />
-                    ))}
-                  </ul>
-                )}
-                <p className="muted small">
-                  {isOwner && (
-                    <>
-                      <strong>Make co-GM</strong> lets that player run the game with you. <strong>Hand over</strong> makes them the owner; you stay in it as a player.{" "}
-                    </>
-                  )}
-                  Kicking removes a player from the game and disconnects them from the table. Their character sheet, the items and effects they made, and the images they uploaded are deleted for good. The invite code changes too, so the old one can't bring them back.
-                </p>
-                {note("players")}
-              </section>
-
-              <section className="panel settings-section settings-wide" aria-label="GMs">
-                <h2>GMs ({gms.length + 1})</h2>
-                <ul className="plain settings-gms">
-                  <li className="settings-gm row wrap">
-                    <strong>{g.members[g.gmId]?.displayName ?? "The owner"}</strong>
-                    <span className="muted small">Owner{isOwner ? " (you)" : ""}</span>
+                <ul className="plain settings-players">
+                  {/* Inviting sits in the list itself, as two tiles the size of a player. */}
+                  <li className="settings-player settings-invite-tile" aria-label="Invite code">
+                    <span className="npc-portrait settings-invite-icon" aria-hidden="true">
+                      <span>#</span>
+                    </span>
+                    <div className="settings-player-text">
+                      <strong className="invite-code">{inviteCode ?? "…"}</strong>
+                      <span className="muted small">Invite code · players type it in to join</span>
+                    </div>
+                    {inviteCode && (
+                      <div className="row wrap settings-player-actions">
+                        <CopyButton text={inviteCode} label="Copy code" />
+                        <ConfirmButton confirmLabel="Sure?" confirmHint="The old code stops working" ms={3000} onConfirm={newCode}>
+                          New code
+                        </ConfirmButton>
+                      </div>
+                    )}
                   </li>
-                  {gms.map(([uid, name]) => (
-                    <li key={uid} className="settings-gm row wrap">
-                      <strong>{name}</strong>
-                      <span className="muted small">Co-GM{uid === user!.id ? " (you)" : ""}</span>
-                      {isOwner && (
-                        <span className="row wrap settings-player-actions">
-                          <ConfirmButton confirmLabel="Make player?" confirmHint={`${name} stops being a GM and plays instead.`} ms={4000} aria-label={`Make ${name} a player`} onConfirm={() => setRole(uid, name, "player")}>
-                            Make player
-                          </ConfirmButton>
-                          <ConfirmButton confirmLabel="Hand over?" confirmHint={`${name} becomes the owner. You stay on as a player.`} ms={4000} aria-label={`Hand the game to ${name}`} onConfirm={() => handOver(uid, name)}>
-                            Hand over
-                          </ConfirmButton>
-                        </span>
-                      )}
+                  {inviteUrl && (
+                    <li className="settings-player settings-invite-tile" aria-label="Share link">
+                      <span className="npc-portrait settings-invite-icon" aria-hidden="true">
+                        <span>↗</span>
+                      </span>
+                      <div className="settings-player-text">
+                        <a className="settings-invite-link" href={inviteUrl}>
+                          {inviteUrl}
+                        </a>
+                        <span className="muted small">Share link · opens the game with the code filled in</span>
+                      </div>
+                      <div className="row wrap settings-player-actions">
+                        <CopyButton text={inviteUrl} label="Copy link" />
+                      </div>
                     </li>
+                  )}
+                  {players.map(([uid, m]) => (
+                    <PlayerCard key={uid} gameId={id} uid={uid} displayName={m.displayName} character={characters?.[uid]} formulas={gameStatFormulas(g)} weaponProperties={weaponPropertiesOn(g)} onKick={() => kick(uid, m.displayName)} owner={isOwner ? { onCoGm: () => setRole(uid, m.displayName, "gm"), onHandOver: () => handOver(uid, m.displayName) } : undefined} />
                   ))}
                 </ul>
-                <p className="muted small">
-                  Every GM can run the table, open the GM screen on as many screens as they like, and edit the game's maps, characters, library and settings. Everything a GM makes stays with the game. Only the owner can
-                  choose GMs, hand the game over or delete it.
-                </p>
-                {note("gms")}
+                {note("invite")}
+                {players.length === 0 && <p className="muted">No players yet. Share the invite code to bring some in.</p>}
+                {players.length > 0 && (
+                  <p className="muted small">
+                    {isOwner && (
+                      <>
+                        <strong>Make co-GM</strong> lets that player run the game with you. <strong>Hand over</strong> makes them the owner; you stay in it as a player.{" "}
+                      </>
+                    )}
+                    Kicking removes a player from the game and disconnects them from the table. Their character sheet, the items and effects they made, and the images they uploaded are deleted for good. The invite code changes too, so the old one can't bring them back.
+                  </p>
+                )}
+                {note("players")}
               </section>
             </>
           )}
