@@ -1,18 +1,17 @@
-import { ChevronLeft, ChevronRight, Crown, DoorOpen, Hammer, LibraryBig, LifeBuoy, Plus, type LucideIcon } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { ChevronRight, Hammer, LibraryBig, LifeBuoy, Plus, type LucideIcon } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { type GameDoc, type GameRole, type UserDoc } from "../../shared/types.ts";
 import type { NextSession } from "../../shared/sessions.ts";
 import { useAuth, useDoc } from "../api.ts";
 import { visibleGames } from "../../shared/usability.ts";
-import { createGameFn, db, friendlyError } from "../firebase.ts";
+import { db, friendlyError } from "../firebase.ts";
 import { TopBar } from "../components/TopBar.tsx";
 import { Footer } from "../components/Footer.tsx";
-import { StableLabel } from "../components/StableLabel.tsx";
 import { NextSessionLine, useNow } from "../components/sessions/Sessions.tsx";
 import { PageLoader, Skeleton } from "../components/feedback/Loader.tsx";
-import { Overlay } from "../components/player/Overlay.tsx";
+import { NewGamePopup } from "../components/NewGamePopup.tsx";
 
 export function Home() {
   const { user } = useAuth();
@@ -165,83 +164,5 @@ function Dashboard({ uid, name }: { uid: string; name: string }) {
       {adding && <NewGamePopup onClose={() => setAdding(false)} />}
       <Footer build />
     </>
-  );
-}
-
-/** The New Game tile's popup: pick Create or Join, then fill in the one field it needs. */
-export function NewGamePopup({ onClose, start }: { onClose: () => void; start?: "create" | "join" }) {
-  const navigate = useNavigate();
-  const [mode, setMode] = useState<"create" | "join" | undefined>(start);
-  const [name, setName] = useState("");
-  const [code, setCode] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  const create = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      const { data } = await createGameFn({ name });
-      navigate(`/games/${data.id}`);
-    } catch (err) {
-      setError(friendlyError(err));
-      setBusy(false);
-    }
-  };
-
-  const join = (e: FormEvent) => {
-    e.preventDefault();
-    navigate(`/join/${encodeURIComponent(code.trim().toUpperCase())}`);
-  };
-
-  const back = (
-    <button type="button" className="link new-game-back" onClick={() => (setMode(undefined), setError(""))}>
-      <ChevronLeft aria-hidden="true" /> Back
-    </button>
-  );
-
-  return (
-    <Overlay title={mode === "create" ? "Create a game" : mode === "join" ? "Join a game" : "New Game"} onClose={onClose}>
-      <div className="new-game">
-        {!mode && (
-          <div className="new-game-choices">
-            <button type="button" className="new-game-choice gilt-corners" onClick={() => setMode("create")}>
-              <Crown className="new-game-icon" aria-hidden="true" />
-              <strong>Create a game</strong>
-              <span className="muted small">Start a new campaign. You'll be its GM.</span>
-            </button>
-            <button type="button" className="new-game-choice gilt-corners" onClick={() => setMode("join")}>
-              <DoorOpen className="new-game-icon" aria-hidden="true" />
-              <strong>Join a game</strong>
-              <span className="muted small">Enter the invite code your GM sent you.</span>
-            </button>
-          </div>
-        )}
-        {mode === "create" && (
-          <form className="stack" onSubmit={create}>
-            <p className="muted">You'll be the GM. You can rename it and set its image later in Game settings.</p>
-            <input placeholder="Game name" aria-label="Game name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required autoFocus />
-            {error && <p className="error">{error}</p>}
-            <div className="row-between">
-              {back}
-              <button disabled={busy}>
-                <StableLabel labels={["Create game", "Creating…"]} show={busy ? 1 : 0} />
-              </button>
-            </div>
-          </form>
-        )}
-        {mode === "join" && (
-          <form className="stack" onSubmit={join}>
-            <p className="muted">Your GM finds the code in Game settings. An invite link works too: just open it.</p>
-            <input className="invite-code-input" placeholder="Invite code" aria-label="Invite code" value={code} onChange={(e) => setCode(e.target.value)} maxLength={6} required autoFocus autoCapitalize="characters" autoComplete="off" />
-            <div className="row-between">
-              {back}
-              <button>Join</button>
-            </div>
-          </form>
-        )}
-      </div>
-    </Overlay>
   );
 }

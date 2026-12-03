@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { deleteField, doc, setDoc, updateDoc } from "firebase/firestore";
 import type { Character } from "../../shared/character.ts";
 import { deleteNameMatches } from "../../shared/deleteGame.ts";
+import { cleanDescription, GAME_DESCRIPTION_MAX } from "../../shared/newGame.ts";
 import { inviteLink } from "../../shared/invites.ts";
 import { blankCharacter, characterChecks, maxResources, RANKS } from "../../shared/ruleset.ts";
 import {
@@ -16,21 +17,8 @@ import {
 } from "../../shared/formulas.ts";
 import { pendingCount } from "../../shared/permissions.ts";
 import { type GameDoc, type GmMeta, weaponPropertiesOn } from "../../shared/types.ts";
-import {
-  approvalState,
-  matchingPreset,
-  presetPatch,
-  SETTINGS_PRESETS,
-  SETTINGS_TABS,
-  settingsTabOf,
-  type SettingsPreset,
-  type SettingsTab,
-  type SwitchKey,
-  SWITCHES,
-  switchOn,
-  switchPatch,
-  switchShown,
-} from "../../shared/gameSettings.ts";
+import { presetPatch, SETTINGS_TABS, settingsTabOf, type SettingsPreset, type SettingsTab, type SwitchKey, switchPatch } from "../../shared/gameSettings.ts";
+import { Presets, SwitchList } from "../components/GameSwitches.tsx";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
@@ -82,7 +70,24 @@ function PlayerCard({ gameId, uid, displayName, character, formulas, weaponPrope
 function GameSection({ gameId, game }: { gameId: string; game: GameDoc }) {
   const [draft, setDraft] = useState(game.name);
   // The name's note shows beside Save name, so it doesn't push the page down; the image's shows under it.
-  const [note, setNote] = useState<{ at: "name" | "image"; text: string } | null>(null);
+  const [note, setNote] = useState<{ at: "name" | "image" | "description"; text: string } | null>(null);
+  const [about, setAbout] = useState(game.description ?? "");
+  // Follow an edit from elsewhere unless the GM is typing here.
+  const [lastAbout, setLastAbout] = useState(game.description ?? "");
+  if ((game.description ?? "") !== lastAbout) {
+    if (about === lastAbout) setAbout(game.description ?? "");
+    setLastAbout(game.description ?? "");
+  }
+  const aboutClean = cleanDescription(about);
+  const saveAbout = async () => {
+    try {
+      await updateDoc(doc(db, "games", gameId), { description: aboutClean || deleteField() });
+      setAbout(aboutClean);
+      setNote({ at: "description", text: "Description saved." });
+    } catch (err) {
+      setNote({ at: "description", text: friendlyError(err) });
+    }
+  };
   // Follow a rename from elsewhere unless the GM is typing a new name here.
   const [lastName, setLastName] = useState(game.name);
   if (game.name !== lastName) {
@@ -126,6 +131,20 @@ function GameSection({ gameId, game }: { gameId: string; game: GameDoc }) {
           </span>
         )}
       </form>
+      <label className="field">
+        <span>Description</span>
+        <textarea aria-label="Game description" rows={3} maxLength={GAME_DESCRIPTION_MAX} value={about} placeholder="A few lines for your players: the setting, the tone, when you play." onChange={(e) => (setAbout(e.target.value), setNote(null))} />
+      </label>
+      <div className="row wrap">
+        <button type="button" disabled={aboutClean === (game.description ?? "")} onClick={saveAbout}>
+          Save description
+        </button>
+        {note?.at === "description" && (
+          <span className="muted small inline-note" role="status">
+            {note.text}
+          </span>
+        )}
+      </div>
       <div className="field">
         <span>Image</span>
         <span className="muted small">Shown at the top of the game's page and behind its box on everyone's front page.</span>
@@ -137,34 +156,6 @@ function GameSection({ gameId, game }: { gameId: string; game: GameDoc }) {
         </p>
       )}
     </section>
-  );
-}
-
-/** A labelled on/off switch, with a one-line hint and the whole story behind "More". */
-function Toggle({ label, hint, more, note, nested, on, onChange }: { label: string; hint: string; more?: string; note?: string; nested?: boolean; on: boolean; onChange: (on: boolean) => void }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className={nested ? "toggle-item nested" : "toggle-item"}>
-      <label className="toggle-row">
-        <span>
-          <strong>{label}</strong>
-          <span className="muted small">
-            {hint}
-            {more && (
-              <>
-                {" "}
-                <button type="button" className="link small toggle-more" aria-expanded={open} onClick={(e) => (e.preventDefault(), setOpen(!open))}>
-                  {open ? "Less" : "More"}
-                </button>
-              </>
-            )}
-          </span>
-          {open && <span className="muted small toggle-more-text">{more}</span>}
-          {note && <span className="chip static warn toggle-note">{note}</span>}
-        </span>
-        <input type="checkbox" role="switch" className="switch" aria-label={label} checked={on} onChange={(e) => onChange(e.target.checked)} />
-      </label>
-    </div>
   );
 }
 
@@ -422,66 +413,6 @@ function DeleteGameSection({ gameId, name }: { gameId: string; name: string }) {
 }
 
 type Area = "invite" | "players" | "formulas" | "settings";
-
-/** Shown under "Approve player edits" while a game's older settings approve only some of it. */
-const MIXED_APPROVAL = "Right now only some of this waits for you, from this game's older settings. Turn it on or off to set it all at once.";
-
-/** Every switch in one list; one that needs another tucks under it while that one is on. */
-function SwitchList({ game, onSet }: { game: GameDoc; onSet: (key: SwitchKey, on: boolean) => void }) {
-  return (
-    <section className="panel settings-section settings-switches" aria-label="Settings">
-      <h2>Settings</h2>
-      <div className="settings-switch-list">
-        {SWITCHES.filter((s) => switchShown(game, s)).map((s) => (
-          <Toggle
-            key={s.key}
-            label={s.label}
-            hint={s.hint}
-            more={s.more}
-            note={s.key === "approvePlayerEdits" && approvalState(game) === "some" ? MIXED_APPROVAL : undefined}
-            nested={!!s.parent}
-            on={switchOn(game, s.key)}
-            onChange={(on) => onSet(s.key, on)}
-          />
-        ))}
-      </div>
-    </section>
-  );
-}
-
-const PRESET_ROWS: { kind: "players" | "rules"; title: string }[] = [
-  { kind: "players", title: "Players" },
-  { kind: "rules", title: "Combat rules" },
-];
-
-/** One-click presets for players and for combat rules, with the one the game matches marked (or Custom). */
-function Presets({ game, onApply }: { game: GameDoc; onApply: (p: SettingsPreset) => void }) {
-  return (
-    <section className="panel settings-section" aria-label="Presets">
-      <h2>Presets</h2>
-      {PRESET_ROWS.map(({ kind, title }) => {
-        const current = matchingPreset(game, kind);
-        return (
-          <div key={kind} className="settings-preset-row">
-            <h3 className="small">{title}</h3>
-            <div className="settings-presets" role="radiogroup" aria-label={`${title} presets`}>
-              {SETTINGS_PRESETS.filter((p) => p.kind === kind).map((p) => (
-                <button key={p.id} type="button" role="radio" aria-checked={current?.id === p.id} className={current?.id === p.id ? "settings-preset active" : "settings-preset"} onClick={() => onApply(p)}>
-                  <strong>{p.label}</strong>
-                  <span className="muted small">{p.hint}</span>
-                </button>
-              ))}
-              <div role="radio" aria-checked={!current} aria-disabled="true" className={!current ? "settings-preset custom active" : "settings-preset custom"}>
-                <strong>Custom</strong>
-                <span className="muted small">{current ? "Change any switch below to make your own mix." : "Your own mix of the switches below."}</span>
-              </div>
-            </div>
-          </div>
-        );
-      })}
-    </section>
-  );
-}
 
 /**
  * The GM's game settings, in three tabs: the game and its players, the settings (presets on top of

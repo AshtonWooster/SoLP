@@ -52,6 +52,7 @@ export function GamePage() {
           <h1>
             {game.data.name} <span className={`role-badge role-${isGm ? "gm" : "player"}`}>{isGm ? "GM" : "Player"}</span>
           </h1>
+          {game.data.description && <p className="game-description">{game.data.description}</p>}
 
           {isGm ? (
             <>
