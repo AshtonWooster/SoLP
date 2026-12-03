@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useFlip } from "../motion/useFlip.ts";
 import { withheld } from "../../shared/secrets.ts";
 import type { TableState } from "../../shared/types.ts";
 import { RollingSpeed } from "./SpeedRollFx.tsx";
@@ -21,6 +22,9 @@ export function TurnOrder({
 }) {
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<number | null>(null);
+  // Rows slide to their new places when the order changes.
+  const rows = useRef(new Map<string, HTMLLIElement>());
+  useFlip(rows, 280);
   const c = table.combat;
   if (!c) return null;
   const rolling = speed?.stage === "roll";
@@ -35,6 +39,10 @@ export function TurnOrder({
         return (
           <li
             key={entry.tokenId}
+            ref={(el) => {
+              if (el) rows.current.set(entry.tokenId, el);
+              else rows.current.delete(entry.tokenId);
+            }}
             className={(i === c.turn ? "current " : "") + t.side + (onMove ? " draggable" : "") + (over === i && dragging && dragging !== entry.tokenId ? " drop-here" : "")}
             style={dealt ? { animationDelay: `${i * 90}ms` } : undefined}
             draggable={!!onMove}

@@ -9,8 +9,17 @@ import { useAuth, useDoc } from "../api.ts";
 import { TopBar } from "../components/TopBar.tsx";
 import { auth, db, deleteAccountFn, friendlyError, logOut } from "../firebase.ts";
 import { applyTheme, savedTheme } from "../theme.ts";
+import { applyPrefs, usePrefs } from "../prefs.ts";
+import { prefsOf, type Prefs } from "../../shared/prefs.ts";
 import { Footer } from "../components/Footer.tsx";
 import { StableLabel } from "../components/StableLabel.tsx";
+
+const PREF_ROWS: [keyof Prefs, string, string][] = [
+  ["reduceMotion", "Reduce motion", "Turns off the app's animations. Also on when your device asks for less motion."],
+  ["roundCard", "Round title card", "Shows \"Round 2\" across the table when a new round starts."],
+  ["ambient", "Ambient background", "Your theme's slow background: dust in the lamplight, scanlines, rain."],
+  ["vibrate", "Vibrate on your turn", "A short buzz on your phone when your turn starts, where the phone allows it."],
+];
 
 /** Account settings, from the gear in the top bar: your display name, the app's look, and deleting your account. */
 export function Account() {
@@ -66,6 +75,19 @@ export function Account() {
     }
   };
 
+  const prefs = usePrefs();
+  const [prefsMsg, setPrefsMsg] = useState("");
+  const setPref = async (key: keyof Prefs, on: boolean) => {
+    const next = { ...prefsOf(profile.data?.prefs ?? prefs), [key]: on };
+    applyPrefs(next);
+    setPrefsMsg("");
+    try {
+      await setDoc(doc(db, "users", me.id), { displayName: profile.data?.displayName || me.displayName, email: me.email, prefs: next }, { merge: true });
+    } catch (err) {
+      setPrefsMsg(friendlyError(err));
+    }
+  };
+
   return (
     <>
       <TopBar />
@@ -117,6 +139,27 @@ export function Account() {
           {themeMsg && (
             <p className="muted small" role="status">
               {themeMsg}
+            </p>
+          )}
+        </section>
+
+        <section className="panel settings-section stack">
+          <h2>Motion and feedback</h2>
+          <p className="muted small">Saved on your account, so they follow you onto every device.</p>
+          <div>
+            {PREF_ROWS.map(([key, label, hint]) => (
+              <label key={key} className="toggle-row">
+                <span>
+                  <strong>{label}</strong>
+                  <span className="muted small">{hint}</span>
+                </span>
+                <input type="checkbox" role="switch" className="switch" aria-label={label} checked={prefs[key]} onChange={(e) => setPref(key, e.target.checked)} />
+              </label>
+            ))}
+          </div>
+          {prefsMsg && (
+            <p className="error small" role="status">
+              {prefsMsg}
             </p>
           )}
         </section>

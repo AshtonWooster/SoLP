@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, ChevronDown, Music, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { RoundCard } from "../motion/RoundCard.tsx";
 import type { GameDoc, GmMeta, TableAction, TableState, Token } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc, useStatFormulas } from "../api.ts";
 import { activeToken } from "../../shared/engine.ts";
@@ -240,6 +241,7 @@ export function Gm() {
   return (
     <RulesProvider enabled={isGm} effects={rulesEffects} shell="float">
     <main className="gm gm-table">
+      <RoundCard round={table?.combat?.round} />
       {header}
       {hearHere && <SoundPlayer sound={table?.sound} />}
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
+import { RoundCard } from "../motion/RoundCard.tsx";
 import type { Character } from "../../shared/character.ts";
 import { tokenGear } from "../../shared/tokenPreview.ts";
 import type { GameDoc, TableAction } from "../../shared/types.ts";
@@ -85,6 +86,7 @@ export function Board() {
 
   return (
     <main className="board">
+      <RoundCard round={combat?.round} />
       <header className="board-header">
         <h2>{table.map.name}</h2>
         <ConnectionBadge status={snapshot.status} />

@@ -531,7 +531,7 @@
 :where(:root[data-theme="daylight"]) .piece-row.action .piece-tag { background: #fbe0de; color: #a8261c; }
 :where(:root[data-theme="daylight"]) .me-canvas-wrap { background: #e4ddd0; }
 :where(:root[data-theme="daylight"]) .me-library-thumb { background: #e4ddd0; }
-:where(:root[data-theme="daylight"]) .confirm-button.armed { background: #fbe0de; color: #8a1a12; }
+:where(:root[data-theme="daylight"]) .confirm-button.armed { background: #fbe0de; color: #8a1a12; --armed-fill: #fbe0de; }
 :where(:root[data-theme="daylight"]) .token-name { color: var(--text); text-shadow: 0 0 calc(3px * var(--unzoom, 1)) #fff, 0 0 calc(2px * var(--unzoom, 1)) #fff; }
 :where(:root[data-theme="daylight"]) .vfx-stage .token-name { text-shadow: 0 1px 2px #000; }
 /* Encounter difficulty on a light page: darker shades that keep their contrast. */
@@ -570,3 +570,61 @@
 @keyframes loader-flicker { 0%, 100% { opacity: 1; box-shadow: 0 0 6px currentColor; } 18% { opacity: 0.2; box-shadow: none; } 24% { opacity: 1; } 60% { opacity: 0.35; box-shadow: none; } 66% { opacity: 1; box-shadow: 0 0 6px currentColor; } }
 
 /* Daylight keeps the plain pulsing dots. */
+
+/* ---------- Hover glint on cards (desktop) ---------- */
+@media (hover: hover) {
+  /* The glint is one more background layer over the theme's panel, swept across on hover. */
+  :where(:root[data-theme]) :is(.game-card, .big-button, .npc-preview, .player-preview.clickable) { background: var(--glint-img) 120% 0 / 250% 100% no-repeat, var(--t-panel); transition: background-position 0.9s var(--ease-out), border-color var(--dur) var(--ease-out); }
+  :where(:root[data-theme]) :is(.game-card, .big-button, .npc-preview, .player-preview.clickable):hover { background: var(--glint-img) -20% 0 / 250% 100% no-repeat, var(--t-panel-hover, var(--t-panel)); }
+  /* Library Hall: a slow gilt shimmer. Reception: an edge light. The rest: a faint sheen in their accent. */
+  :root[data-theme="library"] { --glint-img: linear-gradient(105deg, transparent 40%, #e0b04f1f 50%, transparent 60%); }
+  :root[data-theme="reception"] { --glint-img: linear-gradient(100deg, transparent 44%, #5fd4ff24 50%, transparent 56%); }
+  :root[data-theme="facility"] { --glint-img: linear-gradient(105deg, transparent 42%, #4dff9a18 50%, transparent 58%); }
+  :root[data-theme="limbus"] { --glint-img: linear-gradient(115deg, transparent 44%, #e0303026 50%, transparent 56%); }
+  :root[data-theme="backstreets"] { --glint-img: linear-gradient(105deg, transparent 42%, #ff8a3a1c 50%, transparent 58%); }
+  :root[data-theme="daylight"] { --glint-img: linear-gradient(105deg, transparent 40%, #ffffffaa 50%, transparent 60%); }
+}
+
+/* ---------- Ambient background (Account settings, on by default) ----------
+   Fixed behind everything, very slow and faint, and never on the phone's player screen. */
+:root[data-ambient="on"]:not([data-motion="reduced"]) body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+}
+:root[data-ambient="on"] body { isolation: isolate; }
+/* Library Hall: dust drifting through the lamplight. */
+:root[data-ambient="on"][data-theme="library"]:not([data-motion="reduced"]) body::before {
+  background-image:
+    radial-gradient(1.5px 1.5px at 20% 30%, #e0b04f55, transparent),
+    radial-gradient(1px 1px at 70% 60%, #e0b04f44, transparent),
+    radial-gradient(1.5px 1.5px at 45% 80%, #e0b04f33, transparent),
+    radial-gradient(1px 1px at 85% 15%, #e0b04f44, transparent),
+    radial-gradient(1px 1px at 10% 70%, #e0b04f33, transparent);
+  background-size: 420px 420px;
+  animation: ambient-dust 60s linear infinite;
+}
+@keyframes ambient-dust { from { background-position: 0 0; } to { background-position: 120px -420px; } }
+/* Facility: monitor scanlines with a slow flicker. */
+:root[data-ambient="on"][data-theme="facility"]:not([data-motion="reduced"]) body::before {
+  background: repeating-linear-gradient(0deg, #4dff9a07 0 1px, transparent 1px 4px);
+  animation: ambient-flicker 7s steps(1, end) infinite;
+}
+@keyframes ambient-flicker { 0%, 100% { opacity: 1; } 47% { opacity: 0.55; } 49% { opacity: 1; } 83% { opacity: 0.75; } 84% { opacity: 1; } }
+/* Backstreets: thin rain. */
+:root[data-ambient="on"][data-theme="backstreets"]:not([data-motion="reduced"]) body::before {
+  background-image: repeating-linear-gradient(100deg, transparent 0 46px, #ffffff08 46px 47px, transparent 47px 140px);
+  background-size: 140px 300px;
+  animation: ambient-rain 1.4s linear infinite;
+}
+@keyframes ambient-rain { from { background-position: 0 0; } to { background-position: -50px 300px; } }
+/* Reception: a slow sweep of light down the screen. Limbus: a faint red pulse at the edges. */
+:root[data-ambient="on"][data-theme="reception"]:not([data-motion="reduced"]) body::before {
+  background: linear-gradient(180deg, transparent 45%, #5fd4ff0a 50%, transparent 55%) 0 0 / 100% 300%;
+  animation: ambient-sweep 14s linear infinite;
+}
+@keyframes ambient-sweep { from { background-position: 0 100%; } to { background-position: 0 0%; } }
+:root[data-ambient="on"][data-theme="limbus"]:not([data-motion="reduced"]) body::before {
+  background: radial-gradient(ellipse at center, transparent 60%, #8a0f1a22 100%);
+  animation: ambient-pulse 9s var(--ease-in-out) infinite;
+}
+@keyframes ambient-pulse { 50% { opacity: 0.4; } }
+:root[data-ambient="on"] body:has(.player-screen)::before { display: none; }

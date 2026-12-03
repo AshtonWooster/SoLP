@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { deleteField, doc, updateDoc } from "firebase/firestore";
+import { RoundCard } from "../motion/RoundCard.tsx";
 import type { Character, InventoryItem, ItemTemplate, Page } from "../../shared/character.ts";
 import { activeToken, canRecoverFromPanic, canRevive, revivable, validTargets } from "../../shared/engine.ts";
 import { blankCharacter, linkInventory, loadedAmmo, moveCost, pageRange, PANIC_TYPES, PANIC_UPKEEPS, STAGGER_UPKEEPS, STAGGERED_RESISTANCE, asMeleeWithoutAmmo, isAmmo, isMassAttack, PRIMARY_STATS, SECONDARY_STATS, STORY_DIE, useItemIn } from "../../shared/ruleset.ts";
@@ -34,6 +35,7 @@ import { TrackerStrip } from "../components/clocks/Clocks.tsx";
 import { PhoneSoundControls, SoundPlayer, useLocalVolume } from "../components/sound/SoundParts.tsx";
 import { PlayerTables } from "../components/library/PlayerTables.tsx";
 import { ResourceTile, type HudResource } from "../components/player/Hud.tsx";
+import { buzz } from "../prefs.ts";
 import { useWakeLock } from "../components/player/wakeLock.ts";
 import { Check, Dices, Flag, RefreshCw, Scroll } from "lucide-react";
 import { InlineLoader } from "../components/feedback/Loader.tsx";
@@ -125,6 +127,10 @@ export function Play() {
   const active = table ? activeToken(table) : undefined;
   const myTurn = !!mine && active?.id === mine.id;
   const canAct = myTurn && combat?.phase === "actions";
+  // Your turn starting: a short buzz, if you turned vibration on in Account settings.
+  useEffect(() => {
+    if (myTurn) buzz([70, 50, 70]);
+  }, [myTurn]);
   const myStory = story && story.tokenId === mine?.id ? story : null;
   const myDice = (combat && mine && combat.order?.find((x) => x.tokenId === mine.id)?.dice) || 0;
   const useAmmo = rangedPagesUseAmmo(gameDoc.data);
@@ -290,6 +296,7 @@ export function Play() {
   return (
     <RulesProvider enabled={rulesOn} effects={effectLibrary} shell="overlay">
     <main className="player-screen">
+      <RoundCard round={combat?.round} />
       {/* ---- Top: who you are, resources, actions ---- */}
       <section className="player-top">
         <button type="button" className="pt-who" aria-label="Character information" onClick={() => setOverlay("info")}>
@@ -335,7 +342,7 @@ export function Play() {
       <EffectsBar className="player-effects" effects={mine?.effects ?? []} library={effectLibrary} size={44} empty="No effects on you." />
 
       {/* ---- Turn state ---- */}
-      <div className={"turn-strip" + (myTurn ? " mine" : "")}>
+      <div key={myTurn ? "mine" : "other"} className={"turn-strip" + (myTurn ? " mine" : "")}>
         {combat ? (
           <span>
             <strong>{myTurn ? "Your turn" : active ? `${active.name}'s turn` : "Someone else's turn"}</strong> · Round {combat.round} · {PHASE_LABELS[combat.phase]}
