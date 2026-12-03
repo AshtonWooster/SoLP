@@ -840,6 +840,11 @@ button.pv-card:hover { filter: brightness(1.12); }
 .die-pick, .target-pick { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; }
 .die-pick { flex-direction: column; align-items: flex-start; gap: 2px; }
 .die-pick.active, .target-pick.active { border-color: var(--accent); background: #2a2214; }
+.die-card { border: 1px solid var(--line); border-radius: var(--r-panel); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.die-card.disabled { opacity: 0.55; border-style: dashed; }
+.die-card-head { display: flex; flex-direction: column; gap: 2px; }
+.die-card-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.die-card-actions button { flex: 1 1 0; min-width: 96px; }
 .target-pick > span:nth-child(2) { flex: 1; }
 .target-pick.near { border-color: var(--ok); }
 .target-pick.far { opacity: 0.55; }

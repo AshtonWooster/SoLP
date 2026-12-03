@@ -764,23 +764,29 @@ test("a player can't attack Unopposed someone whose Page is aimed at them: they 
   assert.equal(s.c().slots.find((x) => x.ownerId === "roland")!.clashWith, bite.id);
 });
 
-test("with a Page aimed at you on one Speed Die, you can only Clash with that die", () => {
+test("with a Page aimed at you on one Speed Die, you can still Clash with their other die; with no die chosen it goes to the one aimed at you", () => {
   const s = withAngela([page("slash", "melee", [die("slash", 6)])], [page("bite", "melee", [die("pierce", 4)]), page("claw", "melee", [die("slash", 2)])]);
   s.c().order.find((x) => x.tokenId === "rat")!.dice = 2;
   endTurn(s, p1);
   enemyPlay(s, "claw", ["angela"]); // Die 1, at Angela.
   enemyPlay(s, "bite", ["roland"]); // Die 2, at Roland.
   while (activeToken(s.table)!.id !== "roland") endTurn(s);
+  const snapshot = structuredClone(s.table);
+  // With no die chosen, it goes to the Page aimed at Roland, not the first die.
   const card = s.c().decks.roland.hand.find((x) => x.pageId === "slash")!;
   s.act({ type: "aim", source: "hand", cardId: card.id });
-  assert.throws(() => s.act({ type: "slot", targets: ["rat"], targetDie: 0 }), /Clash with it \(Speed Die 2\)/);
-  // With no die chosen, it goes to the Page aimed at Roland, not the first die.
   s.act({ type: "slot", targets: ["rat"] });
   const bite = s.c().slots.find((x) => x.pageId === "bite")!;
-  const claw = s.c().slots.find((x) => x.pageId === "claw")!;
   assert.equal(s.c().slots.find((x) => x.ownerId === "roland")!.clashWith, bite.id);
-  assert.equal(claw.clashWith, undefined);
-  assert.equal(claw.targets[0].tokenId, "angela");
+  assert.equal(s.c().slots.find((x) => x.pageId === "claw")!.targets[0].tokenId, "angela");
+  // Or Clash with the Rake aimed at Angela, which redirects it.
+  Object.assign(s.table, structuredClone(snapshot));
+  const again = s.c().decks.roland.hand.find((x) => x.pageId === "slash")!;
+  s.act({ type: "aim", source: "hand", cardId: again.id });
+  s.act({ type: "slot", targets: ["rat"], targetDie: 0 });
+  const claw = s.c().slots.find((x) => x.pageId === "claw")!;
+  assert.equal(s.c().slots.find((x) => x.ownerId === "roland")!.clashWith, claw.id);
+  assert.equal(claw.targets[0].tokenId, "roland");
 });
 
 test("with two Speed Dice, you can go Unopposed onto the one that isn't aimed at you", () => {

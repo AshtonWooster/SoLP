@@ -1594,8 +1594,8 @@ export function guardDice(table: TableState, user: Token, page: Page, targetId: 
 
 /**
  * The Speed Dice of `targetId` holding a Page aimed at `user` that nothing has answered yet: a Page
- * not already in a Clash, or a Mass Attack `user` hasn't clashed with. `user` can't go Unopposed onto
- * these dice, and a Clash with `targetId` has to be with one of them.
+ * not already in a Clash, or a Mass Attack `user` hasn't clashed with. `user` can only Clash with
+ * these dice, never go Unopposed onto them.
  */
 export function threatDice(table: TableState, user: Token, targetId: string): number[] {
   const c = table.combat;
@@ -1683,8 +1683,8 @@ export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?
   const aimed = a.cardId ? pile(c.decks[token.id], a.source)?.find((x) => x.id === a.cardId) : undefined;
   const cost = Math.max(0, page.cost - (aimed?.discount?.round === c.round ? aimed.discount.n : 0));
   if (token.resources.light < cost) throw new ActionError(`${page.name} costs ${cost} Light; ${token.name} has ${token.resources.light}.`);
-  // A Speed Die holding a Page aimed at you can't be attacked Unopposed: Clash with that Page instead.
-  // Another of their dice (not aimed at you) can still take an Unopposed attack.
+  // A Speed Die holding a Page aimed at you can only be Clashed, never hit Unopposed. Their other dice
+  // can be Clashed or hit Unopposed. With no die chosen, a Clash goes to the Page aimed at you.
   const threats = !mass && page.type !== "instant" ? threatDice(table, token, ids[0]) : [];
   const open = !mass && opts.unopposed ? unopposedDice(table, token, ids[0]) : [];
   const targetDie = mass ? 0 : opts.targetDie !== undefined ? opts.targetDie : opts.unopposed ? (open[0] ?? threats[0] ?? 0) : (threats[0] ?? 0);
@@ -1694,10 +1694,6 @@ export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?
   }
   if (opts.unopposed && threats.includes(targetDie)) {
     throw new ActionError(`${table.tokens[ids[0]].name}'s Speed Die ${targetDie + 1} holds a Page aimed at ${token.name}: Clash with it, or go Unopposed onto a die that isn't aimed at ${token.name}.`);
-  }
-  if (!opts.unopposed && threats.length > 0 && !threats.includes(targetDie)) {
-    const which = threats.map((d) => `Speed Die ${d + 1}`).join(" or ");
-    throw new ActionError(`${table.tokens[ids[0]].name} has a Page aimed at ${token.name}: Clash with it (${which}) to target them.`);
   }
   // A Defensive Weapon's Page aimed past its range can only Clash with a Page aimed at an ally within it.
   const far = !mass && distance(token, table.tokens[ids[0]]) > pageRange(page);
