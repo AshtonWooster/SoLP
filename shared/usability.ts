@@ -160,3 +160,31 @@ export class UndoStack<T> {
     return this.items.length;
   }
 }
+
+/**
+ * The game's GM and roles after the GM hands it to a player: null if `toUid` isn't one of its players.
+ * The old GM stays in the game as a player.
+ */
+export function handedOver(
+  game: { gmId: string; members: Record<string, { displayName: string; role: "gm" | "player" }> },
+  toUid: string,
+): { gmId: string; members: Record<string, { displayName: string; role: "gm" | "player" }> } | null {
+  const to = game.members[toUid];
+  if (!to || to.role !== "player" || toUid === game.gmId) return null;
+  const members = Object.fromEntries(
+    Object.entries(game.members).map(([uid, m]) => [uid, { ...m, role: uid === toUid ? ("gm" as const) : ("player" as const) }]),
+  );
+  return { gmId: toUid, members };
+}
+
+/** The front page's games, without the ones this person hid (usability 8B). */
+export function visibleGames<T extends { id: string }>(games: T[], hidden: string[] | undefined): { shown: T[]; hidden: T[] } {
+  const set = new Set(hidden ?? []);
+  return { shown: games.filter((g) => !set.has(g.id)), hidden: games.filter((g) => set.has(g.id)) };
+}
+
+/** Hiding or showing a game again; keeps at most 200 ids, newest kept. */
+export function toggleHidden(hidden: string[] | undefined, gameId: string, hide: boolean): string[] {
+  const rest = (hidden ?? []).filter((id) => id !== gameId);
+  return (hide ? [...rest, gameId] : rest).slice(-200);
+}

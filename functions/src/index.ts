@@ -11,7 +11,7 @@ import { HttpsError, onCall, type CallableRequest } from "firebase-functions/v2/
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { deleteAccountData } from "./deleteAccount.ts";
 import { deleteGameAsGm } from "./deleteGame.ts";
-import { removePlayerAsGm } from "./removePlayer.ts";
+import { handOverGame, removePlayerAsGm } from "./removePlayer.ts";
 import { sweepImages } from "./sweepImages.ts";
 import * as workshop from "./workshop.ts";
 import { newTable } from "../../shared/engine.ts";
@@ -142,6 +142,13 @@ export const deleteGame = onCall(async (req) => {
 export const removePlayer = onCall(async (req) => {
   const uid = requireUid(req);
   await removePlayerAsGm(db, getStorage().bucket(), uid, String(req.data?.gameId ?? ""), String(req.data?.uid ?? ""));
+  return { ok: true };
+});
+
+/** A player leaves the game (removePlayer with their own uid). The GM hands the game to a player. */
+export const handOver = onCall(async (req) => {
+  const uid = requireUid(req);
+  await handOverGame(db, uid, String(req.data?.gameId ?? ""), String(req.data?.uid ?? ""));
   return { ok: true };
 });
 

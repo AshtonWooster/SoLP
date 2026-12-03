@@ -8,6 +8,7 @@ import { type GameDoc, type GmMeta, playersCanCreateEffects, playersCanCreateIte
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { inviteLink } from "../../shared/invites.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
+import { GameMembership } from "../components/GameMembership.tsx";
 import { markSetupVisited, SetupCard } from "../components/SetupCard.tsx";
 import { PlayerPreview } from "../components/PlayerPreview.tsx";
 import { TopBar } from "../components/TopBar.tsx";
@@ -199,6 +200,7 @@ export function GamePage() {
               );
             })}
           </ul>
+          {user && <GameMembership gameId={id} gameName={game.data.name} uid={user.id} isGm={isGm} />}
         </aside>
       </main>
     </>

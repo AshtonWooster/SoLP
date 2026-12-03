@@ -2757,3 +2757,4 @@ svg.tool-icon { grid-row: 1 / span 2; width: 1.35rem; height: 1.35rem; margin-to
 .setup-text small { font-size: var(--fs-xs, 0.8rem); }
 .undo-btn { display: inline-flex; align-items: center; gap: 4px; }
 .undo-btn svg { width: 15px; height: 15px; }
+.game-membership { margin-top: 18px; gap: 10px; align-items: center; justify-content: space-between; }

@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
-import { playersCanSeeSchedule, type GameDoc, type GameRole } from "../../shared/types.ts";
+import { playersCanSeeSchedule, type GameDoc, type GameRole, type UserDoc } from "../../shared/types.ts";
 import type { NextSession } from "../../shared/sessions.ts";
-import { useAuth } from "../api.ts";
+import { useAuth, useDoc } from "../api.ts";
+import { visibleGames } from "../../shared/usability.ts";
 import { createGameFn, db, friendlyError } from "../firebase.ts";
 import { TopBar } from "../components/TopBar.tsx";
 import { Footer } from "../components/Footer.tsx";
@@ -58,6 +59,10 @@ function Dashboard({ uid }: { uid: string }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const now = useNow();
+  // Games this person hid from their front page (usability 8B): still theirs, behind "Show hidden games".
+  const profile = useDoc<UserDoc>(`users/${uid}`);
+  const [showHidden, setShowHidden] = useState(false);
+  const split = visibleGames(games ?? [], profile.data?.hiddenGames);
 
   // Live list: a game you join or create on another device shows up here right away.
   useEffect(
@@ -115,7 +120,7 @@ function Dashboard({ uid }: { uid: string }) {
           {games === null && !error && <Skeleton rows={3} kind="card" />}
           {games?.length === 0 && <p className="muted">You're not in any games yet. Create one or join with an invite code.</p>}
           <ul className="game-list">
-            {games?.map((g) => (
+            {(showHidden ? [...split.shown, ...split.hidden] : split.shown).map((g) => (
               <li key={g.id}>
                 <Link to={`/games/${g.id}`} className={g.image ? "game-card has-image" : "game-card"}>
                   {g.image && <img className="game-card-image" src={g.image} alt="" />}
@@ -129,6 +134,11 @@ function Dashboard({ uid }: { uid: string }) {
               </li>
             ))}
           </ul>
+          {split.hidden.length > 0 && (
+            <button type="button" className="link small" onClick={() => setShowHidden((v) => !v)}>
+              {showHidden ? "Hide hidden games" : `Show hidden games (${split.hidden.length})`}
+            </button>
+          )}
         </section>
         <section className="dashboard-actions">
           <form className="panel stack" onSubmit={create}>

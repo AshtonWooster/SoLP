@@ -162,6 +162,11 @@ test("account settings: you set your own display name and theme, within limits",
   await assertFails(updateDoc(me, { displayName: "" }));
   await assertFails(updateDoc(me, { displayName: "x".repeat(33) }));
   await assertFails(updateDoc(me, { admin: true }));
+  // Games hidden from the front page: a list of ids, at most 200.
+  await assertSucceeds(updateDoc(me, { hiddenGames: ["g1", "g2"] }));
+  await assertSucceeds(updateDoc(me, { hiddenGames: [] }));
+  await assertFails(updateDoc(me, { hiddenGames: "g1" }));
+  await assertFails(updateDoc(me, { hiddenGames: Array.from({ length: 201 }, (_, i) => `g${i}`) }));
   await assertFails(setDoc(doc(as("p2"), "users", "p1"), { displayName: "Hijack", email: "p1@x.test", theme: "library" }));
   await assertFails(getDoc(doc(as("gm"), "users", "p1")));
   // Deleting an account goes through deleteAccount (functions/src), never straight from a browser.

@@ -49,6 +49,8 @@ export interface UserDoc {
   theme?: ThemeId;
   /** Motion and feedback switches (shared/prefs.ts). Missing fields take their defaults. */
   prefs?: Partial<Prefs>;
+  /** Games hidden from this person's front page (shared/usability.ts). They're still in them. */
+  hiddenGames?: string[];
 }
 
 /** Every account is the same; your role is per game. Creating a game makes you its GM. */
