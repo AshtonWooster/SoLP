@@ -44,14 +44,14 @@ interface GameSummary {
   nextSession?: NextSession;
 }
 
-/** The top bar's places, shown again as the front page's three doors. */
+/** The top bar's places, shown again as the front page's three doors, under your games. */
 const DOORS: { to: string; title: string; text: string; Icon: LucideIcon }[] = [
   { to: "/library", title: "Library", text: "Each campaign's lore, handouts, notes, maps and characters.", Icon: LibraryBig },
   { to: "/workshop", title: "Workshop", text: "Characters, items, effects and maps other GMs have shared.", Icon: Hammer },
   { to: "/help", title: "Help", text: "Tutorials for players and GMs, how to play, and the rules.", Icon: LifeBuoy },
 ];
 
-/** The logged-in front page: the Library, Workshop and Help, then every game you run or play in. */
+/** The logged-in front page: every game you run or play in, then the Library, Workshop and Help. */
 function Dashboard({ uid, name }: { uid: string; name: string }) {
   const [games, setGames] = useState<GameSummary[] | null>(null);
   const [error, setError] = useState("");
@@ -103,21 +103,6 @@ function Dashboard({ uid, name }: { uid: string; name: string }) {
           <h1>Welcome back{name ? `, ${name}` : ""}</h1>
         </header>
 
-        <nav className="home-doors" aria-label="Explore">
-          {DOORS.map(({ to, title, text, Icon }) => (
-            <Link key={to} to={to} className="home-door gilt-corners">
-              <span className="home-door-seal" aria-hidden="true">
-                <Icon />
-              </span>
-              <span className="home-door-body">
-                <span className="home-door-title">{title}</span>
-                <span className="muted small">{text}</span>
-              </span>
-              <ChevronRight className="home-door-go" aria-hidden="true" />
-            </Link>
-          ))}
-        </nav>
-
         <section className="home-games" aria-labelledby="your-games">
           <h2 id="your-games" className="home-section-title">
             <span>Your games</span>
@@ -160,6 +145,21 @@ function Dashboard({ uid, name }: { uid: string; name: string }) {
           )}
           {games?.length === 0 && <p className="muted home-empty">You're not in any games yet. Press New Game to create one, or join with the invite code your GM sent you.</p>}
         </section>
+
+        <nav className="home-doors" aria-label="Explore">
+          {DOORS.map(({ to, title, text, Icon }) => (
+            <Link key={to} to={to} className="home-door gilt-corners">
+              <span className="home-door-seal" aria-hidden="true">
+                <Icon />
+              </span>
+              <span className="home-door-body">
+                <span className="home-door-title">{title}</span>
+                <span className="muted small">{text}</span>
+              </span>
+              <ChevronRight className="home-door-go" aria-hidden="true" />
+            </Link>
+          ))}
+        </nav>
       </main>
       {adding && <NewGamePopup onClose={() => setAdding(false)} />}
       <Footer build />
