@@ -17,7 +17,7 @@ import * as workshop from "./workshop.ts";
 import { newTable } from "../../shared/engine.ts";
 import { afterWrongCode, type JoinAttempts, mayTryCode, minutesUntilRetry } from "../../shared/invites.ts";
 import { DEFAULT_STAT_FORMULAS } from "../../shared/formulas.ts";
-import { newGameSettings } from "../../shared/gameSettings.ts";
+import { parseNewGame } from "../../shared/newGame.ts";
 import type { GameDoc, GameRole, GmMeta, UserDoc } from "../../shared/types.ts";
 
 initializeApp();
@@ -36,7 +36,8 @@ async function displayNameOf(req: CallableRequest): Promise<string> {
 
 export const createGame = onCall(async (req) => {
   const uid = requireUid(req);
-  const name = String(req.data?.name ?? "").trim().slice(0, 60);
+  // The New Game popup sends the description and switches too (shared/newGame.ts); both are cleaned.
+  const { name, description, settings } = parseNewGame(req.data);
   if (!name) throw new HttpsError("invalid-argument", "Give your game a name.");
   // A few new games a day per account, so a script can't make games to fill with uploads.
   await workshop.useLimit(db, uid, "createGame", Date.now());
@@ -51,9 +52,10 @@ export const createGame = onCall(async (req) => {
       memberIds: [uid],
       members: { [uid]: { displayName, role: "gm" } },
       createdAt: Date.now(),
+      ...(description ? { description } : {}),
       // New games use the standard stat formulas; older games keep their numbers (shared/formulas.ts).
-      // Every Game settings switch starts off, approvals written out (shared/gameSettings.ts).
-      settings: { ...newGameSettings(), statFormulas: { ...DEFAULT_STAT_FORMULAS } },
+      // Switches the GM didn't turn on start off, approvals written out (shared/gameSettings.ts).
+      settings: { ...settings, statFormulas: { ...DEFAULT_STAT_FORMULAS } },
     };
     tx.set(gameRef, game);
     tx.set(gameRef.collection("gm").doc("meta"), { inviteCode: code } satisfies GmMeta);
