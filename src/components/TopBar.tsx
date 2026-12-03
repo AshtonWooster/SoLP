@@ -7,15 +7,25 @@ export function TopBar() {
   return (
     <header className="topbar">
       <Link to="/" className="brand" title={`Build ${__APP_VERSION__}`}>SoLP</Link>
-      {user && (
-        <nav className="topbar-links" aria-label="Main">
-          <NavLink to="/workshop" className="topbar-link">
-            Workshop
-          </NavLink>
-          <NavLink to="/library" className="topbar-link">
-            Library
-          </NavLink>
-        </nav>
+      <nav className="topbar-links" aria-label="Main">
+        {user && (
+          <>
+            <NavLink to="/workshop" className="topbar-link">
+              Workshop
+            </NavLink>
+            <NavLink to="/library" className="topbar-link">
+              Library
+            </NavLink>
+          </>
+        )}
+        <NavLink to="/help" className="topbar-link">
+          Help
+        </NavLink>
+      </nav>
+      {user === null && (
+        <Link to="/login" className="topbar-login">
+          Log in
+        </Link>
       )}
       {user && (
         <span className="topbar-user">
