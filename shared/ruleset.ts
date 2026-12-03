@@ -309,7 +309,12 @@ export function blankTemplate(kind: InventoryItem["kind"] = "item"): ItemTemplat
   return { ...rest, name: "", updatedAt: Date.now() };
 }
 
-/** Keeps only known, well-typed fields of an imported or edited library item. */
+/** Whether an item stacks: Trinkets never do, whatever an older save says. */
+export const stacks = (i: Pick<InventoryItem, "kind" | "stacking">) => i.stacking && i.kind !== "trinket";
+
+/** Most automated effects one Trinket can carry. */
+export const MAX_TRINKET_EFFECTS = 3;
+
 /** Most Dice effects one die can carry, on an item's die as on any Page's. */
 export const MAX_DIE_EFFECTS = 3;
 
@@ -323,6 +328,7 @@ function cleanItemDie(raw: unknown): Dice {
   return die;
 }
 
+/** Keeps only known, well-typed fields of an imported or edited library item. */
 export function cleanTemplate(raw: unknown): ItemTemplate | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
@@ -337,7 +343,8 @@ export function cleanTemplate(raw: unknown): ItemTemplate | null {
     maxStack: Math.max(1, num(r.maxStack, 1)),
     updatedAt: Date.now(),
   };
-  if (r.stacking !== true) t.maxStack = 1;
+  if (kind === "trinket") t.stacking = false;
+  if (!t.stacking) t.maxStack = 1;
   const image = str(r.image, 2000);
   if (/^https?:\/\//.test(image)) t.image = image;
   if (kind === "tool") {
@@ -358,6 +365,10 @@ export function cleanTemplate(raw: unknown): ItemTemplate | null {
   if (t.createdBy && r.pending === true) t.pending = true;
   if (r.usable === true) t.usable = true;
   if (kind === "item" && r.ammo === true) t.ammo = true;
+  if (kind === "trinket" && Array.isArray(r.effectIds)) {
+    const ids = [...new Set(r.effectIds.filter((x): x is string => typeof x === "string" && !!x).map((x) => x.slice(0, 80)))].slice(0, MAX_TRINKET_EFFECTS);
+    if (ids.length) t.effectIds = ids;
+  }
   if (r.consumable === true) {
     t.consumable = true;
     t.maxUses = Math.max(1, num(r.maxUses, 1));
@@ -374,6 +385,13 @@ export function linkItem(item: InventoryItem, library: Record<string, ItemTempla
   // A player's change waiting for the GM's approval doesn't reach inventories yet.
   if (!t || t.pending === true) return item;
   const { updatedAt: _u, ...details } = t;
+  if (t.kind === "trinket") {
+    // Trinkets don't stack. A stack saved before that rule keeps its count (nothing vanishes) until it's split.
+    const { effectIds: _e, ...rest } = details;
+    const linked: InventoryItem = { ...rest, stacking: false, maxStack: 1, id: item.id, templateId: item.templateId, count: Math.max(1, item.count) };
+    if (t.effectIds?.length) linked.effectIds = [...t.effectIds];
+    return linked;
+  }
   const maxStack = t.stacking ? Math.max(1, t.maxStack) : 1;
   const linked: InventoryItem = { ...details, id: item.id, templateId: item.templateId, count: Math.min(Math.max(1, item.count), maxStack) };
   if (t.consumable) linked.uses = Math.min(item.uses ?? t.maxUses ?? 1, t.maxUses ?? 1);
@@ -393,22 +411,89 @@ export function linkInventory(c: Character, library: Record<string, ItemTemplate
  * into a free Slot. Returns the new item list, or why it can't be added.
  */
 export function addFromLibrary(inv: Inventory, templateId: string, t: ItemTemplate): { items: InventoryItem[] } | { error: string } {
-  if (t.stacking) {
+  if (stacks(t)) {
     const stack = inv.items.find((i) => i.templateId === templateId && i.count < Math.max(1, t.maxStack));
     if (stack) return { items: inv.items.map((i) => (i === stack ? { ...i, count: i.count + 1 } : i)) };
   }
   if (inv.items.length >= inv.slotCount) return { error: `All ${inv.slotCount} Slots are full.` };
   const { updatedAt: _u, ...details } = t;
   const item: InventoryItem = { ...details, id: newId(), templateId, count: 1 };
+  if (t.kind === "trinket") Object.assign(item, { stacking: false, maxStack: 1 });
   if (t.consumable) item.uses = t.maxUses ?? 1;
   return { items: [...inv.items, item] };
+}
+
+/** One Trinket on its own, with a fresh id when it's a copy taken off an old stack. */
+const oneTrinket = (i: InventoryItem, fresh: boolean): InventoryItem => ({ ...i, ...(fresh ? { id: newId() } : {}), kind: "trinket", stacking: false, maxStack: 1, count: 1 });
+
+/**
+ * Whether a saved inventory item is a Trinket. Pass the item library so an item the GM has since
+ * made a Trinket counts too (a saved item keeps the kind it was added with).
+ */
+export const trinketIn =
+  (library?: Record<string, ItemTemplate>) =>
+  (i: InventoryItem): boolean => {
+    const t = i.templateId ? library?.[i.templateId] : undefined;
+    return (t && t.pending !== true ? t.kind : i.kind) === "trinket";
+  };
+
+/**
+ * Trinkets don't stack. A Trinket stack saved before that rule is split into one Trinket per Slot,
+ * as far as free Slots allow; any left over stay together in their Slot until there's room. An
+ * equipped stack keeps one in the Trinket Slot and the rest go back to a free Slot. Nothing is lost.
+ */
+export function splitTrinkets(inv: Inventory, isTrinket: (i: InventoryItem) => boolean = trinketIn()): Inventory {
+  let trinket = inv.trinket;
+  const items = [...inv.items];
+  if (trinket && isTrinket(trinket) && trinket.count > 1 && items.length < inv.slotCount) {
+    items.push({ ...oneTrinket(trinket, true), count: trinket.count - 1 });
+    trinket = oneTrinket(trinket, false);
+  }
+  const out: InventoryItem[] = [];
+  let free = inv.slotCount - items.length;
+  for (const i of items) {
+    if (!isTrinket(i)) {
+      out.push(i);
+      continue;
+    }
+    if (i.count <= 1) {
+      out.push(i.stacking || i.kind !== "trinket" ? oneTrinket(i, false) : i);
+      continue;
+    }
+    const split = Math.min(i.count - 1, Math.max(0, free));
+    free -= split;
+    out.push({ ...oneTrinket(i, false), count: i.count - split });
+    for (let n = 0; n < split; n++) out.push(oneTrinket(i, true));
+  }
+  return { ...inv, items: out, trinket };
+}
+
+/**
+ * Equips the Trinket in Slot i, swapping out whatever Trinket was equipped. From an old Trinket
+ * stack only one is equipped; the rest stay in their Slot.
+ */
+export function equipTrinket(inv: Inventory, i: number, isTrinket: (i: InventoryItem) => boolean = trinketIn()): Inventory {
+  const picked = inv.items[i];
+  if (!picked || !isTrinket(picked)) return inv;
+  const items = [...inv.items];
+  const back = inv.trinket;
+  if (picked.count > 1) {
+    // The rest of the stack stays put, so the old Trinket needs a free Slot of its own.
+    if (back && items.length >= inv.slotCount) return inv;
+    items[i] = { ...picked, count: picked.count - 1 };
+    if (back) items.push(back);
+    return { ...inv, items, trinket: oneTrinket(picked, true) };
+  }
+  items.splice(i, 1);
+  if (back) items.splice(i, 0, back);
+  return { ...inv, items, trinket: oneTrinket(picked, false) };
 }
 
 /** The Auxiliary Deck: each Tool in the Inventory brings its Page (one copy per item in a stack). */
 export function auxiliaryDeck(c: Character): { item: InventoryItem; page: Page; copies: number }[] {
   return c.inventory.items
     .filter((i) => i.kind === "tool" && i.page)
-    .map((i) => ({ item: i, page: i.page!, copies: i.stacking ? i.count : 1 }));
+    .map((i) => ({ item: i, page: i.page!, copies: stacks(i) ? i.count : 1 }));
 }
 
 export function deckChecks(c: Character): Check[] {
@@ -428,7 +513,7 @@ export function inventoryChecks(c: Character): Check[] {
   return [
     { step: "Inventory", ok: inv.items.length <= inv.slotCount, text: `Inventory: ${inv.items.length} of ${inv.slotCount} Slots used` },
     ...inv.items
-      .filter((i) => i.stacking && i.count > i.maxStack)
+      .filter((i) => stacks(i) && i.count > i.maxStack)
       .map((i) => ({ step: "Inventory", ok: false, text: `${i.name || "A stack"} holds ${i.count}; max is ${i.maxStack}` })),
     ...(inv.trinket && inv.trinket.kind !== "trinket"
       ? [{ step: "Inventory", ok: false, text: "Only a Trinket can go in the Trinket Slot" }]
@@ -448,7 +533,7 @@ export function useItem(item: InventoryItem): InventoryItem | null {
   const max = Math.max(1, item.maxUses ?? 1);
   const left = (item.uses ?? max) - 1;
   if (left > 0) return { ...item, uses: left };
-  if (item.stacking && item.count > 1) return { ...item, count: item.count - 1, uses: max };
+  if (stacks(item) && item.count > 1) return { ...item, count: item.count - 1, uses: max };
   return null;
 }
 
@@ -639,10 +724,16 @@ export function gearNames(c: Pick<Character, "weapons" | "armor" | "augment">): 
   return gear;
 }
 
-/** Library ids of the automated effects a character's Passives (Augment, Weapons, Armor) and Proficiencies link to. */
-export function linkedEffects(c: Pick<Character, "augment" | "weapons" | "armor" | "proficiencies">): string[] {
+/**
+ * Library ids of the automated effects a character's Passives (Augment, Weapons, Armor) and
+ * Proficiencies link to, plus those on the Trinket in their Trinket Slot (pass the inventory
+ * linked to the item library, so the GM's edits to the Trinket count).
+ */
+export function linkedEffects(c: Pick<Character, "augment" | "weapons" | "armor" | "proficiencies"> & { inventory?: Pick<Inventory, "trinket"> }): string[] {
   const passives = [...(c.augment?.passives ?? []), ...(c.weapons ?? []).flatMap((w) => w.passives ?? []), ...(c.armor?.passives ?? [])];
-  return [...passives, ...(c.proficiencies ?? [])].map((p) => p.effectId).filter((id): id is string => !!id);
+  const trinket = c.inventory?.trinket;
+  const fromTrinket = trinket?.kind === "trinket" ? (trinket.effectIds ?? []) : [];
+  return [...[...passives, ...(c.proficiencies ?? [])].map((p) => p.effectId), ...fromTrinket].filter((id): id is string => !!id);
 }
 
 // ---- Copying Pages and Equipment between characters ----

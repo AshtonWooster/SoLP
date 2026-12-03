@@ -326,7 +326,7 @@ export function CharacterSheet() {
         {tab === "inventory" && (
           <fieldset disabled={!canEdit} className="sheet-body">
             {approvalNote("inventory")}
-            <Section id="inventory" title="Inventory" intro="Each Slot holds one item, or a stack of one stacking item. Usable items add their Page to your Auxiliary Deck. Your one Trinket is active only while in the Trinket Slot. Hover an item to see its card.">
+            <Section id="inventory" title="Inventory" intro="Each Slot holds one item, or a stack of one stacking item (Trinkets never stack). Usable items add their Page to your Auxiliary Deck. Your one Trinket, and its effects, are active only while in the Trinket Slot. Hover an item to see its card.">
               <InventoryTab c={c} library={library} gameId={id} isGm={isGm} canEdit={canEdit} update={update} canMakeItems={isMine} ammoSwitch={ammoSwitchedFromInventory(game.data)} />
             </Section>
           </fieldset>
