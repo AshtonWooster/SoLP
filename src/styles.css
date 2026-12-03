@@ -92,8 +92,15 @@ button:disabled { opacity: 0.6; cursor: default; }
 .topbar-settings:hover { color: var(--accent); border-color: var(--accent); }
 .topbar-settings svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 /* Account settings: one card per theme, each with a little preview of its colours. */
-.account-page { max-width: 760px; }
-.theme-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+/* One column of boxes at every width: Theme, Account, Preferences, Data. Its own rule, so the Game settings
+   page's desktop grid (.settings-page) never lays it out in columns. */
+.settings-page.account-page { display: flex; flex-direction: column; align-items: stretch; gap: 16px; max-width: 980px; }
+.account-page .settings-section h3 { margin: 0; font-size: var(--fs-md); }
+.account-part + .account-part { border-top: 1px solid var(--line); padding-top: 12px; }
+.account-danger h3 { color: var(--hp); }
+.account-page .row.wrap > input { flex: 1 1 150px; min-width: 150px; }
+/* The themes sit side by side in one row; on narrow screens the row scrolls sideways. */
+.theme-options { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(140px, 1fr); gap: 10px; overflow-x: auto; padding-bottom: 2px; }
 .theme-option { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; padding: 12px; }
 .theme-option.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .theme-preview { display: flex; gap: 4px; }
