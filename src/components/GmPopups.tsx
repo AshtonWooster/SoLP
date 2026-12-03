@@ -102,6 +102,29 @@ export function GmPopups({
   const uids = players.map((p) => p.uid);
   return (
     <div className="gm-popups">
+      {(table.transfers?.length ?? 0) > 0 && (
+        <section className="gm-transfers" aria-label="Item trades waiting for you">
+          <h4>Item trades waiting for you</h4>
+          <ul className="plain">
+            {table.transfers!.map((t) => (
+              <li key={t.id} className="row-between">
+                <span className="small">
+                  <strong>{name(t.from)}</strong> gives {t.count > 1 ? `${t.count} ` : ""}
+                  {t.itemName} to <strong>{name(t.to)}</strong>
+                </span>
+                <span className="row">
+                  <button type="button" className="small" onClick={() => act({ type: "settleTransfer", transferId: t.id, approve: false })}>
+                    Decline
+                  </button>
+                  <button type="button" className="small" onClick={() => act({ type: "settleTransfer", transferId: t.id, approve: true })}>
+                    Approve
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <p className="muted small">Shows on players' phones until they close it, then takes itself down. Use any mix of text, an image, a Story Roll and a reward or cost.</p>
       <label className="field">
         <span>Title</span>
@@ -340,7 +363,7 @@ function dealLine(d: PopupDeal): string {
 function SentPopup({ popup: p, players, name, onRemove }: { popup: GmPopup; players: string[]; name: (uid: string) => string; onRemove: () => void }) {
   const up = popupIsUp(p);
   const waiting = popupWaitingOn(p, players) ?? [];
-  const parts = [p.text && "text", p.image && "image", p.roll && `${statLabel(p.roll.stat)} roll`, p.deal && dealLine(p.deal)].filter(Boolean).join(" · ");
+  const parts = [p.loot && "loot pile", p.text && "text", p.image && "image", p.roll && `${statLabel(p.roll.stat)} roll`, p.deal && dealLine(p.deal)].filter(Boolean).join(" · ");
   const outcomes = Object.entries(p.outcomes ?? {});
   const status = up
     ? waiting.length
@@ -374,6 +397,16 @@ function SentPopup({ popup: p, players, name, onRemove }: { popup: GmPopup; play
         </span>
       )}
       {outcomes.length > 0 && <span className="small">{outcomes.map(([uid, o]) => `${name(uid)} ${OUTCOME_LABELS[o]}`).join(", ")}</span>}
+      {p.loot && (
+        <span className="small">
+          Loot: {p.loot.items.map((i) => `${i.itemName} ${i.left}/${i.count} left`).join(", ") || "Ahn only"}
+          {p.loot.ahnEach ? ` · ${p.loot.ahnEach} Ahn each` : ""}
+          {Object.keys(p.loot.taken ?? {}).length > 0 &&
+            ` · Taken: ${Object.entries(p.loot.taken!)
+              .map(([uid, got]) => `${name(uid)} ${Object.entries(got).map(([iid, n]) => `${n} ${p.loot!.items.find((i) => i.itemId === iid)?.itemName ?? "item"}`).join(", ")}`)
+              .join("; ")}`}
+        </span>
+      )}
       <span className="muted small">{status}</span>
     </li>
   );

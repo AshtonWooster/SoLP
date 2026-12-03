@@ -6,7 +6,7 @@ import type { Character, InventoryItem, ItemTemplate, Page } from "../../shared/
 import { activeToken, ammoLoaded, canRecoverFromPanic, canRevive, revivable, validTargets } from "../../shared/engine.ts";
 import { blankCharacter, linkInventory, loadedAmmo, moveCost, pageRange, PANIC_TYPES, PANIC_UPKEEPS, STAGGER_UPKEEPS, STAGGERED_RESISTANCE, asMeleeWithoutAmmo, isAmmo, isMassAttack, PRIMARY_STATS, SECONDARY_STATS, STORY_DIE, usedAtTable, useItemIn } from "../../shared/ruleset.ts";
 import { partsNeedingApproval, proposeEdits, withProposals } from "../../shared/permissions.ts";
-import { ammoSwitchedFromInventory, playersCanOpenRules, playersCanSeeQuests, playersCanRollTables, playersCanStoryRoll, rangedPagesUseAmmo, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
+import { ammoSwitchedFromInventory, playersCanOpenRules, playersCanSeeQuests, playersCanRollTables, playersCanStoryRoll, rangedPagesUseAmmo, transfersNeedApproval, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
 import { QuestLog, usePlayerQuests } from "../components/quests/QuestParts.tsx";
 import { RulesButton, RulesProvider } from "../components/rules/RulesRef.tsx";
 import { useAuth, useCollection, useDoc } from "../api.ts";
@@ -24,6 +24,7 @@ import { AnyStatIcon } from "../components/LorIcons.tsx";
 import { Overlay } from "../components/player/Overlay.tsx";
 import { PhoneMessages } from "../components/messages/Messages.tsx";
 import { AmmoSwitch } from "../components/items/AmmoSwitch.tsx";
+import { GiveItem } from "../components/items/GiveItem.tsx";
 import { GmPopupView } from "../components/player/GmPopupView.tsx";
 import { PvCard } from "../components/player/LorCard.tsx";
 import { PageView } from "../components/player/PageView.tsx";
@@ -148,6 +149,7 @@ export function Play() {
   const switchAmmo = ammoSwitchedFromInventory(gameDoc.data);
   const loaded = switchAmmo && c ? loadedAmmo(c.inventory.items, c.loadedAmmo) : undefined;
   const [switching, setSwitching] = useState<InventoryItem | null>(null);
+  const [giving, setGiving] = useState<InventoryItem | null>(null);
   // My Ranged Pages whose target the GM says is moving into Full Cover: fire now or hold fire.
   const coverAsk = (combat?.slots ?? []).find((s) => s.ownerId === mine?.id && s.cover === "full" && !later.includes(s.id));
 
@@ -595,7 +597,7 @@ export function Play() {
       )}
       {panel && c && (
         <Overlay title={PANELS.find((p) => p.key === panel)!.title} onClose={() => setPanel(null)}>
-          <InfoPanel panel={panel} c={c} sheetUrl={sheetUrl} onOpenPage={(p) => setViewing({ page: p })} onUseItem={useItem} onRaiseStat={raiseStat} onPickAmmo={switchAmmo ? setSwitching : undefined} />
+          <InfoPanel panel={panel} c={c} sheetUrl={sheetUrl} onOpenPage={(p) => setViewing({ page: p })} onUseItem={useItem} onRaiseStat={raiseStat} onPickAmmo={switchAmmo ? setSwitching : undefined} onGiveItem={client ? setGiving : undefined} />
           <button type="button" onClick={() => (setPanel(null), setOverlay("info"))}>
             ‹ Character information
           </button>
@@ -612,6 +614,17 @@ export function Play() {
             setPending(null);
             void place(pending.category, pending.card, [pending.target], how);
           }}
+        />
+      )}
+      {giving && (
+        <GiveItem
+          item={giving}
+          players={Object.entries(gameDoc.data?.members ?? {})
+            .filter(([uid, m]) => m.role === "player" && uid !== user?.id)
+            .map(([uid, m]) => ({ uid, name: Object.values(table?.tokens ?? {}).find((t) => t.ownerId === uid && t.side === "player")?.name || m.displayName || "A player" }))}
+          needsApproval={transfersNeedApproval(gameDoc.data)}
+          onGive={(to, count) => act({ type: "giveItem", itemId: giving.id, to, count })}
+          onClose={() => setGiving(null)}
         />
       )}
       {switching && (
@@ -755,6 +768,7 @@ export function Play() {
             if ((await act({ type: "popupRoll", popupId: popup.id, stat })) && !popup.deal) closeGmPopup(popup.id);
           }}
           onBuy={() => void act({ type: "popupBuy", popupId: gmPopups[0].id })}
+          onTake={(itemId) => void act({ type: "takeLoot", popupId: gmPopups[0].id, itemId })}
           ahn={characterDoc.data?.ahn ?? 0}
           onClose={() => closeGmPopup(gmPopups[0].id)}
         />

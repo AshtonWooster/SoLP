@@ -89,6 +89,14 @@ export const SWITCHES: SettingSwitch[] = [
     defaultOn: false,
   },
   {
+    key: "approveTransfers",
+    kind: "players",
+    label: "Approve item trades",
+    hint: "On: an item a player gives another waits for your approval.",
+    more: "Players can give items from their inventory to each other during the game, and each trade goes in the table log. On: each trade waits in your Popups menu until you approve or decline it. Off: trades happen right away. Your GM screen needs to be open either way, since it hosts the table.",
+    defaultOn: false,
+  },
+  {
     key: "playersAddWorkshopCharacters",
     kind: "players",
     label: "Add Workshop characters",
@@ -243,7 +251,13 @@ export interface SettingsPreset {
   values: Partial<Record<SwitchKey, boolean>>;
 }
 
-const keysOf = (kind: "players" | "rules") => SWITCHES.filter((s) => s.kind === kind).map((s) => s.key);
+/**
+ * Switches no preset sets, so adding one never turns a game's preset into "Custom": the presets
+ * leave it as the GM set it.
+ */
+export const PRESET_FREE: SwitchKey[] = ["approveTransfers"];
+
+const keysOf = (kind: "players" | "rules") => SWITCHES.filter((s) => s.kind === kind && !PRESET_FREE.includes(s.key)).map((s) => s.key);
 const all = (keys: SwitchKey[], on: (k: SwitchKey) => boolean) => Object.fromEntries(keys.map((k) => [k, on(k)])) as Partial<Record<SwitchKey, boolean>>;
 
 export const SETTINGS_PRESETS: SettingsPreset[] = [

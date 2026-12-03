@@ -209,7 +209,8 @@ export function Gm() {
   const selected = selectedId ? table?.tokens[selectedId] : undefined;
   const players = playerList(id, game.data!, characters, true);
   // Finished popups stay in the menu's record but don't count as up.
-  const popupsUp = table ? upPopups(table).length : 0;
+  // Item trades waiting for approval show in the Popups menu, so they count here too.
+  const popupsUp = table ? upPopups(table).length + (table.transfers?.length ?? 0) : 0;
   const clockCount = (table?.clocks?.length ?? 0) + (table?.timers?.length ?? 0);
   const setMode = (next: GmMode) => {
     setActionError("");
@@ -413,7 +414,7 @@ export function Gm() {
             <span className="rail-sep" aria-hidden="true" />
             <RulesButton className="rail-btn" icon rail />
             <ToolbarMenu icon={ScrollText} title="Quests" label="Quests" wide>
-              {() => <GmQuestsMenu gameId={id} act={act} />}
+              {() => <GmQuestsMenu gameId={id} act={act} players={players.map((p) => ({ uid: p.uid, name: p.character?.name || p.username }))} />}
             </ToolbarMenu>
             <ToolbarMenu icon={LibraryIcon} title="Campaign library" label="Library" wide>
               {(close) => (

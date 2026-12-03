@@ -182,6 +182,11 @@ export interface GameSettings {
    * Off unless the GM turns it on; the GM can always add one for a player.
    */
   playersAddWorkshopCharacters?: boolean;
+  /**
+   * An item a player gives another player (shared/transfers.ts) waits for the GM's approval. Off
+   * unless the GM turns it on: then trades happen right away. Either way, each goes in the log.
+   */
+  approveTransfers?: boolean;
 }
 
 export function playersCanReadLibrary(game: GameDoc | undefined): boolean {
@@ -220,6 +225,10 @@ export function playersCanSeeSchedule(_game?: GameDoc): boolean {
 /** Always on now (shared/gameSettings.ts RETIRED_SETTINGS), whatever a saved game holds. */
 export function playersCanMessageGm(_game?: GameDoc): boolean {
   return true;
+}
+
+export function transfersNeedApproval(game: GameDoc | undefined): boolean {
+  return game?.settings?.approveTransfers === true;
 }
 
 export function playersCanAddWorkshopCharacters(game: GameDoc | undefined): boolean {
@@ -743,6 +752,8 @@ export interface TableState {
   combat?: CombatState;
   /** Popups the GM sent to players: text, an image, a Story Roll prompt (shared/popups.ts). Newest last. Finished ones stay for the GM's record. */
   popups?: GmPopup[];
+  /** Item trades between players waiting for the GM's approval (shared/transfers.ts). GM only. */
+  transfers?: PendingTransfer[];
   /** Quests whose reward the host paid, by quest id, with when (shared/quests.ts): none pays twice. */
   questsPaid?: Record<string, number>;
   /** The latest Story Roll, for screens to play its dice (shared/combat.ts). */
@@ -797,6 +808,8 @@ export interface GmPopup {
   deal?: PopupDeal;
   /** How the deal turned out for each player, by user id. */
   outcomes?: Record<string, DealOutcome>;
+  /** A loot pile the players it's for split between them (shared/loot.ts). */
+  loot?: LootPile;
   /**
    * When it came down: every player it's for closed it, or the GM took it down (`takenDown`). It's
    * off every phone then; the GM's screen keeps it, with its results, until they clear it.
@@ -824,6 +837,43 @@ export interface PopupDeal {
   price?: number;
 }
 
+/** An item one player offered another, waiting for the GM (Game setting "Approve item trades"). */
+export interface PendingTransfer {
+  id: string;
+  /** The giver and the receiver (user ids). */
+  from: string;
+  to: string;
+  /** The item in the giver's inventory (its inventory id), with its name when offered. */
+  itemId: string;
+  itemName: string;
+  count: number;
+  at: number;
+}
+
+/** One item in a loot pile: how many there were, and how many are left to take. */
+export interface LootItem {
+  itemId: string;
+  itemName: string;
+  count: number;
+  left: number;
+}
+
+/** A reward the party splits (shared/loot.ts): items players take one at a time, and Ahn already shared out. */
+export interface LootPile {
+  items: LootItem[];
+  /** The Ahn each player got when it was sent. */
+  ahnEach?: number;
+  /** What each player took, by user id, then item id. */
+  taken?: Record<string, Record<string, number>>;
+}
+
+/** What a player's screen gets of a loot pile: what's left, and what they took themselves. */
+export interface PlayerLoot {
+  items: LootItem[];
+  ahnEach?: number;
+  mine?: Record<string, number>;
+}
+
 /**
  * gained: got the reward (or bought it). missed: failed the roll for a reward. lost: lost the cost.
  * kept: passed the roll and kept it. full: no free Slot for the item. none: had none of the cost to
@@ -843,6 +893,8 @@ export interface PlayerPopup {
   deal?: PopupDeal;
   /** How the deal turned out for them, once it's settled. */
   outcome?: DealOutcome;
+  /** A loot pile to take from. */
+  loot?: PlayerLoot;
 }
 
 /** What a placed copy of a GM-made character starts with (worked out by npcSpawnData in shared/ruleset.ts). */
@@ -961,7 +1013,27 @@ export type TableAction =
   | { type: "popupRoll"; popupId: string; stat?: string }
   /** A player pays the Ahn a popup asks for its reward. */
   | { type: "popupBuy"; popupId: string }
-  | { type: "payQuest"; questId: string; title: string; reward: { itemId?: string; itemName?: string; count?: number; ahn?: number }; to?: string[] }
+  /**
+   * GM: pay a quest's reward once, to `to` (missing: every player). `pile`: one loot pile the players
+   * split, instead of the whole reward for each of them (shared/loot.ts).
+   */
+  | {
+      type: "payQuest";
+      questId: string;
+      title: string;
+      reward: { itemId?: string; itemName?: string; count?: number; ahn?: number; more?: { itemId: string; itemName?: string; count?: number }[] };
+      to?: string[];
+      pile?: boolean;
+      /** Pays one objective's reward instead of the quest's: its id and its text, for the popup. */
+      objectiveId?: string;
+      objective?: string;
+    }
+  /** A player takes one of an item from a loot pile sent to them. */
+  | { type: "takeLoot"; popupId: string; itemId: string }
+  /** A player gives another player `count` of an item in their inventory (its inventory id). */
+  | { type: "giveItem"; itemId: string; to: string; count?: number }
+  /** GM: approve or decline an item trade waiting for them. */
+  | { type: "settleTransfer"; transferId: string; approve: boolean }
   /** GM: set a player's Ahn (Game setting "Rewards and costs in popups"). */
   | { type: "setAhn"; uid: string; ahn: number }
   | { type: "setEffects"; tokenId: string; effects: Effect[] }
@@ -1021,6 +1093,8 @@ export type TableAction =
       reward?: EncounterReward;
       rewardTables?: RewardTables;
       difficulty?: Difficulty;
+      /** The players the spoils go to (missing: every player). */
+      rewardTo?: string[];
     }
   /** GM: drop the placed encounter's waiting reinforcements and reward. */
   | { type: "clearEncounter" }

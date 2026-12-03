@@ -49,6 +49,8 @@ export interface EncounterReward {
   ahn?: number;
   /** A random table (library entry) to roll on when combat ends. */
   tableId?: string;
+  /** One loot pile the party splits (shared/loot.ts), instead of the whole reward for each player. */
+  pile?: boolean;
 }
 
 export interface Encounter {
@@ -93,6 +95,8 @@ export interface PlacedEncounter {
   difficulty?: Difficulty;
   /** Combat has started since it was placed: its end pays the reward. */
   fought?: boolean;
+  /** The players the reward goes to. Missing: every player. */
+  to?: string[];
 }
 
 export type Difficulty = "easy" | "fair" | "hard" | "deadly";
@@ -161,7 +165,9 @@ export function cleanReward(raw: unknown): EncounterReward | undefined {
   const ahn = whole(r.ahn, 0, MAX_AHN);
   if (ahn) out.ahn = ahn;
   if (idOf(r.tableId)) out.tableId = idOf(r.tableId);
-  return Object.keys(out).length ? out : undefined;
+  if (!Object.keys(out).length) return undefined;
+  if (r.pile === true) out.pile = true;
+  return out;
 }
 
 export function cleanEncounter(raw: unknown): Encounter {
@@ -259,13 +265,14 @@ export function startingEffects(effects: EncounterEffect[] | undefined): Effect[
 
 /** The record the table keeps, cleaned from what the GM's tab sent. */
 export function placedRecord(
-  a: { encounterId: string; name: string; mapId: string; waiting: EncounterSpawn[]; templates: Record<string, SpawnData>; reward?: EncounterReward; rewardTables?: RewardTables; difficulty?: Difficulty },
+  a: { encounterId: string; name: string; mapId: string; waiting: EncounterSpawn[]; templates: Record<string, SpawnData>; reward?: EncounterReward; rewardTables?: RewardTables; difficulty?: Difficulty; rewardTo?: unknown },
   now: number,
 ): PlacedEncounter {
   const templates: Record<string, SpawnData> = {};
   for (const s of a.waiting) if (a.templates[s.templateId]) templates[s.templateId] = a.templates[s.templateId];
   const reward = cleanReward(a.reward);
   const { tableId: _t, ...rest } = reward ?? {};
+  const to = [...new Set((Array.isArray(a.rewardTo) ? a.rewardTo : []).filter((u): u is string => typeof u === "string" && !!u))].slice(0, 50);
   return {
     id: idOf(a.encounterId) || newId(),
     name: text(a.name, 80) || "Encounter",
@@ -276,6 +283,7 @@ export function placedRecord(
     ...(Object.keys(rest).length ? { reward: rest } : {}),
     ...(a.rewardTables && a.rewardTables.tables?.[a.rewardTables.start] ? { rewardTables: a.rewardTables } : {}),
     ...(a.difficulty && a.difficulty in DIFFICULTIES ? { difficulty: a.difficulty } : {}),
+    ...(to.length ? { to } : {}),
   };
 }
 
@@ -288,7 +296,14 @@ export function placedRecord(
 export function afterAction(
   table: TableState,
   before: { combat: boolean; round: number },
-  hooks: { spawn: (s: EncounterSpawn, template: SpawnData) => string | undefined; payReward: (title: string, reward: Omit<EncounterReward, "tableId">, text: string) => void; postRoll: (lines: string[]) => void },
+  hooks: {
+    spawn: (s: EncounterSpawn, template: SpawnData) => string | undefined;
+    /** Pays the whole reward to each player (`to`: the ones picked; missing: all). */
+    payReward: (title: string, reward: Omit<EncounterReward, "tableId">, text: string, to?: string[]) => void;
+    /** Sends one loot pile the players split. */
+    payPile: (title: string, items: { itemId: string; itemName: string; count: number }[], ahn: number, text: string, to?: string[]) => void;
+    postRoll: (lines: string[]) => void;
+  },
   ctx?: EngineContext,
 ): boolean {
   const e = table.encounter;
@@ -326,6 +341,7 @@ export function afterAction(
     delete table.encounter;
     let text = "";
     let reward = e.reward ? { ...e.reward } : undefined;
+    const extra: { itemId: string; itemName: string; count: number }[] = [];
     if (e.rewardTables) {
       const tables = e.rewardTables.tables;
       const result = rollOn((id) => tables[id], e.rewardTables.start);
@@ -337,10 +353,18 @@ export function afterAction(
       if (ahn) reward = { ...reward, ahn };
       for (const [i, item] of loot.items.entries()) {
         if (i === 0 && !reward?.itemId) reward = { ...reward, itemId: item.itemId, itemName: item.itemName, count: item.count };
-        else hooks.payReward(`${e.name}: spoils`, { itemId: item.itemId, itemName: item.itemName, count: item.count }, "");
+        else extra.push({ itemId: item.itemId, itemName: item.itemName, count: item.count });
       }
     }
-    if (reward && (reward.itemId || reward.ahn)) hooks.payReward(`${e.name}: spoils`, reward, text);
+    const title = `${e.name}: spoils`;
+    if (reward?.pile) {
+      // Everything in one pile for the party to split.
+      const items = [...(reward.itemId ? [{ itemId: reward.itemId, itemName: reward.itemName || "Item", count: reward.count ?? 1 }] : []), ...extra];
+      if (items.length || reward.ahn) hooks.payPile(title, items, reward.ahn ?? 0, text, e.to);
+    } else {
+      for (const item of extra) hooks.payReward(title, item, "", e.to);
+      if (reward && (reward.itemId || reward.ahn)) hooks.payReward(title, { ...reward, pile: undefined }, text, e.to);
+    }
     changed = true;
   }
   return changed;
@@ -397,6 +421,10 @@ export function encounterPlacement(
     lookup?: (id: string) => { name: string; table: RollTable } | undefined;
     party: Combatant[];
     startCombat?: boolean;
+    /** The players the spoils go to (missing: every player). */
+    rewardTo?: string[];
+    /** Overrides the encounter's own choice of a loot pile or the whole reward for each player. */
+    pile?: boolean;
   },
 ): { action: Extract<TableAction, { type: "placeEncounter" }>; missing: string[]; map: ReturnType<typeof encounterMap>; difficulty?: Difficulty } {
   const map = encounterMap(a.table, e.mapId);
@@ -431,9 +459,10 @@ export function encounterPlacement(
       templates,
       spawns,
       ...(a.startCombat ? { startCombat: true } : {}),
-      ...(e.reward ? { reward: e.reward } : {}),
+      ...(e.reward ? { reward: a.pile === undefined ? e.reward : { ...e.reward, pile: a.pile || undefined } } : {}),
       ...(rewardTables ? { rewardTables } : {}),
       ...(difficulty ? { difficulty } : {}),
+      ...(a.rewardTo?.length ? { rewardTo: a.rewardTo } : {}),
     },
     missing,
     map,

@@ -2,7 +2,7 @@
 // (who's in it, where they stand, starting Effects, reinforcements, loot), the read view, and the GM
 // screen's Place / Place and start combat.
 import { TriangleAlert, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { doc, getDoc } from "firebase/firestore";
 import type { Character, ItemTemplate, NpcTemplate } from "../../../shared/character.ts";
 import {
@@ -28,10 +28,11 @@ import type { LibraryEntry } from "../../../shared/library.ts";
 import { normalizeNpc, npcSpawnData } from "../../../shared/ruleset.ts";
 import type { TableAction, TableState } from "../../../shared/types.ts";
 import { useCollection, useStatFormulas } from "../../api.ts";
-import { db } from "../../firebase.ts";
+import { db, friendlyError } from "../../firebase.ts";
 import { useEffectLibrary } from "../effects/library.tsx";
 import { NumberInput } from "../Fields.tsx";
-import type { Entries } from "./LibraryParts.tsx";
+import { type Entries, type PlayerName, updateEntry } from "./LibraryParts.tsx";
+import { RewardTargets } from "../rewards/RewardTargets.tsx";
 import { libraryLookup } from "./RollTableParts.tsx";
 
 /** Colors that tell the groups apart on the map picker. */
@@ -58,9 +59,10 @@ export function DifficultyBadge({ level, guide = true }: { level: Difficulty; gu
 }
 
 /** The table, read once, for the map picker (the library page doesn't follow the live table). */
-function useTableOnce(gameId: string): TableState | null | undefined {
+function useTableOnce(gameId: string, skip = false): TableState | null | undefined {
   const [table, setTable] = useState<TableState | null>();
   useEffect(() => {
+    if (skip) return;
     let live = true;
     getDoc(doc(db, "games", gameId, "table", "state"))
       .then((s) => live && setTable(s.exists() ? (s.data() as TableState) : null))
@@ -68,12 +70,27 @@ function useTableOnce(gameId: string): TableState | null | undefined {
     return () => {
       live = false;
     };
-  }, [gameId]);
+  }, [gameId, skip]);
   return table;
 }
 
 /** The GM's editor for an encounter. Saves through `onChange` (the entry editor debounces). */
-export function EncounterEditor({ gameId, id, entry, entries, onChange }: { gameId: string; id: string; entry: LibraryEntry; entries: Entries; onChange: (e: Encounter) => void }) {
+export function EncounterEditor({
+  gameId,
+  id,
+  entry,
+  entries,
+  onChange,
+  liveTable,
+}: {
+  gameId: string;
+  id: string;
+  entry: LibraryEntry;
+  entries: Entries;
+  onChange: (e: Encounter) => void;
+  /** The live table, on the GM screen: no need to read the saved one. */
+  liveTable?: TableState;
+}) {
   const [enc, setEnc] = useState<Encounter>(() => cleanEncounter(entry.encounter));
   useEffect(() => setEnc(cleanEncounter(entry.encounter)), [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [active, setActive] = useState<string>();
@@ -82,7 +99,8 @@ export function EncounterEditor({ gameId, id, entry, entries, onChange }: { game
   const items = useCollection<ItemTemplate>(`games/${gameId}/items`);
   const effects = useEffectLibrary(gameId);
   const formulas = useStatFormulas(gameId);
-  const table = useTableOnce(gameId);
+  const savedTable = useTableOnce(gameId, !!liveTable);
+  const table = liveTable ?? savedTable;
   const ready = useMemo(() => placeable(templates, formulas), [templates, formulas]);
 
   const update = (next: Encounter) => {
@@ -299,7 +317,16 @@ export function EncounterEditor({ gameId, id, entry, entries, onChange }: { game
             </select>
           </label>
         </div>
-        <p className="muted small">Each player gets it in a popup, once, when you end the combat that follows placing it.</p>
+        <label className="inline small">
+          <input type="checkbox" checked={!!reward.pile} onChange={(e) => setReward({ pile: e.target.checked || undefined })} />
+          One loot pile the party splits
+        </label>
+        <p className="muted small">
+          {reward.pile
+            ? "When you end the combat that follows placing it, the players get one pile to pick from, once. Ahn is split evenly."
+            : "Each player gets it in a popup, once, when you end the combat that follows placing it."}{" "}
+          You can change who gets it, and how, when you place it from the GM screen.
+        </p>
       </section>
 
       <label className="enc-notes">
@@ -388,6 +415,50 @@ export function EncounterView({ entry, entries }: { entry: LibraryEntry; entries
   );
 }
 
+/**
+ * The encounter editor inside the GM screen's library menu, so the GM can change a fight while the
+ * game runs. Saves a moment after the last change, like the library page.
+ */
+export function GmEncounterEdit({ gameId, id, entry, entries, table }: { gameId: string; id: string; entry: LibraryEntry; entries: Entries; table: TableState }) {
+  const [status, setStatus] = useState("");
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pending = useRef<Encounter | undefined>(undefined);
+  const flush = async () => {
+    clearTimeout(timer.current);
+    const next = pending.current;
+    pending.current = undefined;
+    if (!next) return;
+    try {
+      await updateEntry(gameId, id, { encounter: next });
+      setStatus("Saved");
+    } catch (err) {
+      setStatus(friendlyError(err));
+    }
+  };
+  // Save what's left when the menu closes or another entry opens.
+  useEffect(() => () => void flush(), [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="enc-gm-edit">
+      <span className={"save-state" + (status === "Saved" ? " saved" : "")} role="status">
+        {status}
+      </span>
+      <EncounterEditor
+        gameId={gameId}
+        id={id}
+        entry={entry}
+        entries={entries}
+        liveTable={table}
+        onChange={(e) => {
+          pending.current = e;
+          setStatus("Saving…");
+          clearTimeout(timer.current);
+          timer.current = setTimeout(() => void flush(), 600);
+        }}
+      />
+    </div>
+  );
+}
+
 /** The GM screen's library menu, on an encounter: place it, or place it and start combat. */
 export function GmEncounterPlacer({
   gameId,
@@ -398,6 +469,7 @@ export function GmEncounterPlacer({
   templates,
   party,
   act,
+  players = [],
 }: {
   gameId: string;
   id: string;
@@ -407,17 +479,22 @@ export function GmEncounterPlacer({
   templates: Record<string, NpcTemplate> | undefined;
   party: { rank: number }[];
   act: (a: TableAction) => boolean;
+  /** For picking who gets the spoils. */
+  players?: PlayerName[];
 }) {
   const formulas = useStatFormulas(gameId);
   const ready = useMemo(() => placeable(templates, formulas), [templates, formulas]);
   const [done, setDone] = useState("");
   const enc = cleanEncounter(entry.encounter);
+  const [rewardTo, setRewardTo] = useState<string[]>([]);
+  const [pileChoice, setPile] = useState<boolean>();
+  const pile = pileChoice ?? !!enc.reward?.pile;
   const plan = encounterPlacement(enc, { entryId: id, name: entry.name, table, templates: ready, lookup: libraryLookup(entries), party });
   const size = encounterSize(enc);
   const placed = table.encounter;
   const onThisMap = plan.map.current;
   const place = (startCombat: boolean) => {
-    const { action } = encounterPlacement(enc, { entryId: id, name: entry.name, table, templates: ready, lookup: libraryLookup(entries), party, startCombat });
+    const { action } = encounterPlacement(enc, { entryId: id, name: entry.name, table, templates: ready, lookup: libraryLookup(entries), party, startCombat, rewardTo, pile });
     if (act(action)) setDone(startCombat ? "Placed. Combat has started." : onThisMap ? "Placed on the map." : `Placed on ${plan.map.name}. It's there when you switch to it.`);
   };
   if (!templates) return <p className="muted small">Loading your characters…</p>;
@@ -427,6 +504,14 @@ export function GmEncounterPlacer({
         {size.now} on {plan.map.name}
         {size.later ? `, ${size.later} more as reinforcements` : ""}. {plan.difficulty && <DifficultyBadge level={plan.difficulty} />}
       </p>
+      {enc.reward && players.length > 0 && (
+        <details className="enc-spoils">
+          <summary className="small">
+            Spoils: {pile ? "one loot pile" : "the whole reward each"}, to {rewardTo.length ? rewardTo.map((u) => players.find((p) => p.uid === u)?.name ?? "a player").join(", ") : "everyone"}
+          </summary>
+          <RewardTargets players={players} to={rewardTo} setTo={setRewardTo} pile={pile} setPile={setPile} />
+        </details>
+      )}
       {plan.missing.length > 0 && <p className="small enc-warn"><TriangleAlert aria-hidden="true" /> Left out (character deleted): {plan.missing.join(", ")}.</p>}
       <div className="row wrap">
         <button type="button" className="big-button" disabled={!plan.action.spawns.length} onClick={() => place(false)}>

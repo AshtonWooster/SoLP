@@ -3,10 +3,11 @@ import { canPopup, entryPopup, folderPath, parentOf, searchLibrary } from "../..
 import type { PlayerListEntry } from "../../../shared/players.ts";
 import { POPUP_TEXT_MAX } from "../../../shared/popups.ts";
 import type { TableAction, TableState } from "../../../shared/types.ts";
-import { EntryList, EntryView, KindIcon, LibraryTree, useGmLibrary } from "./LibraryParts.tsx";
+import { createEntry, EntryList, EntryView, KindIcon, LibraryTree, useGmLibrary } from "./LibraryParts.tsx";
+import { friendlyError } from "../../firebase.ts";
 import { usePersonNpc } from "./PeopleParts.tsx";
 import { GmTableRoller } from "./RollTableParts.tsx";
-import { GmEncounterPlacer } from "./EncounterParts.tsx";
+import { GmEncounterEdit, GmEncounterPlacer } from "./EncounterParts.tsx";
 import type { NpcTemplate } from "../../../shared/character.ts";
 
 /**
@@ -35,13 +36,33 @@ export function GmLibraryMenu({
   const [search, setSearch] = useState("");
   const [to, setTo] = useState<string[]>([]);
   const [sent, setSent] = useState("");
+  const [editing, setEditing] = useState(false);
   const pageHref = (entryId?: string) => `/library/${gameId}${entryId ? `?entry=${encodeURIComponent(entryId)}` : ""}`;
 
   if (!entries) return <p className="muted">Loading the library…</p>;
+  // Encounters can be written right here, mid-game; other kinds open the library page.
+  const newEncounter = encounters && (
+    <button
+      type="button"
+      className="small"
+      onClick={async () => {
+        try {
+          const id = await createEntry(gameId, "encounter", { now: Date.now() });
+          setSelected(id);
+          setEditing(true);
+        } catch (err) {
+          setSent(friendlyError(err));
+        }
+      }}
+    >
+      + New encounter
+    </button>
+  );
   if (!Object.keys(entries).length) {
     return (
       <div className="lib-menu">
         <p className="muted">Your library is empty.</p>
+        {newEncounter}
         <a href={pageHref()} target="_blank" rel="noreferrer">
           Open the library to add documents and files
         </a>
@@ -61,20 +82,30 @@ export function GmLibraryMenu({
     return (
       <div className="lib-menu">
         <div className="row-between">
-          <button type="button" className="link" onClick={() => (setSelected(undefined), setSent(""))}>
+          <button type="button" className="link" onClick={() => (setSelected(undefined), setSent(""), setEditing(false))}>
             ← Library
           </button>
-          <a href={pageHref(selected)} target="_blank" rel="noreferrer" className="small">
-            Edit in the library
-          </a>
+          {entry.kind === "encounter" && encounters ? (
+            <button type="button" className="link small" onClick={() => setEditing(!editing)}>
+              {editing ? "Done editing" : "Edit encounter"}
+            </button>
+          ) : (
+            <a href={pageHref(selected)} target="_blank" rel="noreferrer" className="small">
+              Edit in the library
+            </a>
+          )}
         </div>
         {crumbs.length > 0 && <p className="muted small">{crumbs.map((c) => c.name).join(" / ")}</p>}
         <h3>
           <KindIcon kind={entry.kind} /> {entry.name}
         </h3>
-        <div className="lib-menu-view">
-          <EntryView entry={entry} entries={entries} onOpen={(i) => (setSelected(i), setSent(""))} gm gameId={gameId} id={selected} />
-        </div>
+        {editing && entry.kind === "encounter" && encounters ? (
+          <GmEncounterEdit gameId={gameId} id={selected} entry={entry} entries={entries} table={encounters.table} />
+        ) : (
+          <div className="lib-menu-view">
+            <EntryView entry={entry} entries={entries} onOpen={(i) => (setSelected(i), setSent(""), setEditing(false))} gm gameId={gameId} id={selected} />
+          </div>
+        )}
         {npc && onPlace && (
           <button
             type="button"
@@ -88,7 +119,7 @@ export function GmLibraryMenu({
         )}
         {entry.kind === "encounter" ? (
           encounters ? (
-            <GmEncounterPlacer gameId={gameId} id={selected} entry={entry} entries={entries} table={encounters.table} templates={encounters.templates} party={encounters.party} act={act} />
+            <GmEncounterPlacer gameId={gameId} id={selected} entry={entry} entries={entries} table={encounters.table} templates={encounters.templates} party={encounters.party} act={act} players={players.map((p) => ({ uid: p.uid, name: p.character?.name || p.username }))} />
           ) : null
         ) : entry.kind === "table" ? (
           <GmTableRoller
@@ -141,6 +172,8 @@ export function GmLibraryMenu({
           Open library
         </a>
       </div>
+      {newEncounter}
+      {sent && !selected && <p className="muted small">{sent}</p>}
       <div className="lib-menu-list">
         {results ? (
           results.length ? (

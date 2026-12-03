@@ -36,6 +36,7 @@ export function GmPopupView({
   canRoll,
   onRoll,
   onBuy,
+  onTake,
   ahn,
   onClose,
 }: {
@@ -49,6 +50,8 @@ export function GmPopupView({
   onRoll: (stat?: string) => void;
   /** Pays the popup's price for its reward. */
   onBuy: () => void;
+  /** Takes one of an item from the popup's loot pile. */
+  onTake?: (itemId: string) => void;
   /** The player's Ahn, for a popup selling something. */
   ahn: number;
   onClose: () => void;
@@ -77,6 +80,27 @@ export function GmPopupView({
                 <p className="muted small">You have {ahn} Ahn.</p>
               </>
             )}
+          </div>
+        )}
+        {popup.loot && (
+          <div className="gm-popup-deal reward gm-popup-loot">
+            <strong>Loot to share</strong>
+            {popup.loot.ahnEach ? <p className="small">You got {popup.loot.ahnEach} Ahn, your share.</p> : null}
+            {popup.loot.items.length > 0 && (
+              <ul className="plain loot-list">
+                {popup.loot.items.map((i) => (
+                  <li key={i.itemId} className="row-between">
+                    <span>
+                      {i.itemName} <span className="muted small">{i.left} of {i.count} left{popup.loot!.mine?.[i.itemId] ? ` · you took ${popup.loot!.mine[i.itemId]}` : ""}</span>
+                    </span>
+                    <button type="button" disabled={i.left <= 0 || !onTake} onClick={() => onTake?.(i.itemId)}>
+                      Take one
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="muted small">Take what you want; the rest stays for the party. Who took what goes in the log.</p>
           </div>
         )}
         {roll && (

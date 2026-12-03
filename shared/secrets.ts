@@ -189,7 +189,7 @@ function concealCombat(c: CombatState, tokens: Record<string, Token>): CombatSta
  */
 export function tableForPlayers(full: TableState, opts: { calendar?: boolean; difficulty?: boolean; sound?: boolean } = {}): TableState {
   // Popups go only to the players they're for (shared/popups.ts), not in the shared table.
-  const { maps: _maps, mapFolders: _folders, popups: _popups, questsPaid: _paid, ...table } = full;
+  const { maps: _maps, mapFolders: _folders, popups: _popups, questsPaid: _paid, transfers: _transfers, ...table } = full;
   const tokens = table.tokens;
   const hidden = (id: string, part: SheetPart) => {
     const t = tokens[id];

@@ -114,6 +114,8 @@ export interface EngineContext {
   endOfCombatRecovery?(): boolean;
   /** Whether players may make Story Rolls on their own (Game settings). Missing: they may. */
   playersStoryRoll?(): boolean;
+  /** The Game setting "Approve item trades": a trade between players waits for the GM (shared/transfers.ts). */
+  approveTransfers?(): boolean;
   /** Players' Ahn and inventories, for popups that hand out or take away items and Ahn (shared/rewards.ts). */
   sheets?: SheetAccess;
   /** The host's clock, for timers (shared/clocks.ts). Missing: Date.now(). */

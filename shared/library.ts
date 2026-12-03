@@ -491,3 +491,15 @@ export function editedLabel(e: Pick<LibraryEntry, "createdBy" | "editedBy">, nam
   if (!edited || e.editedBy === e.createdBy) return made ? `Added by ${made}` : "";
   return made ? `Added by ${made} · last edited by ${edited}` : `Last edited by ${edited}`;
 }
+
+/**
+ * The sharing change that lets these players read an entry (a quest objective's handout): every
+ * player when `to` is empty. Undefined when they can already read it. Never narrows who can.
+ */
+export function sharingWith(e: Pick<LibraryEntry, "visibility" | "sharedWith">, to: string[]): Pick<LibraryEntry, "visibility" | "sharedWith"> | undefined {
+  if (e.visibility === "all") return undefined;
+  if (!to.length) return { visibility: "all", sharedWith: [] };
+  const had = e.visibility === "some" ? e.sharedWith : [];
+  const next = [...new Set([...had, ...to])];
+  return e.visibility === "some" && next.length === had.length ? undefined : { visibility: "some", sharedWith: next };
+}

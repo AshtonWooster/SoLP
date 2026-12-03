@@ -43,7 +43,7 @@ export function dealSummary(deal: PopupDeal): string {
   return [item, deal.ahn ? `${deal.ahn} Ahn` : ""].filter(Boolean).join(" and ");
 }
 
-function sheetsOf(ctx: EngineContext | undefined): SheetAccess {
+export function sheetsOf(ctx: EngineContext | undefined): SheetAccess {
   if (!ctx?.sheets) throw new ActionError("Players' sheets aren't loaded yet.");
   return ctx.sheets;
 }
@@ -69,7 +69,7 @@ export function cleanDeal(deal: PopupDeal, hasRoll: boolean, ctx: EngineContext 
 }
 
 /** The player's inventory items with `count` more of the item, or why they don't fit. */
-function withItems(inv: Inventory, templateId: string, t: ItemTemplate, count: number): { items: InventoryItem[] } | { error: string } {
+export function withItems(inv: Inventory, templateId: string, t: ItemTemplate, count: number): { items: InventoryItem[] } | { error: string } {
   let items = inv.items;
   for (let i = 0; i < count; i++) {
     const r = addFromLibrary({ ...inv, items }, templateId, t);
@@ -80,7 +80,7 @@ function withItems(inv: Inventory, templateId: string, t: ItemTemplate, count: n
 }
 
 /** The player's inventory items with up to `count` of the item taken out, and how many were. */
-function withoutItems(items: InventoryItem[], templateId: string, count: number): { items: InventoryItem[]; taken: number } {
+export function withoutItems(items: InventoryItem[], templateId: string, count: number): { items: InventoryItem[]; taken: number } {
   let left = count;
   const out: InventoryItem[] = [];
   for (const i of items) {
