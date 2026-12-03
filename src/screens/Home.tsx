@@ -11,6 +11,7 @@ import { Footer } from "../components/Footer.tsx";
 import { NextSessionLine, useNow } from "../components/sessions/Sessions.tsx";
 import { PageLoader, Skeleton } from "../components/feedback/Loader.tsx";
 import { NewGamePopup } from "../components/NewGamePopup.tsx";
+import { TourStop } from "../tours.tsx";
 
 export function Home() {
   const { user } = useAuth();
@@ -98,7 +99,7 @@ function Dashboard({ uid, name }: { uid: string; name: string }) {
           <h1>Welcome back{name ? `, ${name}` : ""}</h1>
         </header>
 
-        <section className="home-games" aria-labelledby="your-games">
+        <section className="home-games" aria-labelledby="your-games" data-tour="games">
           <h2 id="your-games" className="home-section-title">
             <span>Your games</span>
           </h2>
@@ -123,7 +124,7 @@ function Dashboard({ uid, name }: { uid: string; name: string }) {
                 </li>
               ))}
               <li>
-                <button type="button" className="game-card game-tile new-game-tile" onClick={() => setAdding(true)}>
+                <button type="button" className="game-card game-tile new-game-tile" data-tour="new-game" onClick={() => setAdding(true)}>
                   <span className="new-game-seal" aria-hidden="true">
                     <Plus />
                   </span>
@@ -151,6 +152,7 @@ function Dashboard({ uid, name }: { uid: string; name: string }) {
           ))}
         </nav>
       </main>
+      {games !== null && !adding && <TourStop page="home" />}
       {adding && <NewGamePopup onClose={() => setAdding(false)} />}
       <Footer build />
     </>

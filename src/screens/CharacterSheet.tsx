@@ -22,6 +22,7 @@ import { gameStatFormulas } from "../../shared/formulas.ts";
 import { db, friendlyError } from "../firebase.ts";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 import { isGameGm } from "../../shared/gms.ts";
+import { TourStop } from "../tours.tsx";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 const SAVE_DELAY_MS = 800;
@@ -295,9 +296,9 @@ export function CharacterSheet() {
             </p>
           )}
           {isGm && c.pendingEdits && <PendingEdits c={c} name={owner.displayName} update={update} />}
-          <nav className="tabs" role="tablist">
+          <nav className="tabs" role="tablist" data-tour="sheet-tabs">
             {TABS.map(([t, label]) => (
-              <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "tab active" : "tab"} onClick={() => goTab(t)}>
+              <button key={t} data-tour={`tab-${t}`} role="tab" aria-selected={tab === t} className={tab === t ? "tab active" : "tab"} onClick={() => goTab(t)}>
                 {label}
               </button>
             ))}
@@ -340,6 +341,7 @@ export function CharacterSheet() {
           </fieldset>
         )}
       </main>
+      <TourStop page="sheet" />
     </EffectLibraryContext.Provider>
   );
 }

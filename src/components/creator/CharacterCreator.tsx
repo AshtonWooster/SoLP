@@ -349,7 +349,7 @@ function Intro({ c, setStep, goTab }: Pick<Props, "c" | "setStep" | "goTab">) {
       <p>
         Every Fixer in the City carries a license. Fill in yours, then shape who your character is. You can move back and forth between the pages at any time, and everything saves as you go.
       </p>
-      <ol className="intro-steps">
+      <ol className="intro-steps" data-tour="creator-steps">
         <li>
           <strong>Fixer License</strong> · photo, name and particulars
         </li>
@@ -405,7 +405,7 @@ export function CharacterCreator(props: Props) {
   return (
     <div className="creator">
       {step !== "intro" && (
-        <nav className="creator-steps" aria-label="Character creation steps">
+        <nav className="creator-steps" data-tour="creator-steps" aria-label="Character creation steps">
           <button type="button" className="creator-step-pill intro" onClick={() => setStep("intro")}>
             Intro
           </button>

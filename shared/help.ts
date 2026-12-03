@@ -56,6 +56,7 @@ Characters track four **Resources**: Health, Stagger Resist, Sanity and Light. L
 
 - Playing? Start with [[Join a game]] and [[Make your character]].
 - Running a game? Start with [[Create a game and invite players]].
+- Want to be shown around? [[Take a guided tour]].
 - Want to see how an evening goes? Read [[How a session goes]].`,
   },
   {
@@ -406,6 +407,21 @@ You can be logged in on several devices at once.`,
 - **Pick a theme**, from Library Hall to Daylight (a light theme). Your theme follows you to every device you log in on.
 - **Motion and feedback:** turn down animations if they bother you. These follow you to every device too.
 - Change your display name, or delete your account.`,
+  },
+  {
+    id: "guided-tours",
+    group: "faq",
+    title: "Take a guided tour",
+    blurb: "Spotlight walkthroughs of the app, for anyone, for players and for GMs.",
+    body: `The **Guided tours** box at the top of Help starts a walkthrough that highlights each part of the screen in turn, with a short note on what it's for.
+
+- **Welcome tour:** a minute-long look around: your games, the top bar, and where Help lives. It starts by itself once, right after you make an account.
+- **Player walkthrough:** joining a game, making your character, and your phone at the table.
+- **GM walkthrough:** creating a game, inviting players, your prep tools, and the GM screen.
+
+The walkthroughs follow you from page to page. While one is waiting for you to open the next page, a small note in the bottom corner says where to go; press **✕** on it to end the tour. Press **✕** on any card, or Esc, to stop.
+
+Which tours you've taken is remembered on this device only, so a tour never costs your game anything.`,
   },
   {
     id: "is-it-free",

@@ -54,6 +54,7 @@ import { GmSoundMenu, SoundPlayer } from "../components/sound/SoundParts.tsx";
 import { GmSessionMenu } from "../components/sessions/Sessions.tsx";
 import { GmMessagesMenu, unreadCount, useThreads } from "../components/messages/Messages.tsx";
 import { PageLoader } from "../components/feedback/Loader.tsx";
+import { TourStop } from "../tours.tsx";
 
 /** The GM's laptop: runs the table and can override anything. */
 export function Gm() {
@@ -566,7 +567,7 @@ export function Gm() {
 
       <section className="gm-side">
         {table?.combat && <CombatPanel table={table} act={act} speed={speed} />}
-        <div className="gm-log">
+        <div className="gm-log" data-tour="gm-log">
           <h3>Log</h3>
           <ol className="log">
             {table?.log
@@ -581,6 +582,7 @@ export function Gm() {
         </div>
       </section>
       {preview}
+      <TourStop page="gm" />
     </main>
     </RulesProvider>
   );
@@ -589,7 +591,7 @@ export function Gm() {
 /** The switch in the GM header between running the table (Game Mode) and editing maps (Edit Mode). */
 function ModeToggle({ mode, onMode }: { mode: GmMode; onMode: (m: GmMode) => void }) {
   return (
-    <div className="mode-toggle" role="group" aria-label="Screen mode">
+    <div className="mode-toggle" role="group" aria-label="Screen mode" data-tour="gm-mode">
       <button type="button" aria-pressed={mode === "game"} className={mode === "game" ? "on" : ""} onClick={() => onMode("game")} title="Run the table">
         <Play aria-hidden="true" /> Game Mode
       </button>
