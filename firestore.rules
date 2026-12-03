@@ -246,9 +246,10 @@ service cloud.firestore {
     // Account settings (shared/account.ts): display name and theme.
     // Motion and feedback preferences (shared/prefs.ts): only known switches, each on or off.
     function validPrefs(p) {
-      return p is map && p.keys().hasOnly(["reduceMotion", "roundCard", "ambient", "vibrate"])
+      return p is map && p.keys().hasOnly(["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels"])
         && p.get("reduceMotion", false) is bool && p.get("roundCard", true) is bool
-        && p.get("ambient", true) is bool && p.get("vibrate", false) is bool;
+        && p.get("ambient", true) is bool && p.get("vibrate", false) is bool
+        && p.get("railLabels", false) is bool;
     }
 
     match /users/{uid} {

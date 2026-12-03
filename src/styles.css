@@ -1502,15 +1502,9 @@ select.piece.add { color: #6fb4ff; }
 .maps-panel > button { margin-top: 8px; }
 
 /* GM screen tabs */
-.gm-tabs { display: flex; gap: 4px; }
-.gm-tabs button { padding: 0.35rem 0.9rem; border-radius: var(--r-pill); }
-.gm-tabs button.on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
 
 /* Map editor */
-.gm.gm-maps { grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: 100vh; box-sizing: border-box; gap: 12px; padding: 12px 16px; }
-.gm-maps-list { display: flex; flex-direction: column; gap: 8px; overflow: auto; min-height: 0; }
 .gm-maps-list h3 { margin: 0; }
-.gm-maps-editor { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
 .me-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 12px; border-radius: var(--r-panel); border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .me-banner.live { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, transparent); }
 .me-banner .big-button { padding: 0.45rem 0.9rem; font-size: var(--fs-base); }
@@ -1601,9 +1595,6 @@ select.piece.add { color: #6fb4ff; }
   .me-library-rail { flex-direction: row; min-height: 0; justify-content: center; }
   .me-library-rail-label { writing-mode: horizontal-tb; }
   .me-canvas-wrap { max-height: 70vh; }
-}
-@media (max-width: 800px) {
-  .gm.gm-maps { grid-template-columns: 1fr; height: auto; }
 }
 .grid .cell { position: relative; }
 
@@ -2743,7 +2734,7 @@ svg.tool-icon { grid-row: 1 / span 2; width: 1.35rem; height: 1.35rem; margin-to
 /* GM table tools (answer 5B): an icon rail down the left of the map, grouped by thin rules.
    Each tool's name shows beside it on hover or keyboard focus; menus open to the rail's right. */
 .gm-main:has(> .gm-toolbar) { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; column-gap: 12px; row-gap: 8px; }
-.gm-main > .gm-toolbar { grid-row: 1 / -1; grid-column: 1; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 6px; padding: 6px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--panel); align-self: start; max-height: 100%; overflow: visible; }
+:is(.gm-main, .map-editor-screen) > .gm-toolbar { grid-row: 1 / -1; grid-column: 1; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 6px; padding: 6px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--panel); align-self: start; max-height: 100%; overflow: visible; }
 .gm-main:has(> .gm-toolbar) > :not(.gm-toolbar) { grid-column: 2; }
 .gm-main > .gm-hint { margin: 0; justify-self: end; }
 .rail-sep { display: block; height: 1px; margin: 2px 4px; background: var(--line); }
@@ -2766,7 +2757,7 @@ svg.tool-icon { grid-row: 1 / span 2; width: 1.35rem; height: 1.35rem; margin-to
 .gm-toolbar .fog-tools .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 @media (max-width: 800px) {
   .gm-main:has(> .gm-toolbar) { display: flex; flex-direction: column; }
-  .gm-main > .gm-toolbar { flex-direction: row; flex-wrap: wrap; }
+  :is(.gm-main, .map-editor-screen) > .gm-toolbar { flex-direction: row; flex-wrap: wrap; }
   .rail-sep { width: 1px; height: auto; margin: 4px 2px; }
   .gm-toolbar .toolbar-dropdown { top: calc(100% + 4px); left: 0; }
   .rail-tip { display: none; }
@@ -2935,4 +2926,88 @@ svg.tool-icon { grid-row: 1 / span 2; width: 1.35rem; height: 1.35rem; margin-to
   .help-nav.open .help-nav-groups { display: block; }
   .help-step { max-width: none; flex: 1; }
   .help-prevnext { flex-direction: column; }
+}
+
+/* GM screen: Game Mode and Edit Mode, switched from the header. */
+.mode-toggle { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--panel); }
+.mode-toggle button { display: inline-flex; align-items: center; gap: 6px; padding: 0.3rem 0.85rem; border: 1px solid transparent; border-radius: var(--r-pill); background: transparent; color: var(--muted); }
+.mode-toggle button svg { width: 15px; height: 15px; }
+.mode-toggle button.on { border-color: var(--accent); color: var(--accent-hi, var(--accent)); background: var(--active-bg, var(--accent-soft)); }
+
+/* The GM's map: zoom, Pan and Reset view are small icons over its bottom-left corner, beside the layer switch. */
+.map-view.overlaid { position: relative; }
+.gm.gm-table { --map-bar: 0px; }
+.map-overlay-tools { position: absolute; left: 8px; bottom: 8px; z-index: var(--z-popup); display: flex; align-items: flex-end; gap: 6px; pointer-events: none; }
+.map-overlay-tools > * { pointer-events: auto; }
+.map-overlay-tools > .layer-switch { position: static; }
+.map-overlay-tools .layer-button { height: 34px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; }
+.map-zoom-icons { display: flex; align-items: center; gap: 1px; padding: 2px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--panel); box-shadow: 0 2px 8px #0008; }
+.map-zoom-icons button.icon { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border: 1px solid transparent; border-radius: var(--r-pill); background: transparent; }
+.map-zoom-icons button.icon svg { width: 16px; height: 16px; }
+.map-zoom-icons button.icon:not(:disabled):hover { border-color: var(--line); }
+.map-zoom-icons button.on { border-color: var(--accent); color: var(--accent-hi, var(--accent)); background: var(--active-bg, var(--accent-soft)); }
+.map-zoom-icons .map-zoom-level { min-width: 2.9em; font-size: var(--fs-xs); }
+
+/* Edit Mode, and the Map editor page: tools on a rail at the left, the map, then what's selected. */
+.gm.gm-edit { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: 100vh; height: 100dvh; box-sizing: border-box; gap: 12px; padding: 12px 16px; }
+.map-editor-screen { display: grid; grid-template-columns: auto minmax(0, 1fr) 300px; column-gap: 12px; min-height: 0; }
+.me-center { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.me-title-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.me-title-row .me-hint { margin-left: auto; }
+.me-canvas-box { position: relative; flex: 1; min-height: 0; display: flex; }
+.me-canvas-box > .me-canvas-wrap { flex: 1; min-width: 0; min-height: 0; }
+.me-canvas-box > .map-overlay-tools { left: 10px; bottom: 10px; }
+.me-empty p { margin: 0; }
+.toolbar-dropdown .me-section { border: 0; padding: 0; background: none; box-shadow: none; }
+.toolbar-dropdown .me-section > h4:first-child { display: none; }
+.me-library.embedded { width: auto; padding: 0; border: 0; background: none; overflow: visible; }
+.gm-maps-list { display: flex; flex-direction: column; gap: 8px; }
+.gm-toolbar label.rail-btn { display: grid; place-items: center; padding: 0; cursor: pointer; }
+.gm-toolbar.labelled label.rail-btn { align-content: center; }
+.gm-toolbar label.rail-btn.disabled { opacity: 0.6; cursor: progress; }
+.maps-page { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+.maps-page > .gm.gm-edit { flex: 1; height: auto; min-height: 0; }
+.maps-page-title { margin: 0; font-size: var(--fs-lg); }
+@media (max-width: 1100px) {
+  .map-editor-screen { grid-template-columns: auto minmax(0, 1fr); row-gap: 12px; }
+  .map-editor-screen > .me-side { grid-column: 2; }
+  .gm.gm-edit { height: auto; }
+  .maps-page { height: auto; }
+  .me-canvas-box { min-height: 60vh; }
+}
+@media (max-width: 800px) {
+  .map-editor-screen { display: flex; flex-direction: column; gap: 12px; }
+}
+
+/* "Labels under the GM tools" (account settings): each rail tool's name under its icon, as on touchscreens. */
+.gm-toolbar.labelled { gap: 4px; }
+.gm-toolbar.labelled .rail-btn { width: 60px; height: 44px; gap: 1px; align-content: center; }
+.gm-toolbar.labelled .rail-btn > svg.lucide { width: 18px; height: 18px; }
+.gm-toolbar.labelled .rail-btn > .rail-tip {
+  position: static; translate: none; opacity: 1; padding: 0; border: 0; background: none; box-shadow: none;
+  max-width: 56px; overflow: hidden; text-overflow: ellipsis; font-size: 10px; line-height: 1.1; color: inherit;
+}
+.gm-toolbar.labelled .rail-btn.on > .rail-tip { opacity: 1; }
+.gm-toolbar.labelled .rail-tip .toolbar-map-name { display: none; }
+.gm-toolbar.labelled .toolbar-dropdown { left: calc(100% + 8px); }
+@media (max-width: 800px) { .gm-toolbar.labelled .rail-tip { display: block; } }
+/* The rail fits the window's height, so the GM screen never scrolls: shorter buttons on shorter screens. */
+@media (min-width: 801px) {
+  .gm.gm-table, .gm.gm-edit { overflow: clip; }
+}
+@media (min-width: 801px) and (max-height: 860px) {
+  :is(.gm-main, .map-editor-screen) > .gm-toolbar { gap: 4px; }
+  .gm-toolbar .rail-btn { height: 36px; }
+  .gm-toolbar.labelled .rail-btn { height: 40px; }
+  .gm-toolbar.labelled .rail-btn > svg.lucide { width: 16px; height: 16px; }
+  .rail-sep { margin: 1px 4px; }
+}
+@media (min-width: 801px) and (max-height: 720px) {
+  :is(.gm-main, .map-editor-screen) > .gm-toolbar { gap: 3px; padding: 4px; }
+  .gm-toolbar .rail-btn { height: 31px; }
+  .gm-toolbar .rail-btn > svg.lucide { width: 18px; height: 18px; }
+  .gm-toolbar.labelled .rail-btn { height: 35px; }
+  .gm-toolbar.labelled .rail-btn > svg.lucide { width: 14px; height: 14px; }
+  .gm-toolbar.labelled .rail-btn > .rail-tip { font-size: 9px; }
+  .rail-sep { margin: 0 4px; }
 }

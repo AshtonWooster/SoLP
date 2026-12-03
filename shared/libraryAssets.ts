@@ -52,7 +52,7 @@ export function assetHref(gameId: string, type: AssetType, id: string, effectKin
   const g = `/games/${enc(gameId)}`;
   switch (type) {
     case "map":
-      return `${g}/gm?tab=maps&map=${enc(id)}`;
+      return `${g}/maps?map=${enc(id)}`;
     case "character":
       return `${g}/npcs?open=${enc(id)}`;
     case "item":

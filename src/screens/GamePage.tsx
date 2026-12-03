@@ -79,7 +79,7 @@ export function GamePage() {
                 inviteUrl={meta.data?.inviteCode ? inviteLink(location.origin, meta.data.inviteCode) : ""}
               />
               <div className="screen-links tools">
-                <Link className="big-button secondary" to={`/games/${id}/gm?tab=maps`} onClick={() => markSetupVisited(id, "map")}>
+                <Link className="big-button secondary" to={`/games/${id}/maps`} onClick={() => markSetupVisited(id, "map")}>
                   <MapIcon className="tool-icon" aria-hidden="true" />
                   Map editor
                   <small>Build maps in layers: background, images, tokens, pins and notes. Hide anything from players.</small>

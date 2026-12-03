@@ -156,6 +156,8 @@ test("account settings: you set your own display name and theme, within limits",
   // Motion and feedback switches: only the known ones, each on or off.
   await assertSucceeds(updateDoc(me, { prefs: { reduceMotion: true, roundCard: false, ambient: false, vibrate: true } }));
   await assertSucceeds(updateDoc(me, { prefs: { vibrate: true } }));
+  await assertSucceeds(updateDoc(me, { prefs: { railLabels: true } }));
+  await assertFails(updateDoc(me, { prefs: { railLabels: "on" } }));
   await assertFails(updateDoc(me, { prefs: { vibrate: "yes" } }));
   await assertFails(updateDoc(me, { prefs: { confetti: true } }));
   await assertFails(updateDoc(me, { prefs: "all" }));
