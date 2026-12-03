@@ -23,7 +23,7 @@ import type { LibraryEntry } from "./library.ts";
 import { cleanGmDoc, type LibraryGmDoc } from "./people.ts";
 import { cleanTemplate, normalizeNpc } from "./ruleset.ts";
 import { cleanScene, type Scene } from "./scenes.ts";
-import { cleanPlaylist, type Playlist } from "./sound.ts";
+import { audioLink, cleanPlaylist, type Playlist } from "./sound.ts";
 import type { SavedMap } from "./types.ts";
 import { cleanVfx, type VfxDef } from "./vfx.ts";
 import { cleanImportedMap } from "./maps.ts";
@@ -321,6 +321,10 @@ export function planImport(pkg: SolpPackage, game: GameAssets, choices: Record<s
   }
   for (const [, id, d] of pairs("vfx")) writes.push({ kind: "vfx", id, doc: { ...cleanVfx(d), updatedAt: opts.now } as unknown as Record<string, unknown> });
   for (const [old, id, d] of pairs("library")) {
+    // A picture, PDF or track whose file didn't come along has nothing to show.
+    const file = (d as LibraryEntry).kind;
+    if ((file === "image" || file === "pdf" || file === "audio") && !(d as LibraryEntry).url) continue;
+    if (file === "audio" && !audioLink((d as LibraryEntry).url ?? "")) continue;
     const e = stripOwner(d as LibraryEntry, ["createdBy", "editedBy"]);
     // Shared by name with players of another game: nobody here, so it's the GM's alone again.
     const sharing = e.visibility === "some" ? { visibility: "gm" as const, sharedWith: [] } : { sharedWith: [] };
@@ -343,12 +347,16 @@ export function planImport(pkg: SolpPackage, game: GameAssets, choices: Record<s
 
 // ---- Files (images and audio) ----
 
-/** Storage download URLs a package uses, which go in the zip so it works on its own. */
+/**
+ * Storage download URLs a package uses, which go in the zip so it works on its own. Audio stays a
+ * link: games add audio by link only (no uploads), so an older game's uploaded track keeps playing
+ * from where it is instead of being packed.
+ */
 export function packageFiles(pkg: SolpPackage): string[] {
   const out = new Set<string>();
   const walk = (v: unknown) => {
     if (typeof v === "string") {
-      if (/^https?:\/\/\S+\/v0\/b\/[^/]+\/o\//.test(v)) out.add(v);
+      if (/^https?:\/\/\S+\/v0\/b\/[^/]+\/o\//.test(v) && !isAudioFileUrl(v)) out.add(v);
     } else if (Array.isArray(v)) v.forEach(walk);
     else if (v && typeof v === "object") Object.values(v).forEach(walk);
   };
@@ -386,10 +394,27 @@ export function typeOfFile(name: string): string | undefined {
   return TYPE[name.split(".").pop()?.toLowerCase() ?? ""];
 }
 
-/** Where an imported file goes in the new game's Storage (storage.rules): images with the GM's assets, the rest with the library's files. */
+/** Whether a Storage download URL is an audio file, by the file's name in it. */
+export function isAudioFileUrl(url: string): boolean {
+  const m = url.match(/\/o\/([^?#]+)/);
+  if (!m) return false;
+  let name: string;
+  try {
+    name = decodeURIComponent(m[1]);
+  } catch {
+    return false;
+  }
+  return !!typeOfFile(name)?.startsWith("audio/");
+}
+
+/**
+ * Where an imported file goes in the new game's Storage (storage.rules): images with the GM's
+ * assets, PDFs with the library's files. Audio isn't uploaded (games add audio by link only), so an
+ * older package's audio files are left out and what used them is dropped.
+ */
 export function importPath(gameId: string, name: string, id: string): string | undefined {
   const type = typeOfFile(name);
-  if (!type) return undefined;
+  if (!type || type.startsWith("audio/")) return undefined;
   const ext = EXT[type];
   return type.startsWith("image/") ? `games/${gameId}/assets/imports/${id}.${ext}` : `games/${gameId}/library/imports/${id}.${ext}`;
 }

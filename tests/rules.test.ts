@@ -769,18 +769,34 @@ test("Players can read shared library entries is a Game setting only the GM chan
   await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { "settings.playersReadLibrary": true }));
 });
 
-test("storage: the GM uploads library PDFs and audio within their limits; members can view", async () => {
+test("storage: the GM uploads library PDFs within their limits; audio can't be uploaded; members can view", async () => {
   const bytes = new Uint8Array([37, 80, 68, 70]);
   const gmStorage = () => env.authenticatedContext("gm").storage();
   const path = `games/${GAME}/library/rules.pdf`;
   await assertSucceeds(uploadBytes(ref(gmStorage(), path), bytes, { contentType: "application/pdf" }));
-  await assertSucceeds(uploadBytes(ref(gmStorage(), `games/${GAME}/library/theme.mp3`), bytes, { contentType: "audio/mpeg" }));
+  await assertFails(uploadBytes(ref(gmStorage(), `games/${GAME}/library/theme.mp3`), bytes, { contentType: "audio/mpeg" }), "audio is added by link");
+  await assertFails(uploadBytes(ref(gmStorage(), `games/${GAME}/library/theme.ogg`), bytes, { contentType: "audio/ogg" }));
   await assertFails(uploadBytes(ref(env.authenticatedContext("p1").storage(), `games/${GAME}/library/mine.pdf`), bytes, { contentType: "application/pdf" }));
   await assertFails(uploadBytes(ref(gmStorage(), `games/${GAME}/library/page.html`), bytes, { contentType: "text/html" }));
   await assertFails(uploadBytes(ref(gmStorage(), `games/${GAME}/library/x.svg`), bytes, { contentType: "image/svg+xml" }));
   await assertFails(uploadBytes(ref(gmStorage(), `games/${GAME}/library/big.pdf`), new Uint8Array(20 * 1024 * 1024 + 1), { contentType: "application/pdf" }));
   await assertSucceeds(getBytes(ref(env.authenticatedContext("p1").storage(), path)));
   await assertFails(getBytes(ref(env.authenticatedContext("stranger").storage(), path)));
+});
+
+test("library: audio is a secure link only the GM saves or changes; players can't add, edit or repoint one", async () => {
+  await partyOn();
+  const audio = (over: Record<string, unknown> = {}) => libEntry({ kind: "audio", name: "Rain", body: undefined, url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", ...over });
+  const strip = (d: Record<string, unknown>) => Object.fromEntries(Object.entries(d).filter(([, v]) => v !== undefined));
+  await assertSucceeds(setDoc(libDoc("gm", "a1"), strip(audio({ visibility: "all" }))));
+  await assertFails(setDoc(libDoc("gm", "a2"), strip(audio({ url: "http://example.com/a.mp3" }))), "plain http");
+  await assertFails(setDoc(libDoc("gm", "a2"), strip(audio({ url: undefined }))), "an audio entry needs its link");
+  await assertSucceeds(updateDoc(libDoc("gm", "a1"), { url: "https://soundcloud.com/a/b", updatedAt: 2 }));
+  // Players, even with shared notes on.
+  await assertFails(setDoc(libDoc("p1", "a3"), strip(audio({ visibility: "all", createdBy: "p1", editedBy: "p1" }))));
+  await assertFails(updateDoc(libDoc("p1", "a1"), { url: "https://evil.example/x.mp3", editedBy: "p1", updatedAt: 3 }), "a player can't repoint the GM's link");
+  await assertFails(updateDoc(libDoc("p1", "a1"), { name: "Mine", editedBy: "p1", updatedAt: 3 }), "nor rename it");
+  await assertFails(deleteDoc(libDoc("p1", "a1")));
 });
 
 // ---- People and factions (shared/people.ts) ----
@@ -1211,11 +1227,12 @@ test("package imports: only the GM leaves maps, scenes and playlists in the inbo
   await assertSucceeds(deleteDoc(inbox("gm")));
 });
 
-test("storage: imported images and audio land in the GM's folders only", async () => {
+test("storage: imported images and PDFs land in the GM's folders only; audio isn't uploaded", async () => {
   const st = (uid: string) => env.authenticatedContext(uid).storage();
   const png = new Uint8Array([137, 80, 78, 71]);
   await assertSucceeds(uploadBytes(ref(st("gm"), `games/${GAME}/assets/imports/a.png`), png, { contentType: "image/png" }));
-  await assertSucceeds(uploadBytes(ref(st("gm"), `games/${GAME}/library/imports/a.mp3`), png, { contentType: "audio/mpeg" }));
+  await assertSucceeds(uploadBytes(ref(st("gm"), `games/${GAME}/library/imports/a.pdf`), png, { contentType: "application/pdf" }));
+  await assertFails(uploadBytes(ref(st("gm"), `games/${GAME}/library/imports/a.mp3`), png, { contentType: "audio/mpeg" }));
   await assertFails(uploadBytes(ref(st("p1"), `games/${GAME}/assets/imports/b.png`), png, { contentType: "image/png" }));
 });
 

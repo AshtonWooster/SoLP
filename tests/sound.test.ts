@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { applyAction, type Actor, type EngineContext } from "../shared/engine.ts";
 import { tableForPlayers } from "../shared/secrets.ts";
-import { cleanTrack, embedUrl, FADE_MS, layerGain, layerPosition, linkKind, shuffled, type Track } from "../shared/sound.ts";
+import { audioLink, cleanTrack, embedUrl, FADE_MS, layerGain, layerPosition, linkKind, linkSite, screenLoadsSound, shuffled, type Track } from "../shared/sound.ts";
 import { type GameDoc, playersCanHearMusic, type TableAction, type TableState } from "../shared/types.ts";
 
 const gm: Actor = { uid: "gm", role: "gm", displayName: "GM" };
@@ -127,4 +127,34 @@ test("shuffle plays each track once, in a new order", () => {
   s.act({ type: "playSound", layer: "music", tracks: [file("a"), file("b"), file("c")], shuffle: true, start: 2 });
   assert.equal(s.table.sound!.music!.order[0], 2);
   assert.deepEqual([...s.table.sound!.music!.order].sort(), [0, 1, 2]);
+});
+
+test("audio is saved as a secure link SoLP can play, never an upload", () => {
+  assert.equal(audioLink("  https://www.youtube.com/watch?v=dQw4w9WgXcQ "), "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  assert.equal(audioLink("https://soundcloud.com/artist/track"), "https://soundcloud.com/artist/track");
+  assert.equal(audioLink("https://example.com/rain.ogg"), "https://example.com/rain.ogg");
+  assert.equal(audioLink("http://example.com/rain.ogg"), undefined, "plain http isn't secure");
+  assert.equal(audioLink("javascript:alert(1)"), undefined);
+  assert.equal(audioLink("data:audio/mpeg;base64,AAAA"), undefined);
+  assert.equal(audioLink("https://www.youtube.com/watch?v=<script>"), undefined, "a YouTube link must name a video");
+  assert.equal(audioLink("https://example.com/" + "a".repeat(2100)), undefined, "too long");
+  assert.equal(linkSite("https://www.youtube.com/watch?v=x"), "youtube.com");
+  assert.equal(linkSite("not a link"), "");
+});
+
+test("a muted or silent screen doesn't load the music at all", () => {
+  assert.equal(screenLoadsSound(false, 1), true);
+  assert.equal(screenLoadsSound(true, 1), false);
+  assert.equal(screenLoadsSound(false, 0), false);
+});
+
+test("players can't change what plays: every sound action is the GM's alone", () => {
+  const { table, act } = setup();
+  const tracks = [file("a", 60)];
+  assert.throws(() => act({ type: "playSound", layer: "music", tracks } as TableAction, ann));
+  assert.throws(() => act({ type: "soundEffect", track: file("b") } as TableAction, ann));
+  assert.throws(() => act({ type: "saveSoundboard", pads: [{ id: "p", name: "Evil", url: "https://evil.example/x.mp3" }] } as TableAction, ann));
+  assert.throws(() => act({ type: "soundControl", layer: "music", op: "stop" } as TableAction, ann));
+  assert.throws(() => act({ type: "soundVolume", layer: "music", volume: 1 } as TableAction, ann));
+  assert.equal(table.sound, undefined);
 });

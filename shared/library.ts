@@ -1,4 +1,4 @@
-// The Campaign library: the GM's folders of documents, images, PDFs and audio for the campaign
+// The Campaign library: the GM's folders of documents, images, PDFs and audio links for the campaign
 // (lore, locations, handouts, session notes). Each entry is its own document in
 // games/{gameId}/library/{entryId}, so lists load one small document per entry and an edit
 // rewrites only that entry.
@@ -48,7 +48,7 @@ export interface LibraryEntry {
    */
   recap?: boolean;
   sessionId?: string;
-  /** An uploaded file's download URL (images, PDFs, audio). */
+  /** An uploaded file's download URL (images, PDFs), or an audio entry's link (shared/sound.ts audioLink). */
   url?: string;
   /** The uploaded file's type, e.g. "application/pdf". */
   contentType?: string;
@@ -90,14 +90,16 @@ export const MAX_SHARED_WITH = 50;
 export const MAX_FOLDER_DEPTH = 8;
 
 /** The upload limits, matched by storage.rules. Images go through the image resizer first. */
-export const LIBRARY_FILE_LIMITS: Record<"pdf" | "audio", { types: string[]; maxBytes: number; label: string }> = {
+export const LIBRARY_FILE_LIMITS: Record<"pdf", { types: string[]; maxBytes: number; label: string }> = {
   pdf: { types: ["application/pdf"], maxBytes: 20 * 1024 * 1024, label: "PDFs must be under 20 MB." },
-  audio: {
-    types: ["audio/mpeg", "audio/ogg", "audio/wav", "audio/x-wav", "audio/webm", "audio/mp4", "audio/aac", "audio/flac", "audio/x-m4a"],
-    maxBytes: 25 * 1024 * 1024,
-    label: "Audio files must be under 25 MB.",
-  },
 };
+
+/**
+ * Audio goes in the library as a link (YouTube, SoundCloud or an audio file hosted elsewhere), never
+ * as an upload: every screen that plays a track downloads it, and Storage downloads are the game's
+ * main hosting cost. Audio files are recognized only to say so.
+ */
+export const AUDIO_BY_LINK = "Audio goes in the library as a link (YouTube, SoundCloud, or an audio file's own link), not as an upload. Use + Audio link.";
 
 /** Folders a new library starts with, so the GM has somewhere to put things. */
 export const STARTER_FOLDERS = ["Lore", "Locations", "Handouts", "Session notes"];
@@ -106,15 +108,16 @@ export const STARTER_FOLDERS = ["Lore", "Locations", "Handouts", "Session notes"
 export function fileKind(contentType: string): "image" | "pdf" | "audio" | undefined {
   if (/^image\/(png|jpeg|gif|webp|avif|bmp)$/.test(contentType)) return "image";
   if (LIBRARY_FILE_LIMITS.pdf.types.includes(contentType)) return "pdf";
-  if (LIBRARY_FILE_LIMITS.audio.types.includes(contentType)) return "audio";
+  if (contentType.startsWith("audio/")) return "audio";
   return undefined;
 }
 
-/** Why a PDF or audio file can't be uploaded, or "" if it can. */
+/** Why a file can't be uploaded, or "" if it can (audio never can: it's added by link). */
 export function fileProblem(contentType: string, size: number): string {
   const kind = fileKind(contentType);
-  if (!kind) return "The library holds documents, images (PNG, JPEG, GIF, WebP), PDFs and audio (MP3, OGG, WAV, M4A, FLAC).";
+  if (!kind) return "The library holds documents, images (PNG, JPEG, GIF, WebP) and PDFs. Audio goes in as a link.";
   if (kind === "image") return "";
+  if (kind === "audio") return AUDIO_BY_LINK;
   return size > LIBRARY_FILE_LIMITS[kind].maxBytes ? LIBRARY_FILE_LIMITS[kind].label : "";
 }
 

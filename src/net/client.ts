@@ -5,6 +5,7 @@ import { collection, deleteDoc, doc, onSnapshot, setDoc, type DocumentReference 
 import type { HostMessage, PeerMessage, PlayerPopup, SessionDoc, SignalDoc, TableAction, TableState, View } from "../../shared/types.ts";
 import { db } from "../firebase.ts";
 import { gathered, newPeerConnection, SIGNAL_TTL_MS } from "./rtc.ts";
+import { retryDelayMs, retryMessage } from "../../shared/reconnect.ts";
 
 export interface ClientSnapshot {
   /**
@@ -23,7 +24,6 @@ export interface ClientSnapshot {
 }
 
 const CONNECT_TIMEOUT_MS = 15_000;
-const RETRY_DELAY_MS = 3000;
 
 interface Attempt {
   sessionId: string;
@@ -43,6 +43,16 @@ export class Client {
   private snapshot: ClientSnapshot = { status: "connecting", online: [] };
   private listeners = new Set<(s: ClientSnapshot) => void>();
   private unsubSession?: () => void;
+  /** Failed tries in a row: each waits longer before the next (shared/reconnect.ts). */
+  private failures = 0;
+  /** A retry is due but the page is hidden: it runs when the page is shown again. */
+  private retryWhenShown = false;
+  private onShown = () => {
+    if (document.visibilityState === "visible" && this.retryWhenShown) this.retryNow();
+  };
+  private onOnline = () => {
+    if (this.snapshot.status === "unreachable") this.retryNow();
+  };
 
   constructor(
     private gameId: string,
@@ -57,6 +67,8 @@ export class Client {
   }
 
   start() {
+    document.addEventListener("visibilitychange", this.onShown);
+    window.addEventListener("online", this.onOnline);
     // Reconnect whenever the GM opens (or reopens) their screen.
     this.unsubSession = onSnapshot(
       doc(db, "games", this.gameId, "session", "host"),
@@ -67,6 +79,8 @@ export class Client {
           this.closeAttempt();
           if (this.snapshot.status !== "closed") this.update({ status: "waiting", message: undefined });
         } else if (session.sessionId !== this.attempt?.sessionId && this.snapshot.status !== "closed") {
+          // A new GM screen: start over quickly.
+          this.failures = 0;
           this.connect();
         }
       },
@@ -77,8 +91,18 @@ export class Client {
   stop() {
     this.stopped = true;
     clearTimeout(this.retryTimer);
+    document.removeEventListener("visibilitychange", this.onShown);
+    window.removeEventListener("online", this.onOnline);
     this.unsubSession?.();
     this.closeAttempt();
+  }
+
+  /** Tries the GM's screen again now (the Try now button, the page shown again, the network back). */
+  retryNow() {
+    if (this.stopped || !this.session || this.snapshot.status === "closed" || this.snapshot.status === "connected") return;
+    this.failures = 0;
+    this.retryWhenShown = false;
+    this.connect();
   }
 
   /** Sends an action to the host. Resolves when applied; rejects with the host's reason if refused. */
@@ -103,6 +127,7 @@ export class Client {
     const session = this.session;
     if (!session || this.stopped) return;
     clearTimeout(this.retryTimer);
+    this.retryWhenShown = false;
     this.closeAttempt();
     this.update({ status: "connecting", message: undefined });
 
@@ -114,8 +139,13 @@ export class Client {
     const fail = () => {
       if (!current()) return;
       this.closeAttempt();
-      this.update({ status: "unreachable", message: "Can't reach the GM's screen. Retrying…" });
-      this.retryTimer = setTimeout(() => this.connect(), RETRY_DELAY_MS);
+      // Wait longer after each failure, and not at all while nobody can see the page.
+      const delay = retryDelayMs(++this.failures);
+      this.update({ status: "unreachable", message: retryMessage(delay) });
+      this.retryTimer = setTimeout(() => {
+        if (document.visibilityState === "hidden") this.retryWhenShown = true;
+        else this.connect();
+      }, delay);
     };
 
     const timeout = setTimeout(fail, CONNECT_TIMEOUT_MS);
@@ -162,6 +192,7 @@ export class Client {
 
   private onMessage(msg: HostMessage) {
     if (msg.t === "state") {
+      this.failures = 0;
       this.update({
         status: "connected",
         message: undefined,

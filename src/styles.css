@@ -2014,6 +2014,9 @@ button.lib-entry-link { color: var(--accent); }
 .lib-pdf { display: flex; flex-direction: column; gap: 6px; }
 .lib-pdf iframe { width: 100%; height: 75vh; border: 1px solid var(--line); border-radius: var(--r-ctl); background: #fff; }
 .lib-audio { width: 100%; }
+.lib-audio-link { display: grid; gap: 0.4rem; }
+.lib-audio-form { display: grid; gap: 0.4rem; margin: 0.25rem 0 0.5rem; }
+.lib-audio-form input { width: 100%; min-width: 0; }
 .lib-backlinks { border-top: 1px solid var(--line); padding-top: 8px; }
 .lib-backlinks h3 { margin: 0 0 4px; color: var(--muted); }
 .lib-welcome { padding: 24px 8px; }

@@ -24,16 +24,16 @@ service firebase.storage {
                 && isImage()));
     }
 
-    // Campaign library files (shared/library.ts): PDFs and audio. Members can view; only the GM
-    // uploads. Library images go through the image resizer into assets/ like other game images.
+    // Campaign library files (shared/library.ts): PDFs. Members can view; only the GM uploads.
+    // Library images go through the image resizer into assets/ like other game images. Audio is
+    // added by link, never uploaded (every screen that plays a track would download it); audio
+    // files uploaded before that still play, and the GM can still delete them.
     match /games/{gameId}/library/{path=**} {
       allow get: if request.auth != null && request.auth.uid in game(gameId).memberIds;
       allow list: if request.auth != null && game(gameId).gmId == request.auth.uid;
       allow write: if request.auth != null && game(gameId).gmId == request.auth.uid
         && (request.resource == null
-            || (request.resource.contentType == "application/pdf" && request.resource.size < 20 * 1024 * 1024)
-            || (request.resource.contentType.matches("audio/(mpeg|ogg|wav|x-wav|webm|mp4|aac|flac|x-m4a)")
-                && request.resource.size < 25 * 1024 * 1024));
+            || (request.resource.contentType == "application/pdf" && request.resource.size < 20 * 1024 * 1024));
     }
 
     // Pictures players add to shared party notes (shared/library.ts), each in their own folder, while

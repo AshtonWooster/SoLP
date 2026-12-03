@@ -164,6 +164,9 @@ service cloud.firestore {
         && ((d.kind != "folder" && d.kind != "encounter") || d.visibility == "gm")
         && d.get("body", "") is string && d.get("body", "").size() <= 100000
         && (d.get("url", null) == null || (d.url is string && d.url.size() <= 2048 && d.url.matches("https?://.+")))
+        // Audio is a secure link (shared/sound.ts audioLink): to YouTube, SoundCloud, an audio file
+        // elsewhere, or a file uploaded before audio uploads were turned off.
+        && (d.kind != "audio" || (d.get("url", "") is string && d.get("url", "").matches("https://.+")))
         && d.get("contentType", "") is string && d.get("contentType", "").size() <= 100
         && d.get("size", 0) is number
         && d.get("credit", "") is string && d.get("credit", "").size() <= 160

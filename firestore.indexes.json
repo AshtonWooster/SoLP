@@ -477,6 +477,116 @@
       "collectionGroup": "workshop",
       "fieldPath": "thumb",
       "indexes": []
+    },
+    {
+      "collectionGroup": "library",
+      "fieldPath": "body",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "library",
+      "fieldPath": "card",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "library",
+      "fieldPath": "rolls",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "library",
+      "fieldPath": "encounter",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "libraryGm",
+      "fieldPath": "profile",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "libraryGm",
+      "fieldPath": "reveal",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "libraryGm",
+      "fieldPath": "notes",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "quests",
+      "fieldPath": "body",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "quests",
+      "fieldPath": "objectives",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "quests",
+      "fieldPath": "clues",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "quests",
+      "fieldPath": "reward",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "quests",
+      "fieldPath": "log",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "quests",
+      "fieldPath": "notes",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "questsGm",
+      "fieldPath": "body",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "questsGm",
+      "fieldPath": "objectives",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "questsGm",
+      "fieldPath": "clues",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "questsGm",
+      "fieldPath": "reward",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "questsGm",
+      "fieldPath": "log",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "questsGm",
+      "fieldPath": "notes",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "inbox",
+      "fieldPath": "parts",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "sessions",
+      "fieldPath": "options",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "sessions",
+      "fieldPath": "rsvps",
+      "indexes": []
     }
   ]
 }

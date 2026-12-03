@@ -6,7 +6,7 @@ import { JoinWithCode } from "./JoinWithCode.tsx";
 import { NOT_MEMBER } from "../../shared/usability.ts";
 
 /** Shown on a board or phone until it has the table from the GM's screen. */
-export function Waiting({ snapshot, gameId }: { snapshot: ClientSnapshot; gameId: string }) {
+export function Waiting({ snapshot, gameId, onRetry }: { snapshot: ClientSnapshot; gameId: string; onRetry?: () => void }) {
   const { status } = snapshot;
   const title = status === "waiting" ? "Waiting for the GM" : status === "closed" ? "Not connected" : status === "connecting" ? "Connecting" : "Reconnecting";
   const text =
@@ -31,6 +31,11 @@ export function Waiting({ snapshot, gameId }: { snapshot: ClientSnapshot; gameId
           </>
         ) : (
         <div className="row waiting-actions">
+          {status === "unreachable" && onRetry && (
+            <button type="button" onClick={onRetry}>
+              <RefreshCw aria-hidden="true" /> Try now
+            </button>
+          )}
           {status === "closed" && (
             <button type="button" onClick={() => location.reload()}>
               <RefreshCw aria-hidden="true" /> Try again

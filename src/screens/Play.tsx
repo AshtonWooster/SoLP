@@ -183,7 +183,7 @@ export function Play() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canAct, selectedCard?.id, source]);
 
-  if (!table || snapshot.status === "closed") return <Waiting snapshot={snapshot} gameId={id} />;
+  if (!table || snapshot.status === "closed") return <Waiting snapshot={snapshot} gameId={id} onRetry={() => client?.retryNow()} />;
   const sheetUrl = `/games/${id}/characters/${user?.id}`;
   const r = mine?.resources;
 

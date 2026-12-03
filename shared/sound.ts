@@ -5,8 +5,9 @@
 // Storage, or the outside service's own player, and works out where it should be from the host's
 // clock. A late joiner lands at the right spot.
 //
-// Tracks are audio files from the Campaign library, or links: a direct audio file, or a YouTube or
-// SoundCloud page, which play through that service's own embedded player (best effort: their
+// Tracks are links, often saved in the Campaign library: a direct audio file, or a YouTube or
+// SoundCloud page (older games may also have audio files uploaded to the library before uploads
+// were turned off), which play through that service's own embedded player (best effort: their
 // position and volume can't always be set, and some need the listener signed in).
 import { ActionError } from "./core.ts";
 import { newId } from "./id.ts";
@@ -97,6 +98,31 @@ export function linkKind(url: string): LinkKind | undefined {
   if (host === "youtube.com" || host === "youtu.be" || host === "music.youtube.com") return youtubeId(url) ? "youtube" : undefined;
   if (host === "soundcloud.com") return "soundcloud";
   return "file";
+}
+
+/**
+ * A link the GM can save as audio in the library, trimmed, or undefined: secure (https) and one SoLP
+ * can play (a YouTube or SoundCloud page, or an audio file's own link). Audio is never uploaded:
+ * outside links cost the game nothing to stream (storage.rules, firestore.rules).
+ */
+export function audioLink(raw: string): string | undefined {
+  const url = String(raw ?? "").trim();
+  if (url.length > 2048 || !url.startsWith("https://") || !linkKind(url)) return undefined;
+  return url;
+}
+
+/** The site a link plays from, shown beside it so the GM knows where players' screens will load it. */
+export function linkSite(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
+/** Whether a screen loads the table's sound at all: a muted (or silent) one doesn't download it. */
+export function screenLoadsSound(muted: boolean, volume: number): boolean {
+  return !muted && volume > 0;
 }
 
 /** A YouTube video's id from its watch, short or embed link. */

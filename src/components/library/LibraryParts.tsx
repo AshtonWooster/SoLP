@@ -31,6 +31,7 @@ import { ConfirmButton } from "../ConfirmButton.tsx";
 import { IMAGE_CACHE_CONTROL, uploadImage } from "../ImageUpload.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { formatDateTime } from "../../../shared/clocks.ts";
+import { audioLink, linkKind, linkSite } from "../../../shared/sound.ts";
 import type { TableState } from "../../../shared/types.ts";
 import { FactionPanel, PartyCardEditor, PeopleCard, PersonPanel } from "./PeopleParts.tsx";
 import { RollTableEditor, RollTableView } from "./RollTableParts.tsx";
@@ -124,7 +125,8 @@ export async function moveEntry(gameId: string, entries: Entries, id: string, fo
 
 /**
  * Uploads a file for a new entry. Images are resized like map images and go with the game's other
- * images; PDFs and audio go up as they are, to the library's own folder (storage.rules).
+ * images; PDFs go up as they are, to the library's own folder (storage.rules). Audio is refused:
+ * it's added by link (createAudioLink).
  */
 export async function uploadLibraryFile(gameId: string, file: File): Promise<Pick<LibraryEntry, "kind" | "url" | "contentType" | "size">> {
   const kind = fileKind(file.type);
@@ -134,7 +136,7 @@ export async function uploadLibraryFile(gameId: string, file: File): Promise<Pic
     const url = await uploadImage(`games/${gameId}/assets/library`, file, "mapImage");
     return { kind, url, contentType: file.type, size: file.size };
   }
-  const ext = (file.name.match(/\.([A-Za-z0-9]{1,5})$/)?.[1] ?? (kind === "pdf" ? "pdf" : "audio")).toLowerCase();
+  const ext = (file.name.match(/\.([A-Za-z0-9]{1,5})$/)?.[1] ?? "pdf").toLowerCase();
   const r = ref(storage, `games/${gameId}/library/${newId()}.${ext}`);
   await uploadBytes(r, file, { contentType: file.type, cacheControl: IMAGE_CACHE_CONTROL });
   return { kind, url: await getDownloadURL(r), contentType: file.type, size: file.size };
@@ -315,7 +317,7 @@ export function EntryView({
         </div>
       ) : null;
     case "audio":
-      return entry.url ? <audio className="lib-audio" controls preload="metadata" src={entry.url} /> : null;
+      return entry.url ? <AudioLinkView url={entry.url} /> : null;
     case "table":
       return <RollTableView entry={entry} entries={entries} onOpen={onOpen} />;
     case "encounter":
@@ -323,6 +325,35 @@ export function EntryView({
     default:
       return null;
   }
+}
+
+/**
+ * An audio entry: a player for an audio file's link (it loads only when someone presses play), or a
+ * link out to YouTube or SoundCloud. The site it plays from is always shown.
+ */
+function AudioLinkView({ url }: { url: string }) {
+  const site = linkSite(url);
+  return (
+    <div className="lib-audio-link">
+      {linkKind(url) === "file" && <audio className="lib-audio" controls preload="none" src={url} />}
+      <p className="muted small">
+        Plays from {site || "an outside site"}.{" "}
+        <a href={url} target="_blank" rel="noreferrer noopener">
+          Open the link
+        </a>
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Saves an audio link as a library entry (GM only, firestore.rules), or says why it can't be: it
+ * must be a secure link SoLP can play. Returns the new entry's id.
+ */
+export async function createAudioLink(gameId: string, raw: string, a: { name?: string; parent?: string }): Promise<string> {
+  const url = audioLink(raw);
+  if (!url) throw new Error("That link can't be played. Use a secure (https) link to an audio file, a YouTube video or a SoundCloud track.");
+  return createEntry(gameId, "audio", { name: a.name?.trim() || linkSite(url) || "Audio", url, parent: a.parent, now: Date.now() });
 }
 
 /** Who can read an entry: only the GM, everyone, or chosen players. */
