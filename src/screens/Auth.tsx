@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile } from "firebase/auth";
+import { createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithEmailAndPassword, updateProfile } from "firebase/auth";
 import { doc, setDoc } from "firebase/firestore";
 import type { UserDoc } from "../../shared/types.ts";
 import { useAuth } from "../api.ts";
@@ -22,6 +22,9 @@ function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // "Forgot password?": the same page asks only for the email and sends Firebase's reset link.
+  const [resetting, setResetting] = useState(false);
+  const [resetSent, setResetSent] = useState("");
 
   // Just deleted: the page shows the notice while the old login signs out.
   const deleted = mode === "login" && params.get("deleted") === "1";
@@ -51,6 +54,56 @@ function AuthForm({ mode }: { mode: "login" | "signup" }) {
       setBusy(false);
     }
   };
+
+  const sendReset = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+      setResetSent(email.trim());
+    } catch (err) {
+      // Firebase doesn't say whether an account exists (email enumeration protection), so neither do we.
+      if ((err as { code?: string })?.code === "auth/user-not-found") setResetSent(email.trim());
+      else setError(friendlyError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (resetting) {
+    return (
+      <>
+        <main className="center">
+          <Link to="/" className="brand">SoLP</Link>
+          <h1>Reset your password</h1>
+          {resetSent ? (
+            <p className="notice" role="status">
+              If an account uses <strong>{resetSent}</strong>, a link to set a new password is on its way. Check your spam folder too.
+            </p>
+          ) : (
+            <form className="stack" onSubmit={sendReset}>
+              <p className="muted small">Enter your account's email and we'll send you a link to set a new password.</p>
+              <label>
+                Email
+                <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
+              </label>
+              {error && <p className="error">{error}</p>}
+              <button className="big-button" disabled={busy}>
+                Send reset link
+              </button>
+            </form>
+          )}
+          <p className="muted">
+            <button type="button" className="link" onClick={() => (setResetting(false), setResetSent(""), setError(""))}>
+              ← Back to log in
+            </button>
+          </p>
+        </main>
+        <Footer />
+      </>
+    );
+  }
 
   const other = mode === "login" ? "signup" : "login";
   const otherHref = `/${other}${next !== "/" ? `?next=${encodeURIComponent(next)}` : ""}`;
@@ -87,6 +140,11 @@ function AuthForm({ mode }: { mode: "login" | "signup" }) {
             required
           />
         </label>
+        {mode === "login" && (
+          <button type="button" className="link small forgot-link" onClick={() => (setResetting(true), setError(""))}>
+            Forgot password?
+          </button>
+        )}
         {error && <p className="error">{error}</p>}
         {mode === "signup" && (
           <p className="muted small">

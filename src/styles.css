@@ -2710,3 +2710,4 @@ svg.tool-icon { grid-row: 1 / span 2; width: 1.35rem; height: 1.35rem; margin-to
 /* The browser's own drag (into folders, onto maps): the picked item dims and the target lights up. */
 [draggable="true"]:active { cursor: grabbing; }
 .drop-here, .drag-over { outline: 2px dashed var(--accent); outline-offset: 2px; background: var(--accent-soft); }
+.forgot-link { align-self: flex-start; padding: 0; }

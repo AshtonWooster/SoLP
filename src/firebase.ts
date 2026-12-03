@@ -1,3 +1,4 @@
+import { cleanErrorMessage } from "../shared/usability.ts";
 import { initializeApp, type FirebaseOptions } from "firebase/app";
 import { connectAuthEmulator, getAuth, signOut } from "firebase/auth";
 import {
@@ -86,6 +87,6 @@ export function friendlyError(err: unknown): string {
   };
   if (messages[code]) return messages[code];
   // Callable function errors carry the message we wrote on the server.
-  if (code.startsWith("functions/")) return (err as Error).message;
-  return (err as Error)?.message ?? "Something went wrong.";
+  if (code.startsWith("functions/")) return cleanErrorMessage((err as Error).message);
+  return cleanErrorMessage((err as Error)?.message ?? "");
 }
