@@ -33,6 +33,9 @@ import { useClient } from "../net/hooks.ts";
 import { TrackerStrip } from "../components/clocks/Clocks.tsx";
 import { PhoneSoundControls, SoundPlayer, useLocalVolume } from "../components/sound/SoundParts.tsx";
 import { PlayerTables } from "../components/library/PlayerTables.tsx";
+import { ResourceTile, type HudResource } from "../components/player/Hud.tsx";
+import { useWakeLock } from "../components/player/wakeLock.ts";
+import { Check, Dices, Flag, RefreshCw, Scroll } from "lucide-react";
 
 type Category = "combat" | "ego" | "aux";
 /** Statuses that just ask for the next pick; the target popup asks for those itself. */
@@ -111,6 +114,8 @@ export function Play() {
   // Your own Story Rolls play here as they do on the board.
   const story = useStoryRollPlayback(snapshot.table);
   const combat = table?.combat;
+  // The screen stays on during a fight, so it doesn't dim between turns.
+  useWakeLock(!!combat);
   const mine = table ? Object.values(table.tokens).find((t) => t.ownerId === user?.id) : undefined;
   const library = useCollection<ItemTemplate>(`games/${id}/items`);
   const effectLibrary = useEffectLibrary(id);
@@ -263,11 +268,11 @@ export function Play() {
     });
   };
 
-  const resources = [
-    { cls: "res-hp", label: "Health", v: r?.hp, max: r?.maxHp },
-    { cls: "res-stagger", label: "Stagger", v: r?.stagger, max: r?.maxStagger },
-    { cls: "res-sanity", label: "Sanity", v: r?.sanity, max: r?.maxSanity },
-    { cls: "res-light", label: "Light", v: r?.light, max: r?.maxLight },
+  const resources: HudResource[] = [
+    { key: "hp", label: "Health", v: r?.hp, max: r?.maxHp },
+    { key: "stagger", label: "Stagger", v: r?.stagger, max: r?.maxStagger },
+    { key: "sanity", label: "Sanity", v: r?.sanity, max: r?.maxSanity },
+    { key: "light", label: "Light", v: r?.light, max: r?.maxLight },
   ];
   const others = Object.values(table.tokens).filter((t) => t.id !== mine?.id && (!t.status?.knockedOut || revivable(table, t)));
   const stats = [
@@ -292,38 +297,39 @@ export function Play() {
         </button>
         <div className="pt-res">
           {resources.map((x) => (
-            <div key={x.label} className={`res-box ${x.cls}`} aria-label={`${x.label} ${x.v ?? "?"} of ${x.max ?? "?"}`}>
-              <span className="res-label">{x.label}</span>
-              <span className="res-val">
-                {x.v ?? "–"}/{x.max ?? "–"}
-              </span>
-            </div>
+            <ResourceTile key={x.key} res={x} />
           ))}
         </div>
         {/* One row under the portrait and resources; Cycle characters takes it all when Story Rolls are off. */}
         <div className="pt-actions">
           {canStoryRoll && (
-            <button type="button" disabled={!mine} onClick={() => setOverlay("story")}>
+            <button type="button" className="act" disabled={!mine} aria-label="Story roll" onClick={() => setOverlay("story")}>
+              <Dices aria-hidden="true" />
               Story roll
             </button>
           )}
-          <button type="button" onClick={() => setOverlay("cycle")}>
-            Cycle characters
+          <button type="button" className="act" aria-label="Cycle characters" onClick={() => setOverlay("cycle")}>
+            <RefreshCw aria-hidden="true" />
+            Cycle
           </button>
           {tablesOn && (
-            <button type="button" onClick={() => setOverlay("tables")}>
+            <button type="button" className="act" aria-label="Tables" onClick={() => setOverlay("tables")}>
+              <Scroll aria-hidden="true" />
               Tables
             </button>
           )}
           {questsOn && (
-            <button type="button" onClick={() => setOverlay("quests")}>
+            <button type="button" className="act" aria-label="Quests" onClick={() => setOverlay("quests")}>
+              <Flag aria-hidden="true" />
               Quests
             </button>
           )}
           {user && gameDoc.data && <PhoneMessages gameId={id} game={gameDoc.data} uid={user.id} />}
-          <RulesButton />
+          <RulesButton className="act" icon />
         </div>
       </section>
+      {/* ---- Middle: everything about this moment. It scrolls on its own, so the hand never leaves the screen. ---- */}
+      <div className="player-mid">
       {/* Effects on you: tap an icon for what it does. Always one row tall, so nothing under it moves. */}
       <EffectsBar className="player-effects" effects={mine?.effects ?? []} library={effectLibrary} size={44} empty="No effects on you." />
 
@@ -378,13 +384,10 @@ export function Play() {
         </section>
       )}
 
-      {/* ---- Bottom: Pages you can use ---- */}
+      </div>
+
+      {/* ---- Bottom: Pages you can use, and End turn under your thumb ---- */}
       <section className="player-bottom">
-        {canAct && (
-          <button type="button" className="big-button end-turn" onClick={endTurn}>
-            End turn
-          </button>
-        )}
         {combat && mine && deck && (
           // Always one row tall, and Clear comes first, so picking a Page never moves End turn or Clear.
           <div className="select-strip">
@@ -448,6 +451,12 @@ export function Play() {
             ))}
           </div>
         </div>
+        {canAct && (
+          <button type="button" className="big-button end-turn" onClick={endTurn}>
+            <Check aria-hidden="true" />
+            End turn
+          </button>
+        )}
       </section>
 
       {/* ---- Popups ---- */}

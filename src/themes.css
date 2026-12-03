@@ -66,7 +66,6 @@
 :where(:root[data-theme]) .tab.active { color: var(--accent-hi); background: var(--t-tab-active, none); }
 :where(:root[data-theme]) :is(.turn-strip.mine, .pb-cats .cat.active, .char-dropdown-list button[aria-selected="true"], .die-pick.active, .target-pick.active) { background: var(--active-bg); }
 /* The phone's small action buttons are narrow, so they drop the extra tracking to keep labels inside. */
-:where(:root[data-theme]) .pt-actions button { letter-spacing: 0; font-size: 0.72rem; }
 /* Buttons that hold running text keep the body face. */
 :where(:root[data-theme]) :is(.theme-option, .target-pick, .die-pick, .info-tile, .story-grid button, .pv-card, .page-card-ui) { font-family: var(--f-body); font-style: normal; letter-spacing: 0; text-transform: none; font-weight: 400; }
 
@@ -114,8 +113,8 @@
   clip-path: var(--t-spine-clip, none);
 }
 :where(:root[data-theme]) .pb-cats .cat.active { background: var(--t-spine-on); color: var(--t-spine-on-ink, #fff); }
-:where(:root[data-theme]) .res-box { border-radius: var(--t-ctl-radius); clip-path: var(--t-btn-clip, none); }
-:where(:root[data-theme]) .res-box .res-label { font-family: var(--f-display); letter-spacing: 0.1em; }
+:where(:root[data-theme]) .hud-res-top { font-family: var(--f-display); font-weight: var(--t-head-weight, 600); }
+:where(:root[data-theme]) .pt-actions .act { font-family: var(--f-display); letter-spacing: 0.06em; }
 
 /* =========================== Library Hall: Library of Ruina, between receptions =========================== */
 :root[data-theme="library"] {
@@ -172,7 +171,7 @@
 :where(:root[data-theme="library"]) .pv-name { border-bottom: 1px solid #cfa64e88; }
 :where(:root[data-theme="library"]) .pv-art .pc-icon { color: #e9cf91; }
 :where(:root[data-theme="library"]) .pv-type { color: var(--accent); }
-:where(:root[data-theme="library"]) .res-box { box-shadow: inset 0 0 0 2px #00000033; }
+:where(:root[data-theme="library"]) .hud-bar { box-shadow: inset 0 0 0 1px #00000066; }
 
 /* =========================== Reception: the Library of Ruina combat screen =========================== */
 :root[data-theme="reception"] {
@@ -236,6 +235,8 @@
 :where(:root[data-theme="reception"]) .brand { letter-spacing: 0.14em; }
 :where(:root[data-theme="reception"]) .role-badge { clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%); }
 :where(:root[data-theme="reception"]) .token.enemy { box-shadow: 0 0 calc(12px * var(--unzoom, 1)) #ff3b4566; }
+:where(:root[data-theme="reception"]) .hud-bar i { background-image: repeating-linear-gradient(90deg, transparent 0 9px, #07090c 9px 11px); }
+:where(:root[data-theme="reception"], :root[data-theme="facility"], :root[data-theme="limbus"], :root[data-theme="backstreets"]) .hud-pips i { border-radius: 0; transform: rotate(45deg) scale(0.82); }
 :where(:root[data-theme="reception"]) .meter .fill { background-image: repeating-linear-gradient(90deg, transparent 0 9px, #07090c 9px 11px); }
 :where(:root[data-theme="reception"]) .pv-card { box-shadow: inset 0 0 18px color-mix(in srgb, var(--pv-frame) 30%, transparent); }
 
@@ -542,3 +543,6 @@
 :where(:root[data-theme="daylight"]) .scene-warnings { color: #9a5b00; }
 /* Accent fills are a deep amber in Daylight: white text reads on them. */
 :where(:root[data-theme="daylight"]) :is(button.go, .session-reminder, .rsvp button.on.rsvp-maybe, .rsvp button.on.rsvp-yes) { color: #fff; }
+/* Yellow and amber text needs more weight on paper. */
+:where(:root[data-theme="daylight"]) .hud-stagger { --res-c: var(--stagger); }
+:where(:root[data-theme="daylight"]) .hud-light { --res-c: #b7791f; }
