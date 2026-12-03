@@ -1021,7 +1021,7 @@ button.link .stable-label > span { text-decoration: underline; }
 .item-tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .trinket-effect-names { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .trinket-effect-names .label { color: var(--muted); margin-right: 2px; }
-.trinket-effect-names li.effect { padding: 1px 8px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--item-color, var(--accent)) 60%, transparent); color: var(--item-color, var(--accent)); font-weight: 700; }
+.trinket-effect-names li.effect { padding: 1px 8px; border-radius: var(--r-pill); border: 1px solid color-mix(in srgb, var(--item-color, var(--accent)) 60%, transparent); color: var(--item-color, var(--accent)); font-weight: 700; }
 .trinket-effects { display: flex; flex-direction: column; gap: 6px; }
 .trinket-effects h4 { margin: 0; }
 .inv-count.old-stack { outline: 1px dashed var(--accent); outline-offset: 1px; }
