@@ -7,15 +7,21 @@ import type { Firestore } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import type { GameDoc } from "../../shared/types.ts";
 import type { GameFiles } from "./deleteGame.ts";
+import { replaceInviteCode } from "./inviteCodes.ts";
 
-/** The GM removes a player from their game, with all of that player's data in it. */
-export async function removePlayerAsGm(db: Firestore, files: GameFiles | undefined, gmUid: string, gameId: string, playerUid: string): Promise<void> {
+/**
+ * The GM removes a player from their game, with all of that player's data in it, and the game gets a
+ * new invite code, so the one the player knows can't bring them back. Returns the new code.
+ */
+export async function removePlayerAsGm(db: Firestore, files: GameFiles | undefined, gmUid: string, gameId: string, playerUid: string): Promise<{ inviteCode: string }> {
   if (!gameId || gameId.includes("/") || !playerUid || playerUid.includes("/")) throw new HttpsError("invalid-argument", "No such player.");
   const game = (await db.doc(`games/${gameId}`).get()).data() as GameDoc | undefined;
   if (!game) throw new HttpsError("not-found", "No such game.");
   if (game.gmId !== gmUid) throw new HttpsError("permission-denied", "Only the GM can remove players.");
   if (playerUid === game.gmId) throw new HttpsError("invalid-argument", "The GM can't be removed.");
   await removePlayerData(db, files, gameId, playerUid, { keepApproved: false });
+  const inviteCode = await db.runTransaction((tx) => replaceInviteCode(db, gameId, tx));
+  return { inviteCode };
 }
 
 /**

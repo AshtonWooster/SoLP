@@ -84,8 +84,11 @@ test("pictures sent in private messages and saved session logs are kept", async 
   await db.doc("games/g1/messages/t1").set({ members: ["gm", "p1"], createdBy: "gm", createdAt: 1, updatedAt: 1 });
   await db.doc("games/g1/messages/t1/posts/m1").set({ by: "gm", text: "", at: 1, attachment: { kind: "image", url: url("games/g1/users/gm/messages/clue.png") } });
   await db.doc("games/g1/sessions/s1").set({ title: "S1", logUrl: url("games/g1/sessions/s1/log.json") });
+  // Newer sessions keep no link to their log (players could read it): the log is kept anyway.
+  await db.doc("games/g1/sessions/s2").set({ title: "S2", logLines: 3 });
   await put("games/g1/users/gm/messages/clue.png");
   await put("games/g1/sessions/s1/log.json");
+  await put("games/g1/sessions/s2/log.json");
   const first = await sweepImages(db, bucket, { now: WEEK_LATER });
   assert.deepEqual(first.flagged.sort(), UNUSED);
 });

@@ -1,0 +1,450 @@
+// The Help page (/help): tutorials for players and GMs, a walkthrough of how a tabletop RPG works,
+// and answers to common problems. It's static text shipped with the site, so reading it costs no
+// database reads. Bodies use the Campaign library's Markdown (shared/library.ts), and [[Title]]
+// links to another topic by its title. The ruleset itself is the "rules" topic, drawn from the
+// rules index (shared/rulesRef.ts) instead of from text here.
+
+export type HelpGroup = "start" | "players" | "gms" | "rules" | "faq";
+
+export const HELP_GROUPS: { id: HelpGroup; title: string; blurb: string }[] = [
+  { id: "start", title: "New to tabletop RPGs", blurb: "What this kind of game is and how a session goes." },
+  { id: "players", title: "For players", blurb: "Joining a game, making a character and playing from your phone." },
+  { id: "gms", title: "For GMs", blurb: "Setting up a game, preparing sessions and running the table." },
+  { id: "rules", title: "Rules", blurb: "The full Library of Ruina ruleset, searchable." },
+  { id: "faq", title: "Questions and fixes", blurb: "Connections, devices, themes and other common questions." },
+];
+
+export interface HelpTopic {
+  id: string;
+  group: HelpGroup;
+  title: string;
+  /** One line under the title and in the contents. */
+  blurb: string;
+  /** Markdown. Empty for the rules topic, which draws the ruleset instead. */
+  body: string;
+}
+
+/** The topic that shows the ruleset. */
+export const RULES_TOPIC = "rules";
+
+export const HELP_TOPICS: HelpTopic[] = [
+  // ---------------------------------------------------------------- New to tabletop RPGs
+  {
+    id: "what-is-a-ttrpg",
+    group: "start",
+    title: "What is a tabletop RPG?",
+    blurb: "A story you tell together, with dice to decide what happens.",
+    body: `A tabletop roleplaying game (a TTRPG, like Dungeons & Dragons) is a story a group tells together. Each **player** plays one character: they decide what that character says and does. One person, the **Game Master (GM)**, plays everyone and everything else: the world, the people in it, and the enemies.
+
+The GM describes a scene. The players say what their characters do. When the outcome is uncertain, the rules and the dice decide whether it works. Then the GM describes what happens next, and the story moves on.
+
+There's no board to win and no script to follow. A good session is one where everyone had fun and the story went somewhere nobody fully planned.
+
+## What makes this game different
+
+Seed of Light plays the **LoR PMTTRPG**, a tabletop game set in the City of Project Moon's *Library of Ruina*. Instead of rolling one die to hit, fights are played with **Pages**: cards from your Combat Deck, each with a few dice. Two Pages aimed at each other **Clash**, die against die, and the higher roll wins.
+
+Characters track four **Resources**: Health, Stagger Resist, Sanity and Light. Light is what you spend to play Pages. See [[Resources and Stats in plain words]] for what each one means.
+
+## What you need
+
+- **Players:** a phone (or any screen) and an account here. That's all; no dice, paper or books.
+- **The GM:** a laptop or desktop to run the game from.
+- **Optional:** a TV, tablet or second monitor that everyone can see, showing the shared map (the **board**).
+
+## Where to go next
+
+- Playing? Start with [[Join a game]] and [[Make your character]].
+- Running a game? Start with [[Create a game and invite players]].
+- Want to see how an evening goes? Read [[How a session goes]].`,
+  },
+  {
+    id: "how-a-session-goes",
+    group: "start",
+    title: "How a session goes",
+    blurb: "From sitting down to wrapping up, step by step.",
+    body: `A **session** is one sitting of play, usually two to four hours. A **campaign** is many sessions with the same characters, telling one long story.
+
+## Before the session
+
+- The GM prepares: a map or two, the characters the party will meet, and an idea of what might happen. See [[Prepare a session]].
+- Players make sure their character is finished. The game page shows how many steps are left.
+
+## At the table
+
+1. **The GM opens the game.** On the game page they press **Run the game**. That tab hosts the table, so it stays open all session.
+2. **Someone opens the board** on a screen everyone can see (optional).
+3. **Players open their table view** on their phones from the game page.
+4. **The GM sets the scene.** Where are you, what do you see, who's here?
+5. **Players act.** Talk to people, explore, make plans. When something is uncertain (sneaking past a guard, remembering an old rumour), the GM asks for a **Story Roll**: a d20 plus one of your Stats.
+6. **Fights happen in combat.** The GM starts combat, everyone rolls Speed, and you take turns playing Pages from your hand. See [[Your first combat]].
+7. **Between fights, the story continues.** Rest, shop, talk, travel.
+
+## Wrapping up
+
+The GM ends the session from the GM screen, which can write a short recap. Characters, inventories and the map are saved, so next time you pick up right where you left off.
+
+## Table manners
+
+- **Share the spotlight.** Give every character a moment.
+- **Say what you want, not just what you do.** "I want to get the guard alone" helps the GM more than "I walk over."
+- **The GM has the final word** on the rules at the table. Look things up after the session, not in the middle of a tense fight.
+- **Talk about limits first.** Agree before the first session on topics your group would rather keep out of the story.`,
+  },
+  {
+    id: "plain-words",
+    group: "start",
+    title: "Resources and Stats in plain words",
+    blurb: "Health, Stagger, Sanity, Light, Rank and Stats without the jargon.",
+    body: `The full definitions are in the [[The ruleset]]. Here's the short version.
+
+## The four Resources
+
+- **Health (red):** how much damage you can take. At 0 you're **Knocked Out** and skip your turns.
+- **Stagger Resist (yellow):** your footing. Hits wear it down too. At 0 you're **Staggered**: your slotted Pages are lost, you can't act, and you take double damage until you recover.
+- **Sanity (blue):** your nerve. Winning Clashes raises it, losing lowers it. At its minimum you **Panic**, which brings a random penalty until you recover.
+- **Light (orange):** your energy for Pages. Each Page costs Light, and you get 1 back at the start of each of your turns.
+
+## Rank
+
+**Rank** is how strong a Fixer is, counted down: Rank 10 is a beginner, Rank 1 is a legend. Lower Rank means more Health, more Light and more points to spend. Only the GM changes your Rank.
+
+## Stats
+
+**Primary Stats** (like Fortitude, Prudence, Temperance and Justice) shape your Resources and Story Rolls. For example, Justice sets your Speed in combat and Fortitude adds Health. **Secondary Stats** are narrower skills. You spend points on both when you [[Make your character]].
+
+## Dice and Pages
+
+A **Page** is a card with a Light cost and one or more dice, like *2-7* (rolls from 2 to 7). **Offensive** dice deal damage, **Block** dice reduce it, **Evade** dice dodge it, and **Counter** dice wait to strike back. When two Pages meet, they **Clash** die by die, and the higher roll wins each pair.`,
+  },
+
+  // ---------------------------------------------------------------- For players
+  {
+    id: "join-a-game",
+    group: "players",
+    title: "Join a game",
+    blurb: "Use the invite code or link your GM sends you.",
+    body: `Your GM gives you an **invite code** (six letters and numbers) or an **invite link**.
+
+1. Make an account, or log in.
+2. **With a link:** open it and you're in.
+3. **With a code:** on the front page, press the **New Game** tile under your games, pick **Join a game**, type the code and press **Join**.
+
+The game now shows on your front page every time you log in, on any device. You stay in it until you leave or the GM removes you.
+
+Next: [[Make your character]].`,
+  },
+  {
+    id: "make-your-character",
+    group: "players",
+    title: "Make your character",
+    blurb: "The six steps of the character creator, and what each one asks.",
+    body: `Open your game and press **Create my character**. The **Character** tab walks you through the ruleset's steps, with **Back** and **Next** (or tap a step at the top). Each step shows ✓ when it's done, and everything saves as you go.
+
+1. **Fixer License:** tap the photo to upload a portrait, then fill in your name, occupation, age, appearance and the rest. Your Rank shows here; the GM sets it.
+2. **Stats:** spend your Primary and Secondary points. Health, Stagger, Sanity, Light and Speed update as you go.
+3. **Personality:** who your character is, and who they care about.
+4. **Summary:** everything on one page, with a **still to do** list. Each item links to the step that fixes it.
+
+The other tabs finish the build:
+
+- **Augment & Proficiencies:** your Augment (a body modification with Passives) and your Proficiencies.
+- **Equipment & Decks:** your Weapons and Armor, and the Pages they give you. Build your **Combat Deck** here. See [[Build your deck]].
+- **Inventory:** your Ahn (money) and items. Items come from your GM's item library.
+
+Your GM can lock parts of the sheet (for example Stats once the campaign starts) and can see and edit everything on it.`,
+  },
+  {
+    id: "build-your-deck",
+    group: "players",
+    title: "Build your deck",
+    blurb: "Weapons, Armor, Pages, and the 12-card Combat Deck.",
+    body: `Your Pages come from your gear. On **Equipment & Decks**:
+
+- **Add a Weapon or Armor** with the big **+**. Give it a name and Rank, then add Passives (each has a cost, up to the max for its Rank).
+- **Add Pages to it** with the small **+** beside its Pages. The Page opens as a card you type on directly: cost, name, type (Melee, Ranged, Mass, Instant), each die's type and range, and effects.
+- **Build the Combat Deck:** 12 Pages, with any number of copies of Basic Pages and one of each Special Page. Use **−** and **+** under each Page to set its copies.
+
+Your **Auxiliary Deck** fills itself from the Tools in your Inventory, and **E.G.O. Pages** (made on the Decks tab) can each be used once per combat.
+
+You can change your deck any time outside combat. During combat it's locked.`,
+  },
+  {
+    id: "your-phone",
+    group: "players",
+    title: "Your phone at the table",
+    blurb: "The table view: Resources at the top, your sheet in the middle, your hand at the bottom.",
+    body: `On the game page, press **Open my table view**. Everything you need during play is on this one screen.
+
+## Top: you
+
+Your portrait, name, and your four Resources. Buttons for **Speed dice**, **End turn** and **Story roll** sit here, plus **Cycle characters** (see anyone's Speed Dice and slotted Pages) and **Effects** (what's on you right now).
+
+## Middle: your sheet
+
+Swipe or tap **‹ ›** between Inventory and Stats, Weapons and Armor, and Augments and Proficiencies. Tap a panel to open it; **✕** goes back. Use items from your Inventory here.
+
+## Bottom: your hand
+
+Your Pages, split into **Combat**, **E.G.O.** and **Auxiliary**. Tap a Page to see it large, with every die's range and effects, and **Select this Page** to pick it.
+
+## Other things you can open
+
+- **Rules:** look up any keyword (if your GM allows it). Words in the log and on Pages link to the rules too.
+- **Messages:** private messages with your GM.
+- **Popups** from your GM show on top until you close them. Some ask for a Story Roll.
+
+Opening panels never loses what you had selected.`,
+  },
+  {
+    id: "your-first-combat",
+    group: "players",
+    title: "Your first combat",
+    blurb: "Speed, slotting Pages, Clashes and ending your turn.",
+    body: `## Turn order
+
+When the GM starts combat, everyone rolls **Speed** (1d6 + Justice). Turns go from highest to lowest. On a tie, players go before enemies.
+
+## On your turn
+
+Your turn runs through phases on its own. You only have to act in the third one.
+
+1. **Resolve Slotted Pages:** the Pages you slotted last turn play out now.
+2. **Upkeep:** you draw 1 Page and gain 1 Light.
+3. **Combat Actions:** your move (below).
+4. **Endstep**, then the next character goes.
+
+In **Combat Actions** you can:
+
+- **Move:** tap your token on the board (or phone), then a lit tile.
+- **Play a Page:** pick a Page from your hand. Targets in range light up. Tap one to pay the Light and **slot** the Page on your Speed Die.
+- **End turn** when you're done. It asks first if you still have a free die and a Page you can afford.
+
+## Clashes
+
+If someone slots a Page against your Speed Die (or you against theirs), the two Pages **Clash**: dice are compared top to bottom, and the higher roll wins each pair. Winning a Clash gives +1 Sanity; losing costs 1. A Page that would hit someone else is **redirected** into the Clash instead.
+
+The board shows each pair of dice rolling, and the log keeps every number.
+
+## When things go wrong
+
+- **Health 0:** Knocked Out. You skip your turns.
+- **Stagger 0:** Staggered. Your slotted Pages are lost and you take double damage, until you recover.
+- **Sanity at its minimum:** Panic. A d4 picks a penalty until you recover. An ally can try to calm you on their turn.
+
+If anything about a Page is unclear, tap its keywords to open the rules.`,
+  },
+  {
+    id: "story-rolls",
+    group: "players",
+    title: "Story Rolls",
+    blurb: "Rolling for anything that isn't a fight.",
+    body: `Outside combat, uncertain actions are settled with a **Story Roll**: 1d20 + one of your Stats. The GM usually tells you which Stat, and how high you need.
+
+- **Roll from your phone:** press **Story roll** and pick the Stat. The result goes in the table log and the die plays on the board. (Your GM can turn this button off and ask for rolls by popup instead.)
+- **Advantage and Disadvantage:** roll twice and keep the higher (or lower) result.
+- **Contested rolls:** you and someone else both roll; the higher result wins.
+- **Assist:** a friend helping you adds to your roll.
+
+The [[The ruleset]] has the details under Act 7.`,
+  },
+
+  // ---------------------------------------------------------------- For GMs
+  {
+    id: "create-a-game",
+    group: "gms",
+    title: "Create a game and invite players",
+    blurb: "Make a game, name it, and send out the invite.",
+    body: `1. On the front page, press the **New Game** tile under your games, pick **Create a game**, name it and press **Create game**. You're its GM.
+2. On the game page, open **Game settings** to set its image and find the **invite code** and link.
+3. Send the code or link to your players. Once they join, they show in the **Players** list on the game page, with how far along each character is.
+
+## Settings worth a look before the first session
+
+- **What players can edit:** lock Stats, Inventory, Augments or gear on every sheet.
+- **Item library** and **Effect library:** whether players can make their own items and effects.
+- **Campaign library:** whether players can read the entries you share.
+
+New settings start off, so a game behaves the same until you change it. Next: [[Prepare a session]].`,
+  },
+  {
+    id: "prepare-a-session",
+    group: "gms",
+    title: "Prepare a session",
+    blurb: "Maps, characters, items, effects and notes, before anyone sits down.",
+    body: `Everything here is on the game page. Nothing reaches players until you show it to them.
+
+## Maps
+
+**Map editor** builds maps in three layers: a **background** image, **assets** (props you drag, resize and rotate), and **tokens**. Drop **pins** with notes players can read. Anything can be **hidden** from players, and **fog of war** covers areas until the party explores them. A game can have many maps; players stay on the current one until you move them.
+
+## Characters
+
+**Character editor** is where enemies, allies and everyone else in the story live. Each has a portrait, Rank, Stats, Weapons, Armor, a Combat Deck and an Inventory. **Duplicate** makes a variant, and **Reuse gear** copies Weapons and Pages from anyone in the game. On the GM screen, **Characters → Place** drops a copy on the map.
+
+## Items and effects
+
+- **Item library:** every item players can own: Usable items (Pages for the Auxiliary Deck), plain Items, Ammo and Trinkets.
+- **Effect library:** Status effects (Burn, Bleed, Poise and others are built in), Passives, Proficiencies and Dice effects. Build automated ones from menus (no code), and **Try it** against a Dummy.
+
+## Notes and lore
+
+The **Campaign library** keeps documents, images, PDFs and audio in folders. Each entry is yours alone until you share it. Link entries with \`[[Entry name]]\`, and keep **People**, **Factions**, **Random tables** and **Encounters** there too.
+
+## Sharing with other GMs
+
+**Export and import** moves maps, characters, encounters and more between your games, or into a .solp file. The **Workshop** is where GMs share what they've made with everyone.`,
+  },
+  {
+    id: "run-the-table",
+    group: "gms",
+    title: "Run the table",
+    blurb: "The GM screen: hosting, the board, popups, scenes and music.",
+    body: `Press **Run the game** on the game page. **Your browser tab is the game server**: every phone and the board connect straight to it. Keep the tab open all session. If it closes, everyone sees *Waiting for the GM* and reconnects when you open it again.
+
+## The screen
+
+The map is in the middle. The toolbar holds everything else:
+
+- **Maps:** switch which map the party is on, or open one in the editor.
+- **Characters:** place enemies and allies on the map.
+- **Fog of war:** hide and reveal areas by dragging across tiles.
+- **Popups for players:** send text, an image or a Story Roll prompt to everyone or to chosen players.
+- **Campaign library:** read any entry and **Show to players**.
+- **Scenes**, **Music and soundboard**, **Clocks and calendar** and **Quests** set the mood and track the story.
+- **Messages:** private messages with each player.
+- **Rest** and **End the session** when it's time.
+
+Click any token to edit its Health, Stagger, Sanity, Light and Effects, or open its Pages and deck.
+
+## The board
+
+Anyone in the game can open **the board** on a TV or tablet: the shared map, without anything you've hidden. Log in there as yourself.
+
+Next: [[Run combat]].`,
+  },
+  {
+    id: "run-combat",
+    group: "gms",
+    title: "Run combat",
+    blurb: "Start a fight, play the enemies' turns, and end it.",
+    body: `1. Press **Start combat**, tick who's in the fight, and **Roll Speed and start**.
+2. Turns run in Speed order. Phases pass on their own; players act from their phones on their turns.
+3. **Enemy turns are yours.** Their hands show on the GM screen: pick a Page and a target, just like a player would. Press **Next turn** when they're done.
+4. You can always step in: move any token, change any number, add or remove combatants, re-roll Speed, or swap tied neighbours with **↑** and **↓**.
+5. **End combat** when the fight is over. Rewards (Ahn and items) can go straight to the party.
+
+## Things players will ask about
+
+- **Ranged Pages and cover:** tap a Ranged Page's arrow to give its target Partial or Full Cover.
+- **Ammo:** with the Game setting on, firing a Ranged Page asks which Ammo to spend.
+- **Status effects:** give them from a token's panel (**Give an automated effect**) and set the stacks.
+
+**Prepared encounters** in the Campaign library let you set up a fight ahead of time and place it in one click.`,
+  },
+  {
+    id: "between-sessions",
+    group: "gms",
+    title: "Between sessions",
+    blurb: "Scheduling, recaps, rewards and keeping the campaign organised.",
+    body: `- **Schedule the next session** from the game page. It shows on everyone's front page, so nobody has to ask when you're playing next.
+- **End the session** from the GM screen to write a recap. Recaps go in the Campaign library and can be shared with players.
+- **Level characters up** by changing their Rank on their sheet (only the GM can).
+- **Check pending changes.** When players edit locked parts of their sheet, the game page shows *Changes to approve*.
+- **Tidy the library:** move entries into folders, share handouts, and add new People and Factions the party met.`,
+  },
+
+  // ---------------------------------------------------------------- Rules
+  {
+    id: RULES_TOPIC,
+    group: "rules",
+    title: "The ruleset",
+    blurb: "Every Act of the LoR PMTTRPG rulebook, with search.",
+    body: "",
+  },
+
+  // ---------------------------------------------------------------- Questions and fixes
+  {
+    id: "waiting-for-gm",
+    group: "faq",
+    title: "“Waiting for the GM” or “Reconnecting…”",
+    blurb: "What it means when a phone or the board can't reach the table.",
+    body: `The GM's **Run the game** tab hosts the table. If it's closed, asleep or offline, phones and the board wait for it.
+
+- **GM:** make sure the GM screen is open, and keep the laptop awake and plugged in. Opening the GM screen on another device moves hosting there.
+- **Everyone:** reload the page. Phones reconnect on their own when the GM's tab comes back.
+
+## Stuck on Reconnecting forever?
+
+Some networks (many phone carriers, strict school or office Wi-Fi) block direct connections between devices. Try switching the phone to Wi-Fi, or the Wi-Fi to a different network. If it keeps happening, the site's owner can add a relay server so those players can connect.`,
+  },
+  {
+    id: "devices",
+    group: "faq",
+    title: "Which device for what?",
+    blurb: "Laptop for the GM, phones for players, any screen for the board.",
+    body: `- **GM screen:** a laptop or desktop. It needs room for the map and the toolbar, and it hosts the game.
+- **Player table view:** made for phones, in portrait or landscape. A tablet works too.
+- **The board:** any screen everyone can see: a TV, a tablet or a second monitor.
+- **Character sheets, libraries and editors:** any device, though a bigger screen makes the editors easier.
+
+You can be logged in on several devices at once.`,
+  },
+  {
+    id: "themes-and-settings",
+    group: "faq",
+    title: "Change how it looks",
+    blurb: "Themes, motion and other account settings.",
+    body: `Open **Account settings** (the gear at the top right). There you can:
+
+- **Pick a theme**, from Library Hall to Daylight (a light theme). Your theme follows you to every device you log in on.
+- **Motion and feedback:** turn down animations if they bother you. These follow you to every device too.
+- Change your display name, or delete your account.`,
+  },
+  {
+    id: "is-it-free",
+    group: "faq",
+    title: "Is it free? Who made it?",
+    blurb: "About Seed of Light.",
+    body: `Yes. Seed of Light (SoLP) is a free, open-source, fan-made table for the LoR PMTTRPG. It isn't affiliated with or endorsed by Project Moon.
+
+The ruleset is written at [AshtonWooster/LoR_PMTTRPG](https://github.com/AshtonWooster/LoR_PMTTRPG), and the site's code is at [AshtonWooster/SoLP](https://github.com/AshtonWooster/SoLP).`,
+  },
+];
+
+export function topicById(id: string | undefined): HelpTopic | undefined {
+  return id ? HELP_TOPICS.find((t) => t.id === id) : undefined;
+}
+
+export function topicsIn(group: HelpGroup): HelpTopic[] {
+  return HELP_TOPICS.filter((t) => t.group === group);
+}
+
+/** The topic a [[Title]] link names (case doesn't matter), for links between topics. */
+export function topicByTitle(title: string): HelpTopic | undefined {
+  const want = title.trim().toLowerCase();
+  return HELP_TOPICS.find((t) => t.title.toLowerCase() === want);
+}
+
+/** The topics before and after this one, in reading order, for Previous and Next. */
+export function neighbours(id: string): { prev?: HelpTopic; next?: HelpTopic } {
+  const at = HELP_TOPICS.findIndex((t) => t.id === id);
+  if (at < 0) return {};
+  return { prev: HELP_TOPICS[at - 1], next: HELP_TOPICS[at + 1] };
+}
+
+/** Topics whose title, blurb or text has every word of the query, best (title) matches first. */
+export function searchHelp(query: string): HelpTopic[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const score = (t: HelpTopic) => {
+    const title = t.title.toLowerCase();
+    const all = `${title} ${t.blurb} ${t.body}`.toLowerCase();
+    if (!words.every((w) => all.includes(w))) return 0;
+    return words.filter((w) => title.includes(w)).length * 10 + 1;
+  };
+  return HELP_TOPICS.map((t) => [t, score(t)] as const)
+    .filter(([, s]) => s > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([t]) => t);
+}

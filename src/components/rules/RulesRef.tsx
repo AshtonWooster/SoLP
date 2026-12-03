@@ -88,6 +88,32 @@ export function RulesProvider({
   );
 }
 
+/**
+ * The whole ruleset as part of a page (the Help page's Rules), not a popup: the same contents,
+ * search and sections as the panel, with the built-in Status effects. `at` is the section open
+ * ("" for the contents), so the page can keep it in the address.
+ */
+export function RulesBook({ effects, at, onGo }: { effects: Record<string, EffectDef>; at: string; onGo: (to: string) => void }) {
+  const [index, setIndex] = useState<RulesIndex | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let live = true;
+    loadRulesIndex().then(
+      (i) => live && setIndex(i),
+      () => live && setError("Couldn't load the rules. Check your connection and try again."),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  const keywords = useMemo(() => (index ? withEffectKeywords(index.keywords, effects) : null), [index, effects]);
+  return (
+    <div className="rules-book">
+      {index && keywords ? <RulesPanel index={index} effects={effects} keywords={keywords} at={at} onGo={onGo} autoFocus={false} /> : <p className={error ? "error" : "muted"}>{error || "Loading the rules…"}</p>}
+    </div>
+  );
+}
+
 function RulesShell({ shell, onClose, children }: { shell: "float" | "overlay"; onClose: () => void; children: ReactNode }) {
   const drag = useDrag<HTMLDivElement>();
   useEffect(() => {
@@ -165,7 +191,7 @@ export function RulesText({ text, except }: { text: string; except?: string }) {
 
 // ---- The panel ----
 
-function RulesPanel({ index, effects, keywords, at, onGo }: { index: RulesIndex; effects: Record<string, EffectDef>; keywords: Record<string, string>; at: string; onGo: (to: string) => void }) {
+function RulesPanel({ index, effects, keywords, at, onGo, autoFocus = true }: { index: RulesIndex; effects: Record<string, EffectDef>; keywords: Record<string, string>; at: string; onGo: (to: string) => void; autoFocus?: boolean }) {
   const [query, setQuery] = useState("");
   const [back, setBack] = useState<string[]>([]);
   const prev = useRef(at);
@@ -202,7 +228,7 @@ function RulesPanel({ index, effects, keywords, at, onGo }: { index: RulesIndex;
             ‹
           </button>
         )}
-        <input type="search" className="rules-search" placeholder="Search the rules (Panic, Cover, Light…)" aria-label="Search the rules" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus />
+        <input type="search" className="rules-search" placeholder="Search the rules (Panic, Cover, Light…)" aria-label="Search the rules" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus={autoFocus} />
       </div>
       {q ? (
         <ul className="rules-hits">
@@ -295,7 +321,10 @@ function SectionView({ index, id, keywords, onGo }: { index: RulesIndex; id: str
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     // A new section starts at the top, search box included.
-    ref.current?.closest(".popup-body, .overlay-body")?.scrollTo?.({ top: 0 });
+    // On the Help page the book is part of the page, so the page scrolls back to it instead.
+    const box = ref.current?.closest(".popup-body, .overlay-body");
+    if (box) box.scrollTo?.({ top: 0 });
+    else ref.current?.closest(".rules-book")?.scrollIntoView?.({ block: "nearest" });
   }, [id]);
   if (!s) return <p className="muted">That part of the rules isn't in this version of the ruleset.</p>;
   const path = sectionPath(index, id);

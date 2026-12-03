@@ -9,7 +9,7 @@ import {
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
-import { getBytes, ref, uploadBytes } from "firebase/storage";
+import { getBytes, listAll, ref, uploadBytes } from "firebase/storage";
 
 let env: RulesTestEnvironment;
 const GAME = "game1";
@@ -605,6 +605,20 @@ test("storage: GM uploads game images, members view, others can't", async () => 
   await assertFails(getBytes(ref(env.authenticatedContext("stranger").storage(), path)));
 });
 
+test("storage: members open a game's files by path, but only the GM lists its folders", async () => {
+  const st = (uid: string) => env.authenticatedContext(uid).storage();
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+  await assertSucceeds(uploadBytes(ref(st("gm"), `games/${GAME}/assets/hidden-map.png`), png, { contentType: "image/png" }));
+  await assertSucceeds(uploadBytes(ref(st("gm"), `games/${GAME}/library/secret.pdf`), png, { contentType: "application/pdf" }));
+  await assertSucceeds(uploadBytes(ref(st("p1"), `games/${GAME}/users/p1/portrait.png`), png, { contentType: "image/png" }));
+  await assertSucceeds(getBytes(ref(st("p1"), `games/${GAME}/assets/hidden-map.png`)), "a file shown to them, by its link");
+  for (const folder of ["assets", "library", "users/p1", "party/p1"]) {
+    await assertFails(listAll(ref(st("p1"), `games/${GAME}/${folder}`)), `players can't list ${folder}`);
+    await assertSucceeds(listAll(ref(st("gm"), `games/${GAME}/${folder}`)));
+  }
+  await assertFails(listAll(ref(st("stranger"), `games/${GAME}/assets`)));
+});
+
 test("storage: only the GM uploads the game's image; members can view it", async () => {
   const png = new Uint8Array([137, 80, 78, 71]);
   const path = `games/${GAME}/assets/cover/a.jpg`;
@@ -1122,14 +1136,16 @@ test("Show the session schedule and Players can read session recaps are Game set
   }
 });
 
-test("storage: the GM saves a session's log as JSON; members read it", async () => {
+test("storage: the GM saves a session's log as JSON; only the GM reads it (it keeps what the GM hid)", async () => {
   const st = (uid: string) => env.authenticatedContext(uid).storage();
   const json = new TextEncoder().encode(JSON.stringify({ lines: ["a"] }));
   const path = `games/${GAME}/sessions/s1/log.json`;
   await assertFails(uploadBytes(ref(st("p1"), path), json, { contentType: "application/json" }));
   await assertFails(uploadBytes(ref(st("gm"), path), json, { contentType: "image/png" }));
   await assertSucceeds(uploadBytes(ref(st("gm"), path), json, { contentType: "application/json" }));
-  await assertSucceeds(getBytes(ref(st("p1"), path)));
+  await assertSucceeds(getBytes(ref(st("gm"), path)));
+  await assertFails(getBytes(ref(st("p1"), path)));
+  await assertFails(listAll(ref(st("p1"), `games/${GAME}/sessions/s1`)));
   await assertFails(getBytes(ref(st("stranger"), path)));
 });
 
@@ -1285,15 +1301,19 @@ test("workshop: only the GM reads which listings a game added; nobody writes it"
   await assertFails(setDoc(doc(as("gm"), "games", GAME, "gm", "workshop"), { added: {} }));
 });
 
-test("workshop storage: creators upload only to their own folder; nobody reads packages", async () => {
+test("workshop storage: creators upload only to their own folder, in its one slot; nobody reads packages", async () => {
   const st = (uid: string) => env.authenticatedContext(uid).storage();
   const zip = new Uint8Array([0x50, 0x4b, 3, 4]);
-  await assertSucceeds(uploadBytes(ref(st("ada"), "workshopUploads/ada/u1.solp"), zip, { contentType: "application/zip" }));
-  await assertFails(uploadBytes(ref(st("p1"), "workshopUploads/ada/u2.solp"), zip, { contentType: "application/zip" }));
-  await assertFails(uploadBytes(ref(st("ada"), "workshopUploads/ada/u3.solp"), zip, { contentType: "image/svg+xml" }));
-  await assertSucceeds(uploadBytes(ref(st("ada"), "workshopUploads/ada/u1.thumb"), new Uint8Array([0x89, 0x50]), { contentType: "image/png" }));
-  await assertFails(uploadBytes(ref(st("ada"), "workshopUploads/ada/u1.thumb"), new Uint8Array(600 * 1024), { contentType: "image/png" }));
-  await assertFails(getBytes(ref(st("ada"), "workshopUploads/ada/u1.solp")));
+  await assertSucceeds(uploadBytes(ref(st("ada"), "workshopUploads/ada/upload.solp"), zip, { contentType: "application/zip" }));
+  // Publishing again replaces the upload rather than adding another file.
+  await assertSucceeds(uploadBytes(ref(st("ada"), "workshopUploads/ada/upload.solp"), zip, { contentType: "application/zip" }));
+  await assertFails(uploadBytes(ref(st("ada"), "workshopUploads/ada/u2.solp"), zip, { contentType: "application/zip" }), "one slot per account");
+  await assertFails(uploadBytes(ref(st("p1"), "workshopUploads/ada/upload.solp"), zip, { contentType: "application/zip" }));
+  await assertFails(uploadBytes(ref(st("ada"), "workshopUploads/ada/upload.solp"), zip, { contentType: "image/svg+xml" }));
+  await assertSucceeds(uploadBytes(ref(st("ada"), "workshopUploads/ada/upload.thumb"), new Uint8Array([0x89, 0x50]), { contentType: "image/png" }));
+  await assertFails(uploadBytes(ref(st("ada"), "workshopUploads/ada/other.thumb"), new Uint8Array([0x89, 0x50]), { contentType: "image/png" }));
+  await assertFails(uploadBytes(ref(st("ada"), "workshopUploads/ada/upload.thumb"), new Uint8Array(600 * 1024), { contentType: "image/png" }));
+  await assertFails(getBytes(ref(st("ada"), "workshopUploads/ada/upload.solp")));
   await assertFails(uploadBytes(ref(st("ada"), "workshop/l1/1/package.solp"), zip, { contentType: "application/zip" }));
   await assertFails(getBytes(ref(st("ada"), "workshop/l1/1/package.solp")));
 });

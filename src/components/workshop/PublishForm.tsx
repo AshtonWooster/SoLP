@@ -5,7 +5,6 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { doc, getDoc } from "firebase/firestore";
 import { ref, uploadBytes } from "firebase/storage";
-import { newId } from "../../../shared/id.ts";
 import { PACKAGE_KINDS, packageFiles, packageSummary, type SolpPackage } from "../../../shared/packages.ts";
 import { packZip, type PackedFile } from "../../../shared/packageZip.ts";
 import {
@@ -13,6 +12,7 @@ import {
   contentLines,
   contentProblems,
   guessType,
+  UPLOAD_ID,
   uploadPath,
   WORKSHOP_LICENSE,
   WORKSHOP_LICENSE_URL,
@@ -97,7 +97,7 @@ export function PublishForm({ pkg, gameId, listingId, onCancel, onDone }: { pkg:
       if (missing) throw new Error(`${missing} image${missing === 1 ? "" : "s"} couldn't be read. Check your connection and try again.`);
       const zip = packZip(pkg, got);
       if (zip.length > WORKSHOP_MAX_BYTES) throw new Error(`That's ${Math.ceil(zip.length / 1024 / 1024)} MB; the Workshop takes ${WORKSHOP_MAX_BYTES / 1024 / 1024} MB at most. Leave some maps or images out.`);
-      const uploadId = newId();
+      const uploadId = UPLOAD_ID;
       setBusy("Uploading…");
       await uploadBytes(ref(storage, uploadPath(user.id, uploadId, "package")), zip, { contentType: "application/zip" });
       const thumb = await makeThumb(got);

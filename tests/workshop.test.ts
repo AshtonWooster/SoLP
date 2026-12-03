@@ -17,6 +17,8 @@ import {
   creditLine,
   guessType,
   isAutomated,
+  outsideLinks,
+  playerSheetFromWorkshop,
   listingFlags,
   rankRange,
   rasterType,
@@ -58,6 +60,8 @@ test("what a package can publish: no scenes, music, handouts or GM notes; images
   assert.deepEqual(contentProblems(pkg({ library: { t: newEntry("table", { name: "Loot", now: 1 }) } }), "table"), []);
   const linked = normalizeNpc({ ...thug, portrait: "https://firebasestorage.googleapis.com/v0/b/x.appspot.com/o/games%2Fg%2Fp.png?alt=media" });
   assert.match(contentProblems(pkg({ npcs: { a: linked } }), "npc").join(" "), /images in the package/);
+  const tracked = normalizeNpc({ ...thug, portrait: "https://tracker.example/pixel.png" });
+  assert.match(contentProblems(pkg({ npcs: { a: tracked } }), "npc").join(" "), /links to other websites/);
   assert.match(contentProblems(pkg({ npcs: { a: thug } }), "map").join(" "), /doesn't hold a map/);
   const sheet = blankCharacter("p1", "Roland");
   assert.match(contentProblems(pkg({ characters: { p1: sheet } }), "npc").join(" "), /Character listing/);
@@ -169,4 +173,29 @@ test("both Workshop game settings are off by default", () => {
   const on = { ...game, settings: { playersAddWorkshopCharacters: true, playersPublishCharacter: true } } as GameDoc;
   assert.equal(playersCanAddWorkshopCharacters(on), true);
   assert.equal(playersCanPublishCharacter(on), true);
+});
+
+test("outside links: whole-string links to other sites are found; links written in text aren't", () => {
+  const found = outsideLinks({ a: "https://x.example/a.png", b: ["//cdn.example/b.gif", "see https://x.example for more"], c: { d: "solp-file:files/1.png", e: "plain" } });
+  assert.deepEqual([...found].sort(), ["//cdn.example/b.gif", "https://x.example/a.png"]);
+});
+
+test("a player's Workshop character keeps Rank and waits for the GM on the parts the GM approves", () => {
+  const saved = blankCharacter("p1", "Ann");
+  const sheet = { ...blankCharacter("ada", "Roland"), rank: 1, primary: { fortitude: 5, prudence: 5, justice: 5, temperance: 5 }, ahn: 500, pendingEdits: { stats: { primary: {} } } } as never;
+  const out = playerSheetFromWorkshop(sheet, saved, ["stats"]);
+  assert.deepEqual([out.ownerId, out.name, out.rank, out.ahn], ["p1", "Roland", saved.rank, 500]);
+  assert.deepEqual(out.primary, saved.primary);
+  assert.deepEqual(out.pendingEdits?.stats?.primary, { fortitude: 5, prudence: 5, justice: 5, temperance: 5 });
+  assert.equal(playerSheetFromWorkshop(sheet, saved, []).primary.justice, 5, "nothing locked: it's theirs as it is");
+});
+
+test("creating games is rate-limited per account", () => {
+  let limits = {};
+  for (let i = 0; i < LIMITS.createGame.n; i++) {
+    const got = takeLimit(limits, "createGame", 1000 + i);
+    assert.ok(got.ok);
+    limits = got.next;
+  }
+  assert.equal(takeLimit(limits, "createGame", 2000).ok, false);
 });

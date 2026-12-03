@@ -1,6 +1,8 @@
 rules_version = '2';
 
 // Game assets (maps, token art, handouts): members can view, only the GM can upload.
+// Members open a file by its path (get); only the GM lists a folder, so players can't find
+// files the GM hasn't shown them (hidden maps, unrevealed clues, GM-only library files).
 service firebase.storage {
   match /b/{bucket}/o {
     // Raster images only: an SVG can carry scripts that run if someone opens its link directly.
@@ -13,7 +15,8 @@ service firebase.storage {
 
     // Each player's own images (portrait, Page art): members can view; the player (or the GM) uploads.
     match /games/{gameId}/users/{uid}/{path=**} {
-      allow read: if request.auth != null && request.auth.uid in game(gameId).memberIds;
+      allow get: if request.auth != null && request.auth.uid in game(gameId).memberIds;
+      allow list: if request.auth != null && game(gameId).gmId == request.auth.uid;
       allow write: if request.auth != null
         && ((request.auth.uid == uid && request.auth.uid in game(gameId).memberIds) || game(gameId).gmId == request.auth.uid)
         && (request.resource == null
@@ -26,7 +29,8 @@ service firebase.storage {
     // added by link, never uploaded (every screen that plays a track would download it); audio
     // files uploaded before that still play, and the GM can still delete them.
     match /games/{gameId}/library/{path=**} {
-      allow read: if request.auth != null && request.auth.uid in game(gameId).memberIds;
+      allow get: if request.auth != null && request.auth.uid in game(gameId).memberIds;
+      allow list: if request.auth != null && game(gameId).gmId == request.auth.uid;
       allow write: if request.auth != null && game(gameId).gmId == request.auth.uid
         && (request.resource == null
             || (request.resource.contentType == "application/pdf" && request.resource.size < 20 * 1024 * 1024));
@@ -35,7 +39,8 @@ service firebase.storage {
     // Pictures players add to shared party notes (shared/library.ts), each in their own folder, while
     // "Players can add and edit shared notes" is on. Resized in the browser first, like the GM's.
     match /games/{gameId}/party/{uid}/{file} {
-      allow read: if request.auth != null && request.auth.uid in game(gameId).memberIds;
+      allow get: if request.auth != null && request.auth.uid in game(gameId).memberIds;
+      allow list: if request.auth != null && game(gameId).gmId == request.auth.uid;
       allow write: if request.auth != null && request.auth.uid == uid
         && request.auth.uid in game(gameId).memberIds
         && game(gameId).get("settings", {}).get("playersReadLibrary", false) == true
@@ -43,10 +48,11 @@ service firebase.storage {
         && (request.resource == null || (request.resource.size < 5 * 1024 * 1024 && isImage()));
     }
 
-    // A played session's table log (shared/sessions.ts), saved when the GM ends the session. The log
-    // was on every screen during play, so members can read it; only the GM saves it. A small JSON file.
+    // A played session's table log (shared/sessions.ts), saved when the GM ends the session. A small
+    // JSON file. Only the GM reads it: it keeps what the GM hid (enemies' hidden Health, Resistances…),
+    // which players' screens left out during play.
     match /games/{gameId}/sessions/{sessionId}/{file} {
-      allow read: if request.auth != null && request.auth.uid in game(gameId).memberIds;
+      allow read: if request.auth != null && game(gameId).gmId == request.auth.uid;
       allow write: if request.auth != null && game(gameId).gmId == request.auth.uid
         && (request.resource == null
             || (request.resource.contentType == "application/json" && request.resource.size < 2 * 1024 * 1024));
@@ -55,11 +61,12 @@ service firebase.storage {
     // The Workshop (shared/workshop.ts). A creator uploads a package and a thumbnail to their own
     // folder; the publishListing Cloud Function checks them, keeps them under workshop/ and deletes
     // the upload. Packages there are read only by the functions; thumbnails by anyone signed in.
+    // One upload slot per account (UPLOAD_ID in shared/workshop.ts), so an account can't pile up files here.
     match /workshopUploads/{uid}/{file} {
       allow read: if false;
-      allow create: if request.auth != null && request.auth.uid == uid
-        && ((file.matches("[A-Za-z0-9_-]{1,64}[.]solp") && request.resource.contentType == "application/zip" && request.resource.size <= 25 * 1024 * 1024)
-            || (file.matches("[A-Za-z0-9_-]{1,64}[.]thumb") && isImage() && request.resource.size <= 512 * 1024));
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && ((file == "upload.solp" && request.resource.contentType == "application/zip" && request.resource.size <= 25 * 1024 * 1024)
+            || (file == "upload.thumb" && isImage() && request.resource.size <= 512 * 1024));
       allow delete: if request.auth != null && request.auth.uid == uid;
     }
     match /workshop/{listingId}/{file} {
@@ -71,7 +78,8 @@ service firebase.storage {
     }
 
     match /games/{gameId}/assets/{path=**} {
-      allow read: if request.auth != null && request.auth.uid in game(gameId).memberIds;
+      allow get: if request.auth != null && request.auth.uid in game(gameId).memberIds;
+      allow list: if request.auth != null && game(gameId).gmId == request.auth.uid;
       allow write: if request.auth != null && game(gameId).gmId == request.auth.uid
         && (request.resource == null
             || (request.resource.size < 25 * 1024 * 1024
