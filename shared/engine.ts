@@ -63,7 +63,7 @@ import { afterAction as encounterAfterAction, MAX_SPAWNS, placedRecord, starting
 import { moveCalendar, removeClock, removeTimer, saveClock, saveTimer, setCalendar, tickClock, timerControl } from "./clocks.ts";
 import { setAhn } from "./rewards.ts";
 import { createMapFolder, deleteMapFolder, renameMapFolder, setMapFolder } from "./mapFolders.ts";
-import { moveCost } from "./ruleset.ts";
+import { cleanTokenItems, linkItem, moveCost } from "./ruleset.ts";
 import { cleanSecrets } from "./secrets.ts";
 import type { Resources, Side, SpawnData, TableAction, TableState, Token, TokenGearInfo } from "./types.ts";
 
@@ -390,6 +390,12 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       if (Object.keys(secret).length) token.secret = secret;
       const gear = cleanGear(t.gear);
       if (gear) token.gear = gear;
+      // The GM's item library has the items' current details (the host has it loaded already).
+      const items = cleanTokenItems(t.items).map((i) => {
+        const lib = i.templateId ? ctx?.sheets?.item(i.templateId) : undefined;
+        return lib ? linkItem(i, { [i.templateId!]: lib }) : i;
+      });
+      if (items.length) token.items = items;
       // Find a free tile near where it was asked for.
       for (let r = 0; occupied(table, token.x, token.y, token.id) && r < Math.max(width, height); r++) {
         const spot = reachableTiles(table, token, r + 1).values().next().value;
@@ -624,7 +630,7 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       });
       return true;
     case "useItem":
-      useItem(table, actor, String(action.itemId).slice(0, 80), ctx);
+      useItem(table, actor, String(action.itemId).slice(0, 80), ctx, action.tokenId === undefined ? undefined : String(action.tokenId));
       return true;
     case "setCover":
       inCombat();

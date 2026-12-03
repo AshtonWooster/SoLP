@@ -22,7 +22,7 @@
 
 import type { Prefs } from "./prefs.ts";
 import type { ThemeId } from "./account.ts";
-import type { DeckEntry, Dice, NpcSide, Page, ResistanceSet } from "./character.ts";
+import type { DeckEntry, Dice, InventoryItem, NpcSide, Page, ResistanceSet } from "./character.ts";
 import type { Calendar, Clock, Timer, TimerOp } from "./clocks.ts";
 import type { Fog } from "./fog.ts";
 import type { TableRoll } from "./randomTables.ts";
@@ -397,6 +397,11 @@ export interface Token {
   concealed?: boolean;
   /** The GM's characters: the gear it was placed with, so players can see it if the GM shows it. */
   gear?: TokenGearInfo;
+  /**
+   * The GM's characters: the Tools and Usable Items it was placed with (each copy has its own, and
+   * uses them up on its own). Tools' Pages make its Auxiliary Deck. Players never get these.
+   */
+  items?: InventoryItem[];
 }
 
 /** A Resistance changed by an automated effect: the multiplier for one damage type, until the round ends or combat ends. */
@@ -917,6 +922,8 @@ export interface SpawnData {
   /** Parts of its sheet players can't see. */
   secret?: SheetSecrets;
   gear?: TokenGearInfo;
+  /** Its Tools and Usable Items (npcItems in shared/ruleset.ts). */
+  items?: InventoryItem[];
 }
 
 /** Partial resource edits the GM can apply to any token. */
@@ -1054,7 +1061,8 @@ export type TableAction =
    * A player uses a Usable Item from their inventory (not a Tool: those are Auxiliary Pages). Its uses
    * count down, and its automated effects' "When … used" rules run on their character (a medkit heals).
    */
-  | { type: "useItem"; itemId: string }
+  /** tokenId: the GM uses an item of one of their characters (on its turn, in combat). */
+  | { type: "useItem"; itemId: string; tokenId?: string }
   // Clocks and calendar (shared/clocks.ts). GM only.
   /** Add a progress clock (no id) or change one. */
   | { type: "saveClock"; clock: Partial<Clock> }

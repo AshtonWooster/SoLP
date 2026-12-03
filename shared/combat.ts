@@ -38,6 +38,7 @@ import {
   STAGGERED_RESISTANCE,
   UPKEEP_LIGHT,
   isAmmo,
+  auxiliaryFrom,
   isUsable,
   useItemIn,
   PARTIAL_COVER,
@@ -211,10 +212,18 @@ const diceText = (d: Dice) => `${d.counter ? "Counter " : ""}${d.kind[0].toUpper
 
 // ---- Decks (Act 7, "Deck Interactions") ----
 
-/** Enemies carry their own Pages and deck on the token; players' come from their character sheet. */
+/**
+ * Enemies carry their own Pages and deck on the token; players' come from their character sheet.
+ * The Tools a GM character was placed with make its Auxiliary Deck, as a player's do.
+ */
 function enemyLoadout(token: Token): Loadout {
   const pages = token.pages ?? [];
-  return { pages: Object.fromEntries(pages.map((p) => [p.id, p])), deck: enemyDeck(pages, token.deck), aux: [] };
+  const aux = auxiliaryFrom(token.items ?? []);
+  return {
+    pages: Object.fromEntries([...pages, ...aux.map((x) => x.page)].map((p) => [p.id, p])),
+    deck: enemyDeck(pages, token.deck),
+    aux: aux.flatMap((x) => Array.from({ length: x.copies }, () => ({ pageId: x.page.id, itemId: x.item.id }))),
+  };
 }
 
 function setUpDeck(c: CombatState, token: Token, ctx: EngineContext | undefined) {
@@ -1728,7 +1737,8 @@ export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?
   if (deck && card) {
     if (a.source === "aux") {
       deck.aux = deck.aux.filter((x) => x.id !== card.id);
-      if (card.itemId) ctx?.onToolUsed?.(token.id, card.itemId);
+      if (card.itemId && token.side !== "player") useTokenItem(token, card.itemId);
+      else if (card.itemId) ctx?.onToolUsed?.(token.id, card.itemId);
     } else if (a.source === "ego") deck.ego = (deck.ego ?? []).filter((x) => x.id !== card.id);
     else deck.hand = deck.hand.filter((x) => x.id !== card.id);
   }
@@ -1878,8 +1888,8 @@ function fireAmmo(table: TableState, s: SlottedPage) {
  * player's character, so a medkit heals whoever uses it. In combat it's used during their own Combat
  * Actions. Tools aren't used here: they're Pages in the Auxiliary Deck.
  */
-export function useItem(table: TableState, actor: Actor, itemId: string, ctx?: EngineContext) {
-  if (actor.role === "gm") throw new ActionError("Players use their own items.");
+export function useItem(table: TableState, actor: Actor, itemId: string, ctx?: EngineContext, tokenId?: string) {
+  if (actor.role === "gm") return gmUseItem(table, tokenId, itemId);
   const sheets = ctx?.sheets;
   const sheet = sheets?.sheet(actor.uid);
   if (!sheets || !sheet) throw new ActionError("Your character sheet isn't loaded yet.");
@@ -1909,6 +1919,42 @@ export function useItem(table: TableState, actor: Actor, itemId: string, ctx?: E
     log(table, `${token?.name ?? actor.displayName} uses ${name}${left ? "" : " (the last one)"}.`);
   } else log(table, `${token?.name ?? actor.displayName} uses ${name}.`);
   if (token && effects.length) trigger(table, "use", token, { other: token, only: "die", itemEffects: effects });
+}
+
+/** Uses one of a GM character's own items: a consumable one counts down (and is gone after its last use). */
+function useTokenItem(token: Token, itemId: string) {
+  if (!token.items) return;
+  const items = useItemIn(token.items, itemId);
+  if (items.length) token.items = items;
+  else delete token.items;
+}
+
+/**
+ * The GM uses an item one of their characters was placed with: in combat during its own Combat
+ * Actions, like a player. Its automated effects run on that character, and a consumable one counts
+ * down on that copy only.
+ */
+function gmUseItem(table: TableState, tokenId: string | undefined, itemId: string) {
+  if (!tokenId) throw new ActionError("Players use their own items.");
+  const token = table.tokens[tokenId];
+  if (!token) throw new ActionError("Token not found.");
+  if (token.side === "player") throw new ActionError("Players use their own items.");
+  const item = token.items?.find((i) => i.id === itemId);
+  if (!item) throw new ActionError(`${token.name} doesn't carry that item.`);
+  if (item.kind === "tool") throw new ActionError(`${item.name || "That item"} is used as a Page from the Auxiliary Deck.`);
+  if (!isUsable(item)) throw new ActionError(`${item.name || "That item"} can't be used.`);
+  if (knockedOut(token)) throw new ActionError(`${token.name} is Knocked Out.`);
+  const c = table.combat;
+  if (c && c.order.some((x) => x.tokenId === token.id) && (activeToken(table)?.id !== token.id || c.phase !== "actions")) {
+    throw new ActionError(`In combat, use ${token.name}'s items during its own Combat Actions.`);
+  }
+  const effects = item.effectIds ?? [];
+  if (!item.consumable && !effects.length) throw new ActionError(`${item.name || "That item"} does nothing when used.`);
+  const name = item.name || "an item";
+  if (item.consumable) useTokenItem(token, itemId);
+  const left = token.items?.some((i) => i.id === itemId);
+  log(table, `${token.name} uses ${name}${item.consumable && !left ? " (the last one)" : ""}.`);
+  if (effects.length) trigger(table, "use", token, { other: token, only: "die", itemEffects: effects });
 }
 
 /** A Ranged Page fired without Ammo, kept in play under its own id (the card is unchanged). */
