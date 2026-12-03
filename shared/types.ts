@@ -521,6 +521,13 @@ export interface SlottedPage {
   cover?: Cover;
   /** The Ammo it was fired with, by name, when the Game setting "Ranged Pages use Ammo" is on. */
   ammo?: string;
+  /**
+   * The inventory item id of that Ammo: loaded when the Page is slotted, spent when it resolves.
+   * Missing on Pages slotted before Ammo was spent on firing (theirs was spent when slotted).
+   */
+  ammoId?: string;
+  /** Set once the Page has fired and its Ammo was spent. */
+  ammoSpent?: boolean;
 }
 
 /** How much Cover the target of a Ranged Page is in (ruleset, "Cover"). */

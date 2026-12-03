@@ -168,7 +168,7 @@ export const SWITCHES: SettingSwitch[] = [
     kind: "rules",
     label: "Ranged Pages use Ammo",
     hint: "Each shot spends one Ammo; without any, the Page rolls at disadvantage.",
-    more: "On: when a player fires a Ranged Page, they pick which Ammo from their inventory to use and one is spent; with none, the Page is used as a Melee Page and every die rolls with disadvantage. Mark an Item as Ammo in the item library. Off: Ranged Pages need no Ammo.",
+    more: "On: when a player fires a Ranged Page, they pick which Ammo from their inventory to load, and one is spent when the Page fires (a Page that never fires spends none). Ammo with automated effects adds them to the shot. With none, the Page is used as a Melee Page and every die rolls with disadvantage. Mark an Item as Ammo in the item library. Off: Ranged Pages need no Ammo.",
     defaultOn: false,
   },
   {

@@ -343,7 +343,7 @@ Next: [[Run combat]].`,
 ## Things players will ask about
 
 - **Ranged Pages and cover:** tap a Ranged Page's arrow to give its target Partial or Full Cover.
-- **Ammo:** with the Game setting on, firing a Ranged Page asks which Ammo to spend.
+- **Ammo:** with the Game setting on, slotting a Ranged Page asks which Ammo to load; it's spent when the Page fires.
 - **Status effects:** give them from a token's panel (**Give an automated effect**) and set the stacks.
 
 **Prepared encounters** in the Campaign library let you set up a fight ahead of time and place it in one click.`,
