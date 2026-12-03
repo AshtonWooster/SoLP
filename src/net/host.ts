@@ -53,6 +53,8 @@ import type {
   View,
 } from "../../shared/types.ts";
 import { db } from "../firebase.ts";
+import { rememberHosted } from "./takeover.ts";
+import { undoable, undoLabel, UndoStack } from "../../shared/usability.ts";
 import { gathered, newPeerConnection, SIGNAL_MAX_AGE_MS } from "./rtc.ts";
 
 export interface HostSnapshot {
@@ -62,6 +64,8 @@ export interface HostSnapshot {
   notes: Record<string, string>;
   /** User ids connected right now, host included. */
   online: string[];
+  /** What Undo would take back (the GM's last table action), if anything. */
+  undo?: string;
 }
 
 interface Peer {
@@ -99,6 +103,7 @@ export class Host {
   /** Players who opened their table view since the session started (in this tab), for the recap. */
   private seen = new Set<string>();
   /** Random tables read for players' rolls, briefly, so a run of rolls reads each table once. */
+  private undos = new UndoStack<{ table: TableState; notes: Record<string, string> }>(10);
   private tableCache = new Map<string, { at: number; entry?: LibraryEntry }>();
 
   constructor(
@@ -187,6 +192,8 @@ export class Host {
       // Announce this tab as the host. Opening the GM screen elsewhere takes over.
       const session: SessionDoc = { sessionId: this.sessionId, hostUid: this.me.uid, startedAt: Date.now() };
       await setDoc(this.sessionRef(), session);
+      // Remembered in this tab, so reloading it doesn't ask "take over?" about itself (src/net/takeover.ts).
+      rememberHosted(this.gameId, this.sessionId);
       if (this.stopped) return;
       this.unsubs.push(
         onSnapshot(this.sessionRef(), (snap) => {
@@ -231,7 +238,25 @@ export class Host {
 
   /** Applies an action made on the GM screen itself. Throws ActionError if not allowed. */
   act(action: TableAction) {
-    this.apply(action, this.me);
+    // Undo (usability 7A): the table as it was before each GM action, last 10, in this tab only.
+    const before = this.table && undoable(action?.type) ? { table: structuredClone(this.table), notes: this.notes } : undefined;
+    if (this.apply(action, this.me) && before) {
+      this.undos.push(undoLabel(action.type), before);
+      this.update({ undo: this.undos.next });
+    }
+  }
+
+  /** Takes back the GM's last table action. False when there's nothing to undo. */
+  undo(): boolean {
+    const last = this.undos.pop();
+    if (!last || this.stopped) return false;
+    this.table = last.state.table;
+    this.notes = last.state.notes;
+    this.table.log = [...(this.table.log ?? []), `GM undid the last ${last.label}.`];
+    this.changed();
+    this.publish();
+    this.update({ undo: this.undos.next });
+    return true;
   }
 
   /**
@@ -545,7 +570,7 @@ export class Host {
     this.publish();
   }
 
-  private apply(action: TableAction, actor: Actor) {
+  private apply(action: TableAction, actor: Actor): boolean {
     if (!this.table) throw new ActionError("The table is still loading.");
     let changed: boolean;
     if (action?.type === "setNote") {
@@ -556,9 +581,15 @@ export class Host {
       changed = applyAction(this.table, action, actor, this.ctx);
     }
     if (changed) {
+      // Someone else changed the table: undoing to before it would take their action back too.
+      if (actor !== this.me && this.undos.size) {
+        this.undos.clear();
+        this.update({ undo: undefined });
+      }
       this.changed();
       this.publish();
     }
+    return changed;
   }
 
   /** Marks the table unsaved and schedules an autosave. */

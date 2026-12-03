@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { before, beforeEach, test } from "node:test";
-import { removePlayerAsGm } from "../functions/src/removePlayer.ts";
+import { handOverGame, removePlayerAsGm } from "../functions/src/removePlayer.ts";
 
 // firebase-admin lives with the functions.
 const require = createRequire(new URL("../functions/package.json", import.meta.url));
@@ -82,6 +82,34 @@ test("only the GM removes players, and never themselves", async () => {
   await assert.rejects(removePlayerAsGm(db, bucket, "gm", "g/../x", "p1"), { code: "invalid-argument" });
   assert.ok(await exists("games/g/characters/p1"));
   assert.equal(await files("games/g/users/p1/"), 2);
+});
+
+test("a player leaves on their own: what the GM approved stays with the game", async () => {
+  await removePlayerAsGm(db, bucket, "p1", "g", "p1");
+  const game = (await db.doc("games/g").get()).data()!;
+  assert.deepEqual(game.memberIds, ["gm", "p2"]);
+  for (const path of ["characters/p1", "items/pending", "effects/draft", "signals/s1"]) assert.equal(await exists(`games/g/${path}`), false, path);
+  for (const path of ["items/approved", "effects/approved", "characters/p2"]) assert.ok(await exists(`games/g/${path}`), path);
+  // A player can't remove anyone else, and someone outside the game can't "leave" it.
+  await assert.rejects(removePlayerAsGm(db, bucket, "p2", "g", "p1"), { code: "permission-denied" });
+  await assert.rejects(removePlayerAsGm(db, bucket, "stranger", "g", "stranger"), { code: "permission-denied" });
+  // The GM has to hand the game over before leaving it.
+  await assert.rejects(removePlayerAsGm(db, bucket, "gm", "g", "gm"), { code: "invalid-argument" });
+});
+
+test("the GM hands the game to a player, and stays on as a player", async () => {
+  await assert.rejects(handOverGame(db, "p1", "g", "p2"), { code: "permission-denied" });
+  await assert.rejects(handOverGame(db, "gm", "g", "stranger"), { code: "invalid-argument" });
+  await assert.rejects(handOverGame(db, "gm", "g", "gm"), { code: "invalid-argument" });
+  await handOverGame(db, "gm", "g", "p2");
+  const game = (await db.doc("games/g").get()).data()!;
+  assert.equal(game.gmId, "p2");
+  assert.equal(game.members.p2.role, "gm");
+  assert.equal(game.members.gm.role, "player");
+  assert.equal(game.members.p1.role, "player");
+  assert.deepEqual(game.memberIds, ["gm", "p1", "p2"]);
+  // Only the new GM can hand it on.
+  await assert.rejects(handOverGame(db, "gm", "g", "p1"), { code: "permission-denied" });
 });
 
 test("the invite code changes, so the removed player can't rejoin with the old one", async () => {

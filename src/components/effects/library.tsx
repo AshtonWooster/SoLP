@@ -21,6 +21,7 @@ import { Overlay } from "../player/Overlay.tsx";
 import { EffectBuilder, effectText } from "./EffectBuilder.tsx";
 import { type NodeState, ProficiencyTree, StatFilterBar, TreeLegend } from "./ProficiencyTree.tsx";
 import { StableLabel } from "../StableLabel.tsx";
+import { ConfirmButton } from "../ConfirmButton.tsx";
 
 export interface LibraryValue {
   gameId: string;
@@ -185,6 +186,7 @@ function SlotRow({
   def,
   unmet,
   onRemove,
+  removeHint,
   onSave,
   disabled,
 }: {
@@ -195,6 +197,8 @@ function SlotRow({
   /** Proficiencies: requirements this character doesn't meet. */
   unmet?: string[];
   onRemove: () => void;
+  /** Removing it breaks something (e.g. a Proficiency others need): it asks first, with this note. */
+  removeHint?: string;
   onSave?: () => void;
   disabled?: boolean;
 }) {
@@ -205,9 +209,15 @@ function SlotRow({
         <span className="row">
           {def && automated(def) && <span className={"chip static" + (isLive(def) ? " ok" : " warn")}>{isLive(def) ? "Automated" : "Waiting for approval"}</span>}
           {cost != null && <span className="chip static">Cost {cost}</span>}
-          <button type="button" className="icon" aria-label={`Remove ${name || "it"}`} disabled={disabled} onClick={onRemove}>
-            <X aria-hidden="true" />
-          </button>
+          {removeHint ? (
+            <ConfirmButton className="icon" confirmLabel="Remove?" confirmHint={removeHint} ms={4000} aria-label={`Remove ${name || "it"}`} disabled={disabled} onConfirm={onRemove}>
+              <X aria-hidden="true" />
+            </ConfirmButton>
+          ) : (
+            <button type="button" className="icon" aria-label={`Remove ${name || "it"}`} disabled={disabled} onClick={onRemove}>
+              <X aria-hidden="true" />
+            </button>
+          )}
         </span>
       </div>
       {text && <p className="muted small slot-text">{text}</p>}
@@ -269,14 +279,14 @@ export function PassiveSlots({ passives, max, onChange, disabled }: { passives: 
 export type ProficiencySheet = Pick<Character, "primary" | "secondary" | "rank">;
 
 /**
- * The Proficiencies left after taking one away, or null if the player backs out. Taking away a
- * prerequisite is allowed (the sheet's checks flag what it breaks), but they're asked first.
+ * What still needs this Proficiency, as a note for the remove button ("" when nothing does). Taking
+ * away a prerequisite is allowed (the sheet's checks flag what it breaks), but the button asks first.
  */
-function withoutProficiency(proficiencies: Proficiency[], i: number, library: Record<string, EffectDef> | undefined): Proficiency[] | null {
+function neededNote(proficiencies: Proficiency[], i: number, library: Record<string, EffectDef> | undefined): string {
   const p = proficiencies[i];
+  if (!p) return "";
   const needs = library && p.effectId ? neededBy({ proficiencies }, p.effectId, library) : [];
-  if (needs.length && !window.confirm(`${needs.join(", ")} need${needs.length === 1 ? "s" : ""} ${p.name || "this"}. Remove it anyway?`)) return null;
-  return proficiencies.filter((_, j) => j !== i);
+  return needs.length ? `${needs.join(", ")} need${needs.length === 1 ? "s" : ""} ${p.name || "this"}` : "";
 }
 
 /**
@@ -303,10 +313,7 @@ export function ProficiencySlots({
   const pick = useRef<HTMLSelectElement>(null);
   const full = max != null && proficiencies.length >= max;
   const onTree = !!lib && !!sheet && max != null;
-  const remove = (i: number) => {
-    const next = withoutProficiency(proficiencies, i, lib?.library);
-    if (next) onChange(next);
-  };
+  const remove = (i: number) => onChange(proficiencies.filter((_, j) => j !== i));
   return (
     <div className="proficiency-slots">
       {proficiencies.map((p, i) => (
@@ -318,6 +325,7 @@ export function ProficiencySlots({
           unmet={onTree && p.effectId && lib.library[p.effectId] ? unmetRequirements(sheet, lib.library[p.effectId], pickedIds({ proficiencies }), lib.library) : undefined}
           disabled={disabled}
           onRemove={() => remove(i)}
+          removeHint={neededNote(proficiencies, i, lib?.library) || undefined}
           onSave={
             lib && (!p.effectId || !lib.library[p.effectId]) && p.name.trim()
               ? async () => {
@@ -407,16 +415,20 @@ export function ProficiencyPicker({
           <RequirementList def={def} sheet={c} library={lib.library} />
           <div className="row wrap">
             {have.includes(selected) ? (
-              <button
-                type="button"
-                disabled={disabled}
-                onClick={() => {
-                  const next = withoutProficiency(proficiencies, proficiencies.findIndex((p) => p.effectId === selected), lib.library);
-                  if (next) onChange(next);
-                }}
-              >
-                Remove it
-              </button>
+              (() => {
+                const i = proficiencies.findIndex((p) => p.effectId === selected);
+                const remove = () => onChange(proficiencies.filter((_, j) => j !== i));
+                const note = neededNote(proficiencies, i, lib.library);
+                return note ? (
+                  <ConfirmButton confirmLabel="Remove anyway?" confirmHint={note} ms={4000} disabled={disabled} onConfirm={remove}>
+                    Remove it
+                  </ConfirmButton>
+                ) : (
+                  <button type="button" disabled={disabled} onClick={remove}>
+                    Remove it
+                  </button>
+                );
+              })()
             ) : (
               <button type="button" className="chip go" disabled={disabled || !check?.ok} onClick={() => onChange([...proficiencies, slotProficiency(selected, lib.library)])}>
                 Pick {def.name || "it"}

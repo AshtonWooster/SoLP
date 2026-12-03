@@ -2777,6 +2777,86 @@ svg.tool-icon { grid-row: 1 / span 2; width: 1.35rem; height: 1.35rem; margin-to
 /* The browser's own drag (into folders, onto maps): the picked item dims and the target lights up. */
 [draggable="true"]:active { cursor: grabbing; }
 .drop-here, .drag-over { outline: 2px dashed var(--accent); outline-offset: 2px; background: var(--accent-soft); }
+.forgot-link { align-self: flex-start; padding: 0; }
+.player-welcome { display: grid; place-items: center; padding: 16px; }
+.player-welcome .player-nochar { display: grid; gap: 14px; max-width: 420px; padding: 24px 18px; }
+.player-welcome .player-nochar h2 { margin: 0; }
+.end-turn .confirm-hint { top: auto; bottom: calc(100% + 6px); }
+/* Phone: who's up, from the current turn round to the last. */
+.phone-turn-order { flex: none; list-style: none; margin: 0; padding: 2px 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.phone-turn-order li { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: none; width: 46px; opacity: 0.7; }
+.phone-turn-order li.current { opacity: 1; }
+.phone-turn-order li.current .portrait { box-shadow: 0 0 0 2px var(--accent); }
+.phone-turn-order li.mine .pto-name { color: var(--accent); }
+.pto-name { max-width: 46px; font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.phone-log { max-height: 60vh; overflow-y: auto; }
+.move-chip { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.move-chip svg { width: 14px; height: 14px; }
+.move-hint { margin: 0 0 8px; }
+.move-map { width: min(82vw, 720px); max-height: 70vh; overflow: hidden; }
+
+/* Touchscreens have no hover (usability 5A): each rail tool shows its name under its icon. */
+@media (hover: none) {
+  .gm-main > .gm-toolbar { gap: 4px; }
+  .gm-toolbar .rail-btn { width: 58px; height: 46px; gap: 1px; align-content: center; }
+  .gm-toolbar .rail-btn > svg.lucide { width: 18px; height: 18px; }
+  .gm-toolbar .rail-btn > .rail-tip {
+    position: static; translate: none; opacity: 1; padding: 0; border: 0; background: none; box-shadow: none;
+    max-width: 54px; overflow: hidden; text-overflow: ellipsis; font-size: 10px; line-height: 1.1; color: inherit;
+  }
+  .gm-toolbar .rail-btn.on > .rail-tip { opacity: 1; }
+  .gm-toolbar .rail-tip .toolbar-map-name { display: none; }
+  .gm-toolbar .toolbar-dropdown { left: calc(100% + 8px); }
+}
+.overlay-box:focus, .toolbar-dropdown:focus { outline: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The GM's first-session checklist on the game page (usability 6A). */
+.setup-card { display: grid; gap: 10px; margin: 18px 0; }
+.setup-card header { gap: 10px; }
+.setup-card header h2 { margin: 0; flex: 1; font-size: var(--fs-l, 1.15rem); }
+.setup-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.setup-steps li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.setup-num { display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 50%; font-size: var(--fs-s); }
+.setup-num svg { width: 15px; height: 15px; }
+.setup-steps li.done .setup-num { border-color: var(--accent); color: var(--accent); background: var(--accent-soft, transparent); }
+.setup-steps li.done .setup-text > :first-child { opacity: 0.65; text-decoration: line-through; text-decoration-thickness: 1px; }
+.setup-text { display: grid; gap: 1px; }
+.setup-text small { font-size: var(--fs-xs, 0.8rem); }
+.undo-btn { display: inline-flex; align-items: center; gap: 4px; }
+.undo-btn svg { width: 15px; height: 15px; }
+.game-membership { margin-top: 18px; gap: 10px; align-items: center; justify-content: space-between; }
+.gm-dice { min-width: 260px; }
+.gm-dice-quick { gap: 6px; }
+.gm-dice-history { display: grid; gap: 4px; font-size: var(--fs-s); }
+.tp-story { gap: 6px; align-items: center; margin: 6px 0; }
+
+/* The printed character sheet (usability 10b): hidden on screen; on paper it's all there is. */
+.print-sheet { display: none; }
+.print-btn { display: inline-flex; align-items: center; gap: 6px; }
+.print-btn svg { width: 15px; height: 15px; }
+@media print {
+  @page { margin: 14mm; }
+  body * { visibility: hidden; }
+  body { background: #fff !important; }
+  .print-sheet, .print-sheet * { visibility: visible; }
+  .print-sheet {
+    display: block; position: absolute; inset: 0 auto auto 0; width: 100%;
+    color: #000; background: #fff; font: 10.5pt/1.4 Georgia, "Times New Roman", serif;
+  }
+  .print-sheet h1 { font-size: 20pt; margin: 0 0 2pt; color: #000; }
+  .print-sheet h2 { font-size: 12pt; margin: 10pt 0 4pt; padding-bottom: 2pt; border-bottom: 1px solid #000; color: #000; text-transform: none; letter-spacing: 0; }
+  .print-sheet h3 { font-size: 11pt; margin: 6pt 0 2pt; color: #000; }
+  .print-sheet p, .print-sheet li { margin: 2pt 0; color: #000; }
+  .print-sheet header { display: flex; gap: 12pt; align-items: center; }
+  .print-sheet header img { width: 70pt; height: 70pt; object-fit: cover; border: 1px solid #000; }
+  .print-sheet table { border-collapse: collapse; width: 100%; }
+  .print-sheet th, .print-sheet td { text-align: left; padding: 2pt 6pt 2pt 0; border-bottom: 1px solid #bbb; color: #000; font-weight: normal; }
+  .print-sheet th { font-weight: bold; }
+  .ps-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16pt; }
+  .print-sheet section, .ps-gear, .print-sheet tr { break-inside: avoid; }
+  .print-sheet ul { margin: 0; padding-left: 14pt; }
+}
+.player-screen.player-welcome { display: grid; place-items: center; align-content: center; }
 
 /* ---- Ruina ornaments, shared by the front page and Help ----
    .ornament: a short gilt rule with a diamond at its middle. .gilt-corners: a diamond on each corner of

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { EmailAuthProvider, reauthenticateWithCredential, updateProfile } from "firebase/auth";
+import { EmailAuthProvider, reauthenticateWithCredential, updatePassword, updateProfile } from "firebase/auth";
 import { collection, doc, getDocs, query, setDoc, where, writeBatch } from "firebase/firestore";
 import { cleanDisplayName, displayNameError, THEME_INFO, THEMES, themeOf, type ThemeId } from "../../shared/account.ts";
 import { deleteEmailMatches } from "../../shared/deleteAccount.ts";
@@ -112,6 +112,8 @@ export function Account() {
             )}
           </div>
         </form>
+
+        <ChangePassword email={me.email} />
 
         <section className="panel settings-section stack">
           <h2>Theme</h2>
@@ -297,5 +299,55 @@ function DeleteAccountSection({ me }: { me: User }) {
         </form>
       )}
     </section>
+  );
+}
+
+/** Change password: Firebase asks for the current one first, since it's a sensitive change. */
+function ChangePassword({ email }: { email: string }) {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [msg, setMsg] = useState("");
+  const [ok, setOk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    setOk(false);
+    if (next.length < 8) return setMsg("Password must be at least 8 characters.");
+    const u = auth.currentUser;
+    if (!u) return;
+    setBusy(true);
+    setMsg("");
+    try {
+      await reauthenticateWithCredential(u, EmailAuthProvider.credential(email, current));
+      await updatePassword(u, next);
+      setCurrent("");
+      setNext("");
+      setOk(true);
+      setMsg("Password changed.");
+    } catch (err) {
+      setMsg((err as { code?: string })?.code === "auth/invalid-credential" ? "Your current password isn't right." : friendlyError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form className="panel settings-section stack" onSubmit={save}>
+      <h2>Password</h2>
+      <p className="muted small">
+        Forgot it? Log out and use <strong>Forgot password?</strong> on the log in page.
+      </p>
+      <div className="row wrap">
+        <input type="password" aria-label="Current password" placeholder="Current password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required />
+        <input type="password" aria-label="New password" placeholder="New password" autoComplete="new-password" minLength={8} value={next} onChange={(e) => setNext(e.target.value)} required />
+        <button disabled={busy || !current || !next}>
+          <StableLabel labels={["Change password", "Changing…"]} show={busy ? 1 : 0} />
+        </button>
+        {msg && (
+          <span className={(ok ? "muted" : "error") + " small inline-note"} role="status">
+            {msg}
+          </span>
+        )}
+      </div>
+    </form>
   );
 }

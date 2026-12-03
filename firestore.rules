@@ -251,8 +251,10 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
       allow create, update: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(["displayName", "email", "theme", "prefs"])
+        && request.resource.data.keys().hasOnly(["displayName", "email", "theme", "prefs", "hiddenGames"])
         && validName(request.resource.data.displayName)
+        // Games hidden from this person's front page: ids only, at most 200.
+        && (!("hiddenGames" in request.resource.data) || (request.resource.data.hiddenGames is list && request.resource.data.hiddenGames.size() <= 200))
         && (!("prefs" in request.resource.data) || validPrefs(request.resource.data.prefs))
         && request.resource.data.get("theme", "classic") in ["classic", "library", "reception", "facility", "limbus", "backstreets", "daylight"];
     }

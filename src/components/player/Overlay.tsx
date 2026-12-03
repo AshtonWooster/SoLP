@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useDrag } from "../drag.ts";
+import { useDialogFocus } from "../useDialogFocus.ts";
 
 /** Popups currently open, oldest first. */
 const open: symbol[] = [];
@@ -26,10 +27,11 @@ export function Overlay({ title, onClose, children }: { title: string; onClose: 
     };
   }, []);
   const drag = useDrag<HTMLDivElement>();
+  useDialogFocus(drag.ref);
   const backdrop = useBackdropClose(onClose);
   return createPortal(
     <div className="overlay" role="dialog" aria-modal="true" aria-label={title} {...backdrop}>
-      <div className="overlay-box" ref={drag.ref} style={drag.style}>
+      <div className="overlay-box" ref={drag.ref} style={drag.style} tabIndex={-1}>
         <header className="overlay-head" {...drag.handle}>
           <h2>{title}</h2>
           <button type="button" className="icon" aria-label="Close" onClick={onClose}>

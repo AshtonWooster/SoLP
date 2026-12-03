@@ -202,7 +202,7 @@ export function SessionsPanel({ gameId, game, uid, isGm }: { gameId: string; gam
   };
 
   return (
-    <section className="panel sessions-panel" aria-label="Sessions">
+    <section className="panel sessions-panel" id="sessions" aria-label="Sessions">
       <div className="row-between">
         <h2>{shown ? "Sessions" : "Session recaps"}</h2>
         {isGm && !planning && (

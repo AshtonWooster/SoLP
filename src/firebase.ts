@@ -1,3 +1,4 @@
+import { cleanErrorMessage } from "../shared/usability.ts";
 import { initializeApp, type FirebaseOptions } from "firebase/app";
 import { connectAuthEmulator, getAuth, signOut } from "firebase/auth";
 import {
@@ -58,6 +59,7 @@ export async function logOut(to = "/"): Promise<void> {
 export const createGameFn = httpsCallable<{ name: string }, { id: string }>(functions, "createGame");
 export const joinGameFn = httpsCallable<{ code: string }, { id: string }>(functions, "joinGame");
 export const newInviteCodeFn = httpsCallable<{ gameId: string }, { code: string }>(functions, "newGameInviteCode");
+export const handOverFn = httpsCallable<{ gameId: string; uid: string }, { ok: boolean }>(functions, "handOver");
 export const removePlayerFn = httpsCallable<{ gameId: string; uid: string }, { ok: boolean; inviteCode?: string }>(functions, "removePlayer");
 export const deleteGameFn = httpsCallable<{ gameId: string; name: string }, { ok: boolean }>(functions, "deleteGame");
 export const deleteAccountFn = httpsCallable<{ email: string }, { deletedGames: number }>(functions, "deleteAccount");
@@ -86,6 +88,6 @@ export function friendlyError(err: unknown): string {
   };
   if (messages[code]) return messages[code];
   // Callable function errors carry the message we wrote on the server.
-  if (code.startsWith("functions/")) return (err as Error).message;
-  return (err as Error)?.message ?? "Something went wrong.";
+  if (code.startsWith("functions/")) return cleanErrorMessage((err as Error).message);
+  return cleanErrorMessage((err as Error)?.message ?? "");
 }

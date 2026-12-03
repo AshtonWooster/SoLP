@@ -1,3 +1,4 @@
+import { NOT_MEMBER } from "../../shared/usability.ts";
 // A board or phone connecting to the table hosted in the GM's browser.
 // Finds the host through Firestore once, then talks to it directly over WebRTC.
 import { collection, deleteDoc, doc, onSnapshot, setDoc, type DocumentReference } from "firebase/firestore";
@@ -69,7 +70,7 @@ export class Client {
           this.connect();
         }
       },
-      (err) => this.update({ status: "closed", message: err.code === "permission-denied" ? "You're not in this game." : err.message }),
+      (err) => this.update({ status: "closed", message: err.code === "permission-denied" ? NOT_MEMBER : err.message }),
     );
   }
 

@@ -36,13 +36,14 @@ import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { ImageUpload } from "../components/ImageUpload.tsx";
 import { TopBar } from "../components/TopBar.tsx";
-import { db, deleteGameFn, friendlyError, newInviteCodeFn, removePlayerFn } from "../firebase.ts";
+import { db, deleteGameFn, friendlyError, handOverFn, newInviteCodeFn, removePlayerFn } from "../firebase.ts";
+import { toast } from "../components/feedback/toastStore.ts";
 import { StableLabel } from "../components/StableLabel.tsx";
 import { setScheduleShown } from "../components/sessions/Sessions.tsx";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 
 /** One player: their character at a glance, a link to the sheet, and Kick. */
-function PlayerCard({ gameId, uid, displayName, character, formulas, weaponProperties, onKick }: { gameId: string; uid: string; displayName: string; character?: Character; formulas: StatFormulas; weaponProperties: boolean; onKick: () => void }) {
+function PlayerCard({ gameId, uid, displayName, character, formulas, weaponProperties, onKick, onHandOver }: { gameId: string; uid: string; displayName: string; character?: Character; formulas: StatFormulas; weaponProperties: boolean; onKick: () => void; onHandOver: () => void }) {
   const c = character ? { ...blankCharacter(uid, displayName), ...character } : undefined;
   const todo = c ? characterChecks(c, { weaponProperties }).filter((ch) => !ch.ok).length : 0;
   const waiting = pendingCount(c);
@@ -67,6 +68,9 @@ function PlayerCard({ gameId, uid, displayName, character, formulas, weaponPrope
             Open sheet
           </Link>
         )}
+        <ConfirmButton confirmLabel="Hand over?" confirmHint={`${displayName} becomes the GM. You stay on as a player.`} ms={4000} aria-label={`Make ${displayName} the GM`} onConfirm={onHandOver}>
+          Make GM
+        </ConfirmButton>
         <ConfirmButton className="danger" confirmLabel="Kick?" confirmHint={`Removes ${displayName} and deletes their sheet`} ms={3000} aria-label={`Kick ${displayName}`} onConfirm={onKick}>
           Kick
         </ConfirmButton>
@@ -484,6 +488,7 @@ export function Settings() {
   const isGm = !!user && game.data?.gmId === user.id;
   const meta = useDoc<GmMeta>(isGm ? `games/${id}/gm/meta` : null);
   const characters = useCollection<Character>(isGm && tab === "game" ? `games/${id}/characters` : null);
+  const navigate = useNavigate();
   // Each message shows in the part of the page whose control it's about, not at the top.
   const [message, setMessage] = useState<{ at: Area; text: string } | null>(null);
 
@@ -513,6 +518,16 @@ export function Settings() {
       const { data } = await removePlayerFn({ gameId: id, uid });
       const code = data.inviteCode ? ` The invite code is now ${data.inviteCode}, so the old one can't bring them back.` : "";
       setMessage({ at: "players", text: `${name} was removed from the game, with their character, items, effects and images.${code}` });
+    } catch (err) {
+      setMessage({ at: "players", text: friendlyError(err) });
+    }
+  };
+  // Handing the game over (usability 8B): this page is GM-only, so back to the game page after.
+  const handOver = async (uid: string, name: string) => {
+    try {
+      await handOverFn({ gameId: id, uid });
+      toast(`${name} is now the GM. You're a player in this game.`, "ok");
+      navigate(`/games/${id}`);
     } catch (err) {
       setMessage({ at: "players", text: friendlyError(err) });
     }
@@ -598,12 +613,12 @@ export function Settings() {
                 ) : (
                   <ul className="plain settings-players">
                     {players.map(([uid, m]) => (
-                      <PlayerCard key={uid} gameId={id} uid={uid} displayName={m.displayName} character={characters?.[uid]} formulas={gameStatFormulas(g)} weaponProperties={weaponPropertiesOn(g)} onKick={() => kick(uid, m.displayName)} />
+                      <PlayerCard key={uid} gameId={id} uid={uid} displayName={m.displayName} character={characters?.[uid]} formulas={gameStatFormulas(g)} weaponProperties={weaponPropertiesOn(g)} onKick={() => kick(uid, m.displayName)} onHandOver={() => handOver(uid, m.displayName)} />
                     ))}
                   </ul>
                 )}
                 <p className="muted small">
-                  Kicking removes a player from the game and disconnects them from the table. Their character sheet, the items and effects they made, and the images they uploaded are deleted for good. The invite code changes too, so the old one can't bring them back.
+                  <strong>Make GM</strong> hands the game to that player; you stay in it as a player. Kicking removes a player from the game and disconnects them from the table. Their character sheet, the items and effects they made, and the images they uploaded are deleted for good. The invite code changes too, so the old one can't bring them back.
                 </p>
                 {note("players")}
               </section>
