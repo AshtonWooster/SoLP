@@ -5,6 +5,7 @@
 // <RulesProvider> goes around a screen: it loads the index, draws the panel when it's open, and
 // lets <RulesText> anywhere inside turn keywords into links. Without a provider (or with it turned
 // off, as on a player's phone while the GM hasn't allowed it) <RulesText> is plain text.
+import { BookOpen } from "lucide-react";
 import { createContext, Fragment, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { EffectDef } from "../../../shared/effects.ts";
 import {
@@ -116,11 +117,12 @@ function RulesShell({ shell, onClose, children }: { shell: "float" | "overlay"; 
 }
 
 /** A button that opens (or closes) the reference; nothing when it's off. */
-export function RulesButton({ className }: { className?: string }) {
+export function RulesButton({ className, icon }: { className?: string; icon?: boolean }) {
   const rules = useRules();
   if (!rules) return null;
   return (
     <button type="button" className={(className ?? "") + (rules.isOpen ? " on" : "")} aria-pressed={rules.isOpen} onClick={() => (rules.isOpen ? rules.close() : rules.open())}>
+      {icon && <BookOpen aria-hidden="true" />}
       Rules
     </button>
   );

@@ -1,5 +1,6 @@
 // Private messages (shared/messages.ts): the GM screen's Messages menu and the phone's Messages
 // button, both with unread counts. Everything goes through Firestore; nothing touches the table.
+import { Mail } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { collection, doc, getDoc, limitToLast, onSnapshot, orderBy, query, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import { newId } from "../../../shared/id.ts";
@@ -355,7 +356,8 @@ export function PhoneMessages({ gameId, game, uid }: { gameId: string; game: Gam
   if (!threads || (!Object.keys(threads).length && !playersCanMessageGm(game))) return null;
   return (
     <>
-      <button type="button" className="messages-button" onClick={() => setOpen(true)}>
+      <button type="button" className="messages-button act" aria-label="Messages" onClick={() => setOpen(true)}>
+        <Mail aria-hidden="true" />
         Messages
         {unread > 0 && (
           <span className="count-badge" aria-label={`${unread} unread`}>

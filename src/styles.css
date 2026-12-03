@@ -501,27 +501,80 @@ select { font: inherit; color: var(--text); background: var(--bg); border: 1px s
 :root { --p-stagger: #f5e042; --p-light: #f0a030; }
 .pre { white-space: pre-wrap; }
 .center-text { text-align: center; }
-.player-screen { max-width: 720px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; }
-.player-top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: stretch; }
-.pt-who { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; max-width: 88px; padding: 0; background: none; border: 0; color: inherit; cursor: pointer; }
-.player-bottom .end-turn { width: 100%; padding: 0.7rem; font-size: var(--fs-base); font-weight: 700; border-color: var(--accent); }
-.pt-name { font-weight: 700; text-align: center; overflow-wrap: anywhere; font-size: var(--fs-s); text-decoration: none; color: var(--text); }
-.pt-res { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-width: 0; }
-/* Story roll and Cycle characters share one row under the portrait and resources, split evenly. */
-.pt-actions { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
-.res-box { border-radius: var(--r-ctl); padding: 4px 6px; display: flex; flex-direction: column; justify-content: center; color: #120e0a; min-width: 0; }
-.res-box .res-label { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; }
-.res-box .res-val { font-size: var(--fs-base); font-weight: 800; font-variant-numeric: tabular-nums; }
-.res-box.res-hp { background: var(--hp); color: #fff; }
-.res-box.res-sanity { background: var(--sanity); color: #fff; }
-.res-box.res-stagger { background: var(--p-stagger); }
-.res-box.res-light { background: var(--p-light); }
-.pt-actions button { padding: 0.45rem 0.4rem; font-size: var(--fs-s); min-width: 0; }
-@media (max-width: 520px) {
-  .pt-who { max-width: 72px; }
+/*
+ * The phone is a fixed shell: the HUD on top, the turn area in the middle (it scrolls on its own), and the hand
+ * with End turn at the bottom, so nothing ever scrolls the hand off screen. Safe-area insets keep it clear of the
+ * notch and the home bar. A phone on its side gets a three-column layout (below).
+ */
+.player-screen {
+  max-width: 720px;
+  margin: 0 auto;
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  overflow: hidden;
 }
+.player-mid { min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; }
+.player-top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; }
+.pt-who { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; max-width: 88px; padding: 0; background: none; border: 0; color: inherit; cursor: pointer; }
+/* Your portrait is your token: round, ringed in the theme's accent. */
+.pt-who .portrait { border-radius: 50%; border: 0; box-shadow: 0 0 0 2px var(--accent), 0 0 0 4px var(--bg), 0 0 0 5px color-mix(in srgb, var(--accent) 40%, transparent); }
+.pt-name { font-weight: 700; text-align: center; overflow-wrap: anywhere; font-size: var(--fs-s); text-decoration: none; color: var(--text); }
+.pt-res { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; min-width: 0; }
+
+/* Resources: emblem, name and value over a bar; Light as pips. Below zero a bar refills in a darker shade. */
+.hud-res { --res-c: var(--text); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.hud-hp { --res-c: var(--hp); }
+.hud-stagger { --res-c: var(--p-stagger); }
+.hud-sanity { --res-c: var(--sanity); }
+.hud-light { --res-c: var(--p-light); }
+.hud-res-top { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: var(--fs-xs); letter-spacing: 0.06em; text-transform: uppercase; color: var(--res-c); }
+.hud-res-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-res-val { margin-left: auto; color: var(--text); font-family: var(--f-num, inherit); font-size: var(--fs-base); font-weight: 700; letter-spacing: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hud-res-val small { color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
+.hud-res.negative .hud-res-val { color: color-mix(in srgb, var(--res-c) 65%, var(--text)); }
+.hud-bar { height: 6px; background: var(--t-meter, #ffffff14); border-radius: var(--r-sm); overflow: hidden; }
+.hud-bar i { display: block; height: 100%; background: var(--res-c); transition: width var(--dur-slow) var(--ease-out), background-color var(--dur) var(--ease-out); }
+.hud-res.negative .hud-bar i { background: color-mix(in srgb, var(--res-c) 38%, #000); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--res-c) 45%, transparent); }
+.hud-pips { display: flex; gap: 4px; height: 10px; align-items: center; }
+.hud-pips i { width: 10px; height: 10px; border-radius: 50%; background: var(--t-meter, #ffffff1a); transition: background-color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out); }
+.hud-pips i.on { background: radial-gradient(circle at 35% 30%, #fff6c8, var(--p-light)); box-shadow: 0 0 6px color-mix(in srgb, var(--p-light) 60%, transparent); }
+
+/* Actions: an icon over a short label, at least 44px tall for a thumb. */
+.pt-actions { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(54px, 1fr)); gap: 6px; }
+.pt-actions .act { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; min-height: 46px; padding: 4px 2px; font-size: var(--fs-xs); line-height: 1.1; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pt-actions .act svg { width: 18px; height: 18px; flex: none; color: var(--accent); stroke-width: 1.7; }
+.pt-actions .act.on { border-color: var(--accent); }
+
 .turn-strip { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-ctl); font-size: var(--fs-s); }
-.turn-strip.mine { border-color: var(--accent); background: #2a2214; }
+.turn-strip.mine { border-color: var(--accent); background: var(--active-bg, #2a2214); box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 22%, transparent); }
+.player-bottom .end-turn { width: 100%; min-height: 50px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0.6rem; font-size: var(--fs-md); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; background: var(--accent); color: var(--on-accent); border-color: var(--accent); box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 35%, transparent); }
+.player-bottom .end-turn:hover { color: var(--on-accent); filter: brightness(1.08); }
+.player-bottom .end-turn svg { width: 20px; height: 20px; }
+/* Cards are sized from the hand's height (a size container), so a long Page name can never make a card taller than
+   the hand and push it over End turn. */
+.player-screen .pb-main { container-type: size; grid-template-rows: minmax(0, 1fr); }
+.player-screen .hand-row { min-height: 0; }
+.player-screen .pb-main { height: clamp(200px, 34dvh, 320px); }
+.player-screen .pb-cats { min-height: 0; }
+.player-screen .pb-cats .cat { min-height: 0; padding: 4px 0; font-size: 0.7rem; letter-spacing: 0.06em; overflow: hidden; }
+.player-screen .pv-card.hand { height: calc(100cqh - 12px); width: calc((100cqh - 12px) * 128 / 228); min-width: 0; max-width: none; }
+
+/* A phone on its side: HUD down the left, the turn area in the middle, the hand and End turn on the right. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .player-screen { max-width: none; grid-template-columns: minmax(180px, 23%) minmax(0, 1fr) minmax(0, 1.2fr); grid-template-rows: minmax(0, 1fr); gap: 10px; }
+  .player-top { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-height: 0; overflow-y: auto; }
+  .pt-who { flex-direction: row; max-width: none; gap: 10px; justify-content: flex-start; }
+  .pt-who .portrait { width: 40px !important; height: 40px !important; }
+  .pt-res { grid-template-columns: 1fr; gap: 8px; }
+  .pt-actions { margin-top: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pt-actions .act { min-height: 44px; }
+  .player-bottom { min-height: 0; }
+  .player-screen .pb-main { flex: 1; height: auto; min-height: 0; }
+}
 .player-msg { text-align: left; width: 100%; font-size: var(--fs-s); }
 .player-msg.error { color: var(--hp); border-color: var(--hp); }
 
@@ -558,7 +611,7 @@ select { font: inherit; color: var(--text); background: var(--bg); border: 1px s
 .gear-pages { display: flex; gap: 6px; overflow-x: auto; min-width: 0; }
 
 /* Pinned to the bottom; the deck takes the bottom 30% of the screen. */
-.player-bottom { flex: none; margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
+.player-bottom { display: flex; flex-direction: column; gap: 6px; }
 .select-strip { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 1.9rem; }
 .chip { font-size: var(--fs-sm); padding: 0.25rem 0.6rem; border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--panel); }
 .chip.static { display: inline-flex; align-items: center; }
