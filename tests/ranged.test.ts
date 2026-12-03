@@ -459,7 +459,7 @@ test("Counter Dice aren't rolled against a Mass Attack, and they're kept", () =>
   endTurn(s, p1);
   enemyPlay(s, "sweep", ["roland"]);
   endTurn(s);
-  play(s, "brace", ["rat"], { unopposed: true }); // Stores a Counter Evade 9 on Roland.
+  play(s, "brace", ["rat"]); // Clashes with the Sweep (it can't go Unopposed: the Sweep is aimed at Roland) and stores a Counter Evade 9 on Roland.
   assert.equal(s.c().counters.roland.length, 1);
   endTurn(s, p1);
   // The Sweep resolves: the Counter Evade doesn't answer it, so the Slash 4 lands.
