@@ -18,6 +18,7 @@ import "./fonts.css";
 import "./styles.css";
 import "./themes.css";
 import { PageLoader } from "./components/feedback/Loader.tsx";
+import { TourPill } from "./tours.tsx";
 
 applyTheme(savedTheme());
 applyPrefs(savedPrefs());
@@ -143,6 +144,7 @@ function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
+        {user && <TourPill />}
       </BrowserRouter>
       <Toaster />
     </AuthContext.Provider>

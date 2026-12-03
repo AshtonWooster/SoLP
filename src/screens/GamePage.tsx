@@ -15,6 +15,7 @@ import { TopBar } from "../components/TopBar.tsx";
 import { SessionsPanel } from "../components/sessions/Sessions.tsx";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 import { isGameGm } from "../../shared/gms.ts";
+import { TourStop } from "../tours.tsx";
 
 /** A game's home: what you can open from here depends on whether you're its GM or a player. */
 export function GamePage() {
@@ -58,14 +59,14 @@ export function GamePage() {
           {isGm ? (
             <>
               <div className="screen-banners">
-                <Link className="big-button banner" to={`/games/${id}/gm`} onClick={() => markSetupVisited(id, "run")}>
+                <Link className="big-button banner" data-tour="run-game" to={`/games/${id}/gm`} onClick={() => markSetupVisited(id, "run")}>
                   <Swords className="banner-icon" aria-hidden="true" />
                   <span>
                     Run the game
                     <small>GM controls, for your laptop. Keep it open during play: it hosts the table.</small>
                   </span>
                 </Link>
-                <Link className="big-button banner secondary" to={`/games/${id}/board`}>
+                <Link className="big-button banner secondary" data-tour="board" to={`/games/${id}/board`}>
                   <MonitorPlay className="banner-icon" aria-hidden="true" />
                   <span>
                     Open the board
@@ -73,6 +74,7 @@ export function GamePage() {
                   </span>
                 </Link>
               </div>
+              <div data-tour="setup">
               <SetupCard
                 gameId={id}
                 players={players.length}
@@ -80,7 +82,8 @@ export function GamePage() {
                 sessionPlanned={!!game.data.nextSession}
                 inviteUrl={meta.data?.inviteCode ? inviteLink(location.origin, meta.data.inviteCode) : ""}
               />
-              <div className="screen-links tools">
+              </div>
+              <div className="screen-links tools" data-tour="gm-tools">
                 <Link className="big-button secondary" to={`/games/${id}/maps`} onClick={() => markSetupVisited(id, "map")}>
                   <MapIcon className="tool-icon" aria-hidden="true" />
                   Map editor
@@ -116,7 +119,7 @@ export function GamePage() {
                   Export and import
                   <small>Move maps, characters, encounters and more between your games, or share them as a .solp file</small>
                 </Link>
-                <Link className="big-button secondary" to={`/games/${id}/settings`}>
+                <Link className="big-button secondary" data-tour="game-settings" to={`/games/${id}/settings`}>
                   <Settings className="tool-icon" aria-hidden="true" />
                   Game settings
                   <small>Rename the game, set its image, invite players, kick them, and choose what players can edit</small>
@@ -126,14 +129,14 @@ export function GamePage() {
           ) : (
             <>
             <div className="screen-banners">
-              <Link className="big-button banner" to={`/games/${id}/play`}>
+              <Link className="big-button banner" data-tour="table-view" to={`/games/${id}/play`}>
                 <Smartphone className="banner-icon" aria-hidden="true" />
                 <span>
                   Open my table view
                   <small>Your character, hand and party, on your phone</small>
                 </span>
               </Link>
-              <Link className="big-button banner secondary" to={`/games/${id}/board`}>
+              <Link className="big-button banner secondary" data-tour="board" to={`/games/${id}/board`}>
                 <MonitorPlay className="banner-icon" aria-hidden="true" />
                 <span>
                   Open the board
@@ -141,8 +144,8 @@ export function GamePage() {
                 </span>
               </Link>
             </div>
-            <div className="screen-links tools">
-              <Link className="big-button secondary" to={`/games/${id}/characters/${user!.id}`}>
+            <div className="screen-links tools" data-tour="player-tools">
+              <Link className="big-button secondary" data-tour="my-character" to={`/games/${id}/characters/${user!.id}`}>
                   <UserPen className="tool-icon" aria-hidden="true" />
                 {characters?.[user!.id] ? "My character" : "Create my character"}
                 <small>
@@ -171,13 +174,13 @@ export function GamePage() {
             </div>
             </>
           )}
-          {user && <SessionsPanel gameId={id} game={game.data} uid={user.id} isGm={isGm} />}
+          {user && <div data-tour="sessions"><SessionsPanel gameId={id} game={game.data} uid={user.id} isGm={isGm} /></div>}
         </div>
 
         <aside className="game-players">
           <div className="row-between">
             <h3>Players ({players.length})</h3>
-            {isGm && meta.data?.inviteCode && <CopyButton text={inviteLink(location.origin, meta.data.inviteCode)} label="Copy invite link" />}
+            {isGm && meta.data?.inviteCode && <span data-tour="invite"><CopyButton text={inviteLink(location.origin, meta.data.inviteCode)} label="Copy invite link" /></span>}
           </div>
           {players.length === 0 && <p className="muted">No players yet.</p>}
           <ul className="plain">
@@ -205,6 +208,7 @@ export function GamePage() {
           {user && <GameMembership gameId={id} gameName={game.data.name} uid={user.id} isOwner={game.data.gmId === user.id} isCoGm={isGm && game.data.gmId !== user.id} />}
         </aside>
       </main>
+      <TourStop page="game" role={isGm ? "gm" : "player"} />
     </>
   );
 }

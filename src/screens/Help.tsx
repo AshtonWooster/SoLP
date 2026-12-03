@@ -8,6 +8,9 @@ import { Footer } from "../components/Footer.tsx";
 import { Markdown } from "../components/library/Markdown.tsx";
 import { RulesBook } from "../components/rules/RulesRef.tsx";
 import { TopBar } from "../components/TopBar.tsx";
+import { TOURS } from "../../shared/tours.ts";
+import { useAuth } from "../api.ts";
+import { beginTour, useTours } from "../tours.tsx";
 
 export const HELP_ICONS: Record<HelpGroup, LucideIcon> = { start: Compass, players: Smartphone, gms: Crown, rules: BookOpen, faq: LifeBuoy };
 
@@ -99,6 +102,8 @@ export function Help() {
             </article>
           </div>
         ) : (
+          <>
+          <GuidedTours />
           <div className="help-groups">
             {HELP_GROUPS.map((g) => {
               const Icon = HELP_ICONS[g.id];
@@ -118,10 +123,64 @@ export function Help() {
               );
             })}
           </div>
+          </>
         )}
       </main>
       <Footer />
     </>
+  );
+}
+
+/** The top of Help: start (or retake) the Welcome tour and the player and GM walkthroughs. */
+function GuidedTours() {
+  const { user } = useAuth();
+  const tours = useTours();
+  const navigate = useNavigate();
+  return (
+    <section className="panel help-tours" aria-labelledby="help-tours-title">
+      <div className="help-tours-head">
+        <h2 id="help-tours-title">
+          <Compass className="help-group-icon" aria-hidden="true" />
+          Guided tours
+        </h2>
+        <p className="muted small">A spotlight walk through the app that follows you from page to page. Close it any time with ✕.</p>
+      </div>
+      <ul className="help-tour-list">
+        {TOURS.map((t) => {
+          const seen = tours.seen.includes(t.id);
+          const going = tours.active?.tour === t.id;
+          return (
+            <li key={t.id} className="help-tour">
+              <span className="help-tour-text">
+                <strong>
+                  {t.title}
+                  {seen && !going && <span className="chip static ok">Taken</span>}
+                  {going && <span className="chip static warn">In progress</span>}
+                </strong>
+                <span className="muted small">{t.blurb}</span>
+              </span>
+              {user && (
+                <button
+                  type="button"
+                  className={seen ? "" : "primary"}
+                  onClick={() => {
+                    beginTour(t.id);
+                    navigate("/");
+                  }}
+                >
+                  {going ? "Start over" : seen ? "Take again" : "Start"}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {user === null && (
+        <p className="muted small">
+          <Link to="/login">Log in</Link> or <Link to="/signup">make an account</Link> to take a tour.
+        </p>
+      )}
+    </section>
   );
 }
 

@@ -43,6 +43,7 @@ import { MoveMap } from "../components/player/MoveMap.tsx";
 import { phoneLog, phoneTurnOrder } from "../../shared/usability.ts";
 import { InlineLoader } from "../components/feedback/Loader.tsx";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
+import { TourStop } from "../tours.tsx";
 
 type Category = "combat" | "ego" | "aux";
 /** Statuses that just ask for the next pick; the target popup asks for those itself. */
@@ -332,7 +333,7 @@ export function Play() {
     <main className="player-screen">
       <RoundCard round={combat?.round} />
       {/* ---- Top: who you are, resources, actions ---- */}
-      <section className="player-top">
+      <section className="player-top" data-tour="phone-you">
         <button type="button" className="pt-who" aria-label="Character information" onClick={() => setOverlay("info")}>
           <Portrait token={mine} size={64} />
           <span className="pt-name">{mine?.name ?? c?.name ?? "…"}</span>
@@ -343,7 +344,7 @@ export function Play() {
           ))}
         </div>
         {/* One row under the portrait and resources; Cycle characters takes it all when Story Rolls are off. */}
-        <div className="pt-actions">
+        <div className="pt-actions" data-tour="phone-actions">
           {canStoryRoll && (
             <button type="button" className="act" disabled={!mine} aria-label="Story roll" onClick={() => setOverlay("story")}>
               <Dices aria-hidden="true" />
@@ -380,7 +381,7 @@ export function Play() {
       <EffectsBar className="player-effects" effects={mine?.effects ?? []} library={effectLibrary} size={44} empty="No effects on you." />
 
       {/* ---- Turn state ---- */}
-      <div key={myTurn ? "mine" : "other"} className={"turn-strip" + (myTurn ? " mine" : "")}>
+      <div key={myTurn ? "mine" : "other"} className={"turn-strip" + (myTurn ? " mine" : "")} data-tour="phone-turn">
         {combat ? (
           <span>
             <strong>{myTurn ? "Your turn" : active ? `${active.name}'s turn` : "Someone else's turn"}</strong> · Round {combat.round} · {PHASE_LABELS[combat.phase]}
@@ -440,7 +441,7 @@ export function Play() {
       </div>
 
       {/* ---- Bottom: Pages you can use, and End turn under your thumb ---- */}
-      <section className="player-bottom">
+      <section className="player-bottom" data-tour="phone-hand">
         {combat && mine && deck && (
           // Always one row tall, and Clear comes first, so picking a Page never moves End turn or Clear.
           <div className="select-strip">
@@ -787,6 +788,7 @@ export function Play() {
           }
         />
       )}
+      <TourStop page="play" />
     </main>
     </RulesProvider>
   );

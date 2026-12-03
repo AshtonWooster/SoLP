@@ -3113,3 +3113,40 @@ svg.tool-icon { grid-row: 1 / span 2; width: 1.35rem; height: 1.35rem; margin-to
 .quest-menu .quest-editor .quest-objective > .grow { min-width: 0; flex: 1 1 140px; }
 .quest-menu .quest-editor form.row > .grow { min-width: 0; }
 .quest-menu .objective-reward-box { margin-left: 0; }
+
+/* ---- Guided tours (src/tours.tsx, shared/tours.ts) ---- */
+.help-tours { display: flex; flex-direction: column; gap: 12px; padding: 20px; border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.help-tours-head h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; font-size: 1.3rem; }
+.help-tours-head p { margin: 0; }
+.help-tour-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.help-tour { display: flex; flex-direction: column; justify-content: space-between; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: color-mix(in srgb, var(--bg) 40%, var(--panel)); }
+.help-tour-text { display: flex; flex-direction: column; gap: 4px; }
+.help-tour-text strong { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--accent-hi, var(--accent)); font-weight: 600; }
+.help-tour-text .chip { font-weight: 400; font-size: var(--fs-xs); padding: 0.1rem 0.5rem; }
+.help-tour button { align-self: flex-start; }
+.help-tour button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+
+.tour-pill { position: fixed; left: 16px; bottom: 16px; z-index: var(--z-toast); display: flex; align-items: center; gap: 10px; max-width: min(420px, calc(100vw - 32px)); padding: 10px 10px 10px 14px; background: var(--panel); color: var(--text); border: 1px solid var(--accent); border-radius: var(--r-panel); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+.tour-pill > svg { width: 20px; height: 20px; color: var(--accent); flex: none; }
+.tour-pill > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tour-pill button.icon { flex: none; padding: 4px; line-height: 0; }
+.tour-pill button.icon svg { width: 16px; height: 16px; }
+body.driver-active .tour-pill { display: none; }
+
+.driver-popover.solp-tour { background: var(--panel); color: var(--text); border: 1px solid var(--accent); border-radius: var(--r-panel); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55); padding: 16px 18px 14px; max-width: min(340px, calc(100vw - 32px)); font-family: inherit; }
+.driver-popover.solp-tour .solp-tour-kicker { margin: 0 0 4px; color: var(--accent); font-family: var(--f-display, inherit); letter-spacing: 0.2em; text-transform: uppercase; font-size: var(--fs-xs); }
+.driver-popover.solp-tour .driver-popover-title { font-family: inherit; font-size: var(--fs-md); font-weight: 700; color: var(--text); }
+.driver-popover.solp-tour .driver-popover-description { font-family: inherit; font-size: var(--fs-s); line-height: 1.45; color: var(--text); opacity: 0.9; }
+.driver-popover.solp-tour .driver-popover-progress-text { color: var(--muted); font-size: var(--fs-xs); }
+.driver-popover.solp-tour .driver-popover-footer button { font: inherit; font-size: var(--fs-sm); text-shadow: none; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 0.35rem 0.8rem; }
+.driver-popover.solp-tour .driver-popover-footer button:hover { border-color: var(--accent); }
+.driver-popover.solp-tour .driver-popover-next-btn { background: var(--accent) !important; color: var(--on-accent) !important; border-color: var(--accent) !important; font-weight: 600; }
+.driver-popover.solp-tour .driver-popover-close-btn { color: var(--muted); width: 32px; height: 32px; }
+.driver-popover.solp-tour .driver-popover-close-btn:hover { color: var(--text); }
+.driver-popover.solp-tour .solp-tour-offers { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.driver-popover.solp-tour .solp-tour-offers button { font: inherit; font-size: var(--fs-sm); padding: 0.45rem 0.9rem; border: 1px solid var(--accent); border-radius: var(--r-ctl); background: var(--accent-soft); color: var(--text); }
+.driver-popover.solp-tour .solp-tour-offers button:hover { background: var(--accent); color: var(--on-accent); }
+.driver-popover.solp-tour .driver-popover-arrow-side-left.driver-popover-arrow { border-left-color: var(--accent); }
+.driver-popover.solp-tour .driver-popover-arrow-side-right.driver-popover-arrow { border-right-color: var(--accent); }
+.driver-popover.solp-tour .driver-popover-arrow-side-top.driver-popover-arrow { border-top-color: var(--accent); }
+.driver-popover.solp-tour .driver-popover-arrow-side-bottom.driver-popover-arrow { border-bottom-color: var(--accent); }
