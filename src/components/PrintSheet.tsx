@@ -92,7 +92,7 @@ export function PrintSheet({ c, owner, gameName, formulas }: { c: Character; own
 
       <section>
         <h2>Inventory</h2>
-        {items.length ? <ul>{items.map((i) => <li key={i.id}>{i.stacking && i.count > 1 ? `${i.count}× ` : ""}<strong>{i.name}</strong>{i.description && `: ${i.description}`}</li>)}</ul> : <p>Empty.</p>}
+        {items.length ? <ul>{items.map((i) => <li key={i.id}>{i.count > 1 ? `${i.count}× ` : ""}<strong>{i.name}</strong>{i.description && `: ${i.description}`}</li>)}</ul> : <p>Empty.</p>}
       </section>
 
       {(d.appearance || d.personality || d.relationships) && (
