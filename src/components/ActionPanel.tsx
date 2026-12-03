@@ -1,8 +1,12 @@
+import { useState } from "react";
 import type { Page } from "../../shared/character.ts";
 import { canAttackUnopposed, pinnedBy, validTargets } from "../../shared/engine.ts";
-import { isMassAttack, moveCost, pageRange } from "../../shared/ruleset.ts";
+import { isMassAttack, moveCost, pageRange, usableItems, usesLeft } from "../../shared/ruleset.ts";
 import type { Card, PageSource, TableAction, TableState, Token } from "../../shared/types.ts";
 import { PageSummary } from "./PageSummary.tsx";
+import { SpeedDiceRows } from "./player/CombatViews.tsx";
+import { PvCard } from "./player/LorCard.tsx";
+import { PageView } from "./player/PageView.tsx";
 
 export const PHASE_LABELS = {
   resolve: "Resolving Pages",
@@ -20,31 +24,19 @@ interface Props {
   send: (a: TableAction) => void;
 }
 
-/** One playable Page: tap to pick it, then pick targets here or on the board. */
-function PageButton({
-  page,
-  selected,
-  affordable,
-  disabled,
-  onPick,
-}: {
-  page: Page;
-  selected: boolean;
-  affordable: boolean;
-  disabled: boolean;
-  onPick: () => void;
-}) {
-  return (
-    <button type="button" className={"card" + (selected ? " selected" : "") + (affordable ? "" : " unaffordable")} disabled={disabled} onClick={onPick}>
-      <PageSummary page={page} />
-      {page.effect && <span className="muted small card-effect">{page.effect}</span>}
-    </button>
-  );
-}
+type Category = "hand" | "ego" | "aux";
+/** The same piles, in the same order, as on a player's phone. */
+const CATEGORIES: { key: Category; label: string }[] = [
+  { key: "hand", label: "Combat" },
+  { key: "ego", label: "E.G.O." },
+  { key: "aux", label: "Auxiliary" },
+];
 
 /**
- * Combat Actions for whoever's turn it is: use a Page from the hand or Auxiliary Deck, pick
- * targets, and end the turn. The GM uses this for enemies too.
+ * Combat Actions for whoever's turn it is, laid out like a player's phone: their Speed Dice with
+ * what's slotted on each, then their Pages as cards, sorted into Combat, E.G.O. and Auxiliary. Tap a
+ * card to aim it, then pick targets here or on the board. The GM uses this for their own
+ * characters; the Auxiliary tab also holds the Usable Items the character carries.
  */
 export function ActionPanel({ table, token, canAct, send }: Props) {
   const c = table.combat!;
@@ -53,20 +45,27 @@ export function ActionPanel({ table, token, canAct, send }: Props) {
   const deck = c.decks[token.id];
   const aim = c.aim?.tokenId === token.id ? c.aim : undefined;
   const light = token.resources.light;
-  const pageOf = (card: Card) => c.pages[card.pageId];
   const aimedPage = aim && c.pages[aim.pageId];
   const targets = aimedPage ? validTargets(table, token, aimedPage) : [];
   const mass = aimedPage && isMassAttack(aimedPage.type);
   // A Defensive Weapon's Page can target someone out of range, but only to Clash.
   const inRange = (t: Token) => !!aimedPage && moveCost(token, t) <= pageRange(aimedPage);
   const pinned = pinnedBy(table, token);
-  const mySlots = c.slots.filter((s) => s.ownerId === token.id);
+  const dice = c.order.find((x) => x.tokenId === token.id)?.dice ?? 0;
   const counters = c.counters[token.id] ?? [];
+  const items = usableItems(token);
+  const piles: Record<Category, Card[]> = { hand: deck?.hand ?? [], ego: deck?.ego ?? [], aux: deck?.aux ?? [] };
+  // Only the piles this character has; Combat is always there.
+  const shown = CATEGORIES.filter((x) => x.key === "hand" || piles[x.key].length > 0 || (x.key === "aux" && items.length > 0));
+  const [picked, setPicked] = useState<Category>("hand");
+  const category = shown.some((x) => x.key === picked) ? picked : "hand";
+  const [viewing, setViewing] = useState<Page | null>(null);
   const pick = (source: PageSource, card: Card) =>
     aim?.cardId === card.id ? send({ type: "clearAim" }) : send({ type: "aim", source, cardId: card.id });
+  const cards = piles[category];
 
   return (
-    <div className="action-panel">
+    <div className="action-panel gm-actions">
       <div className="row-between">
         <strong>{PHASE_LABELS[c.phase]}</strong>
         <span className="muted small">
@@ -74,51 +73,93 @@ export function ActionPanel({ table, token, canAct, send }: Props) {
         </span>
       </div>
 
-      {deck && (
-        <>
-          <h4>
-            Hand <span className="muted small">· draw {deck.draw.length} · discard {deck.discard.length}</span>
-          </h4>
-          <div className="hand">
-            {deck.hand.length === 0 && <p className="muted small">No Pages in hand.</p>}
-            {deck.hand.map((card) => (
-              <PageButton
-                key={card.id}
-                page={pageOf(card)}
-                selected={aim?.cardId === card.id}
-                affordable={pageOf(card).cost <= light}
-                disabled={!live}
-                onPick={() => pick("hand", card)}
-              />
-            ))}
-          </div>
-          {deck.aux.length > 0 && (
-            <>
-              <h4>Auxiliary Deck</h4>
-              <div className="hand">
-                {deck.aux.map((card) => (
-                  <PageButton
-                    key={card.id}
-                    page={pageOf(card)}
-                    selected={aim?.cardId === card.id}
-                    affordable={pageOf(card).cost <= light}
-                    disabled={!live}
-                    onPick={() => pick("aux", card)}
-                  />
-                ))}
-              </div>
-            </>
-          )}
-        </>
+      {/* Its Speed Dice, as a player sees their own: the Page on each, its targets and their response. */}
+      {dice > 0 && (
+        <section className="player-slots gm-slots" aria-label={`${token.name}'s slotted Pages`}>
+          <SpeedDiceRows table={table} tokenId={token.id} onOpenPage={setViewing} preview />
+        </section>
       )}
 
-      {!deck && <p className="muted small">{token.name} has no deck in this combat.</p>}
+      {deck ? (
+        <>
+          <div className="pb-main gm-hand">
+            <div className="hand-row" role="list" aria-label={`${CATEGORIES.find((x) => x.key === category)!.label} Pages`}>
+              {cards.length === 0 && (category !== "aux" || items.length === 0) && (
+                <p className="muted small hand-empty">{category === "hand" ? "No Pages in hand." : "None available."}</p>
+              )}
+              {cards.length === 0 && category === "aux" && items.length > 0 && <p className="muted small hand-empty">No Tools. Its Items are below.</p>}
+              {cards.map((card) => {
+                const p = c.pages[card.pageId];
+                if (!p) return null;
+                return (
+                  <div role="listitem" key={card.id}>
+                    <PvCard page={p} size="hand" selected={aim?.cardId === card.id} dim={p.cost > light} onClick={() => (live ? pick(category, card) : setViewing(p))} />
+                  </div>
+                );
+              })}
+            </div>
+            {shown.length > 1 && (
+              <div className="pb-cats">
+                {shown.map((x) => (
+                  <button
+                    type="button"
+                    key={x.key}
+                    className={"cat" + (category === x.key ? " active" : "") + (aim && piles[x.key].some((cd) => cd.id === aim.cardId) ? " has-pick" : "")}
+                    aria-pressed={category === x.key}
+                    onClick={() => setPicked(x.key)}
+                  >
+                    {x.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <span className="muted small">
+            Draw {deck.draw.length} · Discard {deck.discard.length}
+            {live ? " · Tap a Page to aim it" : " · Tap a Page to read it"}
+          </span>
+          {category === "aux" && items.length > 0 && (
+            <div className="gm-items">
+              <h4>Items</h4>
+              <ul className="plain">
+                {items.map((i) => (
+                  <li key={i.id}>
+                    <span className="gm-item-text">
+                      <span>
+                        <strong>{i.name || "Unnamed item"}</strong>
+                        {usesLeft(i) && <span className="muted small"> · {usesLeft(i)}</span>}
+                      </span>
+                      {i.description && <span className="muted small item-desc">{i.description}</span>}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={!live}
+                      title={live ? `${token.name} uses ${i.name || "it"}` : "During its Combat Actions"}
+                      onClick={() => send({ type: "useItem", itemId: i.id, tokenId: token.id })}
+                    >
+                      Use
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      ) : (
+        <p className="muted small">{token.name} has no deck in this combat.</p>
+      )}
 
       {aim && aimedPage && live && (
         <div className="aim-box">
-          <strong>
-            {aimedPage.name}: {mass ? "pick targets" : "pick a target"}
-          </strong>
+          <div className="row-between">
+            <strong>
+              {aimedPage.name}: {mass ? "pick targets" : "pick a target"}
+            </strong>
+            <button type="button" className="chip" onClick={() => setViewing(aimedPage)}>
+              Details
+            </button>
+          </div>
+          <PageSummary page={aimedPage} />
           <span className="muted small">Tap one here, or tap a lit token on the board.</span>
           <div className="row wrap">
             {targets.length === 0 && <span className="muted small">No one in range ({aimedPage.type}, {pageRange(aimedPage)} tiles).</span>}
@@ -154,21 +195,6 @@ export function ActionPanel({ table, token, canAct, send }: Props) {
         </div>
       )}
 
-      {mySlots.length > 0 && (
-        <div>
-          <h4>Slotted (resolve at the start of {token.name}'s next turn)</h4>
-          <ul className="plain slot-list">
-            {mySlots.map((s) => (
-              <li key={s.id}>
-                <strong>{c.pages[s.pageId]?.name}</strong> → {s.targets.map((t) => table.tokens[t.tokenId]?.name).join(", ")}
-                {s.clashWith && <span className="clash-tag">Clash</span>}
-                {s.cover && <span className="clash-tag cover-tag">{s.cover === "full" ? "Full Cover" : "Partial Cover"}</span>}
-                {s.ammo && <span className="muted small"> · {s.ammo}</span>}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
       {counters.length > 0 && (
         <p className="muted small">
           Counter Dice ready: {counters.map((x) => `${x.die.kind} 1d${x.die.sides}+${x.die.basePower}`).join(", ")}
@@ -183,9 +209,11 @@ export function ActionPanel({ table, token, canAct, send }: Props) {
         </div>
       )}
       {pinned && <p className="muted small">{token.name} is targeted by {pinned.name}'s attack and can't move.</p>}
+      {viewing && <PageView page={viewing} onClose={() => setViewing(null)} />}
     </div>
   );
 }
+
 
 /** A player's hand when it isn't their turn (hands are public to the party). */
 export function HandPreview({ table, tokenId }: { table: TableState; tokenId: string }) {

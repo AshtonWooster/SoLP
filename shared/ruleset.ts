@@ -513,8 +513,13 @@ export function itemText(i: Pick<InventoryItem, "description" | "page">): string
 }
 
 /** The Auxiliary Deck: each Tool in the Inventory brings its Page (one copy per item in a stack). */
-export function auxiliaryDeck(c: Character): { item: InventoryItem; page: Page; copies: number }[] {
-  return c.inventory.items
+export function auxiliaryDeck(c: Pick<Character, "inventory">): { item: InventoryItem; page: Page; copies: number }[] {
+  return auxiliaryFrom(c.inventory.items);
+}
+
+/** The Auxiliary Deck a list of items brings: one Page per Tool (one copy per item in a stack). */
+export function auxiliaryFrom(items: InventoryItem[]): { item: InventoryItem; page: Page; copies: number }[] {
+  return items
     .filter((i) => i.kind === "tool" && i.page)
     // The item's one description box is its Page's card text (a Page effect saved before stays first).
     .map((i) => ({ item: i, page: { ...i.page!, effect: itemText(i) }, copies: stacks(i) ? i.count : 1 }));
@@ -714,8 +719,53 @@ export function npcStats(t: NpcTemplate, formulas: StatFormulas): NpcNumbers & {
   };
 }
 
+/** Most Tools and Usable Items a placed copy of a GM character carries. */
+export const MAX_NPC_ITEMS = 20;
+
+/**
+ * The Tools and Usable Items a GM character carries into play (linked to the item library when it's
+ * given): Tools' Pages make its Auxiliary Deck, and the GM can use the rest on its turn.
+ */
+export function npcItems(t: Pick<Character, "inventory">, library?: Record<string, ItemTemplate>): InventoryItem[] {
+  const items = (t.inventory?.items ?? []).map((i) => linkItem(i, library));
+  return items.filter((i) => (i.kind === "tool" && !!i.page) || (i.kind === "item" && hasUse(i))).slice(0, MAX_NPC_ITEMS);
+}
+
+/** A GM character's Usable Items (not Tools: those are Pages in its Auxiliary Deck). */
+export function usableItems(token: { items?: InventoryItem[] }): InventoryItem[] {
+  return (token.items ?? []).filter((i) => i.kind === "item" && hasUse(i));
+}
+
+/** "2/3 uses", "×4" or "1 left" for a consumable item; "" for one that never runs out. */
+export function usesLeft(i: InventoryItem): string {
+  if (!i.consumable) return "";
+  const max = Math.max(1, i.maxUses ?? 1);
+  if (max > 1) return `${i.uses ?? max}/${max} uses${i.count > 1 ? `, ×${i.count}` : ""}`;
+  return i.count > 1 ? `×${i.count}` : "1 left";
+}
+
+/** A placed copy's items as the GM's screen sent them: well-typed, and only Tools and Usable Items. */
+export function cleanTokenItems(raw: unknown): InventoryItem[] {
+  const out: InventoryItem[] = [];
+  for (const r of (Array.isArray(raw) ? raw : []).slice(0, MAX_NPC_ITEMS)) {
+    const t = cleanTemplate(r);
+    if (!t) continue;
+    const { updatedAt: _u, createdBy: _c, pending: _p, credit: _cr, ...details } = t;
+    const x = r as Partial<InventoryItem>;
+    const item: InventoryItem = {
+      ...details,
+      id: typeof x.id === "string" && x.id ? x.id.slice(0, 80) : newId(),
+      count: Math.min(Math.max(1, Math.round(Number(x.count) || 1)), stacks(t) ? t.maxStack : 1),
+    };
+    if (typeof x.templateId === "string" && x.templateId) item.templateId = x.templateId.slice(0, 80);
+    if (item.consumable) item.uses = Math.min(Math.max(1, Math.round(Number(x.uses) || item.maxUses || 1)), item.maxUses ?? 1);
+    if ((item.kind === "tool" && item.page) || (item.kind === "item" && hasUse(item))) out.push(item);
+  }
+  return out;
+}
+
 /** What a placed copy starts with. */
-export function npcSpawnData(t: NpcTemplate, formulas: StatFormulas): SpawnData {
+export function npcSpawnData(t: NpcTemplate, formulas: StatFormulas, library?: Record<string, ItemTemplate>): SpawnData {
   const s = npcStats(t, formulas);
   const data: SpawnData = {
     name: t.name,
@@ -738,6 +788,8 @@ export function npcSpawnData(t: NpcTemplate, formulas: StatFormulas): SpawnData 
   if (Object.keys(secret).length) data.secret = secret;
   // Only the GM can read the template, so the token keeps the names players may be shown.
   data.gear = gearNames(t);
+  const items = npcItems(t, library);
+  if (items.length) data.items = items;
   return data;
 }
 

@@ -131,6 +131,8 @@ export function concealToken(t: Token): Token {
   }
   // Which rules have fired says which Passives it has.
   delete out.effectUses;
+  // What it carries is the GM's to know; Pages it uses from its Auxiliary Deck show when played.
+  delete out.items;
   return out;
 }
 
@@ -149,7 +151,7 @@ function concealCombat(c: CombatState, tokens: Record<string, Token>): CombatSta
   const decks = Object.fromEntries(
     Object.entries(c.decks).map(([id, d]) => {
       const npc = !!tokens[id] && tokens[id].side !== "player";
-      return [id, { ...d, draw: d.draw.map(hiddenCard), hand: npc ? d.hand.map(hiddenCard) : d.hand }];
+      return [id, { ...d, draw: d.draw.map(hiddenCard), hand: npc ? d.hand.map(hiddenCard) : d.hand, aux: npc ? d.aux.map(hiddenCard) : d.aux }];
     }),
   );
 
@@ -166,6 +168,10 @@ function concealCombat(c: CombatState, tokens: Record<string, Token>): CombatSta
     for (const p of t.pages ?? []) secretPages.add(p.id);
     const d = c.decks[id];
     if (d) for (const x of [...d.draw, ...d.hand, ...d.aux, ...(d.ego ?? [])]) secretPages.add(x.pageId);
+  }
+  // A GM character's Auxiliary Pages are its Tools: secret until played, whatever its Deck shows.
+  for (const [id, d] of Object.entries(c.decks)) {
+    if (tokens[id] && tokens[id].side !== "player") for (const x of d.aux) secretPages.add(x.pageId);
   }
   const pages = Object.fromEntries(Object.entries(c.pages).filter(([id]) => !secretPages.has(id) || shown.has(id)));
 
