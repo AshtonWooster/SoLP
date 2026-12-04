@@ -94,7 +94,7 @@ export function StampTools({
   return (
     <section className="me-section stamp-tools">
       <button className={"big-button" + (painting ? " on" : "")} aria-pressed={painting} disabled={!brush.images.length} onClick={() => setPainting(!painting)}>
-        <Stamp aria-hidden="true" /> {painting ? "Painting: drag on the map (Esc to stop)" : "Paint with this brush"}
+        <Stamp aria-hidden="true" /> {painting ? "Painting… (Esc stops)" : "Paint with this brush"}
       </button>
       {!brush.images.length && <p className="muted small">Pick one or more images to paint with. Several mix at random.</p>}
       {entries.length > 8 && <input type="search" aria-label="Search brush images" placeholder="Search assets" value={search} onChange={(e) => setSearch(e.target.value)} />}

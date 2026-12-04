@@ -3237,3 +3237,4 @@ body.driver-active .tour-pill { display: none; }
 .dungeon-props { border: 1px solid var(--line); border-radius: 6px; padding: 8px; display: grid; gap: 6px; }
 .dungeon-props legend { padding: 0 4px; font-size: var(--fs-sm); }
 @media (max-width: 760px) { .dungeon-body { grid-template-columns: 1fr; } }
+.dungeon-fields .big-button { white-space: nowrap; }
