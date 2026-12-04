@@ -10,6 +10,7 @@ import { inviteLink } from "../../shared/invites.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { GameMembership } from "../components/GameMembership.tsx";
 import { markSetupVisited, SetupCard } from "../components/SetupCard.tsx";
+import { ConnectionCheck } from "../components/ConnectionCheck.tsx";
 import { PlayerPreview } from "../components/PlayerPreview.tsx";
 import { TopBar } from "../components/TopBar.tsx";
 import { SessionsPanel } from "../components/sessions/Sessions.tsx";
@@ -207,6 +208,7 @@ export function GamePage() {
               );
             })}
           </ul>
+          <ConnectionCheck />
           {user && <GameMembership gameId={id} gameName={game.data.name} uid={user.id} isOwner={game.data.gmId === user.id} isCoGm={isGm && game.data.gmId !== user.id} />}
         </aside>
       </main>
