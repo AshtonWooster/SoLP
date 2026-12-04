@@ -29,6 +29,7 @@ import type { Calendar, Clock, Timer, TimerOp } from "./clocks.ts";
 import type { Fog } from "./fog.ts";
 import type { Wall, WallPatch } from "./walls.ts";
 import type { MapThing, ThingRoll } from "./mapThings.ts";
+import type { DungeonRecipe } from "./dungeonRecipe.ts";
 import type { AreaTemplate } from "./areas.ts";
 import type { CombatReplay } from "./replay.ts";
 import type { TableRoll } from "./randomTables.ts";
@@ -792,6 +793,8 @@ export interface MapInfo {
   walls?: Wall[];
   /** The GM's folder this map is sorted into (shared/mapFolders.ts). Missing: the top level. */
   folder?: string;
+  /** How the dungeon generator made it, so it can be made again (shared/dungeonStock.ts). GM only. */
+  dungeon?: DungeonRecipe;
 }
 
 /** A folder in the map editor's list of maps. */
@@ -829,6 +832,8 @@ export interface MapItem {
   notice?: number;
   /** A breakable object: Health left. At 0 it's gone (and a search's contents are found). */
   hp?: number;
+  /** Made by the dungeon generator: replaced when the dungeon is made again. */
+  gen?: boolean;
 }
 
 /** A map that isn't on the table right now: its enemies wait here, and where each player stood. */
@@ -1060,7 +1065,7 @@ export type TableAction =
   | { type: "spawnEnemy"; templateId: string; template: SpawnData; x: number; y: number; mapId?: string; hidden?: boolean }
   // Maps (shared/maps.ts). GM only.
   /** copyFrom: start from another map's size, background and assets (not its tokens). */
-  | { type: "createMap"; id?: string; name: string; width: number; height: number; background?: string; copyFrom?: string }
+  | { type: "createMap"; id?: string; name: string; width: number; height: number; background?: string; copyFrom?: string; dungeon?: DungeonRecipe; folder?: string }
   | {
       type: "updateMap";
       mapId: string;
@@ -1070,6 +1075,8 @@ export type TableAction =
       background?: string | null;
       backgroundHidden?: boolean;
       hideGrid?: boolean;
+      /** The dungeon generator's recipe; null forgets it. */
+      dungeon?: DungeonRecipe | null;
     }
   // The map editor works on any map: the one on the table, or one the GM is getting ready.
   | { type: "addMapItem"; mapId: string; item: Partial<MapItem> }

@@ -33,6 +33,7 @@ SoLP opens to everyone. This release gets it ready for people the GM doesn't kno
 - GMs can use an enemy's **Auxiliary Deck and items**, with a player-style turn view.
 - **Rewards:** quest and encounter rewards, loot piles, objective rewards and item trades.
 - **Secrets on the map:** secret doors, locked doors and keys, breakable walls, and things to search, read, pull or step through, plus traps and an Insight prompt when someone walks near something hidden. **Players use things on the map** (Game setting, off by default) lets players do it from their phone.
+- **A bigger dungeon generator:** caves and buildings as well as rooms and corridors, round and cross-shaped rooms, winding corridors and dead ends, and rooms you click to keep when you roll again. Props go where they belong (against a wall, in a corner, in the middle). Name kinds of room with a random table each to stock them, with loot as hidden caches to search. Add secret doors and corridor traps, an entrance where the party arrives, an encounter in the furthest room, a dungeon key in your library, and up to 4 floors joined by stairs. A generated map remembers how it was made, so **Remake this dungeon** in its Map settings rolls it again and keeps what you added by hand.
 
 ### Items and rules
 - **Item effects** such as medkits and Ammo. Ammo is spent when the shot fires.

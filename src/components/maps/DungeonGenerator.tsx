@@ -1,16 +1,21 @@
-import { Castle, Dices, X } from "lucide-react";
+import { Castle, Dices, Lock, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { cleanDungeonOptions, DEFAULT_DUNGEON, dungeonDoors, type DungeonOptions, generateDungeon, propSpots } from "../../../shared/dungeon.ts";
+import { cleanDungeonOptions, DEFAULT_DUNGEON, DUNGEON_LAYOUTS, furthestRoom, generateDungeon, MAX_KEPT_ROOMS, PROP_PLACES, type DungeonLayout, type DungeonOptions, type PropPlace, type Room } from "../../../shared/dungeon.ts";
+import { dungeonContents, dungeonKey, encounterInRoom, MAX_FLOORS, MAX_THEMES, MAX_TRAPS, type DungeonRecipe, type RecipeProp, type RoomTheme } from "../../../shared/dungeonStock.ts";
+import type { Encounter } from "../../../shared/encounters.ts";
 import { newId } from "../../../shared/engine.ts";
+import { newEntry, type LibraryEntry } from "../../../shared/library.ts";
 import { libraryEntries, type MapAsset } from "../../../shared/mapAssets.ts";
 import { MAP_MAX, MAX_ITEMS } from "../../../shared/maps.ts";
-import { seededRandom } from "../../../shared/stamps.ts";
 import { MAX_WALLS } from "../../../shared/walls.ts";
-import type { MapInfo, MapItem, TableAction } from "../../../shared/types.ts";
+import type { Wall } from "../../../shared/walls.ts";
+import type { MapInfo, MapItem, TableAction, TableState } from "../../../shared/types.ts";
+import { doc, setDoc } from "firebase/firestore";
 import { useCollection } from "../../api.ts";
-import { friendlyError } from "../../firebase.ts";
+import { auth, db, friendlyError } from "../../firebase.ts";
 import { IMAGE_ACCEPT, uploadImage } from "../ImageUpload.tsx";
+import { libraryLookup } from "../library/RollTableParts.tsx";
 import { useDialogFocus } from "../useDialogFocus.ts";
 import { canvasFile, DUNGEON_STYLES, type DungeonStyle, loadLocalImage, paintDungeon } from "./dungeonPaint.ts";
 
@@ -27,28 +32,79 @@ export function DungeonButton({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-export function DungeonDialog({ gameId, maps, act, onClose, onCreated }: { gameId: string; maps: Pick<MapInfo, "items">[]; act: Act; onClose: () => void; onCreated: (mapId: string) => void }) {
+/** The tile of the preview under a click. */
+function tileOf(canvas: HTMLCanvasElement, e: React.MouseEvent, width: number, height: number) {
+  const b = canvas.getBoundingClientRect();
+  return { x: Math.floor(((e.clientX - b.left) / b.width) * width), y: Math.floor(((e.clientY - b.top) / b.height) * height) };
+}
+
+/** What the stocking part of the dialog reads from the Campaign library: random tables and encounters. Loaded only once opened. */
+function useStockLibrary(gameId: string, open: boolean) {
+  const entries = useCollection<LibraryEntry>(open ? `games/${gameId}/library` : null);
+  const tables = Object.entries(entries ?? {}).filter(([, e]) => e.kind === "table").sort((a, b) => a[1].name.localeCompare(b[1].name));
+  const encounters = Object.entries(entries ?? {}).filter(([, e]) => e.kind === "encounter" && e.encounter?.groups.length).sort((a, b) => a[1].name.localeCompare(b[1].name));
+  return { entries, tables, encounters };
+}
+
+/**
+ * The generator. With `remake`, it opens on that map's recipe and remakes the map in place: a new
+ * picture, walls and generated assets and pins; everything the GM added by hand stays.
+ */
+export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }: { gameId: string; table: TableState; act: Act; onClose: () => void; onCreated: (mapId: string) => void; remake?: MapInfo & { id: string } }) {
   const box = useRef<HTMLDivElement>(null);
   useDialogFocus(box);
   const preview = useRef<HTMLCanvasElement>(null);
-  const [opts, setOpts] = useState<DungeonOptions>(() => ({ ...DEFAULT_DUNGEON, seed: newSeed() }));
-  const [style, setStyle] = useState<DungeonStyle>("stone");
+  const from = remake?.dungeon;
+  const [opts, setOpts] = useState<DungeonOptions>(() => (from ? from.options : { ...DEFAULT_DUNGEON, seed: newSeed() }));
+  const [style, setStyle] = useState<DungeonStyle>(() => (DUNGEON_STYLES.some((s) => s.key === from?.style) ? (from!.style as DungeonStyle) : "stone"));
   const [floorImage, setFloorImage] = useState<HTMLImageElement>();
   const [rockImage, setRockImage] = useState<HTMLImageElement>();
-  const [name, setName] = useState("Dungeon");
-  const [props, setProps] = useState<{ url: string; name: string }[]>([]);
-  const [perRoom, setPerRoom] = useState(2);
+  const [name, setName] = useState(remake?.name ?? "Dungeon");
+  const [props, setProps] = useState<RecipeProp[]>(from?.props ?? []);
+  const [perRoom, setPerRoom] = useState(from?.perRoom ?? 2);
+  const [themes, setThemes] = useState<RoomTheme[]>(from?.themes ?? []);
+  const [secretDoors, setSecretDoors] = useState(from?.secretDoors ?? 0);
+  const [traps, setTraps] = useState(from?.traps ?? 0);
+  const [entrance, setEntrance] = useState(from?.entrance ?? false);
+  const [floors, setFloors] = useState(1);
+  const [encounterId, setEncounterId] = useState("");
+  const [makeKey, setMakeKey] = useState(false);
+  const [stocking, setStocking] = useState(!!from?.themes?.length);
   const [fog, setFog] = useState(true);
   const [numbers, setNumbers] = useState(true);
   const [walls, setWalls] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const saved = useCollection<MapAsset>(`games/${gameId}/mapAssets`);
+  const maps = [table.map, ...Object.values(table.maps ?? {})];
   const entries = libraryEntries(saved, maps);
+  const library = useStockLibrary(gameId, stocking || !!encounterId);
+  const lookup = libraryLookup(library.entries);
   const dungeon = generateDungeon(opts);
+  const kept = opts.keep ?? [];
+  const recipe = (floor?: number): DungeonRecipe => ({
+    options: opts,
+    style,
+    ...(props.length ? { props, perRoom } : {}),
+    ...(themes.length ? { themes } : {}),
+    ...(secretDoors ? { secretDoors } : {}),
+    ...(traps ? { traps } : {}),
+    ...(entrance ? { entrance: true } : {}),
+    ...(floor && floors > 1 ? { floor, floors } : {}),
+  });
 
   useEffect(() => {
-    if (preview.current) paintDungeon(preview.current, dungeon, { style, floorImage, rockImage, tile: Math.max(6, Math.floor(560 / Math.max(dungeon.width, dungeon.height))) });
+    const c = preview.current;
+    if (!c) return;
+    const tile = Math.max(6, Math.floor(560 / Math.max(dungeon.width, dungeon.height)));
+    paintDungeon(c, dungeon, { style, floorImage, rockImage, tile });
+    // Kept rooms are outlined, so the GM sees what a re-roll won't touch.
+    const g = c.getContext("2d")!;
+    g.strokeStyle = "#e0b04f";
+    g.lineWidth = 2;
+    g.setLineDash([6, 4]);
+    for (const r of kept) g.strokeRect(r.x * tile + 1, r.y * tile + 1, r.w * tile - 2, r.h * tile - 2);
+    g.setLineDash([]);
   }, [opts, style, floorImage, rockImage]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
@@ -61,38 +117,83 @@ export function DungeonDialog({ gameId, maps, act, onClose, onCreated }: { gameI
     if (!file) return;
     loadLocalImage(file).then(to, (e) => setError(friendlyError(e)));
   };
+  /** Clicking a room on the preview keeps it (or lets it go) for the next roll. */
+  const toggleKeep = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (opts.layout) return;
+    const t = tileOf(e.currentTarget, e, dungeon.width, dungeon.height);
+    const at = (r: Room) => t.x >= r.x && t.y >= r.y && t.x < r.x + r.w && t.y < r.y + r.h;
+    const already = kept.find(at);
+    if (already) return set({ keep: kept.filter((r) => r !== already) });
+    const room = dungeon.rooms.find(at);
+    if (room && kept.length < MAX_KEPT_ROOMS) set({ keep: [...kept, room] });
+  };
+
+  /** Makes one floor's picture, and the map (or remakes `remake`). Returns the map id. */
+  const makeFloor = async (floor: number, folder: string | undefined, mapIds: string[]): Promise<{ id: string; d: ReturnType<typeof generateDungeon> }> => {
+    // Floors below the first are their own roll; kept rooms stay on the first.
+    const fo = floor === 1 ? opts : { ...opts, seed: (opts.seed + floor * 7919) % 2 ** 31, keep: undefined };
+    const d = generateDungeon(fo);
+    const canvas = document.createElement("canvas");
+    paintDungeon(canvas, d, { style, floorImage, rockImage });
+    const floorName = floors > 1 ? `${name || "Dungeon"}, floor ${floor}` : name || "Dungeon";
+    const url = await uploadImage(`games/${gameId}/assets/maps`, await canvasFile(canvas, floorName), "mapBackground");
+    const r = { ...recipe(floor), options: fo };
+    const id = remake?.id ?? mapIds[floor - 1];
+    if (remake) {
+      if (!act({ type: "updateMap", mapId: id, name: floorName, width: d.width, height: d.height, background: url, dungeon: r })) throw new Error("The map couldn't be changed.");
+    } else if (!act({ type: "createMap", id, name: floorName, width: d.width, height: d.height, background: url, dungeon: r, ...(folder ? { folder } : {}) })) throw new Error("The map couldn't be made.");
+    const encounter = encounterId && floor === floors ? library.entries?.[encounterId] : undefined;
+    const content = dungeonContents(d, r, fo.seed, {
+      newId,
+      lookup,
+      numbers,
+      walls,
+      ...(floor > 1 ? { stairsUp: `Up to ${name || "Dungeon"}, floor ${floor - 1}` } : {}),
+      ...(floor < floors ? { stairsDown: `Down to ${name || "Dungeon"}, floor ${floor + 1}` } : {}),
+      ...(encounter ? { encounter: { name: encounter.name, room: furthestRoom(d) } } : {}),
+    });
+    // Remaking keeps what the GM added by hand.
+    const handMade = remake ? (remake.items ?? []).filter((i) => !i.gen) : [];
+    const items = [...handMade, ...content.items].slice(0, MAX_ITEMS);
+    if (items.length || remake) act({ type: "setMapItems", mapId: id, items: items as MapItem[] });
+    if (remake || content.walls.length) act({ type: "setWalls", mapId: id, walls: content.walls.slice(0, MAX_WALLS).map((w) => ({ ...w, id: newId() })) as Wall[] });
+    if (fog) {
+      act({ type: "fogAll", mapId: id, hidden: true });
+      if (content.reveal) act({ type: "drawFog", mapId: id, ...content.reveal, reveal: true });
+    }
+    // The party arrives in the entrance, when this map isn't the one they're on.
+    if (content.arrivals.length && id !== table.map.id) {
+      Object.values(table.tokens)
+        .filter((t) => t.side === "player")
+        .forEach((t, i) => content.arrivals[i] && act({ type: "placeToken", mapId: id, tokenId: t.id, ...content.arrivals[i] }));
+    }
+    const by = auth.currentUser?.uid;
+    const now = Date.now();
+    if (encounter?.encounter && d.rooms.length) {
+      // A copy of the encounter, standing in the furthest room, ready to place from the library.
+      const copy: Encounter = encounterInRoom(encounter.encounter, id, d, d.rooms[furthestRoom(d)]);
+      await setDoc(doc(db, "games", gameId, "library", newId()), newEntry("encounter", { name: `${encounter.name} (${floorName})`, encounter: copy, now, by }));
+    }
+    if (makeKey) {
+      const body = dungeonKey(floorName, content.stock, { traps: content.traps, secretDoors: content.secretDoors, ...(encounter ? { encounter: { name: encounter.name, room: furthestRoom(d) } } : {}) });
+      await setDoc(doc(db, "games", gameId, "library", newId()), newEntry("doc", { name: `${floorName}: key`, body, now, by }));
+    }
+    return { id, d };
+  };
 
   const create = async () => {
     setBusy(true);
     setError("");
     try {
-      const canvas = document.createElement("canvas");
-      paintDungeon(canvas, dungeon, { style, floorImage, rockImage });
-      const url = await uploadImage(`games/${gameId}/assets/maps`, await canvasFile(canvas, name || "Dungeon"), "mapBackground");
-      const id = newId();
-      if (!act({ type: "createMap", id, name: name || "Dungeon", width: dungeon.width, height: dungeon.height, background: url })) return;
-      const items: Partial<MapItem>[] = [];
-      if (props.length) {
-        const rnd = seededRandom(opts.seed);
-        for (const s of propSpots(dungeon, perRoom, opts.seed)) {
-          const p = props[Math.floor(rnd() * props.length)];
-          const rotation = Math.floor(rnd() * 4) * 90;
-          items.push({ id: newId(), kind: "image", url: p.url, name: p.name, x: s.x, y: s.y, w: 1, h: 1, ...(rotation ? { rotation } : {}) });
-        }
+      const mapIds = Array.from({ length: remake ? 1 : floors }, () => newId());
+      let folder: string | undefined;
+      if (!remake && floors > 1) {
+        folder = newId();
+        act({ type: "createMapFolder", id: folder, name: name || "Dungeon" });
       }
-      if (numbers) {
-        // Room numbers for the GM's notes: hidden pins in each room's top-left corner.
-        dungeon.rooms.forEach((r, i) => items.push({ id: newId(), kind: "pin", x: r.x + 0.5, y: r.y + 0.5, name: `Room ${i + 1}`, hidden: true }));
-      }
-      if (items.length) act({ type: "setMapItems", mapId: id, items: items.slice(0, MAX_ITEMS) as MapItem[] });
-      if (walls) {
-        // Walls along every rock edge, and closed doors where corridors meet rooms (shared/walls.ts).
-        // They only hide or block anything with the Game settings "Line of sight" or "Walls block movement" on.
-        const all = [...dungeon.walls, ...dungeonDoors(dungeon).map((d) => ({ ...d, door: true as const }))];
-        act({ type: "addWalls", mapId: id, walls: all.slice(0, MAX_WALLS) });
-      }
-      if (fog) act({ type: "fogAll", mapId: id, hidden: true });
-      onCreated(id);
+      const first = await makeFloor(1, folder, mapIds);
+      for (let f = 2; f <= (remake ? 1 : floors); f++) await makeFloor(f, folder, mapIds);
+      onCreated(first.id);
     } catch (e) {
       setError(friendlyError(e));
     } finally {
@@ -106,23 +207,49 @@ export function DungeonDialog({ gameId, maps, act, onClose, onCreated }: { gameI
       <input type="number" min={min} max={max} value={opts[key]} aria-label={label} onChange={(e) => set({ [key]: Number(e.target.value) })} />
     </label>
   );
+  const slider = (label: string, value: number, onChange: (n: number) => void, hint?: string) => (
+    <label className="stamp-field" title={hint}>
+      <span>
+        {label} <span className="muted small">{Math.round(value * 100)}%</span>
+      </span>
+      <input type="range" min={0} max={1} step={0.05} value={value} aria-label={label} onChange={(e) => onChange(Number(e.target.value))} />
+    </label>
+  );
+  const layout = opts.layout ?? "rooms";
 
   return createPortal(
-    <div className="overlay" role="dialog" aria-modal="true" aria-label="Generate a dungeon">
+    <div className="overlay" role="dialog" aria-modal="true" aria-label={remake ? "Remake this dungeon" : "Generate a dungeon"}>
       <div className="overlay-box wide dungeon-dialog" ref={box}>
         <div className="overlay-head">
-          <h2>Generate a dungeon</h2>
+          <h2>{remake ? "Remake this dungeon" : "Generate a dungeon"}</h2>
           <button className="icon" aria-label="Close" onClick={onClose} disabled={busy}>
             <X aria-hidden="true" />
           </button>
         </div>
         <div className="overlay-body dungeon-body">
           <div className="dungeon-preview">
-            <canvas ref={preview} aria-label={`Preview: ${dungeon.rooms.length} rooms on a ${dungeon.width}×${dungeon.height} map`} />
-            <button onClick={() => set({ seed: newSeed() })} disabled={busy}>
-              <Dices aria-hidden="true" /> Roll again
-            </button>
-            {dungeon.rooms.length < opts.rooms && (
+            <canvas
+              ref={preview}
+              onClick={toggleKeep}
+              className={layout === "rooms" ? "keepable" : ""}
+              aria-label={`Preview: ${dungeon.rooms.length} rooms on a ${dungeon.width}×${dungeon.height} map${kept.length ? `, ${kept.length} kept` : ""}`}
+            />
+            <div className="row wrap">
+              <button onClick={() => set({ seed: newSeed() })} disabled={busy}>
+                <Dices aria-hidden="true" /> Roll again
+              </button>
+              {kept.length > 0 && (
+                <button className="link" onClick={() => set({ keep: [] })}>
+                  Let go of {kept.length} kept room{kept.length === 1 ? "" : "s"}
+                </button>
+              )}
+            </div>
+            {layout === "rooms" && (
+              <p className="muted small">
+                <Lock aria-hidden="true" className="inline-icon" /> Click a room to keep it when you roll again; the rest grows around it.
+              </p>
+            )}
+            {layout === "rooms" && dungeon.rooms.length < opts.rooms && (
               <p className="muted small">
                 {dungeon.rooms.length} of {opts.rooms} rooms fit. Make the map bigger or the rooms smaller for more.
               </p>
@@ -130,28 +257,46 @@ export function DungeonDialog({ gameId, maps, act, onClose, onCreated }: { gameI
           </div>
           <div className="dungeon-fields">
             <input aria-label="Map name" placeholder="Map name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+            <label className="inline">
+              Layout
+              <select value={layout} onChange={(e) => set({ layout: e.target.value === "rooms" ? undefined : (e.target.value as DungeonLayout), keep: [] })}>
+                {DUNGEON_LAYOUTS.map((l) => (
+                  <option key={l.key} value={l.key} title={l.hint}>
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+            </label>
             <div className="row wrap">
               {numField("width", "Width", 8, MAP_MAX)}
               {numField("height", "Height", 8, MAP_MAX)}
-              {numField("rooms", "Rooms", 1, 30)}
+              {layout !== "building" && numField("rooms", layout === "cave" ? "Chambers" : "Rooms", 1, 30)}
             </div>
-            <div className="row wrap">
-              {numField("minRoom", "Room size from", 2, 12)}
-              {numField("maxRoom", "to", 2, 16)}
-              <label className="inline">
-                Corridors
-                <select value={opts.corridor} onChange={(e) => set({ corridor: Number(e.target.value) as 1 | 2 })}>
-                  <option value={1}>1 tile wide</option>
-                  <option value={2}>2 tiles wide</option>
-                </select>
-              </label>
-            </div>
-            <label className="stamp-field">
-              <span>
-                Loops <span className="muted small">{Math.round(opts.loops * 100)}%</span>
-              </span>
-              <input type="range" min={0} max={1} step={0.05} value={opts.loops} aria-label="Loops" onChange={(e) => set({ loops: Number(e.target.value) })} />
-            </label>
+            {layout !== "cave" && (
+              <div className="row wrap">
+                {numField("minRoom", "Room size from", 2, 12)}
+                {numField("maxRoom", "to", 2, 16)}
+                {layout === "rooms" && (
+                  <label className="inline">
+                    Corridors
+                    <select value={opts.corridor} onChange={(e) => set({ corridor: Number(e.target.value) as 1 | 2 })}>
+                      <option value={1}>1 tile wide</option>
+                      <option value={2}>2 tiles wide</option>
+                    </select>
+                  </label>
+                )}
+              </div>
+            )}
+            {layout !== "cave" && slider(layout === "building" ? "Extra doors" : "Loops", opts.loops, (loops) => set({ loops }))}
+            {layout === "rooms" && (
+              <>
+                {slider("Winding corridors", opts.winding ?? 0, (winding) => set({ winding }), "How much corridors wander instead of turning once")}
+                {slider("Dead ends", opts.deadEnds ?? 0, (deadEnds) => set({ deadEnds }), "Corridors that lead nowhere")}
+                <label className="me-check">
+                  <input type="checkbox" checked={!!opts.shapes} onChange={(e) => set({ shapes: e.target.checked || undefined })} /> Round and cross-shaped rooms too
+                </label>
+              </>
+            )}
             <label className="inline">
               Look
               <select value={style} onChange={(e) => setStyle(e.target.value as DungeonStyle)}>
@@ -180,7 +325,7 @@ export function DungeonDialog({ gameId, maps, act, onClose, onCreated }: { gameI
                         aria-pressed={on}
                         title={e.name}
                         aria-label={`Scatter ${e.name} in the rooms`}
-                        onClick={() => setProps(on ? props.filter((p) => p.url !== e.url) : [...props, { url: e.url, name: e.name }].slice(0, 8))}
+                        onClick={() => setProps(on ? props.filter((p) => p.url !== e.url) : [...props, { url: e.url, name: e.name, place: "any" as PropPlace }].slice(0, 8))}
                       >
                         <img src={e.url} alt="" draggable={false} />
                       </button>
@@ -189,11 +334,101 @@ export function DungeonDialog({ gameId, maps, act, onClose, onCreated }: { gameI
                 })}
               </ul>
               {props.length > 0 && (
-                <label className="inline">
-                  Up to <input type="number" min={1} max={8} value={perRoom} aria-label="Props per room" onChange={(e) => setPerRoom(Math.max(1, Math.min(8, Number(e.target.value) || 1)))} /> per room
-                </label>
+                <>
+                  <ul className="plain dungeon-prop-places">
+                    {props.map((p, i) => (
+                      <li key={p.url}>
+                        <img src={p.url} alt="" />
+                        <span>{p.name}</span>
+                        <select aria-label={`Where ${p.name} goes`} value={p.place} onChange={(e) => setProps(props.map((x, j) => (j === i ? { ...x, place: e.target.value as PropPlace } : x)))}>
+                          {PROP_PLACES.map((k) => (
+                            <option key={k.key} value={k.key}>
+                              {k.label}
+                            </option>
+                          ))}
+                        </select>
+                      </li>
+                    ))}
+                  </ul>
+                  <label className="inline">
+                    Up to <input type="number" min={1} max={8} value={perRoom} aria-label="Props per room" onChange={(e) => setPerRoom(Math.max(1, Math.min(8, Number(e.target.value) || 1)))} /> per room
+                  </label>
+                  <p className="muted small">Against a wall, a prop is turned to face into the room (its picture's bottom edge is its front).</p>
+                </>
               )}
             </fieldset>
+            <details className="dungeon-stock" open={stocking} onToggle={(e) => setStocking((e.target as HTMLDetailsElement).open)}>
+              <summary>Stock the rooms</summary>
+              <p className="muted small">Name kinds of room, each with a random table from your Campaign library rolled for what's in it and the props it gets. Loot a roll turns up becomes a hidden cache to search.</p>
+              <ul className="plain dungeon-themes">
+                {themes.map((t, i) => (
+                  <li key={i}>
+                    <input aria-label="Room type" value={t.name} maxLength={40} onChange={(e) => setThemes(themes.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+                    <select aria-label={`${t.name || "Room"} table`} value={t.tableId ?? ""} onChange={(e) => setThemes(themes.map((x, j) => (j === i ? { ...x, tableId: e.target.value || undefined } : x)))}>
+                      <option value="">{library.entries === undefined ? "Loading…" : "No table"}</option>
+                      {library.tables.map(([id, e]) => (
+                        <option key={id} value={id}>
+                          {e.name}
+                        </option>
+                      ))}
+                    </select>
+                    {props.length > 0 && (
+                      <span className="row wrap">
+                        {props.map((p, pi) => (
+                          <label key={p.url} className="me-check small" title={`${t.name || "This room"} gets ${p.name}`}>
+                            <input
+                              type="checkbox"
+                              checked={!t.props?.length || t.props.includes(pi)}
+                              onChange={(e) => {
+                                const all = t.props?.length ? t.props : props.map((_, k) => k);
+                                const next = e.target.checked ? [...all, pi] : all.filter((k) => k !== pi);
+                                setThemes(themes.map((x, j) => (j === i ? { ...x, props: next.length === props.length ? undefined : next } : x)));
+                              }}
+                            />
+                            {p.name}
+                          </label>
+                        ))}
+                      </span>
+                    )}
+                    <button className="icon" aria-label={`Remove ${t.name || "this room type"}`} onClick={() => setThemes(themes.filter((_, j) => j !== i))}>
+                      <X aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {themes.length < MAX_THEMES && (
+                <button onClick={() => setThemes([...themes, { name: ["Guard room", "Shrine", "Storeroom", "Library", "Barracks", "Crypt"][themes.length] ?? "Room" }])}>
+                  <Plus aria-hidden="true" /> Add a kind of room
+                </button>
+              )}
+              <label className="inline">
+                Encounter in the furthest room
+                <select value={encounterId} onChange={(e) => setEncounterId(e.target.value)}>
+                  <option value="">{library.entries === undefined ? "Loading…" : "None"}</option>
+                  {library.encounters.map(([id, e]) => (
+                    <option key={id} value={id}>
+                      {e.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {encounterId && <p className="muted small">Adds a copy of the encounter to your library with its characters standing, hidden, in the room furthest from the entrance. Place it from the library when the party gets there.</p>}
+              <label className="me-check">
+                <input type="checkbox" checked={makeKey} onChange={(e) => setMakeKey(e.target.checked)} /> Write a dungeon key in the Campaign library (only you can read it)
+              </label>
+            </details>
+            {slider("Secret doors", secretDoors, setSecretDoors, "Share of doors players see as walls until found")}
+            <label className="inline" title="Hidden pressure plates in the corridors: an Insight save, 5 damage on a fail. Players' characters set them off by walking on them.">
+              Traps in the corridors <input type="number" min={0} max={MAX_TRAPS} value={traps} aria-label="Traps" onChange={(e) => setTraps(Math.max(0, Math.min(MAX_TRAPS, Math.round(Number(e.target.value) || 0))))} />
+            </label>
+            {!remake && (
+              <label className="inline" title="Each floor is its own map, in a folder, with stairs pins between them">
+                Floors <input type="number" min={1} max={MAX_FLOORS} value={floors} aria-label="Floors" onChange={(e) => setFloors(Math.max(1, Math.min(MAX_FLOORS, Math.round(Number(e.target.value) || 1))))} />
+              </label>
+            )}
+            <label className="me-check">
+              <input type="checkbox" checked={entrance} onChange={(e) => setEntrance(e.target.checked)} /> Room 1 is the entrance: the party arrives there, with its fog lifted
+            </label>
             <label className="me-check">
               <input type="checkbox" checked={fog} onChange={(e) => setFog(e.target.checked)} /> Cover it in fog (reveal rooms as the party explores)
             </label>
@@ -206,9 +441,13 @@ export function DungeonDialog({ gameId, maps, act, onClose, onCreated }: { gameI
             {error && <p className="error small">{error}</p>}
             <div className="row">
               <button className="big-button" onClick={create} disabled={busy || !dungeon.rooms.length}>
-                {busy ? "Making the map…" : "Create map"}
+                {busy ? "Making the map…" : remake ? "Remake map" : floors > 1 ? `Create ${floors} maps` : "Create map"}
               </button>
-              <span className="muted small">Uploads one background picture (about 0.3 to 1 MB of your game's storage).</span>
+              <span className="muted small">
+                {remake
+                  ? "Replaces the picture, walls and generated pins and props. What you added by hand stays."
+                  : `Uploads ${floors > 1 ? `${floors} background pictures` : "one background picture"} (about 0.3 to 1 MB each of your game's storage).`}
+              </span>
             </div>
           </div>
         </div>
