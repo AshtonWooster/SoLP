@@ -17,6 +17,7 @@ export function MoveMap({
   activeId,
   act,
   onClose,
+  walls,
 }: {
   table: TableState;
   mine: Token;
@@ -26,10 +27,12 @@ export function MoveMap({
   activeId?: string;
   act: (action: TableAction) => Promise<boolean>;
   onClose: () => void;
+  /** The Game setting "Walls block movement": the lit tiles are the ones reachable around walls. */
+  walls?: boolean;
 }) {
   const combat = table.combat;
   const [busy, setBusy] = useState(false);
-  const reachable = useMemo(() => (combat && myTurn ? reachableTiles(table, mine, combat.movementLeft) : undefined), [table, mine, combat, myTurn]);
+  const reachable = useMemo(() => (combat && myTurn ? reachableTiles(table, mine, combat.movementLeft, { walls }) : undefined), [table, mine, combat, myTurn, walls]);
   const canMove = !combat || myTurn;
   const hint = !canMove
     ? "You can move on your turn."

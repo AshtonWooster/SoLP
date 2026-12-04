@@ -196,6 +196,22 @@ export const SWITCHES: SettingSwitch[] = [
     parent: "rangedAmmo",
     defaultOn: false,
   },
+  {
+    key: "lineOfSight",
+    kind: "rules",
+    label: "Line of sight",
+    hint: "Players see only what their characters can see past walls and closed doors.",
+    more: "On: on a map with walls (drawn in the Map editor, or brought in with a map import), the board and phones show only the tiles the party's characters can see, and what's beyond is covered like fog, with the tokens, assets and pins there left out. Your screen still shows everything. Open and close doors from the table. A map without walls is unchanged. Off: walls are only lines on your map.",
+    defaultOn: false,
+  },
+  {
+    key: "wallsBlockMovement",
+    kind: "rules",
+    label: "Walls block movement",
+    hint: "Players' tokens can't walk through walls or closed doors.",
+    more: "On: a player's token can't cross a wall, window or closed door, in or out of combat, and in combat the Movement Points a move costs count the steps around them. You can still move any token anywhere. Off: walls don't stop anyone.",
+    defaultOn: false,
+  },
 ];
 
 /** Kept under its old name for callers that list every switch. */
@@ -263,7 +279,7 @@ export interface SettingsPreset {
  * Switches no preset sets, so adding one never turns a game's preset into "Custom": the presets
  * leave it as the GM set it.
  */
-export const PRESET_FREE: SwitchKey[] = ["approveTransfers"];
+export const PRESET_FREE: SwitchKey[] = ["approveTransfers", "lineOfSight", "wallsBlockMovement"];
 
 const keysOf = (kind: "players" | "rules") => SWITCHES.filter((s) => s.kind === kind && !PRESET_FREE.includes(s.key)).map((s) => s.key);
 const all = (keys: SwitchKey[], on: (k: SwitchKey) => boolean) => Object.fromEntries(keys.map((k) => [k, on(k)])) as Partial<Record<SwitchKey, boolean>>;

@@ -551,6 +551,7 @@ export function Gm() {
                     } else if (selectedId) act({ type: "move", tokenId: selectedId, x, y });
                   }}
                   fog="gm"
+                  onDoor={(w) => act({ type: "setDoor", mapId: table.map.id!, wallId: w.id, open: !w.open })}
                 >
                   {fogMode && <FogDraw map={table.map} mode={fogMode} onDraw={(r) => act({ type: "drawFog", mapId: table.map.id!, ...r })} />}
                 </Grid>

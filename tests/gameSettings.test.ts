@@ -68,6 +68,8 @@ test("one list of switches, each once, with the retired ones gone", () => {
     "armorByRank",
     "rangedAmmo",
     "ammoFromInventory",
+    "lineOfSight",
+    "wallsBlockMovement",
   ]);
   for (const k of Object.keys(RETIRED_SETTINGS)) assert.ok(!keys.includes(k as never), `${k} has no switch`);
   // The seven approval fields are behind the one switch, not their own.

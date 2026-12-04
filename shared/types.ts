@@ -141,6 +141,16 @@ export interface GameSettings {
    */
   rangedAmmo?: boolean;
   /**
+   * Players see only the tiles their characters can see past the map's walls and closed doors
+   * (shared/sight.ts); the rest is covered like fog. Off unless the GM turns it on: then walls hide nothing.
+   */
+  lineOfSight?: boolean;
+  /**
+   * Players' tokens can't cross walls or closed doors, and in combat a move costs the steps around
+   * them (shared/sight.ts). Off unless the GM turns it on: then walls stop no one.
+   */
+  wallsBlockMovement?: boolean;
+  /**
    * With "Ranged Pages use Ammo" on: each player switches which Ammo they fire by clicking it in their
    * inventory, and their Ranged Pages fire it without asking (the first Ammo they hold if they never
    * switched, or the one they picked runs out). Off unless the GM turns it on: then players pick Ammo
@@ -295,6 +305,16 @@ export function ammoSwitchedFromInventory(game: GameDoc | undefined): boolean {
 
 export function effectsClearAfterCombat(game: GameDoc | undefined): boolean {
   return game?.settings?.clearEffectsAfterCombat === true;
+}
+
+/** The Game setting "Line of sight" (shared/sight.ts). */
+export function lineOfSightOn(game: GameDoc | undefined): boolean {
+  return game?.settings?.lineOfSight === true;
+}
+
+/** The Game setting "Walls block movement" (shared/sight.ts). */
+export function wallsBlockMovementOn(game: GameDoc | undefined): boolean {
+  return game?.settings?.wallsBlockMovement === true;
 }
 
 export function knockOutRulesOn(game: GameDoc | undefined): boolean {

@@ -1686,6 +1686,32 @@ select.piece.add { color: #6fb4ff; }
 }
 .fog-draw.hide .fog-draw-box { background: #000a; color: var(--text); }
 .fog-draw.reveal .fog-draw-box { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); }
+/* Walls and doors (shared/walls.ts): lines over the map; the GM clicks a door's handle to open or close it. */
+.map-layer.walls { z-index: 1; width: 100%; height: 100%; overflow: visible; }
+.map-layer.walls line { stroke: #e8dccb; stroke-width: 4px; stroke-linecap: round; }
+.map-layer.walls .wall.window line { stroke: #8fc7e8; stroke-dasharray: 2 5; }
+.map-layer.walls .wall.door line { stroke: #d39b4a; stroke-width: 6px; }
+.map-layer.walls .wall.door.open line { stroke-dasharray: 3 6; opacity: 0.75; }
+.map-layer.walls:not(.walls-gm) line { stroke-width: 3px; }
+.map-layer.walls.doors-live { z-index: 4; }
+.map-layer.walls .door-handle { pointer-events: auto; cursor: pointer; fill: #d39b4a; stroke: #1a1613; stroke-width: 0.06; }
+.map-layer.walls .door.open .door-handle { fill: #1a1613; stroke: #d39b4a; }
+.map-layer.walls .door-handle:hover, .map-layer.walls .door-handle:focus-visible { fill: var(--accent); outline: none; }
+.wall-draw { position: absolute; inset: 0; z-index: 6; cursor: crosshair; touch-action: none; }
+.wall-draw.erase { cursor: not-allowed; }
+.wall-draw svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.wall-draw .wall-preview { stroke: var(--accent); stroke-width: 3px; stroke-dasharray: 6 4; }
+.wall-draw .wall-cursor { fill: var(--accent); }
+.wall-draw .wall-erase-target { stroke: var(--danger, #d9534f); stroke-width: 7px; stroke-linecap: round; }
+.wall-tools { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.wall-tools .seg { display: inline-flex; }
+.wall-tools .seg > button { border-radius: 0; }
+.wall-tools .seg > button:first-child { border-radius: 8px 0 0 8px; }
+.wall-tools .seg > button:last-child { border-radius: 0 8px 8px 0; }
+.wall-tools .seg > button.on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
+.gm-toolbar .wall-tools { display: flex; flex-direction: column; align-items: stretch; gap: 8px; max-width: 260px; }
+.gm-toolbar .wall-tools .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.gm-toolbar .wall-tools .seg > button { border-radius: 8px; }
 .fog-tools { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .fog-tools .seg { display: inline-flex; }
 .fog-tools .seg > button { border-radius: 0; }

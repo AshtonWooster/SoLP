@@ -8,7 +8,8 @@
 // Anything can be hidden: then only the GM sees it (`playerView` is what everyone else gets).
 import { keepCredit } from "./credit.ts";
 import { ActionError, clamp, log } from "./core.ts";
-import { cleanFog, cleanFogRect, drawFog, fogMask, itemInView, setFogAll, tokenInView } from "./fog.ts";
+import { cleanFog, cleanFogRect, drawFog, fogMask, isFogged, itemInView, setFogAll, tokenInView } from "./fog.ts";
+import { sightViewers, withSight } from "./sight.ts";
 import { cleanWall, cleanWalls, MAX_WALLS, type Wall } from "./walls.ts";
 import { newId } from "./id.ts";
 import type { CombatState, MapInfo, MapItem, SavedMap, TableState, Token } from "./types.ts";
@@ -522,15 +523,29 @@ export function combatShowing(c: CombatState, shown: Set<string>): CombatState {
   return out;
 }
 
+/** Without line of sight, players get the walls that aren't under the fog (screens draw them), so the fog still hides the layout. */
+function wallsForPlayers(map: MapInfo): MapInfo {
+  if (!map.walls?.length) return map;
+  const mask = fogMask(map);
+  if (!mask) return map;
+  const walls = map.walls.filter((w) => !isFogged(map, mask, (w.x1 + w.x2) / 2, (w.y1 + w.y2) / 2));
+  const out = { ...map };
+  if (walls.length) out.walls = walls;
+  else delete out.walls;
+  return out;
+}
+
 /**
  * The table as players see it: everything the GM hid, or the fog covers, is left out. The shared
  * board gets no `viewerId`; a player's phone gets theirs, so it keeps their own characters.
  */
-export function playerView(table: TableState, viewerId?: string): TableState {
-  const shown = new Set(visibleTokens(table.map, Object.values(table.tokens), viewerId).map((t) => t.id));
+export function playerView(table: TableState, viewerId?: string, opts: { lineOfSight?: boolean } = {}): TableState {
+  // With "Line of sight" on, what the party can't see past the walls counts as fogged (shared/sight.ts).
+  const map = opts.lineOfSight ? withSight(table.map, sightViewers(Object.values(table.tokens))) : wallsForPlayers(table.map);
+  const shown = new Set(visibleTokens(map, Object.values(table.tokens), viewerId).map((t) => t.id));
   const out: TableState = {
     ...table,
-    map: visibleMap(table.map),
+    map: visibleMap(map),
     tokens: Object.fromEntries(Object.entries(table.tokens).filter(([id]) => shown.has(id))),
   };
   if (table.combat) out.combat = combatShowing(table.combat, shown);

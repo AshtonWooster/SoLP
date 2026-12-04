@@ -4,7 +4,7 @@ import { useParams } from "react-router-dom";
 import { RoundCard } from "../motion/RoundCard.tsx";
 import type { Character } from "../../shared/character.ts";
 import { tokenGear } from "../../shared/tokenPreview.ts";
-import { ammoSwitchedFromInventory, rangedPagesUseAmmo, type GameDoc, type TableAction } from "../../shared/types.ts";
+import { ammoSwitchedFromInventory, rangedPagesUseAmmo, wallsBlockMovementOn, type GameDoc, type TableAction } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { TokenPopup } from "../components/TokenPopup.tsx";
 import { activeToken, reachableTiles } from "../../shared/engine.ts";
@@ -59,8 +59,8 @@ export function Board() {
   // The GM's account can act for whoever's turn it is; a player only for themselves.
   const mayAct = !!playerTurn && (isGm || playerTurn.ownerId === user?.id);
   const reachable = useMemo(
-    () => (moving && mayAct && playerTurn && table && combat ? reachableTiles(table, playerTurn, combat.movementLeft) : undefined),
-    [moving, mayAct, playerTurn, table, combat],
+    () => (moving && mayAct && playerTurn && table && combat ? reachableTiles(table, playerTurn, combat.movementLeft, { walls: wallsBlockMovementOn(game.data) }) : undefined),
+    [moving, mayAct, playerTurn, table, combat, game.data],
   );
   // A new turn (or the end of combat) clears any half-finished move.
   useEffect(() => {

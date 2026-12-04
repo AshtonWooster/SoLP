@@ -108,3 +108,46 @@ export function blocksSight(w: Wall): boolean {
 export function blocksMove(w: Wall): boolean {
   return !(w.door && w.open);
 }
+
+/** How far a point is from a wall, in tiles. */
+export function distanceToWall(w: Pick<Wall, "x1" | "y1" | "x2" | "y2">, p: { x: number; y: number }): number {
+  const dx = w.x2 - w.x1;
+  const dy = w.y2 - w.y1;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 ? Math.max(0, Math.min(1, ((p.x - w.x1) * dx + (p.y - w.y1) * dy) / len2)) : 0;
+  return Math.hypot(p.x - (w.x1 + t * dx), p.y - (w.y1 + t * dy));
+}
+
+/** The wall nearest a point, if one is within `reach` tiles (for clicking a wall or door). */
+export function wallAt(walls: Wall[] | undefined, p: { x: number; y: number }, reach = 0.3, only?: (w: Wall) => boolean): Wall | undefined {
+  let best: Wall | undefined;
+  let bestD = reach;
+  for (const w of walls ?? []) {
+    if (only && !only(w)) continue;
+    const d = distanceToWall(w, p);
+    if (d <= bestD) {
+      best = w;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+/** A point the GM clicks while drawing walls: on the nearest tile corner when snapping, otherwise to a hundredth of a tile. */
+export function wallPoint(p: { x: number; y: number }, snap: boolean, map: Pick<MapInfo, "width" | "height">): { x: number; y: number } {
+  const at = (v: number, max: number) => Math.min(max, Math.max(0, snap ? Math.round(v) : hundredths(v)));
+  return { x: at(p.x, map.width), y: at(p.y, map.height) };
+}
+
+export type WallKind = "wall" | "door" | "window";
+
+export const WALL_KINDS: { key: WallKind; label: string; hint: string }[] = [
+  { key: "wall", label: "Wall", hint: "Blocks sight and movement" },
+  { key: "door", label: "Door", hint: "Like a wall while closed; open it from the table" },
+  { key: "window", label: "Window", hint: "Blocks movement, not sight" },
+];
+
+/** The flags a new wall of this kind gets. */
+export function wallFlags(kind: WallKind): Partial<Pick<Wall, "door" | "seeThrough">> {
+  return kind === "door" ? { door: true } : kind === "window" ? { seeThrough: true } : {};
+}

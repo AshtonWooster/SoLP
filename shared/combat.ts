@@ -109,6 +109,8 @@ export interface EngineContext {
   rangedAmmo?(): boolean;
   /** The Game setting "Switch Ammo from the inventory": a Ranged Page fired with no Ammo picked uses the player's loaded Ammo. */
   ammoFromInventory?(): boolean;
+  /** The Game setting "Walls block movement" (shared/sight.ts). */
+  wallsBlockMovement?(): boolean;
   /** The Game setting "Knocked Out rules" (shared/types.ts), read when combat starts. */
   knockOutRules?(): boolean;
   /** The Game setting "Recover when combat ends" (shared/types.ts). */
