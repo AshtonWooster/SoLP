@@ -59,6 +59,7 @@ import { rememberHosted } from "./takeover.ts";
 import { undoable, undoLabel, UndoStack } from "../../shared/usability.ts";
 import { gathered, newPeerConnection, prepareRelay, SIGNAL_MAX_AGE_MS } from "./rtc.ts";
 import { libraryCollection, type HideableLibrary } from "../../shared/hiddenLibrary.ts";
+import { splitMessage } from "../../shared/chunks.ts";
 
 export interface HostSnapshot {
   /** closed: the GM closed this table from the Map editor (its session was removed); it saved first. */
@@ -98,6 +99,7 @@ export class Host {
   /** The combat flag and notes as last saved, so autosave skips them when unchanged. */
   private lastSaved: LastSaved = {};
   private stopped = false;
+  private partSeq = 0;
   private snapshot: HostSnapshot = { status: "starting", notes: {}, online: [] };
   private listeners = new Set<(s: HostSnapshot) => void>();
   /** The last Clear log stamp this host acted on (the saved table it loads is already cleared). */
@@ -669,6 +671,9 @@ export class Host {
   }
 
   private send(peer: Peer, msg: HostMessage) {
-    if (peer.channel?.readyState === "open") peer.channel.send(JSON.stringify(msg));
+    const channel = peer.channel;
+    if (channel?.readyState !== "open") return;
+    // Long messages (a big campaign's GM copy) go in parts: browsers cap one message (shared/chunks.ts).
+    for (const part of splitMessage(JSON.stringify(msg), ++this.partSeq)) channel.send(part);
   }
 }

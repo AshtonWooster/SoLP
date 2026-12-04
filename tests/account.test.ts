@@ -52,12 +52,12 @@ test("account settings are one column of boxes: Theme, Account, Preferences, the
   const styles = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
   const boxes = [...page.matchAll(/<section className="panel settings-section[^"]*" aria-label="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(boxes, ["Theme", "Account", "Preferences", "Data"]);
-  // Display name and password share the Account box; deleting the account sits in Data with privacy.
+  // Display name and password share the Account box; deleting the account sits in Data with Download my data.
   const account = page.slice(page.indexOf('aria-label="Account"'), page.indexOf('aria-label="Preferences"'));
   assert.match(account, /<h3>Display name<\/h3>/);
   assert.match(account, /<ChangePassword /);
   const data = page.slice(page.indexOf('aria-label="Data"'));
-  assert.match(data, /<h3>Privacy<\/h3>[\s\S]*<DeleteAccountSection /);
+  assert.match(data, /<h3>Download my data<\/h3>[\s\S]*<MyDataButton \/>[\s\S]*<DeleteAccountSection /);
   // The page never picks up the Game settings desktop grid, and the themes stay in one row.
   assert.match(styles, /\.settings-page\.account-page \{ display: flex; flex-direction: column; align-items: stretch;/);
   assert.match(styles, /\.theme-options \{ display: grid; grid-auto-flow: column;/);

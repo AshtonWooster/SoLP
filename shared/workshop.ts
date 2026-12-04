@@ -85,6 +85,8 @@ export interface Listing {
   creatorUid: string;
   /** The creator's public name (publicProfiles), never their email. */
   creatorName: string;
+  /** "Admin" or "Trusted" beside their name, set by the functions (never the client), so names can't fake it. */
+  creatorBadge?: CreatorBadge;
   /** Set by an admin: gone from browse, search and its link. Copies already added stay. */
   hidden: boolean;
   /** Set by the creator: left out of browse and search, but its link works. */
@@ -130,6 +132,8 @@ export interface WorkshopComment {
   at: number;
   /** Written by the listing's creator (shown as a reply from them). */
   creator: boolean;
+  /** The writer's badge when they wrote it. */
+  badge?: CreatorBadge;
   /** The comment this answers. */
   replyTo?: string;
 }
@@ -140,6 +144,8 @@ export interface PublicProfile {
   adds: number;
   /** Their listings and updates go public with no approval. Set only by an admin. */
   trusted: boolean;
+  /** Holds the admin claim (scripts/admin.mjs keeps this in step), for the badge on their page. */
+  admin?: boolean;
   /** Bytes of packages and thumbnails they keep in Storage (ACCOUNT_STORAGE_CAP). */
   bytes: number;
   updatedAt: number;
@@ -191,6 +197,22 @@ export function cleanChangelog(v: unknown): string {
 }
 export function cleanCommentText(v: unknown): string {
   return text(v, COMMENT_MAX);
+}
+
+/**
+ * The badge beside a creator's name. Admins hold the admin claim (`npm run admin -- add`); trusted
+ * publishers were trusted by an admin. Badges are written by the Cloud Functions only.
+ */
+export type CreatorBadge = "admin" | "trusted";
+export const BADGE_LABEL: Record<CreatorBadge, string> = { admin: "Admin", trusted: "Trusted creator" };
+
+export function badgeFor(who: { admin?: boolean; trusted?: boolean }): CreatorBadge | undefined {
+  return who.admin ? "admin" : who.trusted ? "trusted" : undefined;
+}
+
+/** Names that pass for the site's own staff. Only admins may publish under one. */
+export function soundsLikeStaff(name: string): boolean {
+  return /\b(admin|administrator|moderator|mod|staff|official|solp|seed of light)\b/i.test(name.replace(/[_.-]+/g, " "));
 }
 
 /** A public name: shown on listings and the creator's page. Never an email address. */

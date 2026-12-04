@@ -53,7 +53,7 @@ Each player makes one character per game from the game page ("Create my characte
 
 A new character opens on the intro; coming back later opens the Summary. **Augment & Proficiencies**, **Equipment & Decks** and **Inventory** each have their own tab. Edits save automatically. Party members can view each other's sheets; only the owner and the GM can edit, only the GM can change Rank, and the GM can lock parts of every sheet in Game settings. At the table, a player's token takes its name and max Health, Stagger Resist, Sanity and Light from their character, and follows edits live.
 
-The ruleset's tables aren't written yet, so the numbers they'd provide (points per Rank, base Resources, max Passive Costs, base Movement) are **placeholders in `shared/ruleset.ts`**. Fill them in there and the whole app follows. Stand-ins players meet at the table (Speed Dice, Weapon Range, the unnamed Secondary Stats, being Staggered) show a **House rule** chip and are listed in Help (`HOUSE_RULES`).
+The ruleset's tables aren't written yet, so the numbers they'd provide (points per Rank, base Resources, max Passive Costs, base Movement) are **placeholders in `shared/ruleset.ts`**. Fill them in there and the whole app follows. Stand-ins for what the rulebook doesn't say yet (the unnamed Secondary Stats, Mass Attack and Instant range) show a **House rule** chip or are listed in Help (`HOUSE_RULES`).
 
 ### Inventory and decks
 
@@ -235,7 +235,7 @@ npm run test:e2e     # a GM, a phone and the board connect, in Chromium on the e
 
 ### Deploy to Firebase
 
-The full walkthrough, with costs, backups and updating, is in [docs/self-hosting.md](docs/self-hosting.md). In short, one-time setup in the [Firebase console](https://console.firebase.google.com):
+The full walkthrough, with costs, backups and updating, is in [docs/self-hosting.md](docs/self-hosting.md). Each later release follows [docs/deploying.md](docs/deploying.md): checks, deploying one part at a time, and rolling back. In short, one-time setup in the [Firebase console](https://console.firebase.google.com):
 
 1. Create a project and switch it to the **Blaze** plan (needed for Cloud Functions; your Google credits cover usage).
 2. **Authentication → Sign-in method:** enable **Email/Password**.

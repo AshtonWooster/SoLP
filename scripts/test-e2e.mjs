@@ -1,4 +1,4 @@
-// Runs the end-to-end smoke test (tests/e2e/smoke.mjs): builds the functions, starts the Firebase
+// Runs the end-to-end smoke test (tests/e2e/smoke.mjs), or another script given after `--`: builds the functions, starts the Firebase
 // emulators and the site, then drives a real browser. `npm run test:e2e`. Needs Java 21+ and a
 // Playwright Chromium (`npx playwright install chromium` once, if you don't have one).
 // As in scripts/test-rules.mjs, the emulators run without any HTTPS proxy.
@@ -29,7 +29,7 @@ const stop = () => {
 process.on("exit", stop);
 const r = spawnSync(
   "npx",
-  ["firebase", "emulators:exec", "--project", "demo-solp", "--only", "auth,firestore,functions,storage", `"node tests/e2e/smoke.mjs"`],
+  ["firebase", "emulators:exec", "--project", "demo-solp", "--only", "auth,firestore,functions,storage", `"node ${process.argv[2] ?? "tests/e2e/smoke.mjs"}"`],
   { stdio: "inherit", shell: true, env },
 );
 stop();

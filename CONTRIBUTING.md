@@ -32,7 +32,7 @@ npm run test:e2e     # a GM, a phone and the board connect, in a real browser
 npm run build
 ```
 
-A new test file has to be added to the `test:engine` list in `package.json`.
+New test files run on their own: anything named `tests/*.test.ts` is in `test:engine`, and `tests/*Fn.test.ts` (Cloud Functions, run against the emulators) is in `test:rules` (`scripts/test-files.mjs`).
 
 ### Ground rules for changes
 

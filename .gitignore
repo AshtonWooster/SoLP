@@ -4,3 +4,4 @@ dist
 data
 *.log
 .firebase
+a11y-report.json

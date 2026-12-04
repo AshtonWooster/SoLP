@@ -44,7 +44,6 @@ import { phoneLog, phoneTurnOrder } from "../../shared/usability.ts";
 import { InlineLoader } from "../components/feedback/Loader.tsx";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { TourStop } from "../tours.tsx";
-import { HouseRule } from "../components/HouseRule.tsx";
 
 type Category = "combat" | "ego" | "aux";
 /** Statuses that just ask for the next pick; the target popup asks for those itself. */
@@ -417,7 +416,6 @@ export function Play() {
         <div className="player-msg staggered" role="status">
           <strong>Staggered.</strong> You can't act and your Resistances are {STAGGERED_RESISTANCE}x.{" "}
           {combat && (STAGGER_UPKEEPS - (mine.status.staggerUpkeeps ?? 0) <= 1 ? "You recover at your next Upkeep." : `You recover after ${STAGGER_UPKEEPS - (mine.status.staggerUpkeeps ?? 0)} more Upkeeps.`)}
-          <HouseRule />
         </div>
       )}
       {panic && (

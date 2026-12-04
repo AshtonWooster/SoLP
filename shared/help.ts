@@ -248,7 +248,7 @@ If anything about a Page is unclear, tap its keywords to open the rules.`,
 
 - **Roll from your phone:** press **Story roll** and pick the Stat. The result goes in the table log and the die plays on the board. (Your GM can turn this button off and ask for rolls by popup instead.)
 - **Advantage and Disadvantage:** roll twice and keep the higher (or lower) result.
-- **Contested rolls:** you and someone else both roll; the higher result wins.
+- **Contested rolls:** you and someone else both roll; the higher result wins. Against a stronger Rank you take a penalty equal to the difference in Rank, and against a weaker one you get that as a bonus (a Rank 9 rolling against Rank 7 takes −2).
 - **Assist:** a friend helping you adds to your roll.
 
 The [[The ruleset]] has the details under Act 7.`,
