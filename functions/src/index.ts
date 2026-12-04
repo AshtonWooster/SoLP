@@ -161,8 +161,9 @@ export const deleteAccount = onCall(async (req) => {
 });
 
 /**
- * Weekly: logs uploaded images nothing in the database uses any more, and deletes the ones last
- * week's run logged that are still unused (functions/src/sweepImages.ts).
+ * Weekly: logs uploaded images nothing in the database uses any more, reading in full only games
+ * that changed; about every 4 weeks a full pass deletes the ones logged before that are still
+ * unused (functions/src/sweepImages.ts).
  */
 export const sweepUnusedImages = onSchedule({ schedule: "every monday 04:00", timeoutSeconds: 540 }, async () => {
   const left = await workshop.sweepUploads(getStorage().bucket());
@@ -170,8 +171,9 @@ export const sweepUnusedImages = onSchedule({ schedule: "every monday 04:00", ti
   const r = await sweepImages(db, getStorage().bucket());
   const mb = (n: number) => (n / 1024 / 1024).toFixed(1);
   const list = (names: string[]) => (names.length ? `:\n${names.slice(0, 200).join("\n")}` : "");
-  console.log(`Deleted ${r.deleted.length} unused images logged last week (${mb(r.deletedBytes)} MB)${list(r.deleted)}`);
-  console.log(`Will delete next week if still unused: ${r.flagged.length} images (${mb(r.flaggedBytes)} MB)${list(r.flagged)}`);
+  console.log(`Read ${r.readInFull} games in full${r.fullPass ? ", finishing a full pass" : " (the rest hadn't changed)"}`);
+  console.log(`Deleted ${r.deleted.length} unused images logged before (${mb(r.deletedBytes)} MB)${list(r.deleted)}`);
+  console.log(`Will delete at the next full pass if still unused: ${r.flagged.length} images (${mb(r.flaggedBytes)} MB)${list(r.flagged)}`);
 });
 
 // ---- The Workshop (shared/workshop.ts). Clients never write Workshop documents themselves. ----

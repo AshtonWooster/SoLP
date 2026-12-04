@@ -11,7 +11,10 @@ const ENDURED = 0.5;
 const INEFFECTIVE = 0.25;
 
 /** The resistances off Normal at each Outfit Rank, for Health and for Stagger. */
-export const ARMOR_BY_RANK: Record<number, { hp: number[]; stagger: number[] }> = {
+export const ARMOR_BY_RANK: Record<
+  number,
+  { hp: number[]; stagger: number[] }
+> = {
   9: { hp: [FATAL, WEAK], stagger: [FATAL, FATAL] },
   8: { hp: [WEAK], stagger: [FATAL, WEAK] },
   7: { hp: [WEAK], stagger: [WEAK, WEAK] },
@@ -20,7 +23,10 @@ export const ARMOR_BY_RANK: Record<number, { hp: number[]; stagger: number[] }> 
   4: { hp: [ENDURED], stagger: [] },
   3: { hp: [ENDURED], stagger: [ENDURED] },
   2: { hp: [ENDURED, ENDURED], stagger: [ENDURED, ENDURED] },
-  1: { hp: [ENDURED, ENDURED, INEFFECTIVE], stagger: [ENDURED, ENDURED, INEFFECTIVE] },
+  1: {
+    hp: [ENDURED, ENDURED, INEFFECTIVE],
+    stagger: [ENDURED, ENDURED, INEFFECTIVE],
+  },
 };
 
 const TYPES = ["slash", "pierce", "blunt"] as const;
@@ -36,7 +42,8 @@ const word = (v: number) => WORDS.find(([n]) => n === v)?.[1] ?? `x${v}`;
 
 /** The three multipliers a Rank's armor has, most damage first: e.g. Rank 9 Health is [2, 1.5, 1]. */
 export function armorLevels(rank: number, kind: "hp" | "stagger"): number[] {
-  const off = ARMOR_BY_RANK[Math.min(9, Math.max(1, Math.round(rank)))]?.[kind] ?? [];
+  const off =
+    ARMOR_BY_RANK[Math.min(9, Math.max(1, Math.round(rank)))]?.[kind] ?? [];
   return [...off, ...Array(3 - off.length).fill(NORMAL)].sort((a, b) => b - a);
 }
 
@@ -49,24 +56,46 @@ export function describeLevels(levels: number[]): string {
   return [...counts].map(([v, n]) => `${n} ${word(v)}`).join(", ");
 }
 
-const sorted = (r: ResistanceSet) => TYPES.map((t) => r[t]).sort((a, b) => b - a);
-const same = (a: number[], b: number[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+const sorted = (r: ResistanceSet) =>
+  TYPES.map((t) => r[t]).sort((a, b) => b - a);
+const same = (a: number[], b: number[]) =>
+  a.length === b.length && a.every((v, i) => v === b[i]);
 
 /** Whether an armor's resistances fit its Rank (which Damage Type gets which level is the player's choice). */
-export function armorFitsRank(armor: Pick<Armor, "resistances" | "staggerResistances">, rank: number): { hp: boolean; stagger: boolean } {
-  return { hp: same(sorted(armor.resistances), armorLevels(rank, "hp")), stagger: same(sorted(armor.staggerResistances), armorLevels(rank, "stagger")) };
+export function armorFitsRank(
+  armor: Pick<Armor, "resistances" | "staggerResistances">,
+  rank: number,
+): { hp: boolean; stagger: boolean } {
+  return {
+    hp: same(sorted(armor.resistances), armorLevels(rank, "hp")),
+    stagger: same(
+      sorted(armor.staggerResistances),
+      armorLevels(rank, "stagger"),
+    ),
+  };
 }
 
 /**
  * The armor's resistances set to its Rank's levels, keeping the player's choice of where they go:
  * the Damage Type that took the most damage before gets the worst level, and so on.
  */
-export function fitArmorToRank<T extends Pick<Armor, "resistances" | "staggerResistances">>(armor: T, rank: number): T {
+export function fitArmorToRank<
+  T extends Pick<Armor, "resistances" | "staggerResistances">,
+>(armor: T, rank: number): T {
   const fit = (r: ResistanceSet, levels: number[]): ResistanceSet => {
-    const order = [...TYPES].sort((a, b) => r[b] - r[a] || TYPES.indexOf(a) - TYPES.indexOf(b));
+    const order = [...TYPES].sort(
+      (a, b) => r[b] - r[a] || TYPES.indexOf(a) - TYPES.indexOf(b),
+    );
     const out = { ...r };
     order.forEach((t, i) => (out[t] = levels[i]));
     return out;
   };
-  return { ...armor, resistances: fit(armor.resistances, armorLevels(rank, "hp")), staggerResistances: fit(armor.staggerResistances, armorLevels(rank, "stagger")) };
+  return {
+    ...armor,
+    resistances: fit(armor.resistances, armorLevels(rank, "hp")),
+    staggerResistances: fit(
+      armor.staggerResistances,
+      armorLevels(rank, "stagger"),
+    ),
+  };
 }

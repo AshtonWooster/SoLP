@@ -3,7 +3,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page, Weapon } from "../shared/character.ts";
-import { dieCost, extraPagePoints, extraWeaponPoints, weaponPagePoints } from "../shared/pagePoints.ts";
+import {
+  dieCost,
+  extraPagePoints,
+  extraWeaponPoints,
+  weaponPagePoints,
+} from "../shared/pagePoints.ts";
 
 test("a new die costs 3 Page Points, or 2 on Small and Low Caliber Weapons", () => {
   assert.equal(dieCost(undefined), 3);
@@ -32,8 +37,17 @@ test("Medium: 1 extra Weapon Point per Rank from 9, plus one (the rulebook's exa
 });
 
 test("a Weapon's Pages, each with its dice at the Weapon's rate; the Weapon's Rank defaults to the character's", () => {
-  const page = (id: string, dice: number, cost: number) => ({ id, name: id, cost, dice: Array.from({ length: dice }, () => ({})) }) as unknown as Page;
-  const w = { property: "heavy", pages: [page("Slam", 2, 3), page("Jab", 1, 1)] } as unknown as Weapon;
+  const page = (id: string, dice: number, cost: number) =>
+    ({
+      id,
+      name: id,
+      cost,
+      dice: Array.from({ length: dice }, () => ({})),
+    }) as unknown as Page;
+  const w = {
+    property: "heavy",
+    pages: [page("Slam", 2, 3), page("Jab", 1, 1)],
+  } as unknown as Weapon;
   assert.deepEqual(weaponPagePoints(w, 7), [
     { pageId: "Slam", name: "Slam", dice: 2, diceCost: 6, extra: 3 },
     { pageId: "Jab", name: "Jab", dice: 1, diceCost: 3, extra: 0 },

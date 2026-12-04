@@ -67,3 +67,28 @@ export function sweepPlan(unused: StoredFile[], flaggedBefore: Iterable<string>)
     flag: unused.filter((f) => !before.has(f.name)).slice(0, MAX_FLAGGED),
   };
 }
+
+/** A full pass (every game read in full) starts this long after the last one finished; only a full pass deletes (hosting #4). */
+export const SWEEP_PASS_EVERY_MS = 28 * 24 * 60 * 60 * 1000;
+
+/** What a game's saved paths say: when the game was last read in full (ms). */
+export interface GameCheck {
+  checkedAt: number;
+}
+
+/**
+ * Whether a run reads a game in full: always when nothing is saved for it, when its game document or
+ * saved table changed since (`changedAt`), and during a full pass when it hasn't been read since the
+ * pass began. Otherwise its saved paths stand in, for 3 reads instead of every document.
+ */
+export function needsFullRead(saved: GameCheck | undefined, changedAt: number, passStartedAt: number | undefined): boolean {
+  if (!saved) return true;
+  if (changedAt > saved.checkedAt) return true;
+  return passStartedAt !== undefined && saved.checkedAt < passStartedAt;
+}
+
+/** Whether a run starts a new full pass: none is running, and the last one finished at least `every` ago. */
+export function passDue(state: { passStartedAt?: number; lastPassAt?: number }, now: number, every = SWEEP_PASS_EVERY_MS): boolean {
+  if (state.passStartedAt !== undefined) return false;
+  return state.lastPassAt === undefined || now - state.lastPassAt >= every;
+}
