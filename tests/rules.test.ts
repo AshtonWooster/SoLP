@@ -483,6 +483,20 @@ test("players' items need the GM's approval unless the GM lets players make item
   await assertSucceeds(deleteDoc(item("p1", "free")));
 });
 
+test("hidden library entries: only the GM reads or writes effectsGm and itemsGm", async () => {
+  for (const col of ["effectsGm", "itemsGm"]) {
+    const gm = doc(as("gm"), "games", GAME, col, "boss");
+    await assertSucceeds(setDoc(gm, { name: "Boss secret" }));
+    await assertSucceeds(getDoc(gm));
+    await assertSucceeds(getDocs(collection(as("gm"), "games", GAME, col)));
+    await assertFails(getDoc(doc(as("p1"), "games", GAME, col, "boss")));
+    await assertFails(getDocs(collection(as("p1"), "games", GAME, col)));
+    await assertFails(setDoc(doc(as("p1"), "games", GAME, col, "mine"), { name: "x", createdBy: "p1" }));
+    await assertFails(getDoc(doc(as("stranger"), "games", GAME, col, "boss")));
+    await assertSucceeds(deleteDoc(gm));
+  }
+});
+
 test("effect library: members read it; players' effects need the GM's approval unless the GM lets players make effects", async () => {
   const fx = (who: string, id: string) => doc(as(who), "games", GAME, "effects", id);
   const burn = { name: "Burn", kind: "status", decay: "halfAtTurnEnd", rules: [] };

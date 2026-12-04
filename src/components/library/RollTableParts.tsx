@@ -31,6 +31,7 @@ import type { TableAction, TableState } from "../../../shared/types.ts";
 import { useCollection } from "../../api.ts";
 import { NumberInput } from "../Fields.tsx";
 import type { Entries } from "./LibraryParts.tsx";
+import { useLibraryCollection } from "../../hiddenLibrary.ts";
 
 /** Looks tables up among library entries. */
 export function libraryLookup(entries: Entries | undefined): TableLookup {
@@ -61,7 +62,7 @@ export function RollTableEditor({
   const [t, setT] = useState<RollTable>(() => cleanRollTable(entry.rolls));
   const [open, setOpen] = useState<string | null>(null);
   useEffect(() => setT(cleanRollTable(entry.rolls)), [id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const items = useCollection<ItemTemplate>(`games/${gameId}/items`);
+  const items = useLibraryCollection<ItemTemplate>(gameId, "items", true);
   const update = (next: RollTable) => {
     setT(next);
     onChange(next);

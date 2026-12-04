@@ -412,6 +412,16 @@ service cloud.firestore {
           && (!proficienciesNeedApproval(gameId) || !isProficiency(resource.data) || resource.data.get("pending", false) == true);
       }
 
+      // Effect and item library entries the GM hides from players (shared/hiddenLibrary.ts): boss
+      // Passives, loot not found yet. Only the GMs read or write them; hiding moves an entry here from
+      // effects/ or items/ under the same id. The GM's screen hosts the table, so it reads both.
+      match /effectsGm/{effectId} {
+        allow read, write: if isGm(gameId);
+      }
+      match /itemsGm/{itemId} {
+        allow read, write: if isGm(gameId);
+      }
+
       // The VFX library (shared/vfx.ts): looks the GM builds and plays on status effects. Everyone in
       // the game reads it so every screen can draw them; only the GM makes or changes them. Each is a
       // few numbers and colors, kept small.

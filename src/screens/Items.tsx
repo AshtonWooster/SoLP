@@ -11,6 +11,9 @@ import { TopBar } from "../components/TopBar.tsx";
 import { db, friendlyError } from "../firebase.ts";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 import { isGameGm } from "../../shared/gms.ts";
+import { isHidden, libraryCollection, mayHide, withoutMark } from "../../shared/hiddenLibrary.ts";
+import { setLibraryHidden, useLibraryCollection } from "../hiddenLibrary.ts";
+import { HideToggle } from "../components/HideToggle.tsx";
 
 const SAVE_DELAY_MS = 500;
 /** The file format for sharing an item library between games. */
@@ -24,10 +27,13 @@ function TemplateEditor({
   onDeleted,
   needsApproval,
   mayDelete,
+  hidden,
 }: {
   gameId: string;
   id: string;
   template: ItemTemplate;
+  /** Hidden from players: kept in the GM-only collection (shared/hiddenLibrary.ts). */
+  hidden: boolean;
   onDeleted: () => void;
   /** A player's change waits for the GM's approval ("Players can create items" is off). */
   needsApproval: boolean;
@@ -52,7 +58,7 @@ function TemplateEditor({
       try {
         const clean = cleanTemplate(next)!;
         if (needsApproval) clean.pending = true;
-        await setDoc(doc(db, "games", gameId, "items", id), clean);
+        await setDoc(doc(db, "games", gameId, libraryCollection("items", hidden), id), clean);
         dirty.current = false;
         setStatus("Saved");
       } catch (err) {
@@ -72,7 +78,7 @@ function TemplateEditor({
           mayDelete
             ? async () => {
                 clearTimeout(timer.current);
-                await deleteDoc(doc(db, "games", gameId, "items", id));
+                await deleteDoc(doc(db, "games", gameId, libraryCollection("items", hidden), id));
                 onDeleted();
               }
             : undefined
@@ -103,7 +109,8 @@ export function Items() {
   // Players make items too: straight into use when the GM lets them (game settings), otherwise for the GM to approve.
   const canOpen = isGm || (!!user && !!game.data?.members[user.id]);
   const needsApproval = !isGm && !playersCanCreateItems(game.data);
-  const items = useCollection<ItemTemplate>(canOpen ? `games/${id}/items` : null);
+  // The GM's list includes the items hidden from players (shared/hiddenLibrary.ts).
+  const items = useLibraryCollection<ItemTemplate>(canOpen ? id : null, "items", isGm);
   // The effect library, so a Usable item's dice can slot Dice effects like any Combat Page's.
   const effects = useLibraryValue(canOpen ? id : "", user?.id, isGm, playersCanCreateEffects(game.data), proficienciesNeedApproval(game.data));
   // ?open=<id> (from the Campaign library) opens that one straight away.
@@ -157,7 +164,7 @@ export function Items() {
   const approve = (tid: string) => updateDoc(doc(db, "games", id, "items", tid), { pending: deleteField() }).catch((e) => setMessage(friendlyError(e)));
 
   const exportItems = () => {
-    const data = { format: EXPORT_FORMAT, version: 1, game: game.data!.name, items: Object.values(items ?? {}) };
+    const data = { format: EXPORT_FORMAT, version: 1, game: game.data!.name, items: Object.values(items ?? {}).map((t) => withoutMark(t)) };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     const a = Object.assign(document.createElement("a"), { href: url, download: `${game.data!.name.replace(/[^\w-]+/g, "_") || "items"}-items.json` });
     a.click();
@@ -244,7 +251,9 @@ export function Items() {
             {current && mayEdit(items![current]) ? (
               <>
                 <TemplateEditor
-                  key={current}
+                  // A new editor after hiding or showing, so a save still waiting can't land in the old place.
+                  key={current + (isHidden(items![current]) ? ":hidden" : "")}
+                  hidden={isHidden(items![current])}
                   gameId={id}
                   id={current}
                   template={{ ...blankTemplate(), ...items![current] }}
@@ -252,6 +261,9 @@ export function Items() {
                   needsApproval={needsApproval}
                   mayDelete={!needsApproval || items![current].pending === true}
                 />
+                {isGm && mayHide(items![current]) && (
+                  <HideToggle hidden={isHidden(items![current])} what="item" onChange={(hide) => setLibraryHidden(id, "items", current, items![current], hide).catch((e) => setMessage(friendlyError(e)))} />
+                )}
                 {items![current].pending && (
                   <div className="row wrap approval-row">
                     <span className="chip static warn">Waiting for approval</span>
@@ -288,7 +300,7 @@ export function Items() {
                 + New item
               </button>
               {list.map(([tid, t]) => (
-                <ItemCard key={tid} item={t} size="thumb" selected={tid === current} note={t.pending ? "Waiting for approval" : undefined} onClick={() => setSelected(tid)} />
+                <ItemCard key={tid} item={t} size="thumb" selected={tid === current} note={t.pending ? "Waiting for approval" : isHidden(t) ? "Hidden from players" : undefined} onClick={() => setSelected(tid)} />
               ))}
             </div>
             {items && list.length === 0 && Object.keys(items).length > 0 && <p className="muted">No items match.</p>}

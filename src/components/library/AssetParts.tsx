@@ -7,6 +7,7 @@ import { cleanNpcFolders } from "../../../shared/npcFolders.ts";
 import type { TableState } from "../../../shared/types.ts";
 import type { VfxDef } from "../../../shared/vfx.ts";
 import { useCollection, useDoc } from "../../api.ts";
+import { useLibraryCollection } from "../../hiddenLibrary.ts";
 
 /**
  * Loads one type of the GM's assets for the library page. Only the type being looked at is read,
@@ -16,8 +17,9 @@ export function useAssetRows(gameId: string, type: AssetType | undefined): Asset
   const table = useDoc<TableState>(type === "map" ? `games/${gameId}/table/state` : null);
   const characters = useCollection<NpcTemplate>(type === "character" ? `games/${gameId}/enemies` : null);
   const folders = useDoc<{ folders?: unknown }>(type === "character" ? `games/${gameId}/gm/npcFolders` : null);
-  const items = useCollection<ItemTemplate>(type === "item" ? `games/${gameId}/items` : null);
-  const effects = useCollection<EffectDef>(type === "effect" ? `games/${gameId}/effects` : null);
+  // The GM's library page: hidden entries too (shared/hiddenLibrary.ts).
+  const items = useLibraryCollection<ItemTemplate>(type === "item" ? gameId : null, "items", true);
+  const effects = useLibraryCollection<EffectDef>(type === "effect" ? gameId : null, "effects", true);
   const vfx = useCollection<VfxDef>(type === "vfx" ? `games/${gameId}/vfx` : null);
   if (!type) return undefined;
   const src: AssetSources = {};

@@ -43,10 +43,11 @@ const COLLECTION: Partial<Record<PackageKind | "libraryGm", string>> = { npcs: "
 /** Everything in a game that can go in a package: one read of each library and the table. */
 async function loadAssets(gameId: string): Promise<GameAssets> {
   const col = async <T,>(name: string) => Object.fromEntries((await getDocs(collection(db, "games", gameId, name))).docs.map((d) => [d.id, d.data() as T]));
+  // Items and effects the GM hid from players (shared/hiddenLibrary.ts) are packed too; they arrive shown.
   const [npcs, items, effects, vfx, library, libraryGm, tableSnap] = await Promise.all([
     col("enemies"),
-    col("items"),
-    col("effects"),
+    Promise.all([col("items"), col("itemsGm")]).then(([open, hidden]) => ({ ...open, ...hidden })),
+    Promise.all([col("effects"), col("effectsGm")]).then(([open, hidden]) => ({ ...open, ...hidden })),
     col("vfx"),
     col("library"),
     col("libraryGm"),

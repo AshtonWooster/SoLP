@@ -395,7 +395,8 @@ export function linkItem(item: InventoryItem, library: Record<string, ItemTempla
   const t = item.templateId ? library?.[item.templateId] : undefined;
   // A player's change waiting for the GM's approval doesn't reach inventories yet.
   if (!t || t.pending === true) return item;
-  const { updatedAt: _u, ...details } = t;
+  // gmOnly: the GM screens' mark on a hidden library item (shared/hiddenLibrary.ts), never saved on a sheet.
+  const { updatedAt: _u, gmOnly: _g, ...details } = t as ItemTemplate & { gmOnly?: true };
   if (t.kind === "trinket") {
     // Trinkets don't stack. A stack saved before that rule keeps its count (nothing vanishes) until it's split.
     const { effectIds: _e, ...rest } = details;
@@ -427,7 +428,7 @@ export function addFromLibrary(inv: Inventory, templateId: string, t: ItemTempla
     if (stack) return { items: inv.items.map((i) => (i === stack ? { ...i, count: i.count + 1 } : i)) };
   }
   if (inv.items.length >= inv.slotCount) return { error: `All ${inv.slotCount} Slots are full.` };
-  const { updatedAt: _u, ...details } = t;
+  const { updatedAt: _u, gmOnly: _g, ...details } = t as ItemTemplate & { gmOnly?: true };
   const item: InventoryItem = { ...details, id: newId(), templateId, count: 1 };
   if (t.kind === "trinket") Object.assign(item, { stacking: false, maxStack: 1 });
   if (t.consumable) item.uses = t.maxUses ?? 1;
