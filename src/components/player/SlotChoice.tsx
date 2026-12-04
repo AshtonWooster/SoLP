@@ -4,6 +4,7 @@ import { isMassAttack, moveCost, pageRange } from "../../../shared/ruleset.ts";
 import type { TableState } from "../../../shared/types.ts";
 import { DiceIcon, dieRange } from "./DiceIcon.tsx";
 import { Overlay } from "./Overlay.tsx";
+import { useT } from "../../i18n/index.ts";
 
 const isOffensive = (d: Dice) => d.kind !== "block" && d.kind !== "evade";
 
@@ -15,14 +16,13 @@ export function ClashPreview({ mine, theirs, theirName }: { mine: Page; theirs: 
   const a = mine.dice.filter((d) => !d.counter);
   const b = theirs.dice.filter((d) => !d.counter);
   const rows = Math.max(a.length, b.length);
+  const t = useT();
   return (
-    <div className="clash-preview" aria-label={`Clash preview against ${theirs.name}`}>
+    <div className="clash-preview" aria-label={t("slot.previewLabel", { page: theirs.name })}>
       <div className="cp-head muted small">
-        <span>{mine.name || "Your Page"}</span>
-        <span>vs</span>
-        <span>
-          {theirName}'s {theirs.name || "Page"}
-        </span>
+        <span>{mine.name || t("slot.yourPage")}</span>
+        <span>{t("watch.vs")}</span>
+        <span>{t("slot.theirPage", { name: theirName, page: theirs.name || t("dice.page") })}</span>
       </div>
       {Array.from({ length: rows }, (_, i) => {
         const x = a[i];
@@ -31,7 +31,7 @@ export function ClashPreview({ mine, theirs, theirName }: { mine: Page; theirs: 
           <div className="cp-row" key={i}>
             <span className="cp-die">{x ? <><DiceIcon dice={x} size={20} /> {dieRange(x)}</> : <span className="muted">—</span>}</span>
             <span className="cp-odds">
-              {x && y ? "Clash" : x ? (isOffensive(x) ? "Hits" : "Counter") : y && isOffensive(y) ? "Hits you" : "—"}
+              {x && y ? t("watch.clash") : x ? (isOffensive(x) ? t("slot.hits") : t("slot.counter")) : y && isOffensive(y) ? t("slot.hitsYou") : "—"}
             </span>
             <span className="cp-die theirs">{y ? <>{dieRange(y)} <DiceIcon dice={y} size={20} /></> : <span className="muted">—</span>}</span>
           </div>
@@ -68,6 +68,7 @@ export function SlotChoice({
   gm?: boolean;
 }) {
   const c = table.combat!;
+  const t = useT();
   const target = table.tokens[targetId];
   const me = meId ? table.tokens[meId] : undefined;
   const count = c.order.find((x) => x.tokenId === targetId)?.dice ?? 0;
@@ -84,15 +85,15 @@ export function SlotChoice({
     const s = held(i);
     const p = s && c.pages[s.pageId];
     if (!s || !p || s.clashWith) return undefined;
-    if (isMassAttack(p.type) && !s.targets.some((t) => t.tokenId === meId)) return undefined;
+    if (isMassAttack(p.type) && !s.targets.some((x) => x.tokenId === meId)) return undefined;
     return p;
   };
   const describe = (i: number) => {
     const s = held(i);
-    if (!s) return "Empty";
-    const name = c.pages[s.pageId]?.name || "A Page";
-    const at = s.targets.map((t) => table.tokens[t.tokenId]?.name).join(", ");
-    return `${name}${at ? ` → ${at}` : ""}${s.clashWith ? " (already clashing)" : ""}`;
+    if (!s) return t("slot.empty");
+    const name = c.pages[s.pageId]?.name || t("slot.aPage");
+    const at = s.targets.map((x) => table.tokens[x.tokenId]?.name).join(", ");
+    return `${name}${at ? ` → ${at}` : ""}${s.clashWith ? ` ${t("slot.alreadyClashing")}` : ""}`;
   };
   /**
    * One of their Speed Dice, with what you can do against it: a die whose Page is aimed at you can
@@ -104,13 +105,13 @@ export function SlotChoice({
     const aimedAtMe = threats.includes(i);
     const blocked = guarding && !guard.includes(i);
     const canUnopposed = !guarding && !!theirs && (gm || (!aimedAtMe && open.includes(i)));
-    const you = gm ? (me?.name ?? "them") : "you";
+    const name = me?.name ?? t("slot.them");
     const note = blocked
-      ? `Not aimed at an ally within ${gm ? `${you}'s` : "your"} range`
+      ? gm ? t("slot.notAllyTheir", { name }) : t("slot.notAllyYour")
       : aimedAtMe && !gm
-        ? "Aimed at you: you can only Clash with it"
+        ? t("slot.aimedAtYouOnly")
         : theirs
-          ? `${aimedAtMe ? "Aimed" : "Not aimed"} at ${you}: Clash with it, or hit Unopposed`
+          ? gm ? t(aimedAtMe ? "slot.aimedAtThem" : "slot.notAimedAtThem", { name }) : t("slot.notAimedAtYou")
           : "";
     return (
       <div className={"die-card" + (blocked ? " disabled" : "")}>
@@ -119,19 +120,19 @@ export function SlotChoice({
           <span className="muted small">{describe(i)}</span>
           {note && <span className="muted small">{note}</span>}
         </div>
-        {theirs && <ClashPreview mine={page} theirs={theirs} theirName={target?.name ?? "Their"} />}
+        {theirs && <ClashPreview mine={page} theirs={theirs} theirName={target?.name ?? t("dice.them")} />}
         <div className="die-card-actions">
           <button type="button" disabled={blocked} onClick={() => onPick({ targetDie: i })}>
-            {theirs ? "Clash" : "Attack"}
+            {theirs ? t("watch.clash") : t("slot.attack")}
           </button>
           {canUnopposed && (
-            <button type="button" onClick={() => onPick({ targetDie: i, unopposed: true })} title={`Hits One-Sided on ${gm ? `${you}'s` : "your"} turn without a Clash`}>
-              Unopposed
+            <button type="button" onClick={() => onPick({ targetDie: i, unopposed: true })} title={gm ? t("slot.unopposedTheirHint", { name }) : t("slot.unopposedHint")}>
+              {t("slot.unopposed")}
             </button>
           )}
           {offensive && theirs && !isMassAttack(theirs.type) && !blocked && (
-            <button type="button" className="resolve-now" onClick={() => onPick({ targetDie: i, resolveNow: true })} title="Offensive Weapon: resolve this Clash right away instead of waiting for your next turn">
-              Clash now
+            <button type="button" className="resolve-now" onClick={() => onPick({ targetDie: i, resolveNow: true })} title={t("slot.clashNowHint")}>
+              {t("slot.clashNow")}
             </button>
           )}
         </div>
@@ -140,14 +141,14 @@ export function SlotChoice({
   };
   const dice = Math.max(1, count);
   return (
-    <Overlay title={`Use ${page.name || "Page"} on ${target?.name ?? "target"}`} onClose={onClose}>
-      {guarding && <p className="muted small">Defensive Weapon: {target?.name} is out of range, but you can Clash with their Page aimed at an ally within your range.</p>}
+    <Overlay title={t("slot.title", { page: page.name || t("dice.page"), name: target?.name ?? t("slot.target") })} onClose={onClose}>
+      {guarding && <p className="muted small">{t("slot.guarding", { name: target?.name ?? "" })}</p>}
       <p className="muted small">
-        {dice > 1 ? `${target?.name} has ${dice} Speed Dice. Pick the one to target.` : `Target ${target?.name}'s Speed Die.`}
+        {dice > 1 ? t("slot.pickDie", { name: target?.name ?? "", n: dice }) : t("slot.oneDie", { name: target?.name ?? "" })}
       </p>
       <ul className="plain dice-list">
         {Array.from({ length: dice }, (_, i) => (
-          <li key={i}>{dieCard(i, `Speed Die ${i + 1}`)}</li>
+          <li key={i}>{dieCard(i, t("slot.speedDie", { n: i + 1 }))}</li>
         ))}
       </ul>
     </Overlay>

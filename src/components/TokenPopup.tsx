@@ -339,6 +339,23 @@ function EffectsEditor({ token, act }: { token: Token; act: (action: TableAction
               value={e.duration ?? ""}
               onChange={(ev) => save(effects.map((x, j) => (j === i ? { ...x, duration: ev.target.value } : x)))}
             />
+            <label className="row small effect-rounds" title="Counts down at the end of each round of combat, and comes off at 0. Leave empty to keep it until you remove it.">
+              Wears off after
+              <input
+                type="number"
+                min={0}
+                max={99}
+                aria-label="Rounds until it wears off"
+                placeholder="—"
+                value={e.roundsLeft ?? ""}
+                onChange={(ev) => {
+                  const n = Math.max(0, Math.min(99, Math.round(Number(ev.target.value) || 0)));
+                  save(effects.map((x, j) => (j === i ? { ...x, roundsLeft: n || undefined } : x)));
+                }}
+                style={{ width: 64 }}
+              />
+              rounds
+            </label>
           </div>
         ),
       )}

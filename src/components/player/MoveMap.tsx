@@ -3,7 +3,9 @@ import type { TableAction, TableState, Token } from "../../../shared/types.ts";
 import { reachableTiles } from "../../../shared/engine.ts";
 import { Grid } from "../Grid.tsx";
 import { MapView } from "../maps/MapView.tsx";
+import { RulerButton, RulerDraw } from "../maps/Areas.tsx";
 import { Overlay } from "./Overlay.tsx";
+import { useT } from "../../i18n/index.ts";
 
 /**
  * Moving from the phone, for players without the board in front of them: the table's map as players
@@ -17,6 +19,7 @@ export function MoveMap({
   activeId,
   act,
   onClose,
+  walls,
 }: {
   table: TableState;
   mine: Token;
@@ -26,20 +29,21 @@ export function MoveMap({
   activeId?: string;
   act: (action: TableAction) => Promise<boolean>;
   onClose: () => void;
+  /** The Game setting "Walls block movement": the lit tiles are the ones reachable around walls. */
+  walls?: boolean;
 }) {
   const combat = table.combat;
   const [busy, setBusy] = useState(false);
-  const reachable = useMemo(() => (combat && myTurn ? reachableTiles(table, mine, combat.movementLeft) : undefined), [table, mine, combat, myTurn]);
+  const [measuring, setMeasuring] = useState(false);
+  const reachable = useMemo(() => (combat && myTurn ? reachableTiles(table, mine, combat.movementLeft, { walls }) : undefined), [table, mine, combat, myTurn, walls]);
   const canMove = !combat || myTurn;
-  const hint = !canMove
-    ? "You can move on your turn."
-    : combat
-      ? `${combat.movementLeft} Movement left. Tap a lit tile to move there.`
-      : "Tap a tile to move there.";
+  const t = useT();
+  const hint = !canMove ? t("move.onYourTurn") : combat ? t("move.left", { n: combat.movementLeft }) : t("move.tapTile");
   return (
-    <Overlay title="Move" onClose={onClose}>
-      <p className="muted small move-hint" role="status">
-        {hint}
+    <Overlay title={t("move.title")} onClose={onClose}>
+      <p className="muted small move-hint row" role="status">
+        {measuring ? t("ruler.hint") : hint}
+        <RulerButton on={measuring} onChange={setMeasuring} />
       </p>
       <div className="move-map">
         <MapView key={table.map.id ?? ""}>
@@ -56,7 +60,9 @@ export function MoveMap({
               setBusy(true);
               void act(combat ? { type: "turnMove", x, y } : { type: "move", tokenId: mine.id, x, y }).finally(() => setBusy(false));
             }}
-          />
+          >
+            {measuring && <RulerDraw map={table.map} />}
+          </Grid>
         </MapView>
       </div>
     </Overlay>

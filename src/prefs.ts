@@ -20,6 +20,8 @@ export function applyPrefs(prefs: Prefs) {
   const root = document.documentElement;
   root.dataset.motion = prefs.reduceMotion ? "reduced" : "full";
   root.dataset.ambient = prefs.ambient ? "on" : "off";
+  root.dataset.text = prefs.largeText ? "large" : "normal";
+  root.dataset.colorblind = prefs.colorblind ? "on" : "off";
   try {
     localStorage.setItem(KEY, JSON.stringify(prefs));
   } catch {

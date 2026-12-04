@@ -1,4 +1,5 @@
 import type { Dice, DiceKind } from "../../../shared/character.ts";
+import { t } from "../../i18n/index.ts";
 
 /** Small line icons for each die type, coloured like Library of Ruina: Offensive orange, Block blue, Evade green. */
 const PATHS: Record<DiceKind, string> = {
@@ -11,6 +12,9 @@ const PATHS: Record<DiceKind, string> = {
 
 export const DIE_NAMES: Record<DiceKind, string> = { slash: "Slash", pierce: "Pierce", blunt: "Blunt", block: "Block", evade: "Evade" };
 
+/** A die type's name in the current language. */
+export const dieName = (kind: DiceKind) => t(`dice.kind.${kind}`, undefined);
+
 export const dieClass = (kind: DiceKind) => (kind === "block" ? "block" : kind === "evade" ? "evade" : "offensive");
 
 /** Lowest and highest Final Power the die can roll. */
@@ -18,7 +22,7 @@ export const dieRange = (d: Dice) => `${1 + d.basePower}-${d.sides + d.basePower
 
 export function DiceIcon({ dice, size = 26 }: { dice: Dice; size?: number }) {
   return (
-    <span className={`dice-icon ${dieClass(dice.kind)}${dice.counter ? " counter" : ""}`} style={{ width: size, height: size }} title={`${dice.counter ? "Counter " : ""}${DIE_NAMES[dice.kind]}`}>
+    <span className={`dice-icon ${dieClass(dice.kind)}${dice.counter ? " counter" : ""}`} style={{ width: size, height: size }} title={dice.counter ? t("dice.counterKind", { kind: dieName(dice.kind) }) : dieName(dice.kind)}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d={PATHS[dice.kind]} />
       </svg>

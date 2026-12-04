@@ -16,12 +16,35 @@ import { prefsOf, type Prefs } from "../../shared/prefs.ts";
 import { Footer } from "../components/Footer.tsx";
 import { StableLabel } from "../components/StableLabel.tsx";
 import { sendConfirmationEmail } from "../verify.ts";
+import { currentLanguage, LANGUAGES, setLanguage, useT } from "../i18n/index.ts";
+
+/** The language of the table screens, kept on this device (src/i18n). */
+function LanguagePicker() {
+  const t = useT();
+  return (
+    <div className="account-part stack">
+      <h3>{t("language.title")}</h3>
+      <label className="toggle-row">
+        <span className="muted small">{t("language.hint")}</span>
+        <select aria-label={t("language.title")} value={currentLanguage()} onChange={(e) => void setLanguage(e.target.value)}>
+          {LANGUAGES.map((l) => (
+            <option key={l.code} value={l.code}>
+              {l.name}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
 
 const PREF_ROWS: [keyof Prefs, string, string][] = [
   ["reduceMotion", "Reduce motion", "Turns off the app's animations. Also on when your device asks for less motion."],
   ["roundCard", "Round title card", "Shows \"Round 2\" across the table when a new round starts."],
   ["ambient", "Ambient background", "Your theme's slow background: dust in the lamplight, scanlines, rain."],
   ["vibrate", "Vibrate on your turn", "A short buzz on your phone when your turn starts, where the phone allows it."],
+  ["largeText", "Larger text", "Makes all text bigger, on every screen you use with this account."],
+  ["colorblind", "Colourblind-friendly bars", "Health, Stagger, Sanity and Light get a pattern each (solid, stripes, dots, lines) and colours that stay apart for colourblind eyes."],
 ];
 const GM_PREF_ROWS: [keyof Prefs, string, string][] = [
   ["railLabels", "Labels under the GM tools", "Shows each tool's name under its icon on the rail beside the map, instead of only when you hover over it."],
@@ -174,6 +197,7 @@ export function Account() {
               ))}
             </div>
           </div>
+          <LanguagePicker />
           <div className="account-part stack">
             <h3>GM screen</h3>
             <p className="muted small">How the screen you run your games from looks.</p>

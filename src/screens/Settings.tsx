@@ -20,6 +20,8 @@ import { type GameDoc, type GmMeta, sheetCheckOptions } from "../../shared/types
 import { presetPatch, SETTINGS_TABS, settingsTabOf, type SettingsPreset, type SettingsTab, type SwitchKey, switchPatch } from "../../shared/gameSettings.ts";
 import { Presets, SwitchList } from "../components/GameSwitches.tsx";
 import { DiscordSection } from "../components/DiscordSettings.tsx";
+import { WatchLinkSection } from "../components/WatchLink.tsx";
+import { spectatorLinkOn } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
@@ -641,6 +643,7 @@ export function Settings() {
               {note("settings")}
               <SwitchList game={g} onSet={setSwitch} />
               <DiscordSection gameId={id} game={g} />
+              {spectatorLinkOn(g) && <WatchLinkSection gameId={id} />}
               <StatFormulasSection
                 game={g}
                 note={message?.at === "formulas" ? message.text : ""}

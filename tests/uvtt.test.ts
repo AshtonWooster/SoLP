@@ -84,3 +84,27 @@ test("map names come from the file name", () => {
   assert.equal(uvttMapName("crypt-level-2.uvtt"), "crypt level 2");
   assert.equal(uvttMapName(".dd2vtt"), "Imported map");
 });
+
+test("walls and doors become map walls: straight runs joined, doors kept first, the rest capped", async () => {
+  const { uvttWalls } = await import("../shared/uvtt.ts");
+  const walls = [
+    { x1: 0, y1: 0, x2: 1, y2: 0 },
+    { x1: 1, y1: 0, x2: 2, y2: 0 },
+    { x1: 2, y1: 0, x2: 2, y2: 3 },
+    { x1: 5, y1: 5, x2: 6, y2: 5 },
+  ];
+  const doors = [{ x1: 2, y1: 1, x2: 2, y2: 2, closed: true }, { x1: 3, y1: 3, x2: 4, y2: 3, closed: false }];
+  const out = uvttWalls({ walls, doors }, 100);
+  assert.deepEqual(out.walls, [
+    { x1: 2, y1: 1, x2: 2, y2: 2, door: true },
+    { x1: 3, y1: 3, x2: 4, y2: 3, door: true, open: true },
+    { x1: 0, y1: 0, x2: 2, y2: 0 },
+    { x1: 2, y1: 0, x2: 2, y2: 3 },
+    { x1: 5, y1: 5, x2: 6, y2: 5 },
+  ]);
+  assert.equal(out.dropped, 0);
+  const capped = uvttWalls({ walls, doors }, 3);
+  assert.equal(capped.walls.length, 3);
+  assert.equal(capped.dropped, 2);
+  assert.ok(capped.walls[0].door && capped.walls[1].door);
+});

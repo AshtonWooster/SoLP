@@ -1,4 +1,4 @@
-import { CloudFog, Eye, EyeOff, Grid3x3, ImagePlus, Images, Layers as LayersIcon, Lock, LockOpen, MapPin, MousePointer2, Redo2, RotateCcw, SlidersHorizontal, Stamp, Undo2, Users, ZoomIn, ZoomOut } from "lucide-react";
+import { BrickWall, CloudFog, Eye, EyeOff, Grid3x3, ImagePlus, Images, Layers as LayersIcon, Lock, LockOpen, MapPin, MousePointer2, Redo2, RotateCcw, SlidersHorizontal, Stamp, Undo2, Users, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { NpcTemplate } from "../../../shared/character.ts";
 import { newId } from "../../../shared/engine.ts";
@@ -10,6 +10,7 @@ import { ImageUpload, IMAGE_ACCEPT, useImageUpload } from "../ImageUpload.tsx";
 import { NumberField } from "../NumberField.tsx";
 import { PIN_COLORS, Pin } from "./MapLayers.tsx";
 import { FogDraw, FogLayer, FogTools, type FogMode } from "./Fog.tsx";
+import { WallDraw, WallLayer, WallTools, type WallMode } from "./Walls.tsx";
 import { fogMask, itemInView, tokenInView } from "../../../shared/fog.ts";
 import { assetName } from "../../../shared/mapAssets.ts";
 import { ASSET_DRAG_TYPE, AssetLibrary, saveToLibrary } from "./AssetLibrary.tsx";
@@ -106,6 +107,7 @@ export function MapEditor({
   const [zoom, setZoom] = useState(1);
   const [asPlayers, setAsPlayers] = useState(false);
   const [fogMode, setFogMode] = useState<FogMode>(null);
+  const [wallMode, setWallMode] = useState<WallMode>(null);
   const [brush, setBrush] = useBrush();
   const [painting, setPainting] = useState(false);
   const [layers, setLayers] = useState<Record<LayerKey, { show: boolean; lock: boolean }>>({
@@ -346,7 +348,7 @@ export function MapEditor({
       <Rail label="Map editor tools" className="edit-rail">
         {railStart}
         {railStart && <span className="rail-sep" aria-hidden="true" />}
-        <RailButton icon={MousePointer2} label="Select" pressed={tool === "select" && !fogMode && !painting} title="Select, drag and resize (Esc)" onClick={() => (setTool("select"), setFogMode(null), setPainting(false))} />
+        <RailButton icon={MousePointer2} label="Select" pressed={tool === "select" && !fogMode && !wallMode && !painting} title="Select, drag and resize (Esc)" onClick={() => (setTool("select"), setFogMode(null), setWallMode(null), setPainting(false))} />
         <RailButton
           icon={MapPin}
           label="Pin"
@@ -355,6 +357,7 @@ export function MapEditor({
           onClick={() => {
             setTool("pin");
             setFogMode(null);
+            setWallMode(null);
             setPainting(false);
           }}
         />
@@ -364,12 +367,25 @@ export function MapEditor({
               mode={fogMode}
               setMode={(m) => {
                 setFogMode(m);
-                if (m) (setTool("select"), setPainting(false));
+                if (m) (setTool("select"), setWallMode(null), setPainting(false));
               }}
               onAll={(hidden) => act({ type: "fogAll", mapId, hidden })}
             />
           )}
         </ToolbarMenu>
+        <ToolbarMenu icon={BrickWall} title="Walls and doors" label="Walls" badge={wallMode ? <span className="count-badge" aria-label="Wall brush on">on</span> : null}>
+          {() => (
+            <WallTools
+              mode={wallMode}
+              count={map.walls?.length ?? 0}
+              setMode={(m) => {
+                setWallMode(m);
+                if (m) (setTool("select"), setFogMode(null), setPainting(false));
+              }}
+              onClear={() => act({ type: "setWalls", mapId, walls: [] })}
+              />
+            )}
+          </ToolbarMenu>
         <ToolbarMenu icon={Stamp} title="Stamp brush" label="Stamp" badge={painting ? <span className="count-badge" aria-label="Stamp brush on">on</span> : null}>
           {() => (
             <StampTools
@@ -380,7 +396,7 @@ export function MapEditor({
               painting={painting}
               setPainting={(on) => {
                 setPainting(on);
-                if (on) (setTool("select"), setFogMode(null), setSel(null), setLayers((l) => ({ ...l, assets: { ...l.assets, show: true } })));
+                if (on) (setTool("select"), setFogMode(null), setWallMode(null), setSel(null), setLayers((l) => ({ ...l, assets: { ...l.assets, show: true } })));
               }}
             />
           )}
@@ -418,7 +434,7 @@ export function MapEditor({
           <MapName map={map} act={act} />
           {error && <span className="error small">{error}</span>}
           <span className="muted small me-hint">
-            {painting ? "Drag across the map to paint stamps. Esc to stop." : fogMode ? `Drag across the map to ${fogMode} an area.` : tool === "pin" ? "Click the map to drop a pin. Esc to stop." : "Drag to move; drag a corner to resize. Ctrl+scroll zooms."}
+            {painting ? "Drag across the map to paint stamps. Esc to stop." : fogMode ? `Drag across the map to ${fogMode} an area.` : wallMode === "erase" ? "Click a wall or door to remove it. Esc to stop." : wallMode ? `Click to start a ${wallMode}, click again to end it. Right-click or Esc ends the line.` : tool === "pin" ? "Click the map to drop a pin. Esc to stop." : "Drag to move; drag a corner to resize. Ctrl+scroll zooms."}
           </span>
         </div>
         <div className="me-canvas-box">
@@ -497,6 +513,7 @@ export function MapEditor({
               )}
               {!map.hideGrid && <div className="me-gridlines" style={{ backgroundSize: `${cell}px ${cell}px` }} />}
               <FogLayer map={map} gm={!asPlayers} />
+              <WallLayer map={map} gm={!asPlayers} />
               {layers.tokens.show && (
                 <div className={"me-layer" + (layers.tokens.lock ? " locked" : "")}>
                   {tokens.map((t) => {
@@ -556,6 +573,7 @@ export function MapEditor({
                 />
               )}
               {fogMode && <FogDraw map={map} mode={fogMode} onDraw={(r) => act({ type: "drawFog", mapId, ...r })} />}
+              {wallMode && <WallDraw map={map} mode={wallMode} snap={snap} onAdd={(w) => act({ type: "addWalls", mapId, walls: [w] })} onRemove={(w) => act({ type: "removeWalls", mapId, wallIds: [w.id] })} />}
             </div>
           </div>
           <div className="map-overlay-tools">

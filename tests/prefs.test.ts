@@ -5,7 +5,7 @@ import { deltaKind, deltaLabel, diffWatched } from "../src/motion/deltas.ts";
 import { DEFAULT_PREFS, prefsOf } from "../shared/prefs.ts";
 
 test("motion preferences: round card and ambient on, reduce motion and vibration off, by default", () => {
-  assert.deepEqual(DEFAULT_PREFS, { reduceMotion: false, roundCard: true, ambient: true, vibrate: false, railLabels: false });
+  assert.deepEqual(DEFAULT_PREFS, { reduceMotion: false, roundCard: true, ambient: true, vibrate: false, railLabels: false, largeText: false, colorblind: false });
   assert.deepEqual(prefsOf(undefined), DEFAULT_PREFS);
   assert.deepEqual(prefsOf("junk"), DEFAULT_PREFS);
 });
@@ -37,4 +37,14 @@ test("the in-app Reduce motion switch stops animations like the device setting, 
   assert.match(styles, /:root\[data-motion="reduced"\] \*[^{]*\{\s*animation-duration: 1ms !important/);
   assert.match(themes, /body:has\(\.player-screen\)::before \{ display: none; \}/);
   for (const t of ["library", "facility", "backstreets"]) assert.match(themes, new RegExp(`data-ambient="on"\\]\\[data-theme="${t}"\\]`), t);
+});
+
+test("larger text and colourblind-friendly bars are off until chosen, and saved accounts keep their other choices", () => {
+  assert.equal(DEFAULT_PREFS.largeText, false);
+  assert.equal(DEFAULT_PREFS.colorblind, false);
+  const saved = prefsOf({ reduceMotion: true });
+  assert.equal(saved.largeText, false);
+  assert.equal(saved.colorblind, false);
+  assert.equal(saved.reduceMotion, true);
+  assert.deepEqual(prefsOf({ largeText: true, colorblind: "yes" }), { ...DEFAULT_PREFS, largeText: true });
 });
