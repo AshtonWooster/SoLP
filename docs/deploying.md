@@ -56,6 +56,29 @@ Hosting builds the site itself before it uploads (`npm run build`), and Function
 
 People with the site open get the new version when they reload. The site's code files are cached for good, but each deploy gives them new names, so nobody is stuck on old code.
 
+### If `countUpload` or `countDelete` fails to deploy
+
+These two keep each game's Storage total. They are the only functions triggered by Cloud Storage, so they deploy in the bucket's region (for example `us-east1`), not `us-central1`. They also need Eventarc and Pub/Sub, which Google sets up the first time. A first deploy often fails with "Failed to create function countDelete in region us-east1" while those permissions spread. The other functions are deployed anyway.
+
+1. Wait 5 to 10 minutes, then deploy just these two:
+   ```
+   npx firebase deploy --only functions:countUpload,functions:countDelete
+   ```
+2. If it fails again, run the same command with `--debug` at the end and look near the bottom for the reason. Most often, the bucket isn't allowed to publish events. Fix that in [Cloud Shell](https://shell.cloud.google.com) (replace `your-project-id`):
+   ```
+   PROJECT=your-project-id
+   NUMBER=$(gcloud projects describe $PROJECT --format='value(projectNumber)')
+   gcloud services enable eventarc.googleapis.com pubsub.googleapis.com --project $PROJECT
+   gcloud projects add-iam-policy-binding $PROJECT \
+     --member="serviceAccount:service-$NUMBER@gs-project-accounts.iam.gserviceaccount.com" \
+     --role=roles/pubsub.publisher
+   ```
+   Then wait a few minutes and repeat step 1.
+
+These events stay inside the free tiers: one small message for each upload or delete.
+
+Until these two are deployed, games' Storage totals aren't updated when files are uploaded or deleted. The weekly image sweep still recounts every game, so totals catch up then. Nothing else is affected.
+
 ## Rolling back
 
 Rolling back doesn't change saved games: they stay in Firestore. An older version just won't show anything that only the newer one knows about, and it comes back when you deploy forward again.
