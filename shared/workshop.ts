@@ -568,3 +568,14 @@ export type ModerationInput =
   | { action: "hide" | "unhide"; listingId: string }
   | { action: "trust" | "untrust"; uid: string }
   | { action: "closeReport"; reportId: string };
+
+/** Comments a listing shows at first, newest first; "Show older comments" reads this many more (hosting #5). */
+export const COMMENT_PAGE = 20;
+
+/**
+ * One page of comments, read newest first with one extra to tell whether older ones remain: the page
+ * in reading order (oldest first) and whether to offer "Show older comments".
+ */
+export function commentPage<T>(newestFirst: T[], size = COMMENT_PAGE): { page: T[]; older: boolean } {
+  return { page: newestFirst.slice(0, size).reverse(), older: newestFirst.length > size };
+}

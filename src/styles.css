@@ -3208,3 +3208,4 @@ body.driver-active .tour-pill { display: none; }
 .weapon-points summary { cursor: pointer; }
 .weapon-points ul { margin: 4px 0; display: grid; gap: 2px; }
 .weapon-points p { margin: 4px 0 0; }
+.workshop-older { align-self: flex-start; }
