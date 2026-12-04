@@ -1327,6 +1327,16 @@ function endRound(table: TableState) {
   const round = table.combat?.round;
   for (const t of fighters(table)) trigger(table, "roundEnd", t);
   for (const t of fighters(table)) decayAtEnd(ops, t, "round");
+  // Notes the GM gave a number of rounds count down, and come off at 0.
+  for (const t of fighters(table)) {
+    if (!t.effects?.some((e) => e.roundsLeft)) continue;
+    t.effects = t.effects.flatMap((e) => {
+      if (!e.roundsLeft || e.defId) return [e];
+      if (e.roundsLeft > 1) return [{ ...e, roundsLeft: e.roundsLeft - 1 }];
+      log(table, `  ${t.name}'s ${e.name || "effect"} wore off.`);
+      return [];
+    });
+  }
   // Resistances changed "until the end of the round" go back.
   for (const t of Object.values(table.tokens)) {
     if (!t.resistMods) continue;

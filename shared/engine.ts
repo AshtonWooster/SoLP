@@ -647,6 +647,7 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
         count: Math.max(0, Math.min(999, Math.round(Number(e?.count) || 0))),
         description: String(e?.description ?? "").slice(0, 1000),
         ...(e?.duration ? { duration: String(e.duration).slice(0, 80) } : {}),
+        ...(!e?.defId && Number(e?.roundsLeft) > 0 ? { roundsLeft: Math.min(99, Math.round(Number(e.roundsLeft))) } : {}),
         ...(e?.defId ? { defId: String(e.defId).slice(0, 80) } : {}),
         ...(e?.defId && Number(e.pending) > 0 ? { pending: Math.min(999, Math.round(Number(e.pending))) } : {}),
         ...(e?.defId && e.sourceId ? { sourceId: String(e.sourceId).slice(0, 80) } : {}),

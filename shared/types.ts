@@ -468,6 +468,11 @@ export interface Effect {
   description: string;
   /** e.g. "until end of next turn". */
   duration?: string;
+  /**
+   * A note the GM tracks by hand that wears off on its own: the rounds left, counted down at the end
+   * of each round of combat; at 0 it comes off. Missing: it stays until removed.
+   */
+  roundsLeft?: number;
   /** The automated effect from the library this is (count is its stacks). Missing: a note the GM tracks by hand. */
   defId?: string;
   /** Stacks given "next round": they arrive at the start of the next round. */
