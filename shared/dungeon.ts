@@ -116,7 +116,7 @@ const fraction = (v: unknown) => {
 function keptRooms(raw: unknown, width: number, height: number): Room[] {
   const out: Room[] = [];
   for (const r of (Array.isArray(raw) ? raw : []).slice(0, MAX_KEPT_ROOMS)) {
-    const room: Room = { x: int(r?.x, 1, width - 3, 1), y: int(r?.y, 1, height - 3, 1), w: int(r?.w, 2, 16, 3), h: int(r?.h, 2, 16, 3) };
+    const room: Room = { x: int(r?.x, 1, width - 3, 1), y: int(r?.y, 1, height - 3, 1), w: int(r?.w, 2, Math.max(2, width - 2), 3), h: int(r?.h, 2, Math.max(2, height - 2), 3) };
     if (r?.shape === "round" || r?.shape === "cross") room.shape = r.shape;
     if (room.x + room.w > width - 1 || room.y + room.h > height - 1) continue;
     if (!out.some((o) => overlaps(o, room, 1))) out.push(room);
@@ -411,17 +411,52 @@ function generateBuilding(o: DungeonOptions): Dungeon {
   const min = o.minRoom + 1;
   const leaves: Box[] = [];
   const splits: { a: Box[]; b: Box[]; vertical: boolean; at: number }[] = [];
+  // Kept rooms, as the boxes they fill (a room plus its right and bottom wall tile).
+  const kept: Box[] = (o.keep ?? []).map((r) => ({ x: r.x, y: r.y, w: r.w + 1, h: r.h + 1 }));
+  const inside = (k: Box, b: Box) => k.x >= b.x && k.y >= b.y && k.x + k.w <= b.x + b.w && k.y + k.h <= b.y + b.h;
+  /** Where a box may be cut: anywhere leaving two big enough rooms, but never through a kept room. */
+  const cuts = (b: Box, vertical: boolean): number[] => {
+    const size = vertical ? b.w : b.h;
+    const out: number[] = [];
+    for (let at = min; at <= size - min; at++) out.push(at);
+    if (!kept.length) return out;
+    const start = vertical ? b.x : b.y;
+    const mine = kept.filter((k) => inside(k, b));
+    // A kept room's own edges may be cut along even when that leaves a smaller room beside it.
+    for (const k of mine) for (const edge of vertical ? [k.x, k.x + k.w] : [k.y, k.y + k.h]) if (edge - start >= 2 && size - (edge - start) >= 2 && !out.includes(edge - start)) out.push(edge - start);
+    return out
+      .filter((at) =>
+        !mine.some((k) => {
+          const c = start + at;
+          const lo = vertical ? k.x : k.y;
+          const hi = lo + (vertical ? k.w : k.h);
+          // Not through it, and not one tile off it (a strip too thin to be a room).
+          return (lo < c && c < hi) || c === lo - 1 || c === hi + 1;
+        }),
+      )
+      .sort((a, c) => a - c);
+  };
   const split = (b: Box): Box[] => {
+    const isKept = kept.some((k) => k.x === b.x && k.y === b.y && k.w === b.w && k.h === b.h);
+    const holdsKept = !isKept && kept.some((k) => inside(k, b));
     const canV = b.w >= min * 2;
     const canH = b.h >= min * 2;
     const small = b.w <= o.maxRoom + 1 && b.h <= o.maxRoom + 1;
-    if ((!canV && !canH) || (small && rnd() < 0.5)) {
+    if (isKept || (!holdsKept && ((!canV && !canH) || (small && rnd() < 0.5)))) {
       leaves.push(b);
       return [b];
     }
-    const vertical = canV && (!canH || b.w > b.h || (b.w === b.h && rnd() < 0.5));
-    const size = vertical ? b.w : b.h;
-    const at = min + Math.floor(rnd() * (size - min * 2 + 1));
+    let vertical = canV && (!canH || b.w > b.h || (b.w === b.h && rnd() < 0.5));
+    let options = cuts(b, vertical);
+    if (!options.length) {
+      vertical = !vertical;
+      options = cuts(b, vertical);
+    }
+    if (!options.length) {
+      leaves.push(b);
+      return [b];
+    }
+    const at = options[Math.floor(rnd() * options.length)];
     const [p, q]: Box[] = vertical ? [{ ...b, w: at }, { ...b, x: b.x + at, w: b.w - at }] : [{ ...b, h: at }, { ...b, y: b.y + at, h: b.h - at }];
     const a = split(p);
     const c = split(q);

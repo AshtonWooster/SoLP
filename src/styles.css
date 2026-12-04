@@ -3457,6 +3457,8 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .dungeon-preview { display: grid; gap: 8px; justify-items: start; }
 .dungeon-preview canvas { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; background: #000; image-rendering: auto; }
 .dungeon-preview button { display: inline-flex; align-items: center; gap: 6px; }
+.dungeon-floor-nav { align-items: center; gap: 8px; }
+.dungeon-floor-nav span { min-width: 7em; text-align: center; }
 .dungeon-fields { display: grid; gap: 10px; }
 .dungeon-fields input[type="number"] { width: 4.5em; }
 .dungeon-props { border: 1px solid var(--line); border-radius: 6px; padding: 8px; display: grid; gap: 6px; }
