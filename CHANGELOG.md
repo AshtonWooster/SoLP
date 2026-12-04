@@ -2,7 +2,9 @@
 
 What changed in each release of SoLP. Every release opens games saved by the ones before it.
 
-## Unreleased
+## 0.6.0-beta (open beta)
+
+SoLP opens to everyone. This release gets it ready for people the GM doesn't know, and brings everything made since 0.5.
 
 ### Hosting a game
 - **Standby GM screen** (Game setting, off by default). A second GM screen that joined the table takes over hosting 15 seconds after the hosting screen drops, with the latest table, and phones reconnect to it on their own.
@@ -10,10 +12,6 @@ What changed in each release of SoLP. Every release opens games saved by the one
 - **Availability poll.** Offer up to 10 times. The GM sees who can make each one in a grid, with the best time marked and a "Pick the best" button.
 - **Add to calendar** downloads a picked session as an .ics file.
 - **Smarter difficulty guide.** It weighs Health, both sides' dice and Passive Costs as well as Rank, and says why ("Likely hard: 2 Rank 5 enemies against 3 Rank 8 characters; they have more Health for their Rank").
-
-## 0.6.0-beta (open beta)
-
-SoLP opens to everyone. This release gets it ready for people the GM doesn't know, and brings everything made since 0.5.
 
 ### Ready for the open beta
 - **Open source** under the AGPL-3.0. The footer links to the code.

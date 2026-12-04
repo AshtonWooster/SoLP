@@ -1,8 +1,8 @@
-import { CloudFog, Eye, EyeOff, Grid3x3, ImagePlus, Images, Layers as LayersIcon, Lock, LockOpen, MapPin, MousePointer2, Redo2, RotateCcw, SlidersHorizontal, Undo2, Users, ZoomIn, ZoomOut } from "lucide-react";
+import { CloudFog, Eye, EyeOff, Grid3x3, ImagePlus, Images, Layers as LayersIcon, Lock, LockOpen, MapPin, MousePointer2, Redo2, RotateCcw, SlidersHorizontal, Stamp, Undo2, Users, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { NpcTemplate } from "../../../shared/character.ts";
 import { newId } from "../../../shared/engine.ts";
-import { arrivalSpot, type Corner, MAP_MAX, MAP_MIN, movePin, moveRect, type Rect, resizeRect, snapValue, travels } from "../../../shared/maps.ts";
+import { arrivalSpot, type Corner, MAP_MAX, MAX_ITEMS, MAP_MIN, movePin, moveRect, type Rect, resizeRect, snapValue, travels } from "../../../shared/maps.ts";
 import { normalizeNpc, npcSpawnData } from "../../../shared/ruleset.ts";
 import type { MapInfo, MapItem, SavedMap, TableAction, TableState, Token } from "../../../shared/types.ts";
 import { useCollection, useStatFormulas } from "../../api.ts";
@@ -15,6 +15,7 @@ import { assetName } from "../../../shared/mapAssets.ts";
 import { ASSET_DRAG_TYPE, AssetLibrary, saveToLibrary } from "./AssetLibrary.tsx";
 import { Rail, RailButton, ToolbarMenu } from "../RailMenu.tsx";
 import { EDITOR_CELL, fitZoom } from "../gmScreen.ts";
+import { StampDraw, StampTools, useBrush } from "./StampBrush.tsx";
 
 type Act = (a: TableAction) => boolean;
 type LayerKey = "pins" | "tokens" | "assets" | "background";
@@ -105,6 +106,8 @@ export function MapEditor({
   const [zoom, setZoom] = useState(1);
   const [asPlayers, setAsPlayers] = useState(false);
   const [fogMode, setFogMode] = useState<FogMode>(null);
+  const [brush, setBrush] = useBrush();
+  const [painting, setPainting] = useState(false);
   const [layers, setLayers] = useState<Record<LayerKey, { show: boolean; lock: boolean }>>({
     pins: { show: true, lock: false },
     tokens: { show: true, lock: false },
@@ -223,6 +226,7 @@ export function MapEditor({
       if (e.key === "Escape") {
         setSel(null);
         setTool("select");
+        setPainting(false);
         return;
       }
       if (!selectedItem) return;
@@ -342,7 +346,7 @@ export function MapEditor({
       <Rail label="Map editor tools" className="edit-rail">
         {railStart}
         {railStart && <span className="rail-sep" aria-hidden="true" />}
-        <RailButton icon={MousePointer2} label="Select" pressed={tool === "select" && !fogMode} title="Select, drag and resize (Esc)" onClick={() => (setTool("select"), setFogMode(null))} />
+        <RailButton icon={MousePointer2} label="Select" pressed={tool === "select" && !fogMode && !painting} title="Select, drag and resize (Esc)" onClick={() => (setTool("select"), setFogMode(null), setPainting(false))} />
         <RailButton
           icon={MapPin}
           label="Pin"
@@ -351,6 +355,7 @@ export function MapEditor({
           onClick={() => {
             setTool("pin");
             setFogMode(null);
+            setPainting(false);
           }}
         />
         <ToolbarMenu icon={CloudFog} title="Fog of war" label="Fog" badge={fogMode ? <span className="count-badge" aria-label="Fog brush on">on</span> : null}>
@@ -359,9 +364,24 @@ export function MapEditor({
               mode={fogMode}
               setMode={(m) => {
                 setFogMode(m);
-                if (m) setTool("select");
+                if (m) (setTool("select"), setPainting(false));
               }}
               onAll={(hidden) => act({ type: "fogAll", mapId, hidden })}
+            />
+          )}
+        </ToolbarMenu>
+        <ToolbarMenu icon={Stamp} title="Stamp brush" label="Stamp" badge={painting ? <span className="count-badge" aria-label="Stamp brush on">on</span> : null}>
+          {() => (
+            <StampTools
+              gameId={gameId}
+              maps={allMaps}
+              brush={brush}
+              setBrush={setBrush}
+              painting={painting}
+              setPainting={(on) => {
+                setPainting(on);
+                if (on) (setTool("select"), setFogMode(null), setSel(null), setLayers((l) => ({ ...l, assets: { ...l.assets, show: true } })));
+              }}
             />
           )}
         </ToolbarMenu>
@@ -398,7 +418,7 @@ export function MapEditor({
           <MapName map={map} act={act} />
           {error && <span className="error small">{error}</span>}
           <span className="muted small me-hint">
-            {fogMode ? `Drag across the map to ${fogMode} an area.` : tool === "pin" ? "Click the map to drop a pin. Esc to stop." : "Drag to move; drag a corner to resize. Ctrl+scroll zooms."}
+            {painting ? "Drag across the map to paint stamps. Esc to stop." : fogMode ? `Drag across the map to ${fogMode} an area.` : tool === "pin" ? "Click the map to drop a pin. Esc to stop." : "Drag to move; drag a corner to resize. Ctrl+scroll zooms."}
           </span>
         </div>
         <div className="me-canvas-box">
@@ -526,6 +546,14 @@ export function MapEditor({
                     </div>
                   ))}
                 </div>
+              )}
+              {painting && brush.images.length > 0 && (
+                <StampDraw
+                  map={map}
+                  brush={brush}
+                  room={MAX_ITEMS - items.length}
+                  onPlace={(added) => change({ type: "setMapItems", mapId, items: [...items, ...(added as MapItem[])] })}
+                />
               )}
               {fogMode && <FogDraw map={map} mode={fogMode} onDraw={(r) => act({ type: "drawFog", mapId, ...r })} />}
             </div>
