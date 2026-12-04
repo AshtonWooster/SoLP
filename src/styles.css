@@ -3209,3 +3209,32 @@ body.driver-active .tour-pill { display: none; }
 .weapon-points ul { margin: 4px 0; display: grid; gap: 2px; }
 .weapon-points p { margin: 4px 0 0; }
 .workshop-older { align-self: flex-start; }
+
+/* Stamp brush (src/components/maps/StampBrush.tsx) */
+.stamp-draw { position: absolute; inset: 0; z-index: 6; cursor: crosshair; touch-action: none; }
+.stamp-ghost { position: absolute; pointer-events: none; opacity: 0.7; }
+.stamp-ghost img { width: 100%; height: 100%; object-fit: contain; }
+.stamp-full { position: absolute; left: 8px; top: 8px; padding: 4px 8px; border-radius: 6px; background: #000c; color: var(--text); }
+.stamp-tools { display: grid; gap: 8px; min-width: 260px; }
+.stamp-tools .big-button { display: inline-flex; align-items: center; gap: 6px; justify-content: center; }
+.stamp-tools .big-button.on { border-color: var(--accent); color: var(--accent); }
+.stamp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 6px; max-height: 220px; overflow: auto; }
+.stamp-grid .me-library-thumb { width: 100%; cursor: pointer; }
+.stamp-grid .me-library-thumb.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+.stamp-field { display: grid; gap: 2px; }
+.stamp-field > span { display: flex; justify-content: space-between; gap: 8px; }
+.uvtt-import { margin-top: 10px; }
+.uvtt-import .button-like { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Dungeon generator (src/components/maps/DungeonGenerator.tsx) */
+.dungeon-open { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; }
+.dungeon-body { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.dungeon-preview { display: grid; gap: 8px; justify-items: start; }
+.dungeon-preview canvas { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; background: #000; image-rendering: auto; }
+.dungeon-preview button { display: inline-flex; align-items: center; gap: 6px; }
+.dungeon-fields { display: grid; gap: 10px; }
+.dungeon-fields input[type="number"] { width: 4.5em; }
+.dungeon-props { border: 1px solid var(--line); border-radius: 6px; padding: 8px; display: grid; gap: 6px; }
+.dungeon-props legend { padding: 0 4px; font-size: var(--fs-sm); }
+@media (max-width: 760px) { .dungeon-body { grid-template-columns: 1fr; } }
+.dungeon-fields .big-button { white-space: nowrap; }
