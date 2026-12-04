@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { isPlaceholder, LEGAL } from "../../shared/legal.ts";
-import { Footer } from "../components/Footer.tsx";
+import { Footer, SOURCE_URL } from "../components/Footer.tsx";
 import { TopBar } from "../components/TopBar.tsx";
 
 // These are templates written from what the app actually stores. They aren't legal advice:
@@ -239,6 +239,14 @@ export function Terms() {
       <p>
         SoLP is an unofficial, fan-made tool. Library of Ruina, Lobotomy Corporation, Limbus Company and related names belong
         to Project Moon. SoLP isn't affiliated with or endorsed by Project Moon.
+      </p>
+
+      <h2>Open source</h2>
+      <p>
+        SoLP's code is free software under the GNU Affero General Public License, version 3 or later. You can read it, run
+        your own copy and change it at <a href={SOURCE_URL}>{SOURCE_URL.replace("https://", "")}</a>. If you run a changed copy
+        as a website, the license asks you to share your changes the same way. Content people publish in the Workshop is
+        under its own license, shown on each listing.
       </p>
 
       <h2>The service</h2>
