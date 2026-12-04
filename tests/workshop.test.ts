@@ -28,6 +28,8 @@ import {
   takeLimit,
   typeFits,
   LIMITS,
+  badgeFor,
+  soundsLikeStaff,
 } from "../shared/workshop.ts";
 
 const pkg = (contents: SolpPackage["contents"]): SolpPackage => ({ format: "solp-package", version: 1, name: "P", createdAt: 1, contents });
@@ -198,4 +200,12 @@ test("creating games is rate-limited per account", () => {
     limits = got.next;
   }
   assert.equal(takeLimit(limits, "createGame", 2000).ok, false);
+});
+
+test("badges: admins and trusted creators get one; staff-sounding names are spotted", () => {
+  assert.equal(badgeFor({ admin: true, trusted: true }), "admin");
+  assert.equal(badgeFor({ trusted: true }), "trusted");
+  assert.equal(badgeFor({}), undefined);
+  for (const n of ["Admin", "SoLP Team", "the_moderator", "Official Ashton", "Seed of Light"]) assert.equal(soundsLikeStaff(n), true, n);
+  for (const n of ["Ashton", "Madmin", "Solpiece", "Modest Mouse"]) assert.equal(soundsLikeStaff(n), false, n);
 });

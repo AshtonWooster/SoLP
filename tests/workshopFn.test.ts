@@ -92,6 +92,12 @@ test("a new publisher's listing waits for an admin; a trusted one's is public at
   await moderate(db, boss, { action: "trust", uid: "ada" });
   const second = await publish(ada, pkg({ npcs: { a: thug("Capo") } }));
   assert.equal(second.state, "public");
+  // Trusting her badges every listing she has, and new ones.
+  assert.equal((await listing(first.listingId)).creatorBadge, "trusted");
+  assert.equal((await listing(second.listingId)).creatorBadge, "trusted");
+  await moderate(db, boss, { action: "untrust", uid: "ada" });
+  assert.equal((await listing(first.listingId)).creatorBadge, undefined);
+  await moderate(db, boss, { action: "trust", uid: "ada" });
   // Hidden by an admin: gone from everyone, back when unhidden.
   await moderate(db, boss, { action: "hide", listingId: second.listingId });
   assert.equal((await listing(second.listingId)).visible, false);
@@ -258,4 +264,16 @@ test("ratings, comments and reports: one rating each, comments rate-limited, rep
   await assert.rejects(reportListing(db, bea, { listingId, reason: "nope" }), /Pick a reason/);
   await moderate(db, boss, { action: "closeReport", reportId: reports[0].id });
   assert.equal((await reports[0].ref.get()).get("open"), false);
+});
+
+test("badges: an admin's listing and comments say Admin; nobody else can publish as staff", async () => {
+  await assert.rejects(publish(bea, pkg({ npcs: { a: thug() } }), { publicName: "SoLP Admin" }), /staff/);
+  const { listingId } = await publish(boss, pkg({ npcs: { a: thug() } }), { publicName: "SoLP Admin" });
+  const l = await listing(listingId);
+  assert.equal(l.creatorBadge, "admin");
+  assert.equal((await db.doc("publicProfiles/boss").get()).get("admin"), true);
+  await commentOnListing(db, boss, { listingId, text: "Welcome!" });
+  await commentOnListing(db, bea, { listingId, text: "Thanks" });
+  const comments = (await db.collection(`workshop/${listingId}/comments`).get()).docs.map((d) => d.data());
+  assert.deepEqual(comments.map((c) => c.badge ?? null).sort(), ["admin", null]);
 });

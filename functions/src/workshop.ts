@@ -22,7 +22,10 @@ import {
   cleanChangelog,
   cleanCommentText,
   cleanDescription,
+  badgeFor,
   cleanPublicName,
+  soundsLikeStaff,
+  type CreatorBadge,
   cleanTags,
   cleanTitle,
   contentLines,
@@ -181,6 +184,7 @@ export async function publishListing(db: Firestore, files: WorkshopFiles, caller
   const profile = (await profileRef.get()).data() as PublicProfile | undefined;
   const name = cleanPublicName(data.publicName) || profile?.name || "";
   if (!name) throw new HttpsError("invalid-argument", "Pick a public name (not your email). It shows on everything you publish.");
+  if (!caller.admin && soundsLikeStaff(name)) throw new HttpsError("invalid-argument", "That name sounds like SoLP's own staff. Pick another one.");
   const listingRef = data.listingId ? db.doc(`workshop/${needId(data.listingId)}`) : db.collection("workshop").doc();
   const existing = data.listingId ? ((await listingRef.get()).data() as Listing | undefined) : undefined;
   if (data.listingId && (!existing || existing.creatorUid !== caller.uid)) throw new HttpsError("permission-denied", "Only its creator can publish a new version.");
@@ -275,8 +279,11 @@ export async function publishListing(db: Firestore, files: WorkshopFiles, caller
       const drop = next.versions.filter((v) => !keep.has(v.n) && v.size > 0);
       const freed = drop.reduce((sum, v) => sum + v.size, 0);
       next = { ...next, versions: next.versions.map((v) => (drop.includes(v) ? { ...v, size: 0 } : v)) };
+      const badge = badgeFor({ admin: caller.admin, trusted: profile?.trusted });
+      if (badge) next = { ...next, creatorBadge: badge };
+      else delete next.creatorBadge;
       tx.set(listingRef, next);
-      tx.set(profileRef, { name, trusted: profile?.trusted === true, adds: profile?.adds ?? 0, bytes: Math.max(0, (profile?.bytes ?? 0) + size - freed), updatedAt: now } satisfies PublicProfile);
+      tx.set(profileRef, { name, trusted: profile?.trusted === true, admin: caller.admin, adds: profile?.adds ?? 0, bytes: Math.max(0, (profile?.bytes ?? 0) + size - freed), updatedAt: now } satisfies PublicProfile);
       return drop.map((v) => ({ n: v.n, thumb: v.thumb !== next.thumb && !!v.thumb }));
     });
     await Promise.all(
@@ -470,6 +477,8 @@ export async function commentOnListing(db: Firestore, caller: Caller, data: { li
   await useLimit(db, caller.uid, "comment", now);
   const profile = (await db.doc(`publicProfiles/${caller.uid}`).get()).data() as PublicProfile | undefined;
   const comment: WorkshopComment = { by: caller.uid, name: profile?.name || cleanPublicName(caller.name) || "Someone", text, at: now, creator: l.creatorUid === caller.uid };
+  const badge = badgeFor({ admin: caller.admin, trusted: profile?.trusted });
+  if (badge) comment.badge = badge;
   if (validId(data.replyTo)) comment.replyTo = data.replyTo;
   const ref = db.collection(`workshop/${listingId}/comments`).doc();
   await db.runTransaction(async (tx) => {
@@ -565,7 +574,10 @@ export async function moderate(db: Firestore, caller: Caller, data: ModerationIn
     case "untrust": {
       const uid = str(data.uid, 128);
       if (!uid || uid.includes("/")) throw new HttpsError("invalid-argument", "No such account.");
-      await db.doc(`publicProfiles/${uid}`).set({ trusted: data.action === "trust", updatedAt: now }, { merge: true });
+      const profileRef = db.doc(`publicProfiles/${uid}`);
+      const trusted = data.action === "trust";
+      await profileRef.set({ trusted, updatedAt: now }, { merge: true });
+      await setCreatorBadge(db, uid, badgeFor({ admin: (await profileRef.get()).get("admin") === true, trusted }));
       return;
     }
     case "closeReport":
@@ -582,4 +594,13 @@ export async function sweepUploads(files: WorkshopFiles, now = Date.now()): Prom
   const old = list.filter((f) => (Date.parse(f.metadata.timeCreated ?? "") || 0) < now - 24 * 60 * 60 * 1000);
   await Promise.all(old.map((f) => f.delete().catch(() => {})));
   return old.length;
+}
+
+/** Puts a creator's badge on all their listings (when an admin trusts them, or the admin script runs). */
+export async function setCreatorBadge(db: Firestore, uid: string, badge: CreatorBadge | undefined): Promise<number> {
+  const mine = await db.collection("workshop").where("creatorUid", "==", uid).get();
+  const batch = db.batch();
+  for (const d of mine.docs) batch.update(d.ref, { creatorBadge: badge ?? FieldValue.delete() });
+  if (!mine.empty) await batch.commit();
+  return mine.size;
 }

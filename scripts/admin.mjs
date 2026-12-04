@@ -10,6 +10,7 @@
 // at a service account key for the project. The project is the one `firebase use` picked (.firebaserc),
 // or pass --project <id>. With FIREBASE_AUTH_EMULATOR_HOST set it works on the local emulator instead.
 // The person sees the change the next time they open the Workshop page (it refreshes their sign-in).
+// It also sets the Admin badge on their Workshop name and listings.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -20,6 +21,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(join(root, "functions", "package.json"));
 const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
+const { FieldValue, getFirestore } = require("firebase-admin/firestore");
 
 const args = process.argv.slice(2);
 const flag = args.indexOf("--project");
@@ -63,6 +65,18 @@ try {
     if (command === "add") claims.admin = true;
     else delete claims.admin;
     await auth.setCustomUserClaims(user.uid, claims);
+    // The Admin badge (shared/workshop.ts): on their public profile and every listing they've published.
+    // Firestore needs FIRESTORE_EMULATOR_HOST too when you run this against the emulators.
+    const db = getFirestore();
+    const admin = command === "add";
+    const profile = db.doc(`publicProfiles/${user.uid}`);
+    const before = await profile.get();
+    const trusted = before.get("trusted") === true;
+    // No profile yet means they've never published: their first listing writes one with the badge.
+    if (before.exists) await profile.update({ admin, updatedAt: Date.now() });
+    const listings = await db.collection("workshop").where("creatorUid", "==", user.uid).get();
+    const badge = admin ? "admin" : trusted ? "trusted" : FieldValue.delete();
+    for (const d of listings.docs) await d.ref.update({ creatorBadge: badge });
     console.log(command === "add" ? `${email} is now a Workshop admin.` : `${email} is no longer a Workshop admin.`);
   }
 } catch (err) {

@@ -5,16 +5,9 @@
 // in storage.rules. Behind a proxy those lookups fail, the game reads as missing, and every
 // storage upload is denied. So: download the emulators with the proxy, then run them without it.
 import { spawnSync } from "node:child_process";
+import { EMULATOR_TESTS as TESTS } from "./test-files.mjs";
 
 const PROXY_VARS = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"];
-const TESTS = [
-  "tests/rules.test.ts",
-  "tests/deleteGameFn.test.ts",
-  "tests/deleteAccountFn.test.ts",
-  "tests/removePlayerFn.test.ts",
-  "tests/sweepImagesFn.test.ts",
-  "tests/workshopFn.test.ts",
-];
 
 function firebase(args, env) {
   const r = spawnSync("firebase", args, { stdio: "inherit", shell: true, env });

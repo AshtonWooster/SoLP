@@ -9,6 +9,7 @@ import { PACKAGE_KINDS, type ClashChoice } from "../../shared/packages.ts";
 import type { GameDoc } from "../../shared/types.ts";
 import { playersCanAddWorkshopCharacters } from "../../shared/types.ts";
 import {
+  badgeFor,
   REPORT_REASONS,
   searchWord,
   typeLabel,
@@ -24,6 +25,7 @@ import {
   type WorkshopType,
 } from "../../shared/workshop.ts";
 import { useAuth } from "../api.ts";
+import { CreatorBadge } from "../components/workshop/CreatorBadge.tsx";
 import { TopBar } from "../components/TopBar.tsx";
 import { addToGameFn, auth, commentOnListingFn, db, deleteCommentFn, friendlyError, moderateFn, rateListingFn, reportListingFn, updateListingFn } from "../firebase.ts";
 import { PageLoader, InlineLoader, Skeleton } from "../components/feedback/Loader.tsx";
@@ -88,7 +90,9 @@ function ListingCard({ l }: { l: Row }) {
         <span className="workshop-thumb">{l.thumb ? <img src={l.thumb} alt="" loading="lazy" /> : <span aria-hidden="true">{typeLabel(l.type).slice(0, 1)}</span>}</span>
         <span className="workshop-card-body">
           <strong>{l.title}</strong>
-          <span className="muted small">by {l.creatorName}</span>
+          <span className="muted small">
+            by {l.creatorName} <CreatorBadge badge={l.creatorBadge} />
+          </span>
           <span className="row wrap small">
             <span className="chip static">{typeLabel(l.type)}</span>
             {ranks(l) && <span className="muted">{ranks(l)}</span>}
@@ -266,7 +270,7 @@ export function WorkshopListing() {
             <div className="stack">
               <h2>{l.title}</h2>
               <span>
-                by <Link to={`/workshop/creator/${l.creatorUid}`}>{l.creatorName}</Link>
+                by <Link to={`/workshop/creator/${l.creatorUid}`}>{l.creatorName}</Link> <CreatorBadge badge={l.creatorBadge} />
               </span>
               <span className="row wrap small">
                 <span className="chip static">{typeLabel(l.type)}</span>
@@ -660,6 +664,7 @@ function Comments({ l, uid, admin, comments, onChange }: { l: Row; uid: string; 
           <li key={c.id} className={c.creator ? "by-creator" : ""}>
             <div className="row small">
               <strong>{c.name}</strong>
+              <CreatorBadge badge={c.badge} />
               {c.creator && <span className="chip static">Creator</span>}
               <span className="muted">{date(c.at)}</span>
               <span className="grow" />
@@ -797,10 +802,11 @@ export function WorkshopCreator() {
         {profile === null && <p className="error">No such creator.</p>}
         {profile && (
           <>
-            <h2>{profile.name}</h2>
+            <h2>
+              {profile.name} <CreatorBadge badge={badgeFor(profile)} />
+            </h2>
             <p className="muted">
               {list.length} listing{list.length === 1 ? "" : "s"} · added to {profile.adds ?? 0} game{profile.adds === 1 ? "" : "s"}
-              {profile.trusted ? " · Trusted publisher" : ""}
             </p>
           </>
         )}
