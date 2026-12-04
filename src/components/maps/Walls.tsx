@@ -1,13 +1,13 @@
 // Walls and doors on a map (shared/walls.ts): drawn over the map for everyone who gets them, and the
 // GM's tools to draw, erase and open them.
-import { BrickWall, DoorClosed, DoorClosedLocked, Eraser, MousePointerClick, PanelTop, X } from "lucide-react";
+import { BrickWall, DoorClosed, DoorClosedLocked, Eraser, MousePointerClick, PanelTop, ScanLine, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { MapInfo } from "../../../shared/types.ts";
 import { KEY_NAME_MAX, MAX_NEED, MAX_THING_HP, wallAt, wallFlags, wallPoint, WALL_KINDS, type Wall, type WallKind, type WallPatch } from "../../../shared/walls.ts";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 
 /** Drawing walls of a kind, erasing them, picking one to change, or not drawing (null). */
-export type WallMode = WallKind | "erase" | "pick" | null;
+export type WallMode = WallKind | "room" | "erase" | "pick" | null;
 
 const KIND_ICON = { wall: BrickWall, door: DoorClosed, secret: DoorClosedLocked, window: PanelTop } as const;
 
@@ -65,6 +65,7 @@ export function WallDraw({
   mode,
   snap,
   onAdd,
+  onAddMany,
   onRemove,
   onPick,
 }: {
@@ -72,6 +73,8 @@ export function WallDraw({
   mode: Exclude<WallMode, null>;
   snap: boolean;
   onAdd: (w: Omit<Wall, "id">) => void;
+  /** Room mode: the four walls of a box, as one change. */
+  onAddMany?: (walls: Omit<Wall, "id">[]) => void;
   onRemove: (w: Wall) => void;
   /** Pick mode: a wall was clicked (or empty space: undefined). */
   onPick?: (w: Wall | undefined) => void;
@@ -101,7 +104,7 @@ export function WallDraw({
     <div
       className={"wall-draw " + mode}
       role="application"
-      aria-label={mode === "erase" ? "Click a wall to remove it" : mode === "pick" ? "Click a wall or door to change it" : `Click two points to draw a ${mode === "secret" ? "secret door" : mode}`}
+      aria-label={mode === "erase" ? "Click a wall to remove it" : mode === "pick" ? "Click a wall or door to change it" : mode === "room" ? "Click two corners to wall in a room" : `Click two points to draw a ${mode === "secret" ? "secret door" : mode}`}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.preventDefault();
@@ -126,13 +129,29 @@ export function WallDraw({
         const q = wallPoint(p, snap, map);
         if (!start) return setStart(q);
         if (q.x === start.x && q.y === start.y) return setStart(null);
+        if (mode === "room") {
+          // A room: its four sides, then start afresh.
+          if (q.x !== start.x && q.y !== start.y) {
+            const [a, b] = [start, q];
+            onAddMany?.([
+              { x1: a.x, y1: a.y, x2: b.x, y2: a.y },
+              { x1: b.x, y1: a.y, x2: b.x, y2: b.y },
+              { x1: b.x, y1: b.y, x2: a.x, y2: b.y },
+              { x1: a.x, y1: b.y, x2: a.x, y2: a.y },
+            ]);
+          }
+          return setStart(null);
+        }
         onAdd({ x1: start.x, y1: start.y, x2: q.x, y2: q.y, ...wallFlags(mode) });
         // Walls and windows carry on from here; a door is one line.
         setStart(mode === "door" || mode === "secret" ? null : q);
       }}
     >
       <svg viewBox={`0 0 ${map.width} ${map.height}`} preserveAspectRatio="none" aria-hidden="true">
-        {start && point && <line className={"wall-preview " + mode} x1={start.x} y1={start.y} x2={point.x} y2={point.y} vectorEffect="non-scaling-stroke" />}
+        {start && point && mode === "room" && (
+          <rect className="wall-preview wall" x={Math.min(start.x, point.x)} y={Math.min(start.y, point.y)} width={Math.abs(point.x - start.x)} height={Math.abs(point.y - start.y)} fill="none" vectorEffect="non-scaling-stroke" />
+        )}
+        {start && point && mode !== "room" && <line className={"wall-preview " + mode} x1={start.x} y1={start.y} x2={point.x} y2={point.y} vectorEffect="non-scaling-stroke" />}
         {point && <circle className="wall-cursor" cx={point.x} cy={point.y} r={0.12} />}
         {target && <line className={mode === "pick" ? "wall-pick-target" : "wall-erase-target"} x1={target.x1} y1={target.y1} x2={target.x2} y2={target.y2} vectorEffect="non-scaling-stroke" />}
       </svg>
@@ -141,7 +160,8 @@ export function WallDraw({
 }
 
 /** The GM's wall buttons: pick what to draw, or erase; clear the map's walls. Esc stops drawing. */
-export function WallTools({ mode, setMode, count, onClear }: { mode: WallMode; setMode: (m: WallMode) => void; count: number; onClear: () => void }) {
+export function WallTools({ mode, setMode, count, onClear, onTrace }: { mode: WallMode; setMode: (m: WallMode) => void; count: number; onClear: () => void; onTrace?: (file: File, darkFloor: boolean) => void }) {
+  const [darkFloor, setDarkFloor] = useState(false);
   useEffect(() => {
     if (!mode) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMode(null);
@@ -160,6 +180,9 @@ export function WallTools({ mode, setMode, count, onClear }: { mode: WallMode; s
             </button>
           );
         })}
+        <button className={mode === "room" ? "on" : ""} aria-pressed={mode === "room"} onClick={() => pick("room")} title="Click two corners to wall in a room in one go. Esc to stop.">
+          <Square aria-hidden="true" /> Room
+        </button>
         <button className={mode === "pick" ? "on" : ""} aria-pressed={mode === "pick"} onClick={() => pick("pick")} title="Click a wall or door to make it secret, locked or breakable">
           <MousePointerClick aria-hidden="true" /> Change
         </button>
@@ -170,6 +193,27 @@ export function WallTools({ mode, setMode, count, onClear }: { mode: WallMode; s
       <span className="muted small">
         {count} wall{count === 1 ? "" : "s"} on this map. They hide what's behind them with Line of sight on in Game settings.
       </span>
+      {onTrace && (
+        <span className="row wrap">
+          <label className="button-like small" title="Pick this map's picture from your computer: walls go along the edges between its light floor and dark rock">
+            <ScanLine aria-hidden="true" className="inline-icon" /> Trace walls from a picture…
+            <input
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              aria-label="Trace walls from a picture"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) onTrace(f, darkFloor);
+              }}
+            />
+          </label>
+          <label className="me-check small">
+            <input type="checkbox" checked={darkFloor} onChange={(e) => setDarkFloor(e.target.checked)} /> The floor is the dark part
+          </label>
+        </span>
+      )}
       {count > 0 && (
         <ConfirmButton onConfirm={onClear} confirmLabel="Sure?" confirmHint="Removes every wall and door on this map" title="Remove every wall and door on this map">
           Clear walls

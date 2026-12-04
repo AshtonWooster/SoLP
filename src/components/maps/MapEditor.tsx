@@ -1,4 +1,4 @@
-import { BrickWall, Castle, CloudFog, Eye, EyeOff, Grid3x3, ImagePlus, Images, Layers as LayersIcon, Lock, LockOpen, MapPin, MousePointer2, Redo2, RotateCcw, SlidersHorizontal, Stamp, Undo2, Users, ZoomIn, ZoomOut } from "lucide-react";
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, BrickWall, Castle, Download, Printer, CloudFog, Eye, EyeOff, Grid3x3, ImagePlus, Images, Layers as LayersIcon, Lock, LockOpen, MapPin, MousePointer2, Redo2, RotateCcw, SlidersHorizontal, Stamp, Undo2, Users, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { NpcTemplate } from "../../../shared/character.ts";
 import { newId } from "../../../shared/engine.ts";
@@ -14,6 +14,11 @@ import { WallDraw, WallLayer, WallProps, WallTools, type WallMode } from "./Wall
 import { ThingEditor } from "./ThingEditor.tsx";
 import { ItemVfxLayer } from "./MapLayers.tsx";
 import { ItemEffects } from "./ItemEffects.tsx";
+import { arrangeItems, pasteItems, type AlignHow, type MapClipboard } from "../../../shared/mapArrange.ts";
+import { downloadUvtt, printMap } from "./mapExport.ts";
+import { tileBrightness, traceWalls } from "./traceWalls.ts";
+import { loadLocalImage } from "./dungeonPaint.ts";
+import { MAX_WALLS } from "../../../shared/walls.ts";
 import { MAX_LIGHT_RADIUS } from "../../../shared/lighting.ts";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 import { useStatusVfx } from "../vfx/useVfx.ts";
@@ -109,6 +114,8 @@ export function MapEditor({
 }) {
   const scope = editedMap(table, mapId);
   const [sel, setSel] = useState<Selection>(null);
+  // More assets and pins picked with Shift+click, beside the selected one: to line up, copy or delete together.
+  const [extra, setExtra] = useState<string[]>([]);
   const [tool, setTool] = useState<"select" | "pin">("select");
   const [snap, setSnap] = useSnap();
   const [zoom, setZoom] = useState(1);
@@ -134,7 +141,7 @@ export function MapEditor({
   const canvasRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => setSel(null), [mapId]);
+  useEffect(() => (setSel(null), setExtra([])), [mapId]);
   // Each map opens zoomed to fill the space it has; Reset view comes back to that.
   const fit = () => {
     const w = wrapRef.current;
@@ -152,6 +159,15 @@ export function MapEditor({
   const cell = BASE_CELL * zoom;
   const hist = (history.current[mapId] ??= { undo: [], redo: [] });
   const selectedItem = sel?.type === "item" ? items.find((i) => i.id === sel.id) : undefined;
+  const picked = selectedItem ? [selectedItem, ...items.filter((i) => extra.includes(i.id) && i.id !== selectedItem.id)] : [];
+  const [copied, setCopied] = useState(0);
+  /** Shift+click: add an item to (or take it out of) the picked ones. Returns whether it did. */
+  const shiftPick = (e: React.PointerEvent, id: string) => {
+    if (!e.shiftKey || !selectedItem || selectedItem.id === id) return false;
+    e.stopPropagation();
+    setExtra((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
+    return true;
+  };
   const selectedToken = sel?.type === "token" ? scope?.tokens.find((t) => t.id === sel.id) : undefined;
   const pickedWall = pickedWallId ? map?.walls?.find((w) => w.id === pickedWallId) : undefined;
 
@@ -237,7 +253,37 @@ export function MapEditor({
         redo();
         return;
       }
+      // Copy and paste assets and pins, on this map or another.
+      if (mod && e.key.toLowerCase() === "c" && picked.length) {
+        e.preventDefault();
+        localStorage.setItem(CLIPBOARD_KEY, JSON.stringify({ from: mapId, items: picked } satisfies MapClipboard));
+        setCopied(picked.length);
+        return;
+      }
+      if (mod && e.key.toLowerCase() === "v") {
+        let clip: MapClipboard | undefined;
+        try {
+          clip = JSON.parse(localStorage.getItem(CLIPBOARD_KEY) ?? "");
+        } catch {
+          clip = undefined;
+        }
+        if (!clip?.items?.length) return;
+        e.preventDefault();
+        const pasted = pasteItems(clip, mapId, MAX_ITEMS - items.length, newId);
+        if (pasted.length && change({ type: "setMapItems", mapId, items: [...items, ...pasted] })) {
+          setSel({ type: "item", id: pasted[0].id });
+          setExtra(pasted.slice(1).map((i) => i.id));
+        }
+        return;
+      }
+      if (extra.length && (e.key === "Delete" || e.key === "Backspace")) {
+        e.preventDefault();
+        const gone = new Set(picked.map((i) => i.id));
+        if (change({ type: "setMapItems", mapId, items: items.filter((i) => !gone.has(i.id)) })) (setSel(null), setExtra([]));
+        return;
+      }
       if (e.key === "Escape") {
+        setExtra([]);
         setSel(null);
         setTool("select");
         setPainting(false);
@@ -397,6 +443,16 @@ export function MapEditor({
                 if (m) (setTool("select"), setFogMode(null), setPainting(false));
               }}
               onClear={() => act({ type: "setWalls", mapId, walls: [] })}
+              onTrace={(file, darkFloor) =>
+                loadLocalImage(file).then(
+                  (img) => {
+                    const walls = traceWalls(tileBrightness(img, map.width, map.height), map.width, map.height, darkFloor);
+                    if (!walls.length) return setError("No walls found: the picture is all one shade.");
+                    act({ type: "addWalls", mapId, walls: walls.slice(0, Math.max(0, MAX_WALLS - (map.walls?.length ?? 0))) });
+                  },
+                  () => setError("That picture couldn't be read."),
+                )
+              }
               />
             )}
           </ToolbarMenu>
@@ -500,10 +556,12 @@ export function MapEditor({
                   {images.map((i) => (
                     <div
                       key={i.id}
-                      className={"me-asset" + (i.hidden ? " is-hidden" : "") + (i.locked ? " is-locked" : "") + (selectedItem?.id === i.id ? " selected" : "")}
+                      className={"me-asset" + (i.hidden ? " is-hidden" : "") + (i.locked ? " is-locked" : "") + (selectedItem?.id === i.id ? " selected" : "") + (extra.includes(i.id) ? " also-picked" : "")}
                       style={{ left: px(i.x), top: px(i.y), width: px(i.w!), height: px(i.h!) }}
                       onPointerDown={(e) => {
                         if (tool === "pin") return;
+                        if (shiftPick(e, i.id)) return;
+                        if (!extra.includes(i.id)) setExtra([]);
                         setSel({ type: "item", id: i.id });
                         if (i.locked) return e.stopPropagation();
                         startDrag(e, { kind: "move", id: i.id, from: { x: i.x, y: i.y, w: i.w!, h: i.h! }, to: { x: i.x, y: i.y, w: i.w!, h: i.h! } });
@@ -565,12 +623,14 @@ export function MapEditor({
                   {pins.map((p) => (
                     <div
                       key={p.id}
-                      className="me-pin-wrap"
+                      className={"me-pin-wrap" + (extra.includes(p.id) ? " also-picked" : "")}
                       style={{ left: px(p.x), top: px(p.y) }}
                       title="Double-click to type its label and note here"
                       onDoubleClick={() => setEditingPin(p.id)}
                       onPointerDown={(e) => {
                         if (tool === "pin") return;
+                        if (shiftPick(e, p.id)) return;
+                        if (!extra.includes(p.id)) setExtra([]);
                         setSel({ type: "item", id: p.id });
                         if (p.locked) return e.stopPropagation();
                         startDrag(e, { kind: "pin", id: p.id, from: { x: p.x, y: p.y }, to: { x: p.x, y: p.y } });
@@ -597,6 +657,7 @@ export function MapEditor({
                   mode={wallMode}
                   snap={snap}
                   onAdd={(w) => act({ type: "addWalls", mapId, walls: [w] })}
+                  onAddMany={(walls) => act({ type: "addWalls", mapId, walls })}
                   onRemove={(w) => act({ type: "removeWalls", mapId, wallIds: [w.id] })}
                   onPick={(w) => setPickedWallId(w?.id ?? null)}
                 />
@@ -634,6 +695,7 @@ export function MapEditor({
         {selectedItem?.kind === "pin" && (
           <PinInspector key={selectedItem.id} pin={selectedItem} onChange={(patch) => updateItem(selectedItem.id, patch)} onRemove={() => removeItem(selectedItem.id)} />
         )}
+        {picked.length > 1 && <ArrangePanel count={picked.length} copied={copied} onArrange={(how) => change({ type: "setMapItems", mapId, items: arrangeItems(items, picked.map((i) => i.id), how) })} />}
         {selectedItem && <ThingEditor key={`use-${selectedItem.id}`} gameId={gameId} map={map} item={selectedItem} onChange={(patch) => updateItem(selectedItem.id, patch)} />}
         {selectedItem && <ItemEffects key={`fx-${selectedItem.id}`} gameId={gameId} item={selectedItem} onChange={(patch) => updateItem(selectedItem.id, patch)} />}
         {pickedWall && <WallProps wall={pickedWall} onChange={(patch) => act({ type: "updateWall", mapId, wallId: pickedWall.id, patch })} onClose={() => setPickedWallId(null)} />}
@@ -895,12 +957,64 @@ function MapSettings({ gameId, map, act, table }: { gameId: string; map: MapInfo
         <input type="checkbox" checked={!!map.dark} onChange={(e) => act({ type: "setMapLight", mapId: map.id, dark: e.target.checked })} /> Dark (needs Lighting in Game settings)
       </label>
       {map.dark && <p className="muted small">Give pins, assets and characters a light under Effects, or when you pick a character.</p>}
+      <MapExportButtons map={map} />
       {map.explored && (
         <ConfirmButton onConfirm={() => act({ type: "setMapLight", mapId: map.id, forget: true })} confirmLabel="Sure?" confirmHint="Players stop seeing the parts of this map they explored until they see them again" title="Forget what the party has explored on this map">
           Forget explored areas
         </ConfirmButton>
       )}
     </section>
+  );
+}
+
+const CLIPBOARD_KEY = "solp.mapClipboard";
+
+/** Several assets and pins picked: line them up or spread them out. */
+function ArrangePanel({ count, copied, onArrange }: { count: number; copied: number; onArrange: (how: AlignHow) => void }) {
+  const buttons: { how: AlignHow; icon: typeof AlignStartVertical; label: string }[] = [
+    { how: "left", icon: AlignStartVertical, label: "Line up left edges" },
+    { how: "centre", icon: AlignCenterVertical, label: "Line up middles, across" },
+    { how: "right", icon: AlignEndVertical, label: "Line up right edges" },
+    { how: "top", icon: AlignStartHorizontal, label: "Line up top edges" },
+    { how: "middle", icon: AlignCenterHorizontal, label: "Line up middles, up and down" },
+    { how: "bottom", icon: AlignEndHorizontal, label: "Line up bottom edges" },
+    { how: "spreadX", icon: AlignHorizontalSpaceAround, label: "Spread out evenly, across" },
+    { how: "spreadY", icon: AlignVerticalSpaceAround, label: "Spread out evenly, up and down" },
+  ];
+  return (
+    <section className="me-section arrange-panel">
+      <h4>{count} picked</h4>
+      <div className="row wrap" role="toolbar" aria-label="Line up">
+        {buttons.map(({ how, icon: Icon, label }) => (
+          <button key={how} className="icon" title={label} aria-label={label} onClick={() => onArrange(how)}>
+            <Icon aria-hidden="true" />
+          </button>
+        ))}
+      </div>
+      <p className="muted small">Shift+click adds or takes one out. Ctrl+C copies them{copied ? ` (${copied} copied)` : ""}; Ctrl+V pastes on this map or another. Delete removes them all.</p>
+    </section>
+  );
+}
+
+/** Take the map out of SoLP: a .uvtt file for other tables, or printed (or saved as a PDF). */
+function MapExportButtons({ map }: { map: MapInfo }) {
+  const [note, setNote] = useState("");
+  const [players, setPlayers] = useState(true);
+  return (
+    <div className="map-export">
+      <div className="row wrap">
+        <button title="A Universal VTT file with the map's walls and doors (and its picture when it can be read), for Foundry, Owlbear Rodeo and other tables" onClick={() => downloadUvtt(map).then((all) => setNote(all ? "" : "Saved the walls and doors; the picture couldn't be read from here, so add it in the other table."))}>
+          <Download aria-hidden="true" /> Export .uvtt
+        </button>
+        <button title="Opens the map on a page of its own to print, or to save as a PDF from the print dialog" onClick={() => printMap(map, { players, grid: !map.hideGrid }) || setNote("Allow pop-ups for this site to print the map.")}>
+          <Printer aria-hidden="true" /> Print or save as PDF
+        </button>
+      </div>
+      <label className="me-check small">
+        <input type="checkbox" checked={players} onChange={(e) => setPlayers(e.target.checked)} /> Print only what players see
+      </label>
+      {note && <p className="muted small">{note}</p>}
+    </div>
   );
 }
 

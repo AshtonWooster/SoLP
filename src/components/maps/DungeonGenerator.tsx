@@ -5,6 +5,7 @@ import { cleanDungeonOptions, DEFAULT_DUNGEON, DUNGEON_LAYOUTS, dungeonDoors, du
 import { dungeonContents, dungeonKey, encounterInRoom, roomThemes, MAX_FLOORS, MAX_THEMES, MAX_TRAPS, type DungeonRecipe, type RecipeProp, type RoomTheme } from "../../../shared/dungeonStock.ts";
 import type { Encounter } from "../../../shared/encounters.ts";
 import { PICTURE_SIZES, type PictureSize } from "../../../shared/dungeonRecipe.ts";
+import { cleanPresets, mapPresets, presetCode, PRESET_NAME_MAX, readPresetCode, savePreset, type DungeonPreset } from "../../../shared/dungeonPresets.ts";
 import { STARTER_PACK, starterUrl } from "../../../shared/starterPack.ts";
 import { MAX_MAP_AREAS } from "../../../shared/mapZones.ts";
 import { newId } from "../../../shared/engine.ts";
@@ -127,6 +128,23 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
     return () => window.removeEventListener("keydown", onKey);
   }, [busy, onClose]);
 
+  /** Loads a preset's settings into the generator (the picture's own images aren't part of it). */
+  const applyPreset = (p: DungeonPreset) => {
+    const r = p.recipe;
+    setOpts(cleanDungeonOptions(r.options));
+    setStyle(DUNGEON_STYLES.some((s) => s.key === r.style) ? (r.style as DungeonStyle) : "stone");
+    setDetail(r.detail ?? 0);
+    setSize(r.size ?? "large");
+    setProps(r.props ?? []);
+    setPerRoom(r.perRoom ?? 2);
+    setThemes(r.themes ?? []);
+    setStocking(!!r.themes?.length);
+    setSecretDoors(r.secretDoors ?? 0);
+    setTraps(r.traps ?? 0);
+    setEntrance(!!r.entrance);
+    if (!remake) setFloors(r.floors ?? 1);
+    if (name === "Dungeon" || !name) setName(p.name);
+  };
   const set = (patch: Partial<DungeonOptions>) => setOpts(cleanDungeonOptions({ ...opts, ...patch }));
   const pickLocal = (file: File | undefined, to: (img: HTMLImageElement) => void) => {
     if (!file) return;
@@ -277,6 +295,7 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
             )}
           </div>
           <div className="dungeon-fields">
+            <PresetBar maps={maps} current={recipe} name={name} onApply={applyPreset} />
             <input aria-label="Map name" placeholder="Map name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
             <label className="inline">
               Layout
@@ -528,5 +547,109 @@ function LocalPicture({ label, set, multiple, onPick, onClear }: { label: string
         </button>
       )}
     </span>
+  );
+}
+
+const PRESETS_KEY = "solp.dungeonPresets";
+
+/**
+ * Presets: the generator's settings saved under a name on this device, or shared as a code. The
+ * game's generated maps (Workshop maps included) are offered too, since each keeps its recipe.
+ */
+function PresetBar({ maps, current, name, onApply }: { maps: (MapInfo | undefined)[]; current: () => DungeonRecipe; name: string; onApply: (p: DungeonPreset) => void }) {
+  const [saved, setSaved] = useState<DungeonPreset[]>(() => {
+    try {
+      return cleanPresets(JSON.parse(localStorage.getItem(PRESETS_KEY) ?? "[]"));
+    } catch {
+      return [];
+    }
+  });
+  const [note, setNote] = useState("");
+  const [paste, setPaste] = useState("");
+  const fromMaps = mapPresets(maps);
+  const keep = (list: DungeonPreset[]) => {
+    setSaved(list);
+    try {
+      localStorage.setItem(PRESETS_KEY, JSON.stringify(list));
+    } catch {
+      /* storage full or off: the list still works until the page closes */
+    }
+  };
+  const pick = (v: string) => {
+    const [from, i] = v.split(":");
+    const p = (from === "map" ? fromMaps : saved)[Number(i)];
+    if (p) {
+      onApply(p);
+      setNote(`Loaded “${p.name}”.`);
+    }
+  };
+  const save = () => {
+    const p = { name: (name || "Dungeon").slice(0, PRESET_NAME_MAX), recipe: current() };
+    keep(savePreset(saved, p));
+    setNote(`Saved “${p.name}” on this device.`);
+  };
+  const copy = async () => {
+    const code = presetCode({ name: name || "Dungeon", recipe: current() });
+    try {
+      await navigator.clipboard.writeText(code);
+      setNote("Preset code copied. Anyone can paste it into their generator.");
+    } catch {
+      setPaste(code);
+      setNote("Copy the code from the box below.");
+    }
+  };
+  const load = () => {
+    const p = readPresetCode(paste);
+    if (!p) return setNote("That isn't a preset code.");
+    onApply(p);
+    keep(savePreset(saved, p));
+    setPaste("");
+    setNote(`Loaded and saved “${p.name}”.`);
+  };
+  return (
+    <fieldset className="dungeon-presets">
+      <legend>Presets</legend>
+      <div className="row wrap">
+        <select aria-label="Load a preset" value="" onChange={(e) => pick(e.target.value)}>
+          <option value="">Load a preset…</option>
+          {saved.length > 0 && (
+            <optgroup label="Saved on this device">
+              {saved.map((p, i) => (
+                <option key={p.name} value={`saved:${i}`}>
+                  {p.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {fromMaps.length > 0 && (
+            <optgroup label="Generated maps in this game">
+              {fromMaps.map((p, i) => (
+                <option key={i} value={`map:${i}`}>
+                  {p.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
+        </select>
+        <button onClick={save}>Save as preset</button>
+        <button onClick={copy}>Copy code</button>
+        {saved.length > 0 && (
+          <button className="link" onClick={() => keep([])} title="Forget every preset saved on this device">
+            Clear saved
+          </button>
+        )}
+      </div>
+      <div className="row">
+        <input aria-label="Preset code" placeholder="Paste a preset code" value={paste} onChange={(e) => setPaste(e.target.value)} />
+        <button onClick={load} disabled={!paste.trim()}>
+          Load
+        </button>
+      </div>
+      {note && (
+        <p className="muted small" role="status">
+          {note}
+        </p>
+      )}
+    </fieldset>
   );
 }

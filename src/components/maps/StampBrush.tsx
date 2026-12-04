@@ -108,13 +108,20 @@ export function StampTools({
           </li>
         ))}
       </ul>
-      {num("size", "Size", BRUSH_SIZE_MIN, BRUSH_SIZE_MAX, 0.25, " tiles")}
-      {num("spacing", "Spacing", BRUSH_SPACING_MIN, BRUSH_SPACING_MAX, 0.25, " tiles")}
-      {num("sizeJitter", "Vary size", 0, 0.5, 0.05, "%")}
-      {num("scatter", "Scatter", 0, 2, 0.1, " tiles")}
       <label className="me-check">
-        <input type="checkbox" checked={brush.rotate} onChange={(e) => setBrush({ ...brush, rotate: e.target.checked })} /> Turn each one at random
+        <input type="checkbox" checked={!!brush.tiles} onChange={(e) => setBrush({ ...brush, tiles: e.target.checked })} /> Paint whole tiles (floors, roads, water)
       </label>
+      {!brush.tiles && (
+        <>
+          {num("size", "Size", BRUSH_SIZE_MIN, BRUSH_SIZE_MAX, 0.25, " tiles")}
+          {num("spacing", "Spacing", BRUSH_SPACING_MIN, BRUSH_SPACING_MAX, 0.25, " tiles")}
+          {num("sizeJitter", "Vary size", 0, 0.5, 0.05, "%")}
+          {num("scatter", "Scatter", 0, 2, 0.1, " tiles")}
+          <label className="me-check">
+            <input type="checkbox" checked={brush.rotate} onChange={(e) => setBrush({ ...brush, rotate: e.target.checked })} /> Turn each one at random
+          </label>
+        </>
+      )}
       <label className="me-check">
         <input type="checkbox" checked={brush.hidden} onChange={(e) => setBrush({ ...brush, hidden: e.target.checked })} /> Place hidden from players
       </label>
@@ -137,7 +144,7 @@ export function StampDraw({ map, brush, room, onPlace }: { map: MapInfo; brush: 
   };
   // The same seed and ids for the whole stroke, so the preview doesn't flicker and matches what's placed.
   const preview = path
-    ? stampItems(pointsAlong(path, brush.spacing), brush, {
+    ? stampItems(pointsAlong(path, brush.tiles ? 0.25 : brush.spacing), brush, {
         random: seededRandom(seed.current),
         newId: (() => {
           let n = 0;
