@@ -3,6 +3,7 @@ import type { Character, InventoryItem, Page } from "../../../shared/character.t
 import { hasUse, isAmmo, isUsable, loadedAmmo, PRIMARY_STATS, rankTable, SECONDARY_STATS } from "../../../shared/ruleset.ts";
 import { SecondaryStatIcon, StatIcon } from "../LorIcons.tsx";
 import { PageCard } from "./PageCard.tsx";
+import { HouseRule } from "../HouseRule.tsx";
 
 export type PanelKey = "I" | "S" | "W" | "A" | "AU" | "P";
 
@@ -167,6 +168,7 @@ export function InfoPanel({ panel, c, sheetUrl, onOpenPage, onUseItem, onRaiseSt
                   <td>
                     <strong className="stat-label">
                       <SecondaryStatIcon stat={s.key} size={18} /> {s.label}
+                      {s.houseRule && <HouseRule />}
                     </strong>
                   </td>
                   <td className="stat-value">
