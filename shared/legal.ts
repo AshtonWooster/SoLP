@@ -3,17 +3,17 @@
 
 export const LEGAL = {
   /** Who runs the site: a person's name or a company. */
-  operator: "[OPERATOR NAME]",
+  operator: "Ashton Wooster",
   /** Where people send privacy requests and questions. */
-  contactEmail: "[CONTACT EMAIL]",
+  contactEmail: "theseedoflightproject@gmail.com",
   /** Postal address, if your jurisdiction requires one (e.g. the EU/UK). */
-  address: "[POSTAL ADDRESS, OR REMOVE THIS LINE]",
+  /** address: "[POSTAL ADDRESS, OR REMOVE THIS LINE]", */
   /** Whose law governs the Terms, e.g. "the State of California, USA". */
-  jurisdiction: "[GOVERNING LAW, E.G. COUNTRY OR STATE]",
+  jurisdiction: "the State of Missouri, USA",
   /** The date these documents take effect. Update it whenever they change. */
-  effectiveDate: "[EFFECTIVE DATE]",
+  effectiveDate: "12/3/2026",
   /** Youngest age allowed to make an account (13 meets COPPA in the US; some EU countries require 16). */
-  minimumAge: 13,
+  minimumAge: 16,
 };
 
 export const LEGAL_PAGES = [
