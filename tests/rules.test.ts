@@ -478,6 +478,24 @@ test("map asset library is GM-only and holds just an image's url, name and date"
   await assertSucceeds(deleteDoc(ref("gm")));
 });
 
+test("Page library is GM-only, one small Page per document under its own id", async () => {
+  const ref = (who: string, id = "pg1") => doc(as(who), "games", GAME, "pages", id);
+  const page = { id: "pg1", name: "Jab", kind: "basic", cost: 0, type: "melee", dice: [{ id: "d", kind: "blunt", counter: false, sides: 4, basePower: 2 }], effect: "", updatedAt: 1 };
+  await assertSucceeds(setDoc(ref("gm"), page));
+  await assertSucceeds(getDocs(collection(as("gm"), "games", GAME, "pages")));
+  await assertFails(getDoc(ref("p1")));
+  await assertFails(getDocs(collection(as("p1"), "games", GAME, "pages")));
+  await assertFails(setDoc(ref("p1", "pg2"), { ...page, id: "pg2" }));
+  await assertFails(setDoc(ref("gm", "pg3"), page));
+  await assertFails(setDoc(ref("gm"), { ...page, extra: 1 }));
+  await assertFails(setDoc(ref("gm"), { ...page, name: "x".repeat(121) }));
+  await assertFails(setDoc(ref("gm"), { ...page, dice: Array(9).fill(page.dice[0]) }));
+  await assertFails(setDoc(ref("gm"), { ...page, type: "laser" }));
+  await assertSucceeds(setDoc(ref("gm"), { ...page, image: "https://x/a.png", credit: "From the Workshop, by Ada" }));
+  await assertFails(deleteDoc(ref("p1")));
+  await assertSucceeds(deleteDoc(ref("gm")));
+});
+
 test("item library: members browse it; only the GM edits items that aren't theirs", async () => {
   const ref = (who: string) => doc(as(who), "games", GAME, "items", "potion");
   await assertSucceeds(setDoc(ref("gm"), { name: "Potion", kind: "item", stacking: true, maxStack: 3 }));
@@ -1203,7 +1221,11 @@ test("sessions: the GM plans them; players read them in every game, even one sav
   await assertFails(getDoc(sessionDoc("stranger")));
   // Checked for shape.
   await assertFails(setDoc(sessionDoc("gm", "s3"), planned({ status: "lost" })));
-  await assertFails(setDoc(sessionDoc("gm", "s3"), planned({ options: [1, 2, 3, 4, 5] })));
+  // An availability poll offers up to ten times, and players answer up to ten.
+  await assertSucceeds(setDoc(sessionDoc("gm", "s4"), planned({ options: Array.from({ length: 10 }, (_, i) => ({ id: `o${i}`, at: FRI + i * 86_400_000 })) })));
+  await assertSucceeds(updateDoc(sessionDoc("p1", "s4"), { "rsvps.p1": Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`o${i}`, "yes"])) }));
+  await assertFails(updateDoc(sessionDoc("p1", "s4"), { "rsvps.p1": Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`o${i}`, "yes"])) }));
+  await assertFails(setDoc(sessionDoc("gm", "s3"), planned({ options: Array.from({ length: 11 }, (_, i) => i) })));
   await assertFails(setDoc(sessionDoc("gm", "s3"), planned({ secret: true })));
 });
 

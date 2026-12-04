@@ -11,7 +11,7 @@ import {
 } from "firebase/firestore";
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from "firebase/functions";
 import { connectStorageEmulator, getStorage } from "firebase/storage";
-import type { AddInput, AddResult, ModerationInput, PublishInput, VersionState } from "../shared/workshop.ts";
+import type { AddInput, AddResult, CollectionInput, ModerationInput, PublishInput, VersionState } from "../shared/workshop.ts";
 import type { NewGameRequest } from "../shared/newGame.ts";
 import type { TurnReply } from "../shared/turn.ts";
 
@@ -72,11 +72,12 @@ export const deleteAccountFn = httpsCallable<{ email: string }, { deletedGames: 
 // The Workshop (functions/src/workshop.ts): every write to it goes through these.
 export const publishListingFn = httpsCallable<PublishInput, { listingId: string; n: number; state: VersionState }>(functions, "publishListing");
 export const addToGameFn = httpsCallable<AddInput, AddResult>(functions, "addToGame");
+export const publishCollectionFn = httpsCallable<CollectionInput, { listingId: string; n: number; state: VersionState }>(functions, "publishCollection");
 export const rateListingFn = httpsCallable<{ listingId: string; stars: number }, { stars: number }>(functions, "rateListing");
 export const commentOnListingFn = httpsCallable<{ listingId: string; text: string; replyTo?: string }, { id: string }>(functions, "commentOnListing");
 export const deleteCommentFn = httpsCallable<{ listingId: string; commentId: string }, { ok: boolean }>(functions, "deleteComment");
 export const reportListingFn = httpsCallable<{ listingId: string; commentId?: string; reason: string; text?: string }, { ok: boolean }>(functions, "reportListing");
-export const updateListingFn = httpsCallable<{ listingId: string; unlisted?: boolean; commentsOff?: boolean; delete?: boolean }, { ok: boolean }>(functions, "updateListing");
+export const updateListingFn = httpsCallable<{ listingId: string; unlisted?: boolean; commentsOff?: boolean; allowForks?: boolean; delete?: boolean }, { ok: boolean }>(functions, "updateListing");
 export const moderateFn = httpsCallable<ModerationInput, { ok: boolean }>(functions, "moderate");
 /** Firebase errors carry codes like "auth/wrong-password"; turn the common ones into plain sentences. */
 export function friendlyError(err: unknown): string {

@@ -66,8 +66,8 @@ export const RETIRED_SETTINGS: Record<string, boolean> = {
 
 export interface SettingSwitch {
   key: SwitchKey;
-  /** Which presets set it. */
-  kind: "players" | "rules";
+  /** Which presets set it ("hosting": none do). */
+  kind: "players" | "rules" | "hosting";
   label: string;
   /** One line under the label. */
   hint: string;
@@ -218,6 +218,14 @@ export const SWITCHES: SettingSwitch[] = [
     label: "Spectator link",
     hint: "People without an account watch the board, or add it to a stream.",
     more: "On: you get a watch link on this page to share. Anyone who opens it sees the board, read-only, exactly as the board shows it (nothing you hide, nothing under the fog), without making an account. A second link is a see-through overlay of the turn order, Health bars and Clashes, for streaming software like OBS. Make a new link to cut off the old one. Spectators connect to your GM screen like the board does. Off: the link stops working.",
+    defaultOn: false,
+  },
+  {
+    key: "standbyHost",
+    kind: "hosting",
+    label: "Standby GM screen",
+    hint: "A second GM screen takes over hosting by itself if yours drops.",
+    more: "On: a GM screen that joined the table (a co-GM's, or your own second device) stands by. If the hosting screen drops (a crashed tab, a laptop going to sleep, a lost network), the standby counts down 15 seconds and takes over with the latest table, and phones and the board reconnect to it on their own. Closing the table on purpose never sets it off. Off: a joined screen waits for you to click \"Run the table here\".",
     defaultOn: false,
   },
 ];

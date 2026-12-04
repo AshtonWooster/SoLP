@@ -8,6 +8,7 @@ import type { CombatReplay } from "../../shared/replay.ts";
 import { gathered, newPeerConnection, prepareRelay, SIGNAL_TTL_MS } from "./rtc.ts";
 import { retryDelayMs, retryMessage } from "../../shared/reconnect.ts";
 import { PartJoiner } from "../../shared/chunks.ts";
+import { tableForGm } from "../../shared/secrets.ts";
 
 export interface ClientSnapshot {
   /**
@@ -27,6 +28,16 @@ export interface ClientSnapshot {
   undo?: string;
   /** The board: the last replay the GM asked for (shared/replay.ts), kept until another comes. */
   replay?: { id: string; replay: CombatReplay };
+  /**
+   * A GM screen: the host's own copy of the table (log secrets still marked), kept so a standby can
+   * take over hosting with it (shared/standby.ts). `table` is the same with the log revealed.
+   */
+  raw?: TableState;
+  /** The session document's host right now (undefined while no GM screen is hosting). */
+  hostSession?: string;
+  /** The host this device was last connected to, and when it lost it (while not connected). */
+  lastConnected?: string;
+  lostAt?: number;
 }
 
 const CONNECT_TIMEOUT_MS = 15_000;
@@ -81,6 +92,7 @@ export class Client {
       (snap) => {
         const session = snap.data() as SessionDoc | undefined;
         this.session = session;
+        if (session?.sessionId !== this.snapshot.hostSession) this.update({ hostSession: session?.sessionId });
         if (!session) {
           this.closeAttempt();
           if (this.snapshot.status !== "closed") this.update({ status: "waiting", message: undefined });
@@ -160,6 +172,7 @@ export class Client {
     const current = () => this.attempt === attempt && !this.stopped;
     const fail = () => {
       if (!current()) return;
+      this.markLost();
       this.closeAttempt();
       // Wait longer after each failure, and not at all while nobody can see the page.
       const delay = retryDelayMs(++this.failures);
@@ -177,7 +190,8 @@ export class Client {
       if (!current()) return;
       clearTimeout(timeout);
       if (attempt.signalRef) deleteDoc(attempt.signalRef).catch(() => {});
-      channel.send(JSON.stringify({ t: "hello", view: this.view } satisfies PeerMessage));
+      // A GM screen asks for the host's own copy, so it could take over hosting (shared/standby.ts).
+      channel.send(JSON.stringify({ t: "hello", view: this.view, ...(this.view === "gm" ? { raw: true } : {}) } satisfies PeerMessage));
     };
     channel.onclose = fail;
     // Ignore anything still arriving from an older connection, e.g. the previous host's goodbye.
@@ -220,10 +234,15 @@ export class Client {
   private onMessage(msg: HostMessage) {
     if (msg.t === "state") {
       this.failures = 0;
+      // A GM screen reveals the log itself (the host sends it marked when asked; an older host sends it revealed).
+      const gm = this.view === "gm";
       this.update({
         status: "connected",
         message: undefined,
-        table: msg.table,
+        table: gm ? tableForGm(msg.table) : msg.table,
+        raw: gm ? msg.table : undefined,
+        lastConnected: this.attempt?.sessionId,
+        lostAt: undefined,
         online: msg.online,
         notes: msg.notes,
         popups: msg.popups,
@@ -239,9 +258,15 @@ export class Client {
     } else if (msg.t === "bye") {
       // A refusal (wrong screen) is final; a closed table waits for the GM to reopen.
       const final = !msg.reason.startsWith("The GM closed") && !msg.reason.startsWith("Hosting moved");
+      this.markLost();
       this.closeAttempt();
       this.update(final ? { status: "closed", message: msg.reason } : { status: "waiting", message: msg.reason });
     }
+  }
+
+  /** Notes when a connected device lost its host (shared/standby.ts counts from then). */
+  private markLost() {
+    if (this.snapshot.status === "connected" && this.snapshot.lostAt === undefined) this.update({ lostAt: Date.now() });
   }
 
   private closeAttempt() {

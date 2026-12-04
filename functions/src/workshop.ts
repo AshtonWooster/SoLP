@@ -49,6 +49,12 @@ import {
   WORKSHOP_MAX_BYTES,
   WORKSHOP_TYPES,
   WORKSHOP_UNZIPPED_MAX,
+  cleanCollectionIds,
+  forkCreditLine,
+  forksAllowed,
+  type CollectionEntry,
+  type CollectionInput,
+  type ForkSource,
   type Limits,
   type LimitKind,
   type Listing,
@@ -189,6 +195,17 @@ export async function publishListing(db: Firestore, files: WorkshopFiles, caller
   const existing = data.listingId ? ((await listingRef.get()).data() as Listing | undefined) : undefined;
   if (data.listingId && (!existing || existing.creatorUid !== caller.uid)) throw new HttpsError("permission-denied", "Only its creator can publish a new version.");
 
+  // A fork: a new listing made from someone else's, which says so and credits them.
+  let forkOf: ForkSource | undefined;
+  if (data.forkOf && !existing) {
+    const sourceId = needId(data.forkOf);
+    const source = (await db.doc(`workshop/${sourceId}`).get()).data() as Listing | undefined;
+    if (!source?.visible) throw new HttpsError("not-found", "The listing you forked isn't available any more.");
+    if (!forksAllowed(source)) throw new HttpsError("permission-denied", "Its creator doesn't allow forks of that listing.");
+    if (source.creatorUid === caller.uid) throw new HttpsError("failed-precondition", "That's your own listing: publish a new version of it instead.");
+    forkOf = { listingId: sourceId, title: source.title, creatorName: source.creatorName };
+  }
+
   const upload = files.file(uploadPath(caller.uid, uploadId, "package"));
   const thumbUpload = files.file(uploadPath(caller.uid, uploadId, "thumb"));
   const cleanUp = () => Promise.all([upload.delete({ ignoreNotFound: true }), thumbUpload.delete({ ignoreNotFound: true })]).catch(() => {});
@@ -214,7 +231,7 @@ export async function publishListing(db: Firestore, files: WorkshopFiles, caller
       if (!t || bytes.length > THUMB_MAX_BYTES) throw new HttpsError("invalid-argument", "The thumbnail must be a small PNG, JPEG, GIF or WebP image.");
       thumb = { bytes: stripImageMetadata(bytes), type: t };
     }
-    const kept: SolpPackage = { ...pkg, name: title, credit: creditLine(name) };
+    const kept: SolpPackage = { ...pkg, name: title, credit: forkOf ? forkCreditLine(name, forkOf) : creditLine(name) };
     const zip = rezip(kept, images);
     const size = zip.length + (thumb?.bytes.length ?? 0);
     if ((profile?.bytes ?? 0) + size > ACCOUNT_STORAGE_CAP) throw new HttpsError("resource-exhausted", "You've used all the Workshop space an account gets (500 MB). Delete an old listing first.");
@@ -239,6 +256,7 @@ export async function publishListing(db: Firestore, files: WorkshopFiles, caller
 
     const freed = await db.runTransaction(async (tx) => {
       const cur = (await tx.get(listingRef)).data() as Listing | undefined;
+      const sourceThere = forkOf ? (await tx.get(db.doc(`workshop/${forkOf.listingId}`))).exists : false;
       const tags = cleanTags(data.tags);
       const base: Listing = cur ?? {
         title,
@@ -282,6 +300,10 @@ export async function publishListing(db: Firestore, files: WorkshopFiles, caller
       const badge = badgeFor({ admin: caller.admin, trusted: profile?.trusted });
       if (badge) next = { ...next, creatorBadge: badge };
       else delete next.creatorBadge;
+      if (forkOf) {
+        next = { ...next, forkOf };
+        if (sourceThere) tx.update(db.doc(`workshop/${forkOf.listingId}`), { forks: FieldValue.increment(1) });
+      }
       tx.set(listingRef, next);
       tx.set(profileRef, { name, trusted: profile?.trusted === true, admin: caller.admin, adds: profile?.adds ?? 0, bytes: Math.max(0, (profile?.bytes ?? 0) + size - freed), updatedAt: now } satisfies PublicProfile);
       return drop.map((v) => ({ n: v.n, thumb: v.thumb !== next.thumb && !!v.thumb }));
@@ -310,7 +332,98 @@ function withPublicVersion(l: Listing, v: ListingVersion): Listing {
     delete out.rankMax;
   }
   if (v.thumb) out.thumb = v.thumb;
+  if (v.collection) out.collection = v.collection;
   return out;
+}
+
+// ---- Collections ----
+
+/**
+ * Publish a collection, or a new version of one: a bundle of other listings ("a full campaign
+ * start"), with no package of its own. Each listing it holds keeps its own creator's credit, and
+ * people add them one by one, or all at once from the collection's page. It goes through approval
+ * like any version.
+ */
+export async function publishCollection(db: Firestore, caller: Caller, data: CollectionInput, now = Date.now()): Promise<{ listingId: string; n: number; state: ListingVersion["state"] }> {
+  if (data?.agree !== true) throw new HttpsError("failed-precondition", "Confirm the content rules and the license first.");
+  const title = cleanTitle(data.title);
+  if (!title) throw new HttpsError("invalid-argument", "Give it a title.");
+  const ids = cleanCollectionIds(data.entries);
+  if (!ids.length) throw new HttpsError("invalid-argument", "Put at least one listing in the collection.");
+  const profileRef = db.doc(`publicProfiles/${caller.uid}`);
+  const profile = (await profileRef.get()).data() as PublicProfile | undefined;
+  const name = cleanPublicName(data.publicName) || profile?.name || "";
+  if (!name) throw new HttpsError("invalid-argument", "Pick a public name (not your email). It shows on everything you publish.");
+  if (!caller.admin && soundsLikeStaff(name)) throw new HttpsError("invalid-argument", "That name sounds like SoLP's own staff. Pick another one.");
+  const listingRef = data.listingId ? db.doc(`workshop/${needId(data.listingId)}`) : db.collection("workshop").doc();
+  if (data.listingId) {
+    const cur = (await listingRef.get()).data() as Listing | undefined;
+    if (!cur || cur.creatorUid !== caller.uid || cur.type !== "collection") throw new HttpsError("permission-denied", "Only its creator can change this collection.");
+  }
+  const found = await Promise.all(ids.map(async (id) => [id, (await db.doc(`workshop/${id}`).get()).data() as Listing | undefined] as const));
+  const entries: CollectionEntry[] = [];
+  for (const [id, l] of found) {
+    if (!l?.visible) throw new HttpsError("not-found", "One of those listings isn't available any more. Take it out and try again.");
+    if (l.type === "collection") throw new HttpsError("invalid-argument", "A collection can't hold another collection.");
+    entries.push({ listingId: id, title: l.title, creatorName: l.creatorName, type: l.type });
+  }
+  await useLimit(db, caller.uid, "publish", now);
+  const trusted = profile?.trusted === true || caller.admin;
+  return db.runTransaction(async (tx) => {
+    const cur = (await tx.get(listingRef)).data() as Listing | undefined;
+    const n = (cur?.latest ?? 0) + 1;
+    const tags = cleanTags(data.tags);
+    const version: ListingVersion = {
+      n,
+      at: now,
+      changelog: cleanChangelog(data.changelog),
+      summary: `${entries.length} listing${entries.length === 1 ? "" : "s"}`,
+      size: 0,
+      state: trusted ? "public" : "pending",
+      contents: [],
+      automated: false,
+      collection: entries,
+    };
+    const base: Listing = cur ?? {
+      title,
+      description: "",
+      tags: [],
+      type: "collection",
+      creatorUid: caller.uid,
+      creatorName: name,
+      hidden: false,
+      unlisted: false,
+      commentsOff: false,
+      visible: false,
+      listed: false,
+      pending: false,
+      version: 0,
+      latest: 0,
+      versions: [],
+      contents: [],
+      summary: "",
+      automated: false,
+      words: [],
+      adds: 0,
+      ratingSum: 0,
+      ratingCount: 0,
+      ratingAvg: 0,
+      comments: 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+    let next: Listing = { ...base, latest: n, versions: [...base.versions, version].slice(-MAX_VERSIONS), unlisted: data.unlisted === true, updatedAt: now };
+    const words = { title, description: cleanDescription(data.description), tags, type: "collection" as const, creatorName: name, words: searchWords(title, tags) };
+    if (version.state === "public") next = withPublicVersion({ ...next, ...words }, version);
+    else next = { ...next, ...(base.version ? {} : words), pendingMeta: words };
+    next = { ...next, pending: next.versions.some((v) => v.state === "pending"), ...listingFlags(next) };
+    const badge = badgeFor({ admin: caller.admin, trusted: profile?.trusted });
+    if (badge) next = { ...next, creatorBadge: badge };
+    else delete next.creatorBadge;
+    tx.set(listingRef, next);
+    tx.set(profileRef, { name, trusted: profile?.trusted === true, admin: caller.admin, adds: profile?.adds ?? 0, bytes: profile?.bytes ?? 0, updatedAt: now } satisfies PublicProfile);
+    return { listingId: listingRef.id, n, state: version.state };
+  });
 }
 
 // ---- Adding to a game ----
@@ -349,6 +462,7 @@ export async function addToGame(db: Firestore, files: WorkshopFiles, caller: Cal
   // A GM may try out their own listing before it's approved; a player brings only approved versions.
   const mine = !!listing && isGm && (listing.creatorUid === caller.uid || caller.admin);
   if (!listing || (!listing.visible && !mine)) throw new HttpsError("not-found", "That listing isn't available.");
+  if (listing.type === "collection") throw new HttpsError("invalid-argument", "A collection has no package of its own: add the listings in it.");
   const version = listing.version || (mine ? listing.latest : 0);
   if (!version) throw new HttpsError("failed-precondition", "That listing hasn't been approved yet.");
   if (!game) throw new HttpsError("not-found", "No such game.");
@@ -517,7 +631,7 @@ export async function reportListing(db: Firestore, caller: Caller, data: { listi
 
 // ---- The creator's own listings ----
 
-export async function updateListing(db: Firestore, files: WorkshopFiles, caller: Caller, data: { listingId: string; unlisted?: boolean; commentsOff?: boolean; delete?: boolean }): Promise<void> {
+export async function updateListing(db: Firestore, files: WorkshopFiles, caller: Caller, data: { listingId: string; unlisted?: boolean; commentsOff?: boolean; allowForks?: boolean; delete?: boolean }): Promise<void> {
   const listingId = needId(data?.listingId);
   const ref = db.doc(`workshop/${listingId}`);
   const l = (await ref.get()).data() as Listing | undefined;
@@ -534,7 +648,7 @@ export async function updateListing(db: Firestore, files: WorkshopFiles, caller:
   const next = { ...l };
   if (typeof data.unlisted === "boolean") next.unlisted = data.unlisted;
   if (typeof data.commentsOff === "boolean") next.commentsOff = data.commentsOff;
-  await ref.update({ unlisted: next.unlisted, commentsOff: next.commentsOff, ...listingFlags(next) });
+  await ref.update({ unlisted: next.unlisted, commentsOff: next.commentsOff, ...(typeof data.allowForks === "boolean" ? { allowForks: data.allowForks } : {}), ...listingFlags(next) });
 }
 
 // ---- Admins ----

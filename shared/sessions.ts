@@ -58,7 +58,8 @@ export interface NextSession {
   options?: number;
 }
 
-export const MAX_OPTIONS = 4;
+/** Times a session can offer: up to 10 for an availability poll (it was 4 before December 2026). */
+export const MAX_OPTIONS = 10;
 /** Sessions the game page shows (newest first): older ones stay in the library as recaps. */
 export const SESSIONS_SHOWN = 12;
 /** A session still counts as "next" this long after it starts (it's being played). */
@@ -278,4 +279,92 @@ export function soonestSession(games: { nextSession?: NextSession }[], now: numb
     if (n && n.at > now && (!best || n.at < best.at)) best = n;
   }
   return best;
+}
+
+// ---- Availability poll ----
+
+/** A time's score in the poll: Yes counts 2, Maybe 1, No 0, from players still in the game. */
+export function pollScore(s: Pick<GameSession, "rsvps">, optionId: string, members: Record<string, { displayName: string; role: string }>): { score: number; yes: number; maybe: number; no: number } {
+  const t = tally(s, optionId, members);
+  return { score: t.yes.length * 2 + t.maybe.length, yes: t.yes.length, maybe: t.maybe.length, no: t.no.length };
+}
+
+/**
+ * The poll's best time: the highest score, then the fewest No answers, then the earliest. Only a
+ * time still to come, and only once somebody has answered; undefined otherwise.
+ */
+export function bestOption(s: Pick<GameSession, "rsvps" | "options">, members: Record<string, { displayName: string; role: string }>, now: number): string | undefined {
+  let best: { id: string; score: number; no: number; at: number } | undefined;
+  for (const o of s.options) {
+    if (o.at + RUNNING_MS <= now) continue;
+    const p = pollScore(s, o.id, members);
+    if (!p.yes && !p.maybe && !p.no) continue;
+    if (!best || p.score > best.score || (p.score === best.score && (p.no < best.no || (p.no === best.no && o.at < best.at)))) best = { id: o.id, score: p.score, no: p.no, at: o.at };
+  }
+  return best && best.score > 0 ? best.id : undefined;
+}
+
+/** The poll as a grid for the GM: each player still in the game, and their answer to each time. */
+export function pollGrid(s: Pick<GameSession, "rsvps" | "options">, members: Record<string, { displayName: string; role: string }>): { uid: string; name: string; answers: (Rsvp | undefined)[] }[] {
+  return Object.entries(members)
+    .filter(([, m]) => m.role === "player")
+    .map(([uid, m]) => ({ uid, name: m.displayName, answers: s.options.map((o) => s.rsvps?.[uid]?.[o.id]) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// ---- Calendar file ----
+
+/** How long a session lasts in a calendar, when nothing says otherwise. */
+export const ICS_DURATION_MS = 3 * 3600_000;
+
+const icsTime = (at: number) => new Date(at).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+/** RFC 5545 text: backslashes, semicolons, commas and line breaks escaped. */
+const icsText = (v: string) => v.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+/** Lines over 75 octets fold onto the next line with a leading space (RFC 5545 3.1). */
+function fold(line: string): string {
+  const out: string[] = [];
+  let rest = line;
+  while (new TextEncoder().encode(rest).length > 75) {
+    let cut = 74;
+    while (new TextEncoder().encode(rest.slice(0, cut)).length > 74) cut--;
+    out.push(rest.slice(0, cut));
+    rest = " " + rest.slice(cut);
+  }
+  out.push(rest);
+  return out.join("\r\n");
+}
+
+/**
+ * A session as an .ics calendar file (one event, in UTC so every calendar shows it in its own time
+ * zone). Made in the browser and downloaded: nothing is stored. `url` is the game page's link.
+ */
+export function sessionIcs(a: { sessionId: string; gameId: string; title: string; gameName: string; at: number; url: string; now: number }): string {
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Seed of Light Project//Sessions//EN",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    "BEGIN:VEVENT",
+    `UID:${a.sessionId}.${a.gameId}@solp`,
+    `DTSTAMP:${icsTime(a.now)}`,
+    `DTSTART:${icsTime(a.at)}`,
+    `DTEND:${icsTime(a.at + ICS_DURATION_MS)}`,
+    `SUMMARY:${icsText(`${a.gameName}: ${a.title}`)}`,
+    `DESCRIPTION:${icsText(`Join the game: ${a.url}`)}`,
+    `URL:${a.url}`,
+    "BEGIN:VALARM",
+    "TRIGGER:-PT1H",
+    "ACTION:DISPLAY",
+    `DESCRIPTION:${icsText(a.title)}`,
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ];
+  return lines.map(fold).join("\r\n") + "\r\n";
+}
+
+/** A file name for the session's .ics file. */
+export function icsFileName(title: string): string {
+  return `${title.replace(/[^A-Za-z0-9 _-]+/g, "").trim().replace(/\s+/g, "-").slice(0, 60) || "session"}.ics`;
 }

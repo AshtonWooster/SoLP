@@ -116,6 +116,12 @@ export interface GameSettings {
    */
   playersRollTables?: boolean;
   /**
+   * A GM screen that joined the table (a co-GM's, or the GM's second device) takes over hosting on
+   * its own when the hosting screen drops (shared/standby.ts). Off unless the GM turns it on: then a
+   * joined screen offers "Run the table here" and waits for the GM to click it.
+   */
+  standbyHost?: boolean;
+  /**
    * Players' new and changed items in the item library go straight into use. Off unless the GM turns
    * it on: then each waits for the GM's approval.
    */
@@ -249,6 +255,11 @@ export function playersCanSeeSchedule(_game?: GameDoc): boolean {
 /** Always on now (shared/gameSettings.ts RETIRED_SETTINGS), whatever a saved game holds. */
 export function playersCanMessageGm(_game?: GameDoc): boolean {
   return true;
+}
+
+/** Game setting "Standby GM screen" (shared/standby.ts): joined GM screens take over if the host drops. */
+export function standbyHostOn(game: GameDoc | undefined): boolean {
+  return game?.settings?.standbyHost === true;
 }
 
 export function transfersNeedApproval(game: GameDoc | undefined): boolean {
@@ -1216,7 +1227,11 @@ export type View = "play" | "board" | "gm";
 
 // Messages over the WebRTC data channel between a device and the host.
 export type PeerMessage =
-  | { t: "hello"; view: View }
+  /**
+   * raw: a GM screen asks for the host's own copy of the table (log secrets still marked), so it can
+   * take over hosting without losing anything (shared/standby.ts). It reveals the log itself.
+   */
+  | { t: "hello"; view: View; raw?: boolean }
   | { t: "act"; id: number; action: TableAction }
   /** A GM screen that joined the table takes back the last GM action (acked with an error if there's none). */
   | { t: "undo"; id: number };

@@ -285,7 +285,9 @@ New settings start off, so a game behaves the same until you change it. Next: [[
 
 ## Characters
 
-**Character editor** is where enemies, allies and everyone else in the story live. Each has a portrait, Rank, Stats, Weapons, Armor, a Combat Deck and an Inventory. **Duplicate** makes a variant, and **Reuse gear** copies Weapons and Pages from anyone in the game. On the GM screen, **Characters → Place** drops a copy on the map.
+**Character editor** is where enemies, allies and everyone else in the story live. Each has a portrait, Rank, Stats, Weapons, Armor, a Combat Deck and an Inventory. **Duplicate** makes a variant, and **Reuse gear** copies Weapons and Pages from anyone in the game. On the GM screen, **Characters → Place** drops a copy on the map. **From a template** makes a ready-to-adjust enemy for any Rank (Brute, Duelist, Tank, Marksman or Support), and **Make a token** turns any picture into a round, framed token for its portrait.
+
+**Page library** keeps Combat Pages to copy onto any character. Its **Art for every Page** tab lists every Page still missing art, and **Import from a spreadsheet** adds characters, items or Pages from a CSV or pasted rows.
 
 ## Items and effects
 
@@ -298,7 +300,10 @@ The **Campaign library** keeps documents, images, PDFs and audio in folders. Eac
 
 ## Sharing with other GMs
 
-**Export and import** moves maps, characters, encounters and more between your games, or into a .solp file. The **Workshop** is where GMs share what they've made with everyone.`,
+**Export and import** moves maps, characters, encounters and more between your games, or into a .solp file. The **Workshop** is where GMs share what they've made with everyone.
+
+- **Fork** a listing to publish your own version of it. Add it to your game, change it, then publish from Export and import. Your listing says "Forked from…" and credits the original. Creators can turn forks off on their listing.
+- **Collections** bundle up to 30 listings, yours or anyone's, into one page with each creator's credit. Open a listing and use **Add to a collection**; a collection's page has **Add all to a game**.`,
   },
   {
     id: "run-the-table",

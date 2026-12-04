@@ -6,6 +6,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { doc, getDoc } from "firebase/firestore";
 import type { Character, ItemTemplate, NpcTemplate } from "../../../shared/character.ts";
 import {
+  characterCombatant,
+  partyCombatants,
+  refHealth,
+  type Combatant,
   cleanEncounter,
   DIFFICULTIES,
   encounterDifficulty,
@@ -44,7 +48,7 @@ export function placeable(templates: Record<string, NpcTemplate> | undefined, fo
   return Object.fromEntries(
     Object.entries(templates ?? {}).map(([id, raw]) => {
       const t = normalizeNpc(raw);
-      return [id, { rank: t.rank, spawn: npcSpawnData(t, formulas) }];
+      return [id, { rank: t.rank, spawn: npcSpawnData(t, formulas), passiveCost: characterCombatant(t).passiveCost }];
     }),
   );
 }
@@ -52,7 +56,7 @@ export function placeable(templates: Record<string, NpcTemplate> | undefined, fo
 export function DifficultyBadge({ level, guide = true }: { level: Difficulty; guide?: boolean }) {
   const d = DIFFICULTIES[level];
   return (
-    <span className={`enc-difficulty enc-${level}`} title={`${d.hint}${guide ? " A guide from Ranks and dice, not a rule." : ""}`}>
+    <span className={`enc-difficulty enc-${level}`} title={`${d.hint}${guide ? " A guide from Rank, dice, Health and Passive Cost, not a rule." : ""}`}>
       {guide ? "Guide: " : ""}
       {d.label}
     </span>
@@ -122,8 +126,8 @@ export function EncounterEditor({
     .sort((a, b) => a[1].name.localeCompare(b[1].name));
   const maps = table ? [{ id: table.map.id ?? "", name: `${table.map.name} (on the table now)` }, ...Object.values(table.maps ?? {}).map((m) => ({ id: m.id, name: m.name }))] : [];
   const map = table ? encounterMap(table, enc.mapId) : undefined;
-  const party = Object.values(characters ?? {}).map((c) => ({ rank: c.rank }));
-  const guide = encounterDifficulty(encounterEnemies(enc, ready), party);
+  const party = partyCombatants(characters, formulas);
+  const guide = encounterDifficulty(encounterEnemies(enc, ready), party, refHealth(formulas));
   const size = encounterSize(enc);
   const color = (gid: string) => GROUP_COLORS[enc.groups.findIndex((g) => g.id === gid) % GROUP_COLORS.length];
   const reward = enc.reward ?? {};
@@ -151,8 +155,8 @@ export function EncounterEditor({
         </span>
         {guide && <DifficultyBadge level={guide.level} />}
         {guide && (
-          <span className="muted small" title="The enemies' weight against the party's: Rank (Rank 9 counts 1, each Rank up counts 1 more), times how big their dice are">
-            against {party.length} player character{party.length === 1 ? "" : "s"}
+          <span className="muted small enc-reason" title="Both sides weighed the same way: Rank (Rank 9 counts 1, each Rank up counts 1 more), times how big their dice are, their Health for their Rank, and their Passives' Cost. A guide, not a rule; players never see it.">
+            {guide.reason}
           </span>
         )}
       </div>
@@ -478,7 +482,7 @@ export function GmEncounterPlacer({
   entries: Entries;
   table: TableState;
   templates: Record<string, NpcTemplate> | undefined;
-  party: { rank: number }[];
+  party: Combatant[];
   act: (a: TableAction) => boolean;
   /** For picking who gets the spoils. */
   players?: PlayerName[];
@@ -490,12 +494,12 @@ export function GmEncounterPlacer({
   const [rewardTo, setRewardTo] = useState<string[]>([]);
   const [pileChoice, setPile] = useState<boolean>();
   const pile = pileChoice ?? !!enc.reward?.pile;
-  const plan = encounterPlacement(enc, { entryId: id, name: entry.name, table, templates: ready, lookup: libraryLookup(entries), party });
+  const plan = encounterPlacement(enc, { entryId: id, name: entry.name, table, templates: ready, lookup: libraryLookup(entries), party, refHp: refHealth(formulas) });
   const size = encounterSize(enc);
   const placed = table.encounter;
   const onThisMap = plan.map.current;
   const place = (startCombat: boolean) => {
-    const { action } = encounterPlacement(enc, { entryId: id, name: entry.name, table, templates: ready, lookup: libraryLookup(entries), party, startCombat, rewardTo, pile });
+    const { action } = encounterPlacement(enc, { entryId: id, name: entry.name, table, templates: ready, lookup: libraryLookup(entries), party, refHp: refHealth(formulas), startCombat, rewardTo, pile });
     if (act(action)) setDone(startCombat ? "Placed. Combat has started." : onThisMap ? "Placed on the map." : `Placed on ${plan.map.name}. It's there when you switch to it.`);
   };
   if (!templates) return <p className="muted small">Loading your characters…</p>;

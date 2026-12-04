@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { collection, deleteDoc, deleteField, doc, getDocs, query, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import type { Character, ItemTemplate, NpcTemplate } from "../../shared/character.ts";
-import { blankNpc, normalizeNpc, NPC_SIDES, npcStats } from "../../shared/ruleset.ts";
+import { blankNpc, normalizeNpc, NPC_SIDES, npcStats, RANKS } from "../../shared/ruleset.ts";
+import { ARCHETYPES, type Archetype, enemyFromTemplate } from "../../shared/enemyTemplates.ts";
 import { addNpcFolder, cleanNpcFolders, editNpcFolder, groupNpcs, inFolder, MAX_NPC_FOLDERS, type NpcFolders, removeNpcFolder } from "../../shared/npcFolders.ts";
 import { newId } from "../../shared/id.ts";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
@@ -375,6 +376,7 @@ export function Npcs() {
           <button type="button" className="big-button" onClick={() => create({ ...blankNpc(), name: "New character" })}>
             + New character
           </button>
+          <EnemyTemplatePicker onCreate={(t) => create(t)} />
           <input aria-label="Search characters" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
           {raw === undefined && <InlineLoader />}
           {raw && Object.keys(raw).length === 0 && <p className="muted small">No characters yet. Make one, or import some.</p>}
@@ -418,5 +420,39 @@ export function Npcs() {
         </section>
       </main>
     </EffectLibraryContext.Provider>
+  );
+}
+
+/** "From a template": a Rank and an archetype make a ready-to-adjust character (shared/enemyTemplates.ts). */
+function EnemyTemplatePicker({ onCreate }: { onCreate: (t: NpcTemplate) => void }) {
+  const [rank, setRank] = useState(9);
+  const [archetype, setArchetype] = useState<Archetype>("brute");
+  const info = ARCHETYPES.find((a) => a.key === archetype)!;
+  return (
+    <details className="npc-template">
+      <summary>From a template…</summary>
+      <div className="npc-template-body">
+        <div className="row wrap">
+          <select aria-label="Template Rank" value={rank} onChange={(e) => setRank(Number(e.target.value))}>
+            {RANKS.map((r) => (
+              <option key={r} value={r}>
+                Rank {r}
+              </option>
+            ))}
+          </select>
+          <select aria-label="Archetype" value={archetype} onChange={(e) => setArchetype(e.target.value as Archetype)}>
+            {ARCHETYPES.map((a) => (
+              <option key={a.key} value={a.key}>
+                {a.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <p className="muted small">{info.blurb} Stats and Armor follow the ruleset's tables for its Rank; Page dice are house-rule starting numbers.</p>
+        <button type="button" onClick={() => onCreate(enemyFromTemplate(rank, archetype))}>
+          Make a Rank {rank} {info.label}
+        </button>
+      </div>
+    </details>
   );
 }

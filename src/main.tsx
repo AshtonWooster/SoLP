@@ -33,12 +33,14 @@ const GamePage = lazy(() => import("./screens/GamePage.tsx").then((m) => ({ defa
 const Board = lazy(() => import("./screens/Board.tsx").then((m) => ({ default: m.Board })));
 const Watch = lazy(() => import("./screens/Watch.tsx").then((m) => ({ default: m.Watch })));
 const Gm = lazy(() => import("./screens/Gm.tsx").then((m) => ({ default: m.Gm })));
+const Remote = lazy(() => import("./screens/Remote.tsx").then((m) => ({ default: m.Remote })));
 const MapsPage = lazy(() => import("./screens/MapsPage.tsx").then((m) => ({ default: m.MapsPage })));
 const Play = lazy(() => import("./screens/Play.tsx").then((m) => ({ default: m.Play })));
 const CharacterSheet = lazy(() => import("./screens/CharacterSheet.tsx").then((m) => ({ default: m.CharacterSheet })));
 const Npcs = lazy(() => import("./screens/Npcs.tsx").then((m) => ({ default: m.Npcs })));
 const Settings = lazy(() => import("./screens/Settings.tsx").then((m) => ({ default: m.Settings })));
 const Packages = lazy(() => import("./screens/Packages.tsx").then((m) => ({ default: m.Packages })));
+const PageLibrary = lazy(() => import("./screens/PageLibrary.tsx").then((m) => ({ default: m.PageLibrary })));
 const Items = lazy(() => import("./screens/Items.tsx").then((m) => ({ default: m.Items })));
 const Effects = lazy(() => import("./screens/Effects.tsx").then((m) => ({ default: m.Effects })));
 const WorkshopBrowse = lazy(() => import("./screens/Workshop.tsx").then((m) => ({ default: m.WorkshopBrowse })));
@@ -124,6 +126,7 @@ function App() {
             <Route path="/join/:code" element={authed(<Join />)} />
             <Route path="/games/:id" element={authed(<GamePage />)} />
             <Route path="/games/:id/gm" element={authed(<Gm />)} />
+            <Route path="/games/:id/remote" element={authed(<Remote />)} />
             <Route path="/games/:id/maps" element={authed(<MapsPage />)} />
             <Route path="/games/:id/board" element={authed(<Board />)} />
             <Route path="/games/:id/play" element={authed(<Play />)} />
@@ -132,6 +135,7 @@ function App() {
             <Route path="/games/:id/settings" element={authed(<Settings />)} />
             <Route path="/games/:id/enemies" element={<OldEnemiesLink />} />
             <Route path="/games/:id/items" element={authed(<Items />)} />
+            <Route path="/games/:id/pages" element={authed(<PageLibrary />)} />
             <Route path="/games/:id/effects" element={authed(<Effects />)} />
             <Route path="/games/:id/vfx" element={authed(<Vfx />)} />
             <Route path="/games/:id/packages" element={authed(<Packages />)} />

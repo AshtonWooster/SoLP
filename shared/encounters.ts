@@ -18,6 +18,8 @@ import { newId } from "./id.ts";
 import { rollLines, rollLoot, rollOn, tablesReached, type RollTable } from "./randomTables.ts";
 import { MAX_AHN, MAX_DEAL_COUNT } from "./rewards.ts";
 import type { Effect, SpawnData, TableAction, TableState } from "./types.ts";
+import type { Character } from "./character.ts";
+import { computeMaxResources, type StatFormulas } from "./formulas.ts";
 
 export interface EncounterEffect {
   /** The automated Effect in the effect library. */
@@ -191,37 +193,116 @@ export function encounterSize(e: Encounter): { now: number; later: number } {
 
 // ---- Difficulty ----
 
-/** What the estimate reads of a character: its Rank (9 is the weakest, 1 the strongest) and its dice. */
+/**
+ * What the estimate reads of a character: its Rank (9 is the weakest, 1 the strongest), its dice,
+ * its Health and its Passives' total Passive Cost (effect-list-cr-audit.md: a Passive's Cost is what
+ * the ruleset charges for its power). Anything missing counts as average.
+ */
 export interface Combatant {
   rank: number;
-  /** Its Pages' dice, as sides and Base Power (enemies; players count as average). */
+  /** Its Pages' dice, as sides and Base Power. */
   dice?: { sides: number; basePower: number }[];
+  /** Its max Health. */
+  hp?: number;
+  /** The total Passive Cost of its Passives (Negative Passives count against it). */
+  passiveCost?: number;
 }
 
 /** An average die, 1d6+1 (a Basic Page's), which counts as 1×. */
 const AVERAGE_DIE = 4.5;
+/** Each point of Passive Cost adds this much (so +5 Cost is 1.4×). */
+const PER_PASSIVE_COST = 0.08;
 
-/** A character's weight in the estimate: stronger Rank counts more; bigger dice count more (½× to 2×). */
-export function threat(c: Combatant): number {
-  const rank = whole(c.rank, 1, 9);
-  const base = 10 - rank;
-  const dice = c.dice?.filter((d) => d.sides > 0) ?? [];
-  if (!dice.length) return base;
-  const avg = dice.reduce((n, d) => n + (d.sides + 1) / 2 + d.basePower, 0) / dice.length;
-  return base * Math.max(0.5, Math.min(2, avg / AVERAGE_DIE));
+const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
+
+/** A Rank's usual max Health: the game's Health formula with every Stat at 0 (the standard one unless given). */
+export type RefHealth = (rank: number) => number;
+export const STANDARD_HEALTH: RefHealth = (rank) => 64 + (10 - whole(rank, 1, 9)) * 16;
+
+/** Why a character weighs what it does: each part, where 1 is average for its Rank. */
+export interface ThreatParts {
+  base: number;
+  dice: number;
+  health: number;
+  passives: number;
 }
 
+export function threatParts(c: Combatant, refHp: RefHealth = STANDARD_HEALTH): ThreatParts {
+  const rank = whole(c.rank, 1, 9);
+  const dice = c.dice?.filter((d) => d.sides > 0) ?? [];
+  const avg = dice.length ? dice.reduce((n, d) => n + (d.sides + 1) / 2 + d.basePower, 0) / dice.length : AVERAGE_DIE;
+  const ref = refHp(rank);
+  return {
+    base: 10 - rank,
+    dice: clamp(avg / AVERAGE_DIE, 0.5, 2),
+    // Health lasts: twice the usual Health is about 1.4× as hard to beat, not 2×.
+    health: c.hp && c.hp > 0 && ref > 0 ? clamp(Math.sqrt(c.hp / ref), 0.5, 2) : 1,
+    passives: clamp(1 + (Number(c.passiveCost) || 0) * PER_PASSIVE_COST, 0.5, 2),
+  };
+}
+
+/** A character's weight in the estimate: stronger Rank counts more; bigger dice, more Health and costlier Passives count more (½× to 2× each). */
+export function threat(c: Combatant, refHp: RefHealth = STANDARD_HEALTH): number {
+  const p = threatParts(c, refHp);
+  return p.base * p.dice * p.health * p.passives;
+}
+
+export interface DifficultyEstimate {
+  level: Difficulty;
+  /** The enemies' weight over the party's. */
+  ratio: number;
+  /** One line on why, for the GM ("2 Rank 5 enemies against 3 Rank 8 characters; their dice are bigger"). */
+  reason: string;
+}
+
+const countBy = (list: Combatant[], one: string, many: string) => {
+  const ranks = new Map<number, number>();
+  for (const c of list) ranks.set(whole(c.rank, 1, 9), (ranks.get(whole(c.rank, 1, 9)) ?? 0) + 1);
+  const parts = [...ranks.entries()].sort((a, b) => a[0] - b[0]).map(([r, n]) => `${n} Rank ${r}`);
+  const joined = parts.length > 2 ? `${parts.slice(0, 2).join(", ")} and ${list.length - [...ranks.values()].slice(0, 2).reduce((a, b) => a + b, 0)} more` : parts.join(" and ");
+  return `${joined} ${list.length === 1 ? one : many}`;
+};
+
 /**
- * The guide: the enemies' weight against the party's. Below half: Easy; up to even: Fair; up to half
- * again: Hard; beyond: Deadly. Undefined with no party or no enemies.
+ * The guide: the enemies' weight against the party's, both sides read the same way (Rank, dice,
+ * Health, Passive Cost). Below half: Easy; up to even: Fair; up to half again: Hard; beyond: Deadly.
+ * Undefined with no party or no enemies. A guide for the GM, never shown to players.
  */
-export function encounterDifficulty(enemies: Combatant[], party: Combatant[]): { level: Difficulty; ratio: number } | undefined {
-  const them = enemies.reduce((n, c) => n + threat(c), 0);
-  const us = party.reduce((n, c) => n + threat({ rank: c.rank }), 0);
+export function encounterDifficulty(enemies: Combatant[], party: Combatant[], refHp: RefHealth = STANDARD_HEALTH): DifficultyEstimate | undefined {
+  const them = enemies.reduce((n, c) => n + threat(c, refHp), 0);
+  const us = party.reduce((n, c) => n + threat(c, refHp), 0);
   if (!them || !us) return undefined;
   const ratio = them / us;
   const level: Difficulty = ratio < 0.5 ? "easy" : ratio <= 1 ? "fair" : ratio <= 1.5 ? "hard" : "deadly";
-  return { level, ratio };
+  // The part that differs most between the two sides, on average, says why.
+  const mean = (list: Combatant[], k: keyof ThreatParts) => list.reduce((n, c) => n + threatParts(c, refHp)[k], 0) / list.length;
+  const words: Record<Exclude<keyof ThreatParts, "base">, [string, string]> = {
+    dice: ["their dice are bigger", "the party's dice are bigger"],
+    health: ["they have more Health for their Rank", "the party has more Health for its Rank"],
+    passives: ["their Passives cost more", "the party's Passives cost more"],
+  };
+  let why = "";
+  let most = 1.15; // Differences under 15% aren't worth a mention.
+  for (const k of ["dice", "health", "passives"] as const) {
+    const a = mean(enemies, k);
+    const b = mean(party, k);
+    const r = Math.max(a / b, b / a);
+    if (r > most) {
+      most = r;
+      why = words[k][a > b ? 0 : 1];
+    }
+  }
+  const reason = `Likely ${DIFFICULTIES[level].label.toLowerCase()}: ${countBy(enemies, "enemy", "enemies")} against ${countBy(party, "character", "characters")}${why ? `; ${why}` : ""}.`;
+  return { level, ratio, reason };
+}
+
+/** A player's character (or a GM character) as the estimate reads it: Rank, max Health, its Equipment's and E.G.O.'s dice, and its Passive Cost. */
+export function characterCombatant(c: { rank: number; weapons?: { pages?: { dice?: { sides?: number; basePower?: number }[] }[]; passives?: { cost?: number }[] }[]; armor?: { pages?: { dice?: { sides?: number; basePower?: number }[] }[]; passives?: { cost?: number }[] } | null; augment?: { passives?: { cost?: number }[] }; ego?: { dice?: { sides?: number; basePower?: number }[] }[] }, maxHp?: number): Combatant {
+  const pages = [...(c.weapons ?? []).flatMap((w) => w.pages ?? []), ...(c.armor?.pages ?? []), ...(c.ego ?? [])];
+  const dice = pages.flatMap((p) => (Array.isArray(p?.dice) ? p.dice : [])).map((d) => ({ sides: Number(d?.sides) || 0, basePower: Number(d?.basePower) || 0 }));
+  const passives = [...(c.augment?.passives ?? []), ...(c.weapons ?? []).flatMap((w) => w.passives ?? []), ...(c.armor?.passives ?? [])];
+  const passiveCost = passives.reduce((n, p) => n + (Number(p?.cost) || 0), 0);
+  return { rank: c.rank, ...(dice.length ? { dice } : {}), ...(maxHp && maxHp > 0 ? { hp: maxHp } : {}), ...(passiveCost ? { passiveCost } : {}) };
 }
 
 // ---- Placing ----
@@ -384,6 +465,8 @@ export function encounterForPlayers(table: TableState, showDifficulty: boolean):
 export interface PlaceableTemplate {
   rank: number;
   spawn: SpawnData;
+  /** Its Passives' total Passive Cost, for the difficulty guide. */
+  passiveCost?: number;
 }
 
 /** The map an encounter goes on, as the GM's tab finds it on the table. */
@@ -401,7 +484,8 @@ export function encounterEnemies(e: Encounter, templates: Record<string, Placeab
     const t = templates[g.templateId];
     if (!t || (t.spawn.side !== "enemy" && t.spawn.side !== undefined)) continue;
     const dice = t.spawn.pages.flatMap((p) => (Array.isArray(p?.dice) ? p.dice : [])).map((d) => ({ sides: Number(d.sides) || 0, basePower: Number(d.basePower) || 0 }));
-    for (let i = 0; i < g.count; i++) out.push({ rank: t.rank, dice });
+    const hp = Number(t.spawn.maxHp) || undefined;
+    for (let i = 0; i < g.count; i++) out.push({ rank: t.rank, dice, ...(hp ? { hp } : {}), ...(t.passiveCost ? { passiveCost: t.passiveCost } : {}) });
   }
   return out;
 }
@@ -420,6 +504,8 @@ export function encounterPlacement(
     templates: Record<string, PlaceableTemplate | undefined>;
     lookup?: (id: string) => { name: string; table: RollTable } | undefined;
     party: Combatant[];
+    /** The game's usual Health by Rank (refHealth), for the difficulty guide. */
+    refHp?: RefHealth;
     startCombat?: boolean;
     /** The players the spoils go to (missing: every player). */
     rewardTo?: string[];
@@ -449,7 +535,7 @@ export function encounterPlacement(
     }
     rewardTables = { start: tableId, tables };
   }
-  const difficulty = encounterDifficulty(encounterEnemies(e, a.templates), a.party)?.level;
+  const difficulty = encounterDifficulty(encounterEnemies(e, a.templates), a.party, a.refHp)?.level;
   return {
     action: {
       type: "placeEncounter",
@@ -468,4 +554,14 @@ export function encounterPlacement(
     map,
     difficulty,
   };
+}
+
+/** The game's usual max Health for a Rank: its Health formula with every Stat at 0. */
+export function refHealth(formulas: StatFormulas): RefHealth {
+  return (rank) => computeMaxResources({ rank, primary: { fortitude: 0, prudence: 0, justice: 0, temperance: 0 } as Character["primary"] }, formulas).maxHp;
+}
+
+/** The players' characters as the difficulty guide reads them. */
+export function partyCombatants(characters: Record<string, Character> | Character[] | undefined, formulas: StatFormulas): Combatant[] {
+  return Object.values(characters ?? {}).map((c) => characterCombatant(c, computeMaxResources(c, formulas).maxHp));
 }

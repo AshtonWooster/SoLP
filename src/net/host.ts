@@ -84,10 +84,19 @@ interface Peer {
   view?: View;
   /** A spectator from the watch link (shared/watch.ts): sees the board, does nothing. */
   spectator?: boolean;
+  /** A GM screen that asked for the host's own copy of the table (shared/standby.ts). */
+  raw?: boolean;
+}
+
+/** A standby GM screen taking over (shared/standby.ts): the session it claimed and the table it kept. */
+export interface HostSeed {
+  sessionId: string;
+  table?: TableState;
+  notes?: Record<string, string>;
 }
 
 export class Host {
-  private sessionId = newId();
+  private sessionId: string;
   private table?: TableState;
   private notes: Record<string, string> = {};
   /** Characters by owner, kept live so tokens follow edits to a character sheet. */
@@ -122,7 +131,9 @@ export class Host {
     private gameId: string,
     private me: Actor,
     private game: GameDoc,
+    private seed?: HostSeed,
   ) {
+    this.sessionId = seed?.sessionId ?? newId();
     this.logClearSeen = logClearedAt(game);
   }
 
@@ -161,16 +172,23 @@ export class Host {
 
   async start() {
     try {
-      const [tableSnap, notesSnap] = await Promise.all([
-        getDoc(doc(db, "games", this.gameId, "table", "state")),
-        getDoc(doc(db, "games", this.gameId, "gm", "notes")),
-      ]);
-      if (this.stopped) return;
-      this.table = upgradeTable((tableSnap.data() as TableState | undefined) ?? newTable());
+      const seeded = this.seed?.table;
+      if (seeded) {
+        // A standby taking over: the table it kept from the host it lost is newer than any autosave.
+        this.table = upgradeTable(structuredClone(seeded));
+        this.notes = { ...(this.seed?.notes ?? {}) };
+      } else {
+        const [tableSnap, notesSnap] = await Promise.all([
+          getDoc(doc(db, "games", this.gameId, "table", "state")),
+          getDoc(doc(db, "games", this.gameId, "gm", "notes")),
+        ]);
+        if (this.stopped) return;
+        this.table = upgradeTable((tableSnap.data() as TableState | undefined) ?? newTable());
+        this.notes = (notesSnap.data() as GmNotes | undefined)?.tokens ?? {};
+        if (notesSnap.exists()) this.lastSaved = loadedNotes(this.notes);
+      }
       // A scene's undo lives in the last host's memory only (shared/scenes.ts).
       if (this.table.sceneLast) delete this.table.sceneLast.canUndo;
-      this.notes = (notesSnap.data() as GmNotes | undefined)?.tokens ?? {};
-      if (notesSnap.exists()) this.lastSaved = loadedNotes(this.notes);
 
       // Relay credentials, ready before the first device asks to connect (src/net/rtc.ts).
       void prepareRelay();
@@ -210,9 +228,12 @@ export class Host {
       });
       if (this.stopped) return;
 
-      // Announce this tab as the host. Opening the GM screen elsewhere takes over.
-      const session: SessionDoc = { sessionId: this.sessionId, hostUid: this.me.uid, startedAt: Date.now() };
-      await setDoc(this.sessionRef(), session);
+      // Announce this tab as the host. Opening the GM screen elsewhere takes over. A standby already
+      // claimed the session document in its takeover transaction.
+      if (!this.seed) {
+        const session: SessionDoc = { sessionId: this.sessionId, hostUid: this.me.uid, startedAt: Date.now() };
+        await setDoc(this.sessionRef(), session);
+      }
       // Remembered in this tab, so reloading it doesn't ask "take over?" about itself (src/net/takeover.ts).
       rememberHosted(this.gameId, this.sessionId);
       if (this.stopped) return;
@@ -260,6 +281,8 @@ export class Host {
         ),
       );
       this.update({ status: "hosting" });
+      // What the standby kept may be newer than the last autosave: save it soon.
+      if (seeded) this.changed();
       this.publish();
     } catch (err) {
       this.update({ status: "error", error: (err as Error).message });
@@ -438,7 +461,7 @@ export class Host {
       } catch {
         return;
       }
-      if (msg.t === "hello") this.onHello(peer, msg.view);
+      if (msg.t === "hello") this.onHello(peer, msg.view, msg.raw === true);
       // Spectators only watch.
       else if (peer.spectator) this.send(peer, { t: "ack", id: msg.id, error: "Spectators can only watch." });
       else if (msg.t === "undo" && peer.view === "gm") {
@@ -462,7 +485,7 @@ export class Host {
     };
   }
 
-  private onHello(peer: Peer, view: View) {
+  private onHello(peer: Peer, view: View, raw = false) {
     if (peer.spectator && view !== "board") return this.refuse(peer, "The watch link shows the board only.");
     if (view === "play" && peer.actor.role === "gm") {
       return this.refuse(peer, "You're the GM of this game. Use the GM screen.");
@@ -471,6 +494,7 @@ export class Host {
       return this.refuse(peer, "Only the game's GMs can open the GM screen.");
     }
     peer.view = view;
+    peer.raw = view === "gm" && raw;
     if (peer.actor.role === "player") this.seen.add(peer.actor.uid);
     // A player's first visit gives them a token, built from their character if they have one.
     if (view === "play" && this.table && seatPlayer(this.table, peer.actor, this.profileOf(peer.actor.uid))) {
@@ -722,7 +746,7 @@ export class Host {
     for (const peer of this.peers) {
       if (!peer.view) continue;
       const gm = peer.actor.role === "gm";
-      const table = gm && peer.view !== "board" ? (forGm ??= tableForGm(this.table)) : playersTable(peer.view === "board" ? "" : peer.actor.uid);
+      const table = peer.raw ? this.table : gm && peer.view !== "board" ? (forGm ??= tableForGm(this.table)) : playersTable(peer.view === "board" ? "" : peer.actor.uid);
       this.send(peer, {
         t: "state",
         table,

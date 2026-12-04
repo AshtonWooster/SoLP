@@ -331,6 +331,11 @@ button:disabled { opacity: 0.6; cursor: default; }
 .count-badge { position: absolute; top: -7px; right: -7px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); font-size: var(--fs-xs); font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }
 /* The connection badge sits at the far end of the header, where its changing text moves nothing. */
 .gm-header > .badge { margin-left: auto; min-width: 7.5em; text-align: center; }
+/* Standby GM screen (shared/standby.ts): its chip sits before the connection badge, and the takeover countdown spans the header. */
+.gm-header > .badge.standby-chip { min-width: 0; }
+.gm-header > .standby-chip + .badge { margin-left: 0; }
+.standby-bar { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-radius: var(--r-panel); border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); font-weight: 600; }
+.standby-bar .big-button { padding: 0.35rem 0.8rem; font-size: var(--fs-s); }
 .toolbar-dropdown { position: absolute; top: calc(100% + 4px); left: 0; z-index: var(--z-menu); width: min(340px, calc(100vw - 24px)); max-height: calc(60vh - var(--drag-y, 0px)); overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-panel); display: flex; flex-direction: column; box-shadow: 0 8px 24px #0008; }
 .toolbar-dropdown p, .toolbar-dropdown h3 { margin: 0; }
 /* Popups and menus: a header that stays put (drag it to move the box) over a body that scrolls. */
@@ -3326,6 +3331,64 @@ html[data-colorblind="on"] .hud-pips i.on { outline: 2px solid #fff; outline-off
 /* Health and Stagger on tokens: a 1px dark edge so they stand apart on any map. */
 html[data-colorblind="on"] .token .bar:not(.ghost) { box-shadow: 0 0 0 1px #000a; }
 
+/* GM remote (shared/remote.ts): a phone-sized GM control view. */
+.remote { max-width: 520px; margin: 0 auto; padding: 10px 12px 24px; display: flex; flex-direction: column; gap: 10px; }
+.remote-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.remote-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 4px 0; }
+.remote-tabs button { padding: 0.6rem 0; font-weight: 600; }
+.remote-tabs button.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.remote .ok { color: var(--ok); margin: 0; }
+.remote .error { margin: 0; }
+.remote-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-panel); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.remote-card p { margin: 0; }
+.remote-h { font-size: var(--fs-base); margin: 0; }
+svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
+.remote-turn { font-size: var(--fs-lg); font-weight: 700; }
+.remote-next { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 56px; font-size: var(--fs-lg); }
+.remote-steps { display: inline-flex; gap: 4px; }
+.remote-steps button { min-width: 2.6em; }
+.remote-steps button.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.remote-tokens { display: flex; flex-direction: column; gap: 6px; }
+.remote-token { border: 1px solid var(--line); border-radius: var(--r-panel); overflow: hidden; }
+.remote-token.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.remote-token.hidden-token .remote-token-name { opacity: 0.65; font-style: italic; }
+.remote-token-head { width: 100%; display: grid; grid-template-columns: auto 1fr 64px auto; align-items: center; gap: 8px; padding: 10px; background: none; border: 0; border-radius: 0; text-align: left; min-height: 48px; }
+.remote-token-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.remote-mini { display: flex; flex-direction: column; gap: 3px; }
+.remote-mini-bar { display: block; height: 5px; border-radius: var(--r-pill); min-width: 2px; }
+.remote-mini-bar.hp { background: var(--hp); }
+.remote-mini-bar.stagger { background: var(--stagger); }
+.remote-token-nums { font-variant-numeric: tabular-nums; min-width: 4.5em; text-align: right; }
+.remote-token-body { display: flex; flex-direction: column; gap: 6px; padding: 0 10px 10px; }
+.remote-res { display: grid; grid-template-columns: 1fr 48px 5.5em 48px; align-items: center; gap: 6px; }
+.remote-res button.icon { width: 48px; height: 44px; display: grid; place-items: center; }
+.remote-res-label { font-weight: 600; }
+.remote-hp .remote-res-label { color: var(--hp); }
+.remote-stagger .remote-res-label { color: var(--stagger); }
+.remote-res-value { text-align: center; font-variant-numeric: tabular-nums; font-size: var(--fs-lg); font-weight: 700; }
+.remote-list { display: flex; flex-direction: column; gap: 6px; }
+.remote-wide { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 48px; text-align: left; }
+.remote-playing { min-height: 40px; }
+.remote-pads { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.remote-pads button { min-height: 56px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.remote-field { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.remote-field input, .remote-field textarea { width: 100%; font-weight: 400; }
+
+/* Availability poll (shared/sessions.ts): the GM's grid of who can make each time. */
+.poll-grid-wrap { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.poll-grid-wrap > table { display: block; max-width: 100%; overflow-x: auto; }
+.poll-grid { border-collapse: separate; border-spacing: 0; font-size: var(--fs-s); }
+.poll-grid th, .poll-grid td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; }
+.poll-grid thead th { vertical-align: bottom; font-weight: 600; }
+.poll-grid thead th > span { display: block; }
+.poll-grid thead th .chip { margin-top: 3px; }
+.poll-grid tbody th { text-align: left; font-weight: 600; }
+.poll-grid .best { background: color-mix(in srgb, var(--ok) 10%, transparent); }
+.poll-grid td { font-weight: 700; font-size: var(--fs-base); }
+.poll-yes { color: var(--ok); }
+.poll-maybe { color: var(--stagger); }
+.poll-no { color: var(--hp); }
+.poll-none { color: var(--muted, inherit); opacity: 0.5; }
 /* Stamp brush (src/components/maps/StampBrush.tsx) */
 .stamp-draw { position: absolute; inset: 0; z-index: 6; cursor: crosshair; touch-action: none; }
 .stamp-ghost { position: absolute; pointer-events: none; opacity: 0.7; }
@@ -3354,3 +3417,38 @@ html[data-colorblind="on"] .token .bar:not(.ghost) { box-shadow: 0 0 0 1px #000a
 .dungeon-props legend { padding: 0 4px; font-size: var(--fs-sm); }
 @media (max-width: 760px) { .dungeon-body { grid-template-columns: 1fr; } }
 .dungeon-fields .big-button { white-space: nowrap; }
+
+/* Token maker (src/components/TokenMaker.tsx) */
+.token-maker-open { display: inline-flex; align-items: center; gap: 6px; }
+.token-maker-body { display: grid; grid-template-columns: 240px 1fr; gap: 16px; align-items: start; }
+.token-maker-preview { width: 240px; height: 240px; background: repeating-conic-gradient(#2a2420 0 25%, #1c1815 0 50%) 0 0 / 24px 24px; border-radius: 8px; }
+.token-maker-frames { display: grid; gap: 6px; }
+.token-maker-frames > button { display: flex; align-items: center; gap: 8px; justify-content: flex-start; }
+.token-maker-frames > button.on { border-color: var(--accent); color: var(--accent); }
+.token-maker-frames .swatch { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+@media (max-width: 560px) { .token-maker-body { grid-template-columns: 1fr; } }
+.npc-template { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.npc-template summary { cursor: pointer; }
+.npc-template-body { display: grid; gap: 8px; padding-top: 8px; }
+
+/* Page library (src/screens/PageLibrary.tsx) and spreadsheet import (src/components/CsvImport.tsx) */
+.page-library .tab.active { border-color: var(--accent); color: var(--accent); }
+.art-batch { display: grid; gap: 10px; }
+.art-batch h2 { font-size: var(--fs-md); margin: 10px 0 0; }
+.art-batch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.art-batch-card { display: grid; gap: 4px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.art-batch-card .pv-art { aspect-ratio: 4 / 3; width: 100%; }
+.csv-import { display: grid; gap: 10px; padding: 14px; }
+.csv-import h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--fs-md); }
+.csv-paste { min-height: 160px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-sm); }
+.csv-problems { color: var(--danger, #e57373); margin: 0; padding-left: 18px; }
+.csv-names { max-height: 4.5em; overflow: auto; }
+.page-library .library-filters { align-items: center; }
+.page-library .library-filters input[type="search"] { flex: 1 1 220px; }
+.page-library .library-filters .me-check { white-space: nowrap; }
+
+/* Workshop forks and collections */
+.fork-line { gap: 0.5rem; align-items: center; }
+.fork-banner { border-left: 3px solid var(--accent, #c9a14a); padding: 0.5rem 0.75rem; background: color-mix(in srgb, var(--accent, #c9a14a) 10%, transparent); border-radius: 4px; }
+.collection-list li { gap: 0.5rem; align-items: center; padding: 0.35rem 0; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+.add-to-collection summary { cursor: pointer; display: flex; gap: 0.4rem; align-items: center; }

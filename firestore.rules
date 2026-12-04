@@ -88,7 +88,7 @@ service cloud.firestore {
     function validSession(d) {
       return d.keys().hasOnly(["title", "options", "chosen", "rsvps", "status", "endedAt", "attended", "logUrl", "logLines", "recapId", "createdAt", "updatedAt"])
         && d.title is string && d.title.size() > 0 && d.title.size() <= 80
-        && d.options is list && d.options.size() <= 4
+        && d.options is list && d.options.size() <= 10
         && d.get("chosen", "") is string && d.get("chosen", "").size() <= 40
         && d.rsvps is map && d.rsvps.size() <= 60
         && d.status in ["planned", "played"]
@@ -99,9 +99,9 @@ service cloud.firestore {
         && d.get("recapId", "") is string && d.get("recapId", "").size() <= 40
         && d.createdAt is number && d.updatedAt is number;
     }
-    // A player's answers to a session's times: up to four, each Yes, No or Maybe.
+    // A player's answers to a session's times: up to ten (an availability poll), each Yes, No or Maybe.
     function validRsvp(r) {
-      return r is map && r.size() <= 4 && r.values().hasOnly(["yes", "no", "maybe"]);
+      return r is map && r.size() <= 10 && r.values().hasOnly(["yes", "no", "maybe"]);
     }
     // Players message the GM (shared/messages.ts) in every game: it was a Game setting
     // (shared/gameSettings.ts RETIRED_SETTINGS).
@@ -546,6 +546,23 @@ service cloud.firestore {
           && request.resource.data.layers is list && request.resource.data.layers.size() <= 6
           && request.resource.data.statuses is list && request.resource.data.statuses.size() <= 40
           && request.resource.data.play in ["loop", "gain", "proc", "end", "clash"]
+          && request.resource.data.get("credit", "") is string && request.resource.data.get("credit", "").size() <= 160;
+      }
+
+      // The Page library (shared/pageLibrary.ts): Combat Pages the GM keeps to copy onto characters.
+      // Only the GM sees or edits it; each Page is small, named by its own id.
+      match /pages/{pageId} {
+        allow read, delete: if isGm(gameId);
+        allow create, update: if isGm(gameId)
+          && request.resource.data.keys().hasOnly(["id", "name", "kind", "cost", "type", "dice", "effect", "image", "updatedAt", "credit"])
+          && request.resource.data.id == pageId
+          && request.resource.data.name is string && request.resource.data.name.size() <= 120
+          && request.resource.data.kind in ["basic", "special"]
+          && request.resource.data.cost is number
+          && request.resource.data.type in ["melee", "ranged", "massSummation", "massIndividual", "instant"]
+          && request.resource.data.dice is list && request.resource.data.dice.size() <= 8
+          && request.resource.data.effect is string && request.resource.data.effect.size() <= 2000
+          && request.resource.data.get("image", "") is string && request.resource.data.get("image", "").size() <= 2000
           && request.resource.data.get("credit", "") is string && request.resource.data.get("credit", "").size() <= 160;
       }
 
