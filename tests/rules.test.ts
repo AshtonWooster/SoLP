@@ -498,6 +498,27 @@ test("Page library is GM-only, one small Page per document under its own id", as
   await assertSucceeds(deleteDoc(ref("gm")));
 });
 
+test("Equipment library is GM-only, one small Weapon or Armor per document under its own id", async () => {
+  const ref = (who: string, id = "eq1") => doc(as(who), "games", GAME, "equipment", id);
+  const weapon = { id: "eq1", kind: "weapon", name: "Sword", description: "", passives: [], pages: [], hands: 1, updatedAt: 1 };
+  const armor = { id: "eq2", kind: "armor", name: "Coat", description: "", passives: [], pages: [], resistances: { slash: 1, pierce: 1, blunt: 1 }, staggerResistances: { slash: 1, pierce: 1, blunt: 1 }, rank: 7, updatedAt: 1 };
+  await assertSucceeds(setDoc(ref("gm"), weapon));
+  await assertSucceeds(setDoc(ref("gm", "eq2"), armor));
+  await assertSucceeds(getDocs(collection(as("gm"), "games", GAME, "equipment")));
+  await assertFails(getDoc(ref("p1")));
+  await assertFails(getDocs(collection(as("p1"), "games", GAME, "equipment")));
+  await assertFails(getDocs(collection(as("stranger"), "games", GAME, "equipment")));
+  await assertFails(setDoc(ref("p1", "eq3"), { ...weapon, id: "eq3" }));
+  await assertFails(setDoc(ref("gm", "eq4"), weapon));
+  await assertFails(setDoc(ref("gm"), { ...weapon, extra: 1 }));
+  await assertFails(setDoc(ref("gm"), { ...weapon, kind: "shield" }));
+  await assertFails(setDoc(ref("gm"), { ...weapon, name: "x".repeat(121) }));
+  await assertFails(setDoc(ref("gm"), { ...weapon, pages: Array(31).fill({}) }));
+  await assertSucceeds(setDoc(ref("gm"), { ...weapon, property: "heavy", category: "melee", style: "offensive", meleeRange: 2, credit: "From the Workshop, by Ada" }));
+  await assertFails(deleteDoc(ref("p1")));
+  await assertSucceeds(deleteDoc(ref("gm")));
+});
+
 test("item library: members browse it; only the GM edits items that aren't theirs", async () => {
   const ref = (who: string) => doc(as(who), "games", GAME, "items", "potion");
   await assertSucceeds(setDoc(ref("gm"), { name: "Potion", kind: "item", stacking: true, maxStack: 3 }));

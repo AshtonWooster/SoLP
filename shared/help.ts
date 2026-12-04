@@ -295,7 +295,7 @@ New settings start off, so a game behaves the same until you change it. Next: [[
 
 **Character editor** is where enemies, allies and everyone else in the story live. Each has a portrait, Rank, Stats, Weapons, Armor, a Combat Deck and an Inventory. **Duplicate** makes a variant, and **Reuse gear** copies Weapons and Pages from anyone in the game. On the GM screen, **Characters → Place** drops a copy on the map. **From a template** makes a ready-to-adjust enemy for any Rank (Brute, Duelist, Tank, Marksman or Support), and **Make a token** turns any picture into a round, framed token for its portrait.
 
-**Page library** keeps Combat Pages to copy onto any character. Its **Art for every Page** tab lists every Page still missing art, and **Import from a spreadsheet** adds characters, items or Pages from a CSV or pasted rows.
+**Equipment library** lists every Weapon and Armor in the game: the library's own and those on your characters and your players'. Pick one to edit it right there (changes to a character's save to their sheet), **Copy to the library** to keep a copy, or **Give a copy to…** a character. **Import…** adds Weapons and Armor from an equipment file or any .solp package (from the Workshop too), and **Export shown** downloads what's listed. Its **Pages** tab keeps Combat Pages to copy onto any character, **Art for every Page** lists every Page still missing art, and **Import from a spreadsheet** adds characters, items or Pages from a CSV or pasted rows.
 
 ## Items and effects
 

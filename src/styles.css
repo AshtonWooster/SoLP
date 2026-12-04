@@ -1312,6 +1312,32 @@ button.link .stable-label > span { text-decoration: underline; }
 .npc-resist .link { padding: 0; }
 .npc-loadout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
 .npc-loadout-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+/* Equipment library (screens/EquipmentLibrary.tsx): the list of every Weapon and Armor, then the one being edited. */
+.equipment-library { display: flex; flex-direction: column; gap: 12px; }
+.equipment-layout { display: grid; grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.equipment-list { display: flex; flex-direction: column; gap: 8px; position: sticky; top: 8px; }
+.equipment-list .library-filters input[type="search"] { flex: 1; min-width: 0; }
+.equipment-scroll { max-height: 70vh; overflow-y: auto; padding: 2px; }
+.equipment-card { text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.equipment-card:hover { border-color: var(--accent); }
+.equipment-card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.equipment-where { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
+.equipment-pages { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.equipment-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.equipment-entry-head { align-items: center; gap: 10px; }
+.equipment-entry-head h2 { margin: 0; }
+.equipment-entry-actions { margin-left: auto; gap: 8px; }
+.equipment-import-list { display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow-y: auto; }
+.equipment-import-row, .stack label.equipment-import-row { display: flex; flex-direction: row; justify-content: flex-start; text-align: left; color: var(--text); font-size: inherit; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-ctl); cursor: pointer; }
+.equipment-import-row input { margin: 0; width: auto; flex: none; }
+.equipment-import-list .gear-kind.weapon { --gear: var(--hp); }
+.equipment-import-list .gear-kind.armor { --gear: var(--sanity); }
+@media (max-width: 900px) {
+  .equipment-layout { grid-template-columns: minmax(0, 1fr); }
+  .equipment-list { position: static; }
+  .equipment-scroll { max-height: 40vh; }
+}
+
 .npc-loadout-side { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
 .gear-library { display: flex; flex-direction: column; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-panel); padding: 12px; }
 .gear-library h3 { margin: 0; }

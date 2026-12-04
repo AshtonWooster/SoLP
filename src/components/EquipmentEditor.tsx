@@ -367,7 +367,10 @@ export function EquipmentStudio({
   deck,
   weaponProperties,
   armorByRank,
+  hideAdd,
 }: {
+  /** No + to add more equipment (the Equipment library edits one piece at a time). */
+  hideAdd?: boolean;
   /** With these, Pages can be added to the Combat Deck right from the studio. */
   deck?: DeckHooks;
   /** Game setting "Weapon properties". */
@@ -472,7 +475,7 @@ export function EquipmentStudio({
           ))}
           {all.length === 0 && <p className="muted">No equipment yet.</p>}
         </div>
-        <div className="equip-add">
+        {!hideAdd && <div className="equip-add">
           {adding ? (
             <div className="row">
               <button
@@ -510,7 +513,7 @@ export function EquipmentStudio({
               +
             </button>
           )}
-        </div>
+        </div>}
       </div>
     </div>
   );
