@@ -1,6 +1,6 @@
 // Sessions between sessions (shared/sessions.ts): planning the next one and answering it on the game
 // page, the next session on the front page, and ending one from the GM screen.
-import { X } from "lucide-react";
+import { CalendarPlus, X } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { collection, deleteDoc, deleteField, doc, limit, onSnapshot, orderBy, query, setDoc, updateDoc, where } from "firebase/firestore";
@@ -9,7 +9,11 @@ import { uploadFile } from "../../verify.ts";
 import { newId } from "../../../shared/id.ts";
 import { newEntry, type LibraryEntry } from "../../../shared/library.ts";
 import {
+  bestOption,
   cleanSession,
+  icsFileName,
+  pollGrid,
+  sessionIcs,
   formatWhen,
   fromLocalInput,
   MAX_OPTIONS,
@@ -131,6 +135,71 @@ export function NextSessionLine({ next, now }: { next: NextSession | undefined; 
 
 // ---- The game page ----
 
+/** Downloads a session as an .ics file, made here in the browser: nothing is stored. */
+function downloadIcs(gameId: string, sessionId: string, s: GameSession, gameName: string) {
+  const at = sessionTime(s);
+  if (at === undefined) return;
+  const text = sessionIcs({ sessionId, gameId, title: s.title, gameName, at, url: `${location.origin}/games/${gameId}`, now: Date.now() });
+  const url = URL.createObjectURL(new Blob([text], { type: "text/calendar;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = icsFileName(s.title);
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const GRID_MARK: Record<Rsvp, string> = { yes: "✓", maybe: "?", no: "✕" };
+
+/** The GM's view of a poll: who can make each time, with the best time marked. */
+function PollGrid({ s, members, best, onPick }: { s: GameSession; members: GameDoc["members"]; best?: string; onPick: (optionId: string) => void }) {
+  const rows = pollGrid(s, members);
+  const day = (at: number) => new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" }).format(at);
+  const time = (at: number) => new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(at);
+  return (
+    <div className="poll-grid-wrap">
+      <table className="poll-grid">
+        <caption className="sr-only">Who can make each time</caption>
+        <thead>
+          <tr>
+            <th scope="col">Player</th>
+            {s.options.map((o) => (
+              <th key={o.id} scope="col" className={o.id === best ? "best" : undefined}>
+                <span className="poll-day">{day(o.at)}</span>
+                <span className="poll-time muted small">{time(o.at)}</span>
+                {o.id === best && <span className="chip static ok">Best</span>}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.uid}>
+              <th scope="row">{row.name}</th>
+              {row.answers.map((a, i) => (
+                <td key={s.options[i].id} className={(a ? `poll-${a}` : "poll-none") + (s.options[i].id === best ? " best" : "")} aria-label={a ?? "no answer"}>
+                  {a ? GRID_MARK[a] : "·"}
+                </td>
+              ))}
+            </tr>
+          ))}
+          {!rows.length && (
+            <tr>
+              <td colSpan={s.options.length + 1} className="muted small">
+                No players yet.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      {best && (
+        <button type="button" className="small go" onClick={() => onPick(best)}>
+          Pick the best: {formatWhen(s.options.find((o) => o.id === best)!.at)}
+        </button>
+      )}
+    </div>
+  );
+}
+
 const zone = () => {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -223,6 +292,7 @@ export function SessionsPanel({ gameId, game, uid, isGm }: { gameId: string; gam
               )}
             </div>
             {!s.chosen && s.options.length > 1 && <p className="muted small">{isGm ? "Players are choosing. Pick a time when you're ready." : "Your GM offered a few times. Answer each one."}</p>}
+            {isGm && !s.chosen && s.options.length > 1 && <PollGrid s={s} members={game.members} best={bestOption(s, game.members, now)} onPick={(o) => pick(id, o)} />}
             <ul className="plain session-options">
               {s.options
                 .filter((o) => !s.chosen || o.id === s.chosen)
@@ -260,6 +330,13 @@ export function SessionsPanel({ gameId, game, uid, isGm }: { gameId: string; gam
                 })}
             </ul>
             {isGm && notAnswered(s, game.members).length > 0 && <p className="muted small">Not answered yet: {notAnswered(s, game.members).join(", ")}</p>}
+            {s.chosen && (
+              <div className="row">
+                <button type="button" className="small" onClick={() => downloadIcs(gameId, id, s, game.name)}>
+                  <CalendarPlus aria-hidden="true" /> Add to calendar
+                </button>
+              </div>
+            )}
           </li>
         ))}
       </ul>

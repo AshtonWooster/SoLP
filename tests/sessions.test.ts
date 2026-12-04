@@ -48,7 +48,7 @@ test("players always read shared recaps (no longer a setting)", () => {
   assert.equal(playersCanReadRecaps({ settings: { playersReadRecaps: true } } as unknown as GameDoc), true);
 });
 
-test("a session is saved clean: up to four distinct times, soonest first, answers only to those times", () => {
+test("a session is saved clean: up to ten distinct times, soonest first, answers only to those times", () => {
   const s = cleanSession(
     {
       title: "  Session   5 ",
@@ -67,7 +67,7 @@ test("a session is saved clean: up to four distinct times, soonest first, answer
     5,
   );
   assert.equal(s.title, "Session 5");
-  assert.deepEqual(s.options.map((o) => o.id), ["a", "b", "c", "d"]);
+  assert.deepEqual(s.options.map((o) => o.id), ["a", "b", "c", "d", "e"]);
   assert.deepEqual(s.rsvps, { ann: { a: "yes" } });
   assert.equal(s.status, "planned");
   assert.equal(s.chosen, undefined, "players are still choosing");

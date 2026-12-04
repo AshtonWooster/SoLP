@@ -37,6 +37,10 @@ import { FogDraw, FogTools, type FogMode } from "../components/maps/Fog.tsx";
 import { ConnectionBadge } from "../components/Status.tsx";
 import { TableError } from "../components/TableError.tsx";
 import { useGmTable } from "../net/hooks.ts";
+import type { HostSeed } from "../net/host.ts";
+import { useStandby } from "../net/standby.ts";
+import { partyCombatants } from "../../shared/encounters.ts";
+import { standbyHostOn } from "../../shared/types.ts";
 import { isGameGm } from "../../shared/gms.ts";
 import { useDrag } from "../components/drag.ts";
 import { gmTurnToken } from "../../shared/combat.ts";
@@ -67,7 +71,13 @@ export function Gm() {
   // Already running on another GM screen? Join that table, or move hosting here.
   const takeover = useTakeoverCheck(id, isGm);
   const link = takeover.status === "go" ? "host" : takeover.status === "join" ? "join" : undefined;
-  const snapshot = useGmTable(id, user, game.data, link);
+  // A standby that took over hosts with the table it kept (shared/standby.ts).
+  const [seed, setSeed] = useState<HostSeed>();
+  const snapshot = useGmTable(id, user, game.data, link, seed);
+  const standby = useStandby(id, user?.id, link === "join" && standbyHostOn(game.data), snapshot, (s) => {
+    setSeed(s);
+    takeover.takeOver();
+  });
   const host = snapshot.host;
   // The map shows clash damage once its die has played; the panels show the live values.
   const { step: fx, table: mapTable } = useClashPlayback(snapshot.table);
@@ -274,7 +284,32 @@ export function Gm() {
           Host here
         </button>
       )}
+      {standby.standing && (
+        <span className="badge ok standby-chip" title="If the hosting GM screen drops, this screen takes over hosting by itself (Game settings).">
+          Standby
+        </span>
+      )}
       <ConnectionBadge status={snapshot.status} />
+      {(standby.left !== undefined || standby.claiming || standby.error) && (
+        <div className="standby-bar" role="alert">
+          <span>
+            {standby.error ||
+              (standby.claiming ? "Taking over hosting…" : `The hosting GM screen dropped. This screen takes over in ${standby.left} s.`)}
+          </span>
+          {!standby.claiming && (
+            <span className="row">
+              <button type="button" className="small big-button" onClick={standby.takeOverNow}>
+                Take over now
+              </button>
+              {!standby.error && (
+                <button type="button" className="small" onClick={standby.hold}>
+                  Don't
+                </button>
+              )}
+            </span>
+          )}
+        </div>
+      )}
     </header>
   );
   const preview = table && previewId && (
@@ -374,7 +409,7 @@ export function Gm() {
                   table={table}
                   act={act}
                   templates={templates}
-                  party={players.flatMap((p) => (characters?.[p.uid] ? [{ rank: characters[p.uid].rank }] : []))}
+                  party={partyCombatants(players.flatMap((p) => (characters?.[p.uid] ? [characters[p.uid]] : [])), formulas)}
                 />
               )}
             </ToolbarMenu>
@@ -446,7 +481,7 @@ export function Gm() {
                   encounters={{
                     table,
                     templates,
-                    party: players.flatMap((p) => (characters?.[p.uid] ? [{ rank: characters[p.uid].rank }] : [])),
+                    party: partyCombatants(players.flatMap((p) => (characters?.[p.uid] ? [characters[p.uid]] : [])), formulas),
                   }}
                   onPlace={(templateId) => {
                     const template = personNpc({ npc: templateId }, templates) ? templates?.[templateId] : undefined;
