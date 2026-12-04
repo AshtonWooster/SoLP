@@ -122,6 +122,8 @@ const UNDO_LABELS: Record<string, string> = {
   removeWalls: "walls",
   setWalls: "walls",
   setDoor: "door",
+  placeArea: "area",
+  removeArea: "area",
   switchMap: "map switch",
   setTokenHidden: "show or hide",
   setNote: "note",

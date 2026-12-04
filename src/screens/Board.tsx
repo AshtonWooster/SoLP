@@ -12,6 +12,7 @@ import { isMassAttack } from "../../shared/ruleset.ts";
 import { PHASE_LABELS } from "../components/ActionPanel.tsx";
 import { aimTargets, Grid } from "../components/Grid.tsx";
 import { MapView } from "../components/maps/MapView.tsx";
+import { RulerButton, RulerDraw } from "../components/maps/Areas.tsx";
 import { useClashPlayback } from "../components/ClashFx.tsx";
 import { useSpeedRollPlayback } from "../components/SpeedRollFx.tsx";
 import { useStoryRollPlayback } from "../components/StoryRollFx.tsx";
@@ -40,6 +41,8 @@ export function Board() {
   const isMember = !!user && !!game.data?.members[user.id];
   const { snapshot, client } = useClient(id, isMember ? user.id : undefined, "board");
   const [moving, setMoving] = useState(false);
+  // The ruler (shared/areas.ts): this screen only.
+  const [measuring, setMeasuring] = useState(false);
   // Outside combat: the token picked up to move anywhere (your own, or any on the GM's account).
   const [carrying, setCarrying] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -97,7 +100,8 @@ export function Board() {
             Round {combat.round} · {PHASE_LABELS[combat.phase]}
           </span>
         )}
-        {!combat && <span className="muted small">{carrying ? "Tap a tile to move there." : "Tap your token, then a tile, to move."}</span>}
+        {!combat && <span className="muted small">{measuring ? "Press on a tile and drag to another to measure." : carrying ? "Tap a tile to move there." : "Tap your token, then a tile, to move."}</span>}
+        <RulerButton className="board-ruler" on={measuring} onChange={setMeasuring} />
       </header>
       <TrackerStrip table={table} offset={snapshot.hostOffset} className="board-trackers" />
       <SoundPlayer sound={snapshot.table?.sound} offset={snapshot.hostOffset} />
@@ -136,7 +140,9 @@ export function Board() {
                 if (!reachable?.has(`${x},${y}`)) return setMoving(false);
                 send({ type: "turnMove", x, y })?.then(() => setMoving(false));
               }}
-            />
+            >
+              {measuring && <RulerDraw map={table.map} />}
+            </Grid>
           </MapView>
           <TableRollCard table={table} />
           {peek && (

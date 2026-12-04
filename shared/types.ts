@@ -26,6 +26,7 @@ import type { DeckEntry, Dice, InventoryItem, NpcSide, Page, ResistanceSet } fro
 import type { Calendar, Clock, Timer, TimerOp } from "./clocks.ts";
 import type { Fog } from "./fog.ts";
 import type { Wall } from "./walls.ts";
+import type { AreaTemplate } from "./areas.ts";
 import type { TableRoll } from "./randomTables.ts";
 import type { Scene, SceneLast } from "./scenes.ts";
 import type { NextSession } from "./sessions.ts";
@@ -817,6 +818,8 @@ export interface TableState {
   sound?: SoundState;
   /** The GM's scenes, in the running order (shared/scenes.ts). GM only. */
   scenes?: Scene[];
+  /** Burst, line and cone shapes the GM put on the table for everyone to see (shared/areas.ts). Missing: none. */
+  areas?: AreaTemplate[];
   /** The scene played last, for Next scene. */
   sceneAt?: string;
   /** What the GM's screen shows of the scene played last: skipped parts, and whether undo is there. */
@@ -1024,6 +1027,9 @@ export type TableAction =
   | { type: "addWalls"; mapId?: string; walls: Partial<Wall>[] }
   | { type: "removeWalls"; mapId?: string; wallIds: string[] }
   | { type: "setWalls"; mapId?: string; walls: Wall[] }
+  /** Area templates (shared/areas.ts): put a burst, line or cone on the table; remove one, or all (no id). */
+  | { type: "placeArea"; area: Partial<AreaTemplate> }
+  | { type: "removeArea"; areaId?: string }
   /** Open or close a door. */
   | { type: "setDoor"; mapId?: string; wallId: string; open: boolean }
   /** Move the players to another map. */

@@ -1712,6 +1712,33 @@ select.piece.add { color: #6fb4ff; }
 .gm-toolbar .wall-tools { display: flex; flex-direction: column; align-items: stretch; gap: 8px; max-width: 260px; }
 .gm-toolbar .wall-tools .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .gm-toolbar .wall-tools .seg > button { border-radius: 8px; }
+/* The ruler and area templates (shared/areas.ts). */
+.map-layer.areas { z-index: 0; width: 100%; height: 100%; overflow: visible; }
+.map-layer.areas path { fill-opacity: 0.22; stroke-width: 0.03; stroke-opacity: 0.6; }
+.map-layer.areas .area-mass { fill: #d9534f; stroke: #d9534f; fill-opacity: 0.16; stroke-dasharray: 0.1 0.08; }
+.map-layer.areas text { font-size: 0.42px; font-weight: 600; paint-order: stroke; stroke: #0b0908; stroke-width: 0.08px; }
+.ruler-draw, .area-draw { position: absolute; inset: 0; z-index: 6; cursor: crosshair; touch-action: none; }
+.ruler-draw svg, .area-draw svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.ruler-line { stroke: var(--accent); stroke-width: 3px; stroke-dasharray: 8 5; }
+.ruler-end { fill: color-mix(in srgb, var(--accent) 25%, transparent); stroke: var(--accent); stroke-width: 0.04; }
+.area-draw .area-preview { fill-opacity: 0.3; stroke-width: 0.03; }
+.ruler-label {
+  position: absolute; translate: 4px -100%; pointer-events: none; white-space: nowrap;
+  padding: 2px 8px; border-radius: var(--r-sm, 6px); background: var(--panel); color: var(--text); border: 1px solid var(--accent); font-size: var(--fs-sm, 0.85rem);
+}
+.measure-menu { display: flex; flex-direction: column; gap: 8px; max-width: 280px; }
+.measure-menu > button.on, .board-ruler.on { border-color: var(--accent); color: var(--accent); }
+.board-ruler { margin-left: auto; }
+.area-tools { display: flex; flex-direction: column; gap: 8px; }
+.area-tools .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.area-tools .seg > button.on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
+.area-colors { gap: 6px; }
+.swatch { width: 22px; height: 22px; min-width: 0; padding: 0; border-radius: 50%; border: 2px solid transparent; }
+.swatch.on { border-color: var(--text); }
+.swatch.static { display: inline-block; width: 12px; height: 12px; }
+.area-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.area-list li { gap: 8px; align-items: center; }
+.area-list li > span:nth-child(2) { flex: 1; }
 .fog-tools { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .fog-tools .seg { display: inline-flex; }
 .fog-tools .seg > button { border-radius: 0; }

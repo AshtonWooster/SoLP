@@ -13,6 +13,8 @@ import type { SpeedStep } from "./speedRoll.ts";
 import { AssetLayer, PinLayer, type GrabItem } from "./maps/MapLayers.tsx";
 import { FogLayer } from "./maps/Fog.tsx";
 import { WallLayer } from "./maps/Walls.tsx";
+import { AreaLayer } from "./maps/Areas.tsx";
+import { massAttackArea } from "../../shared/areas.ts";
 import type { Wall } from "../../shared/walls.ts";
 import { tokenVfx } from "../../shared/vfx.ts";
 import { motionOff } from "../prefs.ts";
@@ -193,6 +195,7 @@ export function Grid({ state, selectedId, activeId, reachable, onTokenClick, onC
     >
       <AssetLayer map={drawn} onGrab={editing && layer === "assets" ? grab : undefined} />
       {cells}
+      <AreaLayer map={state.map} areas={state.areas} mass={massAttackArea(state)?.tiles} />
       {fog && <FogLayer map={state.map} gm={fog === "gm"} />}
       <WallLayer map={state.map} gm={fog === "gm"} onDoor={onDoor} />
       {Object.values(state.tokens).map((t) => {

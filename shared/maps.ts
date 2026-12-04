@@ -201,6 +201,8 @@ export function switchMap(table: TableState, mapIdArg: unknown) {
     t.y = spot.y;
   });
   fitTokens(table, [...Object.values(arriving), ...players]);
+  // Area templates were drawn on the old map.
+  delete table.areas;
   log(table, `GM switched to the map ${table.map.name}.`);
   return true;
 }

@@ -36,6 +36,7 @@ import {
 import { ActionError, clamp, log, occupied, type Actor } from "./core.ts";
 import { parseDice, rollDice } from "./dice.ts";
 import { walkSteps } from "./sight.ts";
+import { placeArea, removeArea } from "./areas.ts";
 import { blocksMove } from "./walls.ts";
 import {
   addMapItem,
@@ -505,6 +506,13 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
     case "setDoor":
       gmOnly();
       return setDoorOn(table, action);
+    case "placeArea":
+      gmOnly();
+      placeArea(table, action.area);
+      return true;
+    case "removeArea":
+      gmOnly();
+      return removeArea(table, action.areaId);
     case "endCombat": {
       gmOnly();
       if (!combat) return false;

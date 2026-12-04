@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, CalendarDays, Clapperboard, CloudFog, Dices, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, PencilRuler, Play, ScrollText, Swords, Tent, Undo2, Users, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarDays, Clapperboard, CloudFog, Shapes, Dices, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, PencilRuler, Play, ScrollText, Swords, Tent, Undo2, Users, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTakeoverCheck } from "../net/takeover.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
@@ -34,6 +34,7 @@ import type { TableLayer } from "../../shared/maps.ts";
 import { MapList, MapPreview } from "../components/maps/MapsList.tsx";
 import { MapView } from "../components/maps/MapView.tsx";
 import { FogDraw, FogTools, type FogMode } from "../components/maps/Fog.tsx";
+import { AreaDraw, AreaTools, RulerButton, RulerDraw, type AreaDraft } from "../components/maps/Areas.tsx";
 import { ConnectionBadge } from "../components/Status.tsx";
 import { TableError } from "../components/TableError.tsx";
 import { useGmTable } from "../net/hooks.ts";
@@ -92,6 +93,10 @@ export function Gm() {
   const [previewId, setPreviewId] = useState<string | null>(null);
   // Drawing fog of war over the table's map, when it's on in Game settings.
   const [fogMode, setFogMode] = useState<FogMode>(null);
+  // The ruler, and putting an area template down (shared/areas.ts).
+  const [measuring, setMeasuring] = useState(false);
+  const [areaDraft, setAreaDraft] = useState<AreaDraft>({ shape: "burst", size: 2, color: "#e0b04f" });
+  const [drawingArea, setDrawingArea] = useState(false);
   // Which layer clicks on the table's map work on: tokens as usual, or dragging assets or pins.
   const [layer, setLayer] = useState<TableLayer>("tokens");
   const [snap, setSnap] = useSnap();
@@ -236,6 +241,8 @@ export function Gm() {
   const setMode = (next: GmMode) => {
     setActionError("");
     setFogMode(null);
+    setMeasuring(false);
+    setDrawingArea(false);
     setPlacing(null);
     setParams(next === "edit" ? { mode: "edit" } : {}, { replace: true });
   };
@@ -379,7 +386,24 @@ export function Gm() {
               )}
             </ToolbarMenu>
             <ToolbarMenu icon={CloudFog} title="Fog of war" label="Fog" badge={fogMode ? <span className="count-badge" aria-label="Fog brush on">on</span> : null}>
-              {() => <FogTools mode={fogMode} setMode={setFogMode} onAll={(hidden) => act({ type: "fogAll", mapId: table.map.id!, hidden })} />}
+              {() => <FogTools mode={fogMode} setMode={(m) => (setFogMode(m), m && (setMeasuring(false), setDrawingArea(false)))} onAll={(hidden) => act({ type: "fogAll", mapId: table.map.id!, hidden })} />}
+            </ToolbarMenu>
+            <ToolbarMenu icon={Shapes} title="Ruler and areas" label="Measure" badge={measuring || drawingArea ? <span className="count-badge" aria-label="Measuring on">on</span> : table.areas?.length ? <span className="count-badge">{table.areas.length}</span> : null}>
+              {() => (
+                <div className="measure-menu">
+                  <RulerButton on={measuring} onChange={(on) => (setMeasuring(on), on && (setFogMode(null), setDrawingArea(false)))} />
+                  <p className="muted small">Press on a tile and drag to another to count the tiles between. Only you see it.</p>
+                  <h4 className="small">Area templates</h4>
+                  <AreaTools
+                    drawing={drawingArea}
+                    setDrawing={(on) => (setDrawingArea(on), on && (setFogMode(null), setMeasuring(false)))}
+                    draft={areaDraft}
+                    setDraft={setAreaDraft}
+                    areas={table.areas ?? []}
+                    onRemove={(areaId) => act({ type: "removeArea", areaId })}
+                  />
+                </div>
+              )}
             </ToolbarMenu>
             <span className="rail-sep" aria-hidden="true" />
             {/* Stays put during combat (greyed out), so the fog tools beside it don't jump. */}
@@ -554,6 +578,8 @@ export function Gm() {
                   onDoor={(w) => act({ type: "setDoor", mapId: table.map.id!, wallId: w.id, open: !w.open })}
                 >
                   {fogMode && <FogDraw map={table.map} mode={fogMode} onDraw={(r) => act({ type: "drawFog", mapId: table.map.id!, ...r })} />}
+                  {measuring && !fogMode && <RulerDraw map={table.map} />}
+                  {drawingArea && !fogMode && !measuring && <AreaDraw map={table.map} draft={areaDraft} onPlace={(area) => act({ type: "placeArea", area })} />}
                 </Grid>
               </MapView>
             </div>
