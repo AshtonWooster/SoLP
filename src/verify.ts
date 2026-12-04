@@ -25,11 +25,11 @@ export async function uploadFile(r: StorageReference, data: Blob | Uint8Array | 
   return uploadBytes(r, data, metadata);
 }
 
-/** Emails the confirmation link; opening it comes back to Account settings. */
+/** Emails the confirmation link; opening it comes back to Account settings (/settings). */
 export async function sendConfirmationEmail(): Promise<void> {
   const u = auth.currentUser;
   if (!u) throw new Error("Please log in.");
-  await sendEmailVerification(u, { url: `${location.origin}/account` }).catch((err) => {
+  await sendEmailVerification(u, { url: `${location.origin}/settings` }).catch((err) => {
     // A domain that isn't in the project's authorized list refuses the return link: send a plain one.
     if ((err as { code?: string })?.code === "auth/unauthorized-continue-uri") return sendEmailVerification(u);
     throw err;

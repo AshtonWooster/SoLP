@@ -250,6 +250,9 @@ export function Items() {
           <div className="equip-editor">
             {current && mayEdit(items![current]) ? (
               <>
+                {isGm && mayHide(items![current]) && (
+                  <HideToggle hidden={isHidden(items![current])} what="item" onChange={(hide) => setLibraryHidden(id, "items", current, items![current], hide).catch((e) => setMessage(friendlyError(e)))} />
+                )}
                 <TemplateEditor
                   // A new editor after hiding or showing, so a save still waiting can't land in the old place.
                   key={current + (isHidden(items![current]) ? ":hidden" : "")}
@@ -261,9 +264,6 @@ export function Items() {
                   needsApproval={needsApproval}
                   mayDelete={!needsApproval || items![current].pending === true}
                 />
-                {isGm && mayHide(items![current]) && (
-                  <HideToggle hidden={isHidden(items![current])} what="item" onChange={(hide) => setLibraryHidden(id, "items", current, items![current], hide).catch((e) => setMessage(friendlyError(e)))} />
-                )}
                 {items![current].pending && (
                   <div className="row wrap approval-row">
                     <span className="chip static warn">Waiting for approval</span>
