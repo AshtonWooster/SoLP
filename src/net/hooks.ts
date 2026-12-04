@@ -21,9 +21,12 @@ export function useHost(gameId: string, user: User | null | undefined, game: Gam
     host.start();
     // Save before the tab goes away (closing, reloading, or a phone switching apps).
     const onHide = () => void host.flush();
+    const onVisibility = () => document.visibilityState === "hidden" && onHide();
     window.addEventListener("pagehide", onHide);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       window.removeEventListener("pagehide", onHide);
+      document.removeEventListener("visibilitychange", onVisibility);
       unsub();
       host.stop();
       hostRef.current = null;
