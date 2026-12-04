@@ -275,6 +275,13 @@ service cloud.firestore {
     }
 
     // ---- Collections ----
+    // Each game's Storage total (shared/storageQuota.ts): kept by the Cloud Functions, read by members
+    // so an upload that won't fit says so first.
+    match /gameStorage/{gameId} {
+      allow read: if isMember(gameId);
+      allow write: if false;
+    }
+
     match /workshop/{listingId} {
       allow get: if signedIn() && (resource.data.visible == true || resource.data.creatorUid == request.auth.uid || isAdmin());
       allow list: if signedIn() && (resource.data.listed == true || resource.data.creatorUid == request.auth.uid || isAdmin());

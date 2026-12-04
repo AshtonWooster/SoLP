@@ -8,6 +8,8 @@ import { getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { HttpsError, onCall, type CallableRequest } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
+import { onObjectDeleted, onObjectFinalized } from "firebase-functions/v2/storage";
+import { countFile } from "./storageUsage.ts";
 import { defineSecret } from "firebase-functions/params";
 import { deleteAccountData } from "./deleteAccount.ts";
 import { deleteGameAsGm } from "./deleteGame.ts";
@@ -215,3 +217,10 @@ export const turnServers = onCall({ secrets: [turnKeyId, turnKeyToken] }, async 
   const uid = requireUid(req);
   return askCloudflare(turnKeyId.value(), turnKeyToken.value(), () => workshop.useLimit(db, uid, "turn", Date.now()));
 });
+
+// ---- Each game's Storage total (shared/storageQuota.ts) ----
+// Every upload and delete under games/{gameId}/ adjusts the total that storage.rules checks before
+// an upload. A few function calls and one small write per upload; the weekly cleanup recounts.
+
+export const countUpload = onObjectFinalized(async (e) => countFile(db, e.data.name, Number(e.data.size)));
+export const countDelete = onObjectDeleted(async (e) => countFile(db, e.data.name, -Number(e.data.size)));

@@ -710,6 +710,30 @@ test("storage: uploading needs a confirmed email address; deleting doesn't", asy
   await assertSucceeds(deleteObject(ref(unconfirmed("p1"), "workshopUploads/p1/upload.solp")));
 });
 
+test("storage: each game's uploads fit in its 500 MB; members read the total, nobody writes it", async () => {
+  const png = new Uint8Array(1000);
+  const st = (uid: string) => env.authenticatedContext(uid, { email_verified: true }).storage();
+  // No total yet: the game counts as empty.
+  await assertSucceeds(uploadBytes(ref(st("gm"), `games/${GAME}/assets/a.png`), png, { contentType: "image/png" }));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "gameStorage", GAME), { bytes: 500 * 1024 * 1024 - 999, updatedAt: 1 });
+  });
+  for (const [uid, path] of [
+    ["gm", `games/${GAME}/assets/b.png`],
+    ["p1", `games/${GAME}/users/p1/c.png`],
+  ]) {
+    await assertFails(uploadBytes(ref(st(uid), path), png, { contentType: "image/png" }));
+    await assertSucceeds(uploadBytes(ref(st(uid), path), png.slice(0, 999), { contentType: "image/png" }));
+  }
+  // Deleting always works, full or not.
+  await assertSucceeds(deleteObject(ref(st("gm"), `games/${GAME}/assets/a.png`)));
+  // Workshop uploads aren't part of a game.
+  await assertSucceeds(uploadBytes(ref(st("p1"), "workshopUploads/p1/upload.solp"), png, { contentType: "application/zip" }));
+  await assertSucceeds(getDoc(doc(as("p1"), "gameStorage", GAME)));
+  await assertFails(getDoc(doc(as("stranger"), "gameStorage", GAME)));
+  await assertFails(setDoc(doc(as("gm"), "gameStorage", GAME), { bytes: 0, updatedAt: 2 }));
+});
+
 test("storage: members open a game's files by path, but only the GM lists its folders", async () => {
   const st = (uid: string) => env.authenticatedContext(uid, { email_verified: true }).storage();
   const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);

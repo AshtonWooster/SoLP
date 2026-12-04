@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { before, beforeEach, test } from "node:test";
 import { SWEEP_STATE, sweepImages } from "../functions/src/sweepImages.ts";
+import { countFile } from "../functions/src/storageUsage.ts";
 
 // firebase-admin lives with the functions.
 const require = createRequire(new URL("../functions/package.json", import.meta.url));
@@ -91,4 +92,25 @@ test("pictures sent in private messages and saved session logs are kept", async 
   await put("games/g1/sessions/s2/log.json");
   const first = await sweepImages(db, bucket, { now: WEEK_LATER });
   assert.deepEqual(first.flagged.sort(), UNUSED);
+});
+
+test("the weekly run sets each game's Storage total from what's left in the bucket", async () => {
+  await db.doc("gameStorage/gone").set({ bytes: 999, updatedAt: 1 });
+  await sweepImages(db, bucket, { now: WEEK_LATER });
+  // g1 keeps 7 three-byte files after the first run (nothing is deleted yet); a game with no files goes to zero.
+  assert.equal((await db.doc("gameStorage/g1").get()).get("bytes"), 7 * 3);
+  assert.equal((await db.doc("gameStorage/gone").get()).get("bytes"), 0);
+  await sweepImages(db, bucket, { now: WEEK_LATER + 7 * 86_400_000 });
+  assert.equal((await db.doc("gameStorage/g1").get()).get("bytes"), (7 - UNUSED.length) * 3);
+});
+
+test("uploads and deletes adjust a game's total as they happen", async () => {
+  await db.doc("gameStorage/g9").delete();
+  await countFile(db, "games/g9/assets/a.png", 1000);
+  await countFile(db, "games/g9/users/p1/b.png", 500);
+  await countFile(db, "games/g9/assets/a.png", -1000);
+  await countFile(db, "workshopUploads/p1/upload.solp", 5000);
+  await countFile(db, undefined, 5000);
+  assert.equal((await db.doc("gameStorage/g9").get()).get("bytes"), 500);
+  assert.equal((await db.collection("gameStorage").where("bytes", "==", 5000).get()).size, 0, "files outside a game aren't counted");
 });
