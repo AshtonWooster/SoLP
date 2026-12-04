@@ -2,6 +2,7 @@
 //
 // Values marked PLACEHOLDER below stand in for numbers the ruleset doesn't give yet; replace them
 // here when it does and the whole app follows.
+import { armorFitsRank, armorLevels, describeLevels } from "./armorRank.ts";
 import { keepCredit } from "./credit.ts";
 import { newId } from "./id.ts";
 import type {
@@ -944,8 +945,18 @@ function equipmentChecks(step: string, label: string, e: Equipment, rank: number
   ];
 }
 
+/** Game setting "Armor follows its Rank": Act 4's resistance levels for the armor's Rank (shared/armorRank.ts). */
+function armorRankChecks(a: Armor, rank: number): Check[] {
+  const fits = armorFitsRank(a, rank);
+  const name = a.name.trim() || "Armor";
+  return [
+    { step: "Equipment", ok: fits.hp, text: `${name}: Rank ${rank} Health resistances are ${describeLevels(armorLevels(rank, "hp"))}` },
+    { step: "Equipment", ok: fits.stagger, text: `${name}: Rank ${rank} Stagger resistances are ${describeLevels(armorLevels(rank, "stagger"))}` },
+  ];
+}
+
 /** Everything Act 5 asks for, as a checklist. A character is ready when every check passes. */
-export function characterChecks(c: Character, opts: { weaponProperties?: boolean } = {}): Check[] {
+export function characterChecks(c: Character, opts: { weaponProperties?: boolean; armorByRank?: boolean } = {}): Check[] {
   const t = rankTable(c.rank);
   const primarySpent = sum(Object.values(c.primary));
   const secondarySpent = sum(Object.values(c.secondary));
@@ -965,6 +976,7 @@ export function characterChecks(c: Character, opts: { weaponProperties?: boolean
     { step: "Equipment", ok: !!c.armor, text: "One Armor" },
     ...c.weapons.flatMap((w, i) => [...equipmentChecks("Equipment", `Weapon ${i + 1}`, w, c.rank), ...(opts.weaponProperties ? weaponPropertyChecks(w, `Weapon ${i + 1}`) : [])]),
     ...(c.armor ? equipmentChecks("Equipment", "Armor", c.armor, c.rank) : []),
+    ...(c.armor && opts.armorByRank ? armorRankChecks(c.armor, c.armor.rank ?? c.rank) : []),
     { step: "Finishing Touches", ok: !!c.name.trim(), text: "Character has a name" },
     ...inventoryChecks(c),
     ...deckChecks(c),

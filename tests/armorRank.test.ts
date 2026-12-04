@@ -1,0 +1,48 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { armorFitsRank, armorLevels, ARMOR_BY_RANK, describeLevels, fitArmorToRank } from "../shared/armorRank.ts";
+import { blankCharacter, characterChecks } from "../shared/ruleset.ts";
+import { armorByRankOn, sheetCheckOptions, type GameDoc } from "../shared/types.ts";
+import { SWITCHES } from "../shared/gameSettings.ts";
+
+const res = (slash: number, pierce: number, blunt: number) => ({ slash, pierce, blunt });
+
+test("armor by Rank: Act 4's table, three levels each, most damage first", () => {
+  assert.deepEqual(Object.keys(ARMOR_BY_RANK).map(Number).sort(), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.deepEqual(armorLevels(9, "hp"), [2, 1.5, 1]);
+  assert.deepEqual(armorLevels(9, "stagger"), [2, 2, 1]);
+  assert.deepEqual(armorLevels(5, "hp"), [1, 1, 1]);
+  assert.deepEqual(armorLevels(4, "stagger"), [1, 1, 1]);
+  assert.deepEqual(armorLevels(1, "hp"), [1 * 0.5, 0.5, 0.25].sort((a, b) => b - a));
+  assert.equal(describeLevels(armorLevels(9, "hp")), "1 Fatal, 1 Weak");
+  assert.equal(describeLevels(armorLevels(1, "stagger")), "2 Endured, 1 Ineffective");
+  assert.equal(describeLevels(armorLevels(5, "hp")), "All Normal");
+  // Out-of-range Ranks clamp.
+  assert.deepEqual(armorLevels(12, "hp"), armorLevels(9, "hp"));
+});
+
+test("armor by Rank: any Damage Type can take the levels; fitting keeps which ones are weak", () => {
+  const armor = { resistances: res(1, 2, 1.5), staggerResistances: res(2, 1, 2) };
+  assert.deepEqual(armorFitsRank(armor, 9), { hp: true, stagger: true });
+  assert.deepEqual(armorFitsRank(armor, 8), { hp: false, stagger: false });
+  const fit = fitArmorToRank(armor, 8);
+  assert.deepEqual(fit.resistances, res(1, 1.5, 1), "pierce was the weakest, so it keeps the one Weak");
+  assert.deepEqual(fit.staggerResistances, res(2, 1, 1.5), "slash and blunt were the weakest: Fatal and Weak in that order");
+  assert.deepEqual(armorFitsRank(fit, 8), { hp: true, stagger: true });
+  // All Normal armor fitted to Rank 1 gets its levels in Damage Type order.
+  assert.deepEqual(fitArmorToRank({ resistances: res(1, 1, 1), staggerResistances: res(1, 1, 1) }, 1).resistances, res(0.5, 0.5, 0.25));
+});
+
+test("armor by Rank: a Game setting, off by default; on, Still to do checks the armor at its own Rank", () => {
+  assert.ok(SWITCHES.some((s) => s.key === "armorByRank" && !s.defaultOn));
+  const game = (settings: object) => ({ settings }) as unknown as GameDoc;
+  assert.equal(armorByRankOn(game({})), false);
+  assert.deepEqual(sheetCheckOptions(game({ armorByRank: true })), { weaponProperties: false, armorByRank: true });
+  const c = blankCharacter("u", "Roland");
+  c.armor = { id: "a", name: "Coat", description: "", passives: [], pages: [], resistances: res(1, 1, 1), staggerResistances: res(1, 1, 1) };
+  const armorChecks = (opts: object) => characterChecks(c, opts).filter((ch) => ch.text.includes("resistances are"));
+  assert.equal(armorChecks({}).length, 0, "off: no armor checks");
+  assert.deepEqual(armorChecks({ armorByRank: true }).map((ch) => ch.ok), [false, false], "Rank 9 armor can't be all Normal");
+  c.armor.rank = 5;
+  assert.deepEqual(armorChecks({ armorByRank: true }).map((ch) => ch.ok), [true, true], "Rank 5 armor is all Normal");
+});

@@ -65,6 +65,7 @@ test("one list of switches, each once, with the retired ones gone", () => {
     "endOfCombatRecovery",
     "clearEffectsAfterCombat",
     "weaponProperties",
+    "armorByRank",
     "rangedAmmo",
     "ammoFromInventory",
   ]);
@@ -173,7 +174,7 @@ test("the GM-led preset turns approval on and the library off", () => {
 
 test("the Latest ruleset preset touches combat rules only", () => {
   const patch = presetPatch(game(), preset("latest"));
-  assert.deepEqual(Object.keys(patch).sort(), ["settings.ammoFromInventory", "settings.clearEffectsAfterCombat", "settings.endOfCombatRecovery", "settings.knockOutRules", "settings.rangedAmmo", "settings.weaponProperties"]);
+  assert.deepEqual(Object.keys(patch).sort(), ["settings.ammoFromInventory", "settings.armorByRank", "settings.clearEffectsAfterCombat", "settings.endOfCombatRecovery", "settings.knockOutRules", "settings.rangedAmmo", "settings.weaponProperties"]);
 });
 
 test("one Game settings tab; old links to the players and rules tabs open it", () => {

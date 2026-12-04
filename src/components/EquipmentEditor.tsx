@@ -1,3 +1,4 @@
+import { armorFitsRank, armorLevels, describeLevels, fitArmorToRank } from "../../shared/armorRank.ts";
 import { useState } from "react";
 import type { Armor, Dice, DiceKind, Equipment, Page, PageType, Passive, Weapon, WeaponProperty, WeaponStyle } from "../../shared/character.ts";
 import { blankArmor, blankPage, blankPassive, blankWeapon, clonePage, equipmentMaxCost, MAX_WEAPON_RANGE, RANKS, WEAPON_PROPERTIES, WEAPON_STYLES, weaponRange, withWeaponProperty } from "../../shared/ruleset.ts";
@@ -49,6 +50,7 @@ function EquipmentCardEditor<T extends Weapon | Armor>({
   item,
   characterRank,
   weaponProperties,
+  armorByRank,
   onChange,
   onRemove,
 }: {
@@ -56,6 +58,8 @@ function EquipmentCardEditor<T extends Weapon | Armor>({
   characterRank: number;
   /** Game setting "Weapon properties": pick Melee or Ranged property and Offensive or Defensive type. */
   weaponProperties?: boolean;
+  /** Game setting "Armor follows its Rank": show the Rank's levels and offer to fit them. */
+  armorByRank?: boolean;
   onChange: (item: T) => void;
   onRemove: () => void;
 }) {
@@ -133,6 +137,7 @@ function EquipmentCardEditor<T extends Weapon | Armor>({
             labelFor={(field, k) => `${field === "resistances" ? "" : "stagger "}${k} resistance`}
             onChange={(field, r) => onChange({ ...item, [field]: r })}
           />
+          {armorByRank && <ArmorRankHint armor={item as Armor} rank={rank} onFit={(a) => onChange(a as T)} />}
         </div>
       )}
       <textarea className="pv-effect-in" aria-label={`${label} description`} placeholder="Description" value={item.description} onChange={(e) => set({ description: e.target.value })} />
@@ -325,11 +330,14 @@ export function EquipmentStudio({
   onArmor,
   deck,
   weaponProperties,
+  armorByRank,
 }: {
   /** With these, Pages can be added to the Combat Deck right from the studio. */
   deck?: DeckHooks;
   /** Game setting "Weapon properties". */
   weaponProperties?: boolean;
+  /** Game setting "Armor follows its Rank". */
+  armorByRank?: boolean;
   weapons: Weapon[];
   armor: Armor | null;
   /** Equipment without its own Rank uses this. */
@@ -405,7 +413,7 @@ export function EquipmentStudio({
             )}
           </>
         ) : owner ? (
-          <EquipmentCardEditor key={owner.id} item={owner} characterRank={characterRank} weaponProperties={weaponProperties} onChange={change} onRemove={() => remove(owner)} />
+          <EquipmentCardEditor key={owner.id} item={owner} characterRank={characterRank} weaponProperties={weaponProperties} armorByRank={armorByRank} onChange={change} onRemove={() => remove(owner)} />
         ) : (
           <p className="muted equip-empty">Tap the + below to add a weapon or armor.</p>
         )}
@@ -468,6 +476,25 @@ export function EquipmentStudio({
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Act 4's resistance levels for the armor's Rank, whether it fits, and a button to fit it (shared/armorRank.ts). */
+function ArmorRankHint({ armor, rank, onFit }: { armor: Armor; rank: number; onFit: (a: Armor) => void }) {
+  const r = { resistances: armor.resistances ?? { slash: 1, pierce: 1, blunt: 1 }, staggerResistances: armor.staggerResistances ?? { slash: 1, pierce: 1, blunt: 1 } };
+  const fits = armorFitsRank(r, rank);
+  const ok = fits.hp && fits.stagger;
+  return (
+    <div className={"armor-rank-hint small" + (ok ? " ok" : "")} role="status">
+      <span>
+        Rank {rank}: Health {describeLevels(armorLevels(rank, "hp"))}; Stagger {describeLevels(armorLevels(rank, "stagger"))}. {ok ? "This armor fits." : "This armor doesn't match yet."}
+      </span>
+      {!ok && (
+        <button type="button" className="link" onClick={() => onFit(fitArmorToRank({ ...armor, ...r }, rank))}>
+          Fit to Rank {rank}
+        </button>
+      )}
     </div>
   );
 }

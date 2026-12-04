@@ -4,7 +4,7 @@ import type { Character } from "../../shared/character.ts";
 import { characterChecks } from "../../shared/ruleset.ts";
 import { pendingCount } from "../../shared/permissions.ts";
 import { playerList } from "../../shared/players.ts";
-import { type GameDoc, type GmMeta, playersCanCreateEffects, playersCanCreateItems, playersCanReadLibrary, weaponPropertiesOn } from "../../shared/types.ts";
+import { type GameDoc, type GmMeta, playersCanCreateEffects, playersCanCreateItems, playersCanReadLibrary, sheetCheckOptions } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { inviteLink } from "../../shared/invites.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
@@ -58,7 +58,7 @@ export function GamePage() {
             {game.data.name} <span className={`role-badge role-${isGm ? "gm" : "player"}`}>{isGm ? "GM" : "Player"}</span>
           </h1>
           {game.data.description && <p className="game-description">{game.data.description}</p>}
-          {mine && <YouCard c={mine} status={characterStatus(mine, weaponPropertiesOn(game.data))} />}
+          {mine && <YouCard c={mine} status={characterStatus(mine, sheetCheckOptions(game.data))} />}
 
           {isGm ? (
             <>
@@ -155,7 +155,7 @@ export function GamePage() {
                 {characters?.[user!.id] ? "My character" : "Create my character"}
                 <small>
                   {characters?.[user!.id]
-                    ? `${characters[user!.id].name || "Unnamed"} · ${characterStatus(characters[user!.id], weaponPropertiesOn(game.data))}`
+                    ? `${characters[user!.id].name || "Unnamed"} · ${characterStatus(characters[user!.id], sheetCheckOptions(game.data))}`
                     : "License, Stats, Personality, then your gear"}
                 </small>
               </Link>
@@ -200,7 +200,7 @@ export function GamePage() {
                       isGm &&
                       c && (
                         <>
-                          <span className="muted small">{characterStatus(c, weaponPropertiesOn(game.data))}</span>
+                          <span className="muted small">{characterStatus(c, sheetCheckOptions(game.data))}</span>
                           {pendingCount(c) > 0 && <span className="chip static warn">Changes to approve</span>}
                         </>
                       )
@@ -249,7 +249,7 @@ function YouCard({ c, status }: { c: Character; status: string }) {
   );
 }
 
-function characterStatus(c: Character, weaponProperties: boolean): string {
-  const left = characterChecks(c, { weaponProperties }).filter((ch) => !ch.ok).length;
+function characterStatus(c: Character, opts: ReturnType<typeof sheetCheckOptions>): string {
+  const left = characterChecks(c, opts).filter((ch) => !ch.ok).length;
   return left === 0 ? "ready" : `${left} to finish`;
 }

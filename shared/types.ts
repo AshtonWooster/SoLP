@@ -167,6 +167,12 @@ export interface GameSettings {
    */
   weaponProperties?: boolean;
   /**
+   * Act 4's Armor table: each armor's resistances fit its Rank (Rank 9: 1 Fatal and 1 Weak for
+   * Health, 2 Fatal for Stagger, and so on). On, "Still to do" checks it and the editor offers to fit
+   * it (shared/armorRank.ts). Off unless the GM turns it on.
+   */
+  armorByRank?: boolean;
+  /**
    * How Rank and Stats set max Health, Stagger Resist, Sanity and Light (shared/formulas.ts). New
    * games start with the standard formulas; a game from before formulas has none saved and keeps
    * its old numbers until the GM changes them.
@@ -300,6 +306,15 @@ export function endOfCombatRecoveryOn(game: GameDoc | undefined): boolean {
 
 export function weaponPropertiesOn(game: GameDoc | undefined): boolean {
   return game?.settings?.weaponProperties === true;
+}
+
+export function armorByRankOn(game: GameDoc | undefined): boolean {
+  return game?.settings?.armorByRank === true;
+}
+
+/** The Game settings "Still to do" reads (characterChecks in shared/ruleset.ts). */
+export function sheetCheckOptions(game: GameDoc | undefined): { weaponProperties: boolean; armorByRank: boolean } {
+  return { weaponProperties: weaponPropertiesOn(game), armorByRank: armorByRankOn(game) };
 }
 
 export const PLAYER_EDIT_OPTIONS: { key: PlayerEditKey; label: string; hint: string; fields: string[] }[] = [

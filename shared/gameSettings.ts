@@ -172,6 +172,14 @@ export const SWITCHES: SettingSwitch[] = [
     defaultOn: false,
   },
   {
+    key: "armorByRank",
+    kind: "rules",
+    label: "Armor follows its Rank",
+    hint: "Armor's resistances match the rulebook's table for its Rank.",
+    more: "On: each Armor's resistances should match Act 4's table for its Rank (Rank 9: 1 Fatal and 1 Weak for Health, 2 Fatal for Stagger; Rank 5: all Normal; Rank 1: 2 Endured and 1 Ineffective). Sheets list a mismatch under Still to do, and the armor editor has a button to fit it, keeping which Damage Types are weak. Off: armor can have any resistances.",
+    defaultOn: false,
+  },
+  {
     key: "rangedAmmo",
     kind: "rules",
     label: "Ranged Pages use Ammo",
