@@ -1,0 +1,225 @@
+import { ImageOff } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { deleteDoc, doc, setDoc } from "firebase/firestore";
+import type { NpcTemplate, Page } from "../../shared/character.ts";
+import { isGameGm } from "../../shared/gms.ts";
+import { cleanLibraryPage, filterPages, type LibraryPage } from "../../shared/pageLibrary.ts";
+import { normalizeNpc, npcPages } from "../../shared/ruleset.ts";
+import type { GameDoc } from "../../shared/types.ts";
+import { useAuth, useCollection, useDoc } from "../api.ts";
+import { CsvImport } from "../components/CsvImport.tsx";
+import { PageLoader } from "../components/feedback/Loader.tsx";
+import { ArtPicker, PageCardEditor, PvCard, TypeIcon } from "../components/player/LorCard.tsx";
+import { TopBar } from "../components/TopBar.tsx";
+import { db, friendlyError } from "../firebase.ts";
+
+const SAVE_DELAY_MS = 500;
+type Tab = "library" | "art" | "import";
+
+/** Edits one library Page, saving shortly after each change. */
+function LibraryPageEditor({ gameId, page, onDeleted }: { gameId: string; page: LibraryPage; onDeleted: () => void }) {
+  const [p, setP] = useState(page);
+  const [status, setStatus] = useState("");
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const dirty = useRef(false);
+  useEffect(() => {
+    if (!dirty.current) setP(page);
+  }, [page]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const update = (next: Page) => {
+    setP({ ...p, ...next });
+    dirty.current = true;
+    setStatus("Saving…");
+    clearTimeout(timer.current);
+    timer.current = setTimeout(async () => {
+      try {
+        await setDoc(doc(db, "games", gameId, "pages", page.id), cleanLibraryPage({ ...p, ...next, id: page.id }));
+        dirty.current = false;
+        setStatus("Saved");
+      } catch (err) {
+        setStatus(friendlyError(err));
+      }
+    }, SAVE_DELAY_MS);
+  };
+  return (
+    <div className="item-editor">
+      <span className={"save-state " + (status === "Saved" ? "saved" : "")}>{status}</span>
+      <PageCardEditor
+        page={p}
+        artFolder={`games/${gameId}/assets/pages`}
+        onChange={update}
+        onRemove={async () => {
+          clearTimeout(timer.current);
+          await deleteDoc(doc(db, "games", gameId, "pages", page.id));
+          onDeleted();
+        }}
+      />
+      {p.credit && <p className="muted small">{p.credit}</p>}
+    </div>
+  );
+}
+
+/**
+ * The Page library: Combat Pages the GM keeps for this game, to copy onto characters from the
+ * Character editor. Also where Pages get their art in bulk, and where spreadsheets are imported.
+ */
+export function PageLibrary() {
+  const { id = "" } = useParams();
+  const { user } = useAuth();
+  const game = useDoc<GameDoc>(`games/${id}`);
+  const isGm = isGameGm(game.data, user?.id);
+  const pages = useCollection<LibraryPage>(isGm ? `games/${id}/pages` : null);
+  const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(location.search).get("tab") as Tab) || "library");
+  const [selected, setSelected] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [missingArt, setMissingArt] = useState(false);
+  const [message, setMessage] = useState("");
+
+  if (game.loading) return <PageLoader />;
+  if (!isGm) {
+    return (
+      <>
+        <TopBar />
+        <main className="center">
+          <p className="error">Only the GM can see the Page library.</p>
+          <Link to={`/games/${id}`}>Back to the game</Link>
+        </main>
+      </>
+    );
+  }
+  const list = filterPages(Object.values(pages ?? {}), search, missingArt);
+  const current = selected ? pages?.[selected] : undefined;
+  const create = async () => {
+    const p = cleanLibraryPage({ name: "New Page", dice: [{ kind: "slash", sides: 4, basePower: 2 }] });
+    try {
+      await setDoc(doc(db, "games", id, "pages", p.id), p);
+      setSelected(p.id);
+      setMissingArt(false);
+    } catch (e) {
+      setMessage(friendlyError(e));
+    }
+  };
+
+  return (
+    <>
+      <TopBar />
+      <main className="items-page page-library">
+        <header className="sheet-header">
+          <Link to={`/games/${id}`} className="muted">
+            ← {game.data!.name}
+          </Link>
+          <h1>Page library</h1>
+          <p className="muted">Combat Pages you keep for this game. Add copies to any character from the Character editor, give every Page its art, or import a spreadsheet.</p>
+          <div className="row wrap" role="tablist" aria-label="Page library">
+            {(
+              [
+                ["library", "Pages"],
+                ["art", "Art for every Page"],
+                ["import", "Import from a spreadsheet"],
+              ] as [Tab, string][]
+            ).map(([k, label]) => (
+              <button key={k} role="tab" aria-selected={tab === k} className={"tab" + (tab === k ? " active" : "")} onClick={() => setTab(k)}>
+                {label}
+              </button>
+            ))}
+            {message && (
+              <span className="muted" role="status">
+                {message}
+              </span>
+            )}
+          </div>
+        </header>
+
+        {tab === "library" && (
+          <div className="equip-studio items-studio">
+            <div className="equip-editor">
+              {current ? <LibraryPageEditor key={current.id} gameId={id} page={current} onDeleted={() => setSelected(null)} /> : <p className="muted equip-empty">Pick a Page to edit it, or make a new one.</p>}
+            </div>
+            <div className="equip-list">
+              <div className="row wrap library-filters">
+                <input type="search" aria-label="Search Pages" placeholder="Search names and effects" value={search} onChange={(e) => setSearch(e.target.value)} />
+                <label className="me-check">
+                  <input type="checkbox" checked={missingArt} onChange={(e) => setMissingArt(e.target.checked)} /> Only Pages without art
+                </label>
+              </div>
+              <div className="library-grid">
+                <button type="button" className="equip-add-page library-new" onClick={create}>
+                  + New Page
+                </button>
+                {list.map((p) => (
+                  <PvCard key={p.id} page={p} size="hand" selected={p.id === selected} onClick={() => setSelected(p.id)} />
+                ))}
+              </div>
+              {pages && Object.keys(pages).length === 0 && <p className="muted small">No Pages yet. Make one, import a spreadsheet, or save a character's Page here from the Character editor.</p>}
+            </div>
+          </div>
+        )}
+        {tab === "art" && <ArtForEveryPage gameId={id} pages={pages} />}
+        {tab === "import" && <CsvImport gameId={id} pages={pages} />}
+      </main>
+    </>
+  );
+}
+
+/**
+ * "Make art for all my Pages": every Page in the library and on the GM's characters that has no art
+ * yet, each with its art slot. Art is framed to the card's 4:3 shape before it's uploaded, exactly
+ * as the card shows it.
+ */
+function ArtForEveryPage({ gameId, pages }: { gameId: string; pages: Record<string, LibraryPage> | undefined }) {
+  const npcs = useCollection<NpcTemplate>(`games/${gameId}/enemies`);
+  const [all, setAll] = useState(false);
+  const [error, setError] = useState("");
+  const folder = `games/${gameId}/assets/pages`;
+  const libraryPages = filterPages(Object.values(pages ?? {}), "", !all);
+  const characterPages = Object.entries(npcs ?? {})
+    .map(([nid, raw]) => [nid, normalizeNpc(raw)] as const)
+    .flatMap(([nid, t]) => npcPages(t).filter((s) => all || !s.page.image).map((s) => ({ nid, t, page: s.page, from: s.from })));
+
+  const setLibraryArt = (p: LibraryPage, image: string | undefined) =>
+    setDoc(doc(db, "games", gameId, "pages", p.id), cleanLibraryPage({ ...p, image })).catch((e) => setError(friendlyError(e)));
+  const setCharacterArt = (nid: string, t: NpcTemplate, pageId: string, image: string | undefined) => {
+    const art = (p: Page) => (p.id === pageId ? (image ? { ...p, image } : (({ image: _i, ...rest }) => rest)(p)) : p);
+    const next: NpcTemplate = {
+      ...t,
+      pages: t.pages.map(art),
+      weapons: t.weapons.map((w) => ({ ...w, pages: w.pages.map(art) })),
+      armor: t.armor ? { ...t.armor, pages: t.armor.pages.map(art) } : null,
+      updatedAt: Date.now(),
+    };
+    return setDoc(doc(db, "games", gameId, "enemies", nid), next).catch((e) => setError(friendlyError(e)));
+  };
+
+  const card = (key: string, page: Page, where: string, onArt: (image: string | undefined) => void) => (
+    <li key={key} className="art-batch-card">
+      <ArtPicker folder={folder} image={page.image} fallback={<TypeIcon type={page.type} />} onChange={onArt} />
+      <strong>{page.name || "Unnamed Page"}</strong>
+      <span className="muted small">{where}</span>
+    </li>
+  );
+
+  return (
+    <section className="art-batch">
+      <div className="row wrap">
+        <label className="me-check">
+          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Show Pages that already have art
+        </label>
+        {error && <span className="error small">{error}</span>}
+      </div>
+      <p className="muted small">Tap a card's art to pick a picture. You frame it to the card's shape before it uploads, so what you see is what the card shows.</p>
+      <h2>Page library</h2>
+      {pages && libraryPages.length === 0 && (
+        <p className="muted small">
+          <ImageOff aria-hidden="true" className="inline-icon" /> {all ? "No Pages in the library yet." : "Every library Page has art."}
+        </p>
+      )}
+      <ul className="plain art-batch-grid">{libraryPages.map((p) => card(p.id, p, "Page library", (image) => setLibraryArt(p, image)))}</ul>
+      <h2>Your characters' Pages</h2>
+      {npcs && characterPages.length === 0 && <p className="muted small">{all ? "Your characters have no Pages yet." : "Every character's Page has art."}</p>}
+      <ul className="plain art-batch-grid">
+        {characterPages.map(({ nid, t, page, from }) => card(`${nid}-${page.id}`, page, `${t.name || "Unnamed"}${from ? ` · ${from}` : ""}`, (image) => setCharacterArt(nid, t, page.id, image)))}
+      </ul>
+    </section>
+  );
+}

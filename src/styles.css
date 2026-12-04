@@ -3251,3 +3251,16 @@ body.driver-active .tour-pill { display: none; }
 .npc-template { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
 .npc-template summary { cursor: pointer; }
 .npc-template-body { display: grid; gap: 8px; padding-top: 8px; }
+
+/* Page library (src/screens/PageLibrary.tsx) and spreadsheet import (src/components/CsvImport.tsx) */
+.page-library .tab.active { border-color: var(--accent); color: var(--accent); }
+.art-batch { display: grid; gap: 10px; }
+.art-batch h2 { font-size: var(--fs-md); margin: 10px 0 0; }
+.art-batch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.art-batch-card { display: grid; gap: 4px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.art-batch-card .pv-art { aspect-ratio: 4 / 3; width: 100%; }
+.csv-import { display: grid; gap: 10px; padding: 14px; }
+.csv-import h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--fs-md); }
+.csv-paste { min-height: 160px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-sm); }
+.csv-problems { color: var(--danger, #e57373); margin: 0; padding-left: 18px; }
+.csv-names { max-height: 4.5em; overflow: auto; }

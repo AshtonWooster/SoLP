@@ -117,6 +117,9 @@ export function Packages() {
         </Link>
         <h1>Export and import</h1>
         <p className="muted">Move maps, characters, encounters and more between your games, or share them as a .solp file. Players' characters, invite codes and the table log never go in a package.</p>
+        <p className="muted small">
+          Moving from a spreadsheet or another tool? <Link to={`/games/${id}/pages?tab=import`}>Import characters, items or Pages from a spreadsheet</Link>.
+        </p>
         <div className="row tabs" role="tablist">
           <button type="button" role="tab" aria-selected={tab === "export"} className={tab === "export" ? "on" : ""} onClick={() => setTab("export")}>
             Export
