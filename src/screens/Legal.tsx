@@ -125,7 +125,7 @@ export function Privacy() {
       <p>
         Depending on where you live, you may have the right to access, correct, download, or delete your personal
         information, to object to or restrict how we use it, and to withdraw consent. You can change your display name and
-        theme in Settings, and delete your account yourself (see below). For anything else, email <Email />. We'll respond within the
+        theme in Settings, download a copy of your data there (Download my data), and delete your account yourself (see below). For anything else, email <Email />. We'll respond within the
         time the law requires (usually one month). If you're in the EU or UK, you can also complain to your local data
         protection authority. If you're in California, we don't sell or share personal information, and we won't treat you
         differently for using your rights.

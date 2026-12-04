@@ -1,3 +1,5 @@
+import { Download } from "lucide-react";
+import { downloadMyData } from "../myData.ts";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword, updateProfile } from "firebase/auth";
@@ -197,10 +199,12 @@ export function Account() {
         <section className="panel settings-section stack" aria-label="Data">
           <h2>Data</h2>
           <div className="account-part stack">
-            <h3>Privacy</h3>
+            <h3>Download my data</h3>
             <p className="muted small">
-              To download a copy of your data, see the <Link to="/privacy">Privacy Policy</Link>.
+              One file with your account, your characters, what you made in each game, your messages and your Workshop listings. To save
+              a whole campaign you run, use <strong>Export and import</strong> on its game page. More in the <Link to="/privacy">Privacy Policy</Link>.
             </p>
+            <MyDataButton />
           </div>
           <DeleteAccountSection me={me} />
         </section>
@@ -434,5 +438,29 @@ function ChangePassword({ email }: { email: string }) {
         )}
       </div>
     </form>
+  );
+}
+
+/** Downloads what SoLP keeps about this account (src/myData.ts). */
+function MyDataButton() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const go = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await downloadMyData();
+    } catch (err) {
+      setError(friendlyError(err));
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="row wrap">
+      <button type="button" onClick={go} disabled={busy}>
+        <Download aria-hidden="true" /> {busy ? "Gathering your data…" : "Download my data"}
+      </button>
+      {error && <span className="error small">{error}</span>}
+    </div>
   );
 }
