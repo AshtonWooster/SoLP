@@ -3196,3 +3196,4 @@ body.driver-active .tour-pill { display: none; }
 .creator-badge svg { width: 0.9em; height: 0.9em; }
 .creator-badge.badge-admin { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
 .creator-badge.badge-trusted { color: var(--accent); border-color: var(--accent); }
+.beta-notice a { color: inherit; text-decoration: underline; }

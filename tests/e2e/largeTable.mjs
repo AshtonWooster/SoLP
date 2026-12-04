@@ -1,7 +1,7 @@
 // The large-table check (beta plan A11), in real browsers on the emulators: a big campaign
 // (tests/fixtures/bigTable.ts) on the GM screen, a phone slowed to a low-end Android's speed, and the
 // board. Reports how long each takes to show the table and how much the main thread stalls.
-// Not part of CI: run with `npm run test:e2e -- tests/e2e/largeTable.mjs`.
+// Not part of CI: run with `npm run test:large`.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { bigTable } from "../fixtures/bigTable.ts";

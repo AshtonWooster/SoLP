@@ -472,13 +472,13 @@
   --line: #d6cdbf;
   --text: #26211c;
   --muted: #6d6458;
-  --accent: #a8690f;
+  --accent: #9c620e; /* 4.5:1 on panels (WCAG AA), checked by npm run test:a11y */
   --accent-hi: #7d4c06;
   --hp: #c0392b;
   --stagger: #c08a12;
   --light: #e0ac2a;
   --sanity: #2e6cc4;
-  --ok: #3b8a3f;
+  --ok: #347a37;
   --active-bg: #f5e6c8;
   --f-display: system-ui, -apple-system, "Segoe UI", sans-serif;
   --f-body: system-ui, -apple-system, "Segoe UI", sans-serif;
