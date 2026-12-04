@@ -1,5 +1,8 @@
 import { useMemo } from "react";
-import { statusVfxOn, vfxByStatus, type VfxDef } from "../../../shared/vfx.ts";
+import { cleanVfx, statusVfxOn, vfxByStatus, type VfxDef } from "../../../shared/vfx.ts";
+
+/** Where a map item's VFX is filed in the map's VFX lookup. */
+export const mapVfxKey = (id: string) => `map:${id}`;
 import type { GameDoc } from "../../../shared/types.ts";
 import { useCollection } from "../../api.ts";
 import type { VfxByStatus } from "./VfxView.tsx";
@@ -15,5 +18,11 @@ export function useVfxLibrary(gameId: string | null): Record<string, VfxDef> | u
  */
 export function useStatusVfx(gameId: string, game: GameDoc | undefined): VfxByStatus | undefined {
   const library = useVfxLibrary(gameId && statusVfxOn(game) ? gameId : null);
-  return useMemo(() => (library ? vfxByStatus(library) : undefined), [library]);
+  return useMemo(() => {
+    if (!library) return undefined;
+    // Every VFX is also filed under "map:<id>", for map items that loop one (shared/mapZones.ts).
+    const out = vfxByStatus(library);
+    for (const [id, def] of Object.entries(library)) out.set(mapVfxKey(id), [{ id, def: cleanVfx(def) }]);
+    return out;
+  }, [library]);
 }

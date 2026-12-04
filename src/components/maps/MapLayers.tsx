@@ -2,6 +2,8 @@ import { useState } from "react";
 import type { MapInfo, MapItem, Token } from "../../../shared/types.ts";
 import { visibleMap, visibleTokens } from "../../../shared/maps.ts";
 import { FogLayer } from "./Fog.tsx";
+import { VfxView, type VfxByStatus } from "../vfx/VfxView.tsx";
+import { mapVfxKey } from "../vfx/useVfx.ts";
 
 export const PIN_COLORS = ["#e0b04f", "#d9534f", "#5c8fe0", "#6cc070", "#9b7ede", "#f1e9df"];
 
@@ -19,6 +21,24 @@ export function placeStyle(map: MapInfo, x: number, y: number, w?: number, h?: n
 export type GrabItem = (e: React.PointerEvent, item: MapItem) => void;
 
 /** The middle layer: images and other assets. The GM sees hidden ones faded, and can drag them with `onGrab`. */
+/** VFX looping on map items: a fire in a brazier, a glowing rune (shared/mapZones.ts). */
+export function ItemVfxLayer({ map, vfx }: { map: MapInfo; vfx?: VfxByStatus }) {
+  const shown = (map.items ?? []).flatMap((i) => {
+    const def = i.vfx ? vfx?.get(mapVfxKey(i.vfx))?.[0]?.def : undefined;
+    return def ? [{ i, def }] : [];
+  });
+  if (!shown.length) return null;
+  return (
+    <div className="map-layer item-vfx" aria-hidden="true">
+      {shown.map(({ i, def }) => (
+        <span key={i.id} className="item-vfx-spot" style={i.kind === "image" ? placeStyle(map, i.x, i.y, i.w, i.h) : placeStyle(map, i.x - 0.5, i.y - 0.5, 1, 1)}>
+          <VfxView def={def} stacks={6} />
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function AssetLayer({ map, onGrab }: { map: MapInfo; onGrab?: GrabItem }) {
   const images = (map.items ?? []).filter((i) => i.kind === "image");
   if (!images.length) return null;

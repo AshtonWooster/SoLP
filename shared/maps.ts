@@ -13,6 +13,8 @@ import { sightViewers, withSight } from "./sight.ts";
 import { cleanWall, cleanWalls, MAX_WALLS, wallForPlayers, wallHasSecrets, type Wall } from "./walls.ts";
 import { cleanItemExtras, itemForPlayers } from "./mapThings.ts";
 import { cleanRecipe } from "./dungeonRecipe.ts";
+import { cleanAreas, cleanItemEffects, cleanZones } from "./mapZones.ts";
+import { isDim, partyMap, type PartySight } from "./lighting.ts";
 import { newId } from "./id.ts";
 import type { CombatState, MapInfo, MapItem, SavedMap, TableState, Token } from "./types.ts";
 
@@ -138,8 +140,11 @@ export function updateMap(
   const map: MapInfo | undefined = current ? table.map : table.maps?.[id];
   if (!map) throw new ActionError("Map not found.");
   if (a.name !== undefined) map.name = cleanName(a.name, map.name);
+  const was = [map.width, map.height];
   if (a.width !== undefined) map.width = size(a.width, map.width);
   if (a.height !== undefined) map.height = size(a.height, map.height);
+  // The explored tiles are kept by position, so a new size starts them over (shared/lighting.ts).
+  if (map.width !== was[0] || map.height !== was[1]) delete map.explored;
   if (a.background !== undefined) {
     const bg = cleanBackground(a.background);
     if (bg) map.background = bg;
@@ -279,6 +284,7 @@ export function cleanItem(raw: Partial<MapItem> | undefined, base?: MapItem): Ma
   if (r.locked === true) out.locked = true;
   if (r.gen === true) out.gen = true;
   cleanItemExtras(r as Record<string, unknown>, out);
+  cleanItemEffects(r as Record<string, unknown>, out);
   return out;
 }
 
@@ -478,7 +484,7 @@ export function arrivalSpot(map: SavedMap, tokenId: string, index: number) {
  * the fog. The fog comes along so screens can cover it.
  */
 export function visibleMap<M extends MapInfo>(map: M): M {
-  const { background, backgroundHidden: _hidden, items, fog, folder: _folder, dungeon: _recipe, ...rest } = map;
+  const { background, backgroundHidden: _hidden, items, fog, folder: _folder, dungeon: _recipe, areas: _areas, explored: _explored, ...rest } = map;
   const out = { ...rest } as M;
   if (background && !map.backgroundHidden) out.background = background;
   const mask = fogMask(map);
@@ -487,6 +493,15 @@ export function visibleMap<M extends MapInfo>(map: M): M {
   // Secret doors are plain walls to players, and locks' keys, notice totals and Health stay with the GM.
   if (out.walls?.some(wallHasSecrets)) out.walls = out.walls.map(wallForPlayers);
   if (mask && fog) out.fog = structuredClone(fog);
+  // Terrain wholly under the fog stays hidden too.
+  if (mask && out.zones) {
+    const zones = out.zones.filter((z) => {
+      for (let y = z.y; y < z.y + z.h; y++) for (let x = z.x; x < z.x + z.w; x++) if (!isFogged(map, mask, x, y)) return true;
+      return false;
+    });
+    if (zones.length) out.zones = zones;
+    else delete out.zones;
+  }
   return out;
 }
 
@@ -574,10 +589,18 @@ function wallsForPlayers(map: MapInfo): MapInfo {
  * The table as players see it: everything the GM hid, or the fog covers, is left out. The shared
  * board gets no `viewerId`; a player's phone gets theirs, so it keeps their own characters.
  */
-export function playerView(table: TableState, viewerId?: string, opts: { lineOfSight?: boolean } = {}): TableState {
-  // With "Line of sight" on, what the party can't see past the walls counts as fogged (shared/sight.ts).
-  const map = opts.lineOfSight ? withSight(table.map, sightViewers(Object.values(table.tokens))) : wallsForPlayers(table.map);
-  const shown = new Set(visibleTokens(map, Object.values(table.tokens), viewerId).map((t) => t.id));
+export function playerView(table: TableState, viewerId?: string, opts: PartySight = {}): TableState {
+  // With "Line of sight" on, what the party can't see past the walls counts as fogged (shared/sight.ts);
+  // with "Lighting", darkness too, and with "Remember explored areas" what they've seen stays, dimmed.
+  const all = Object.values(table.tokens);
+  const party = opts.lighting || opts.remember ? partyMap(table.map, all, opts) : undefined;
+  const map = party ?? (opts.lineOfSight ? withSight(table.map, sightViewers(all)) : wallsForPlayers(table.map));
+  // Tokens where the party only remembers the map are left out, except a phone's own.
+  const shown = new Set(
+    visibleTokens(map, all, viewerId)
+      .filter((t) => !map.dim || (viewerId && t.ownerId === viewerId) || !isDim(map, t.x, t.y))
+      .map((t) => t.id),
+  );
   const out: TableState = {
     ...table,
     map: visibleMap(map),
@@ -673,6 +696,7 @@ export function cleanImportedMap(raw: unknown): SavedMap | undefined {
   if (bg) map.background = bg;
   if (r.backgroundHidden === true) map.backgroundHidden = true;
   if (r.hideGrid === true) map.hideGrid = true;
+  if (r.dark === true) map.dark = true;
   const recipe = cleanRecipe(r.dungeon);
   if (recipe) map.dungeon = recipe;
   if (Array.isArray(r.items)) {
@@ -693,5 +717,9 @@ export function cleanImportedMap(raw: unknown): SavedMap | undefined {
     map.walls = structuredClone(r.walls);
     cleanWalls(map);
   }
+  const areas = cleanAreas(map, r.areas);
+  if (areas.length) map.areas = areas;
+  const zones = cleanZones(map, r.zones);
+  if (zones.length) map.zones = zones;
   return keepCredit(map, r);
 }

@@ -1690,6 +1690,28 @@ select.piece.add { color: #6fb4ff; }
   border: 2px dashed var(--accent); text-shadow: 0 1px 2px #000;
 }
 .fog-draw.hide .fog-draw-box { background: #000a; color: var(--text); }
+.fog-draw.area .fog-draw-box { border: 2px dashed var(--accent); color: var(--text); }
+.fog-draw.difficult .fog-draw-box { background: #c9a14a33; color: var(--text); }
+.fog-draw.hazard .fog-draw-box { background: #d9534f44; color: var(--text); }
+.fog-list { display: grid; gap: 6px; flex-basis: 100%; margin-top: 6px; }
+.fog-list ul { display: grid; gap: 4px; max-height: 220px; overflow: auto; }
+.fog-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 4px; }
+.fog-list li input:not([type]) { min-width: 0; width: 100%; }
+.fog-list li .inline { gap: 4px; }
+.fog-list li input[type="number"] { width: 4em; }
+.fog-list button { display: inline-flex; align-items: center; gap: 4px; }
+.map-layer.zones { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+.zones line { stroke: #e0b04f; stroke-width: 0.04; opacity: 0.55; }
+.zones .zone-difficult { stroke: #e0b04f88; stroke-width: 0.04; }
+.zones .zone-hazard { fill: #d9534f40; stroke: #d9534f; stroke-width: 0.05; stroke-dasharray: 0.2 0.1; }
+.map-layer.item-vfx { z-index: 2; }
+.map-layer.lights { width: 100%; height: 100%; z-index: 1; }
+.lights .light-shade { fill: #000; opacity: 0.4; }
+.map-layer.fog .fog-dim { fill: #0b0908; opacity: 0.6; }
+.item-vfx-spot { position: absolute; border-radius: 50%; }
+.map-layer.area-names { position: absolute; inset: 0; pointer-events: none; z-index: 7; }
+.area-outline { position: absolute; border: 1px dashed #e0b04f99; border-radius: 2px; }
+.area-name { position: absolute; left: 2px; bottom: 2px; font-size: 11px; color: #f2e6b8; background: #000a; padding: 0 4px; border-radius: 3px; white-space: nowrap; }
 .fog-draw.reveal .fog-draw-box { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); }
 /* Walls and doors (shared/walls.ts): lines over the map; the GM clicks a door's handle to open or close it. */
 .map-layer.walls { z-index: 1; width: 100%; height: 100%; overflow: visible; }

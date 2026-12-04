@@ -71,6 +71,8 @@ test("one list of switches, each once, with the retired ones gone", () => {
     "lineOfSight",
     "wallsBlockMovement",
     "playersUseMap",
+    "lighting",
+    "rememberExplored",
     "spectatorLink",
     "standbyHost",
   ]);

@@ -165,6 +165,46 @@ export function unseenMask(map: Pick<MapInfo, "width" | "height" | "walls">, vie
   return hidden;
 }
 
+/**
+ * The tiles lit by any of `lights` (shared/lighting.ts), row by row: within a light's radius of its
+ * middle (a point in tiles), and not cut off from it by walls that block sight.
+ */
+export function litMask(map: Pick<MapInfo, "width" | "height" | "walls">, lights: { x: number; y: number; radius: number }[]): boolean[] {
+  const grid = wallGrid(map);
+  const { width, height } = map;
+  const lit = new Array<boolean>(width * height).fill(false);
+  const stamp = new Map<Wall, number>();
+  let ray = 0;
+  const samples: [number, number][] = [
+    [0.5, 0.5],
+    [INSET, INSET],
+    [1 - INSET, INSET],
+    [INSET, 1 - INSET],
+    [1 - INSET, 1 - INSET],
+  ];
+  for (const l of lights) {
+    const r = l.radius + 0.5;
+    for (let y = Math.max(0, Math.floor(l.y - r)); y <= Math.min(height - 1, Math.floor(l.y + r)); y++) {
+      for (let x = Math.max(0, Math.floor(l.x - r)); x <= Math.min(width - 1, Math.floor(l.x + r)); x++) {
+        const i = y * width + x;
+        if (lit[i] || Math.hypot(x + 0.5 - l.x, y + 0.5 - l.y) > r) continue;
+        // A light just inside a wall's line still lights its own tile.
+        if (!grid || (Math.floor(l.x) === x && Math.floor(l.y) === y)) {
+          lit[i] = true;
+          continue;
+        }
+        for (const [sx, sy] of samples) {
+          if (clear(grid, l.x, l.y, x + sx, y + sy, stamp, ++ray)) {
+            lit[i] = true;
+            break;
+          }
+        }
+      }
+    }
+  }
+  return lit;
+}
+
 /** The party's eyes: the player characters on the map that the GM hasn't hidden. A phone's own (viewerId) only, when `own` is set. */
 export function sightViewers(tokens: Token[], opts: { viewerId?: string; own?: boolean } = {}): Token[] {
   return tokens.filter((t) => t.side === "player" && !t.hidden && (!opts.own || !opts.viewerId || t.ownerId === opts.viewerId));
@@ -202,7 +242,7 @@ export function withSight<M extends MapInfo>(map: M, viewers: { x: number; y: nu
 }
 
 /** Whether a wall touches a tile someone can see. */
-function touchesSeen(map: Pick<MapInfo, "width" | "height">, unseen: boolean[], w: Wall): boolean {
+export function touchesSeen(map: Pick<MapInfo, "width" | "height">, unseen: boolean[], w: Wall): boolean {
   const x0 = Math.max(0, Math.floor(Math.min(w.x1, w.x2) - 0.01));
   const x1 = Math.min(map.width - 1, Math.floor(Math.max(w.x1, w.x2) + 0.01));
   const y0 = Math.max(0, Math.floor(Math.min(w.y1, w.y2) - 0.01));
@@ -221,30 +261,39 @@ function touchesSeen(map: Pick<MapInfo, "width" | "height">, unseen: boolean[], 
  * the two tiles' middles crosses a wall that blocks movement (so no slipping diagonally through a
  * corner). Keys are "x,y". Tiles that can't be reached aren't in it.
  */
-export function walkSteps(map: Pick<MapInfo, "width" | "height" | "walls">, from: { x: number; y: number }, maxSteps: number, blocks: (w: Wall) => boolean): Map<string, number> {
+export function walkSteps(
+  map: Pick<MapInfo, "width" | "height" | "walls">,
+  from: { x: number; y: number },
+  maxSteps: number,
+  blocks: (w: Wall) => boolean,
+  /** What entering a tile costs (difficult terrain costs 2, shared/mapZones.ts); missing: 1 a step. */
+  cost?: (x: number, y: number) => number,
+): Map<string, number> {
   const grid = wallGrid(map, blocks);
   const out = new Map<string, number>([[`${from.x},${from.y}`, 0]]);
   const cell = (x: number, y: number) => (grid && x >= 0 && y >= 0 && x < grid.width && y < grid.height ? grid.cells[y * grid.width + x] : []);
   // A step crosses only walls filed under the tiles it touches: the two ends, and for a diagonal the other two corners.
   const stepBlocked = (ax: number, ay: number, bx: number, by: number) =>
     !!grid && [cell(ax, ay), cell(bx, by), cell(ax, by), cell(bx, ay)].some((list) => list.some((w) => crosses(ax + 0.5, ay + 0.5, bx + 0.5, by + 0.5, w)));
-  let frontier = [{ x: from.x, y: from.y }];
-  for (let step = 1; step <= maxSteps && frontier.length; step++) {
-    const next: { x: number; y: number }[] = [];
-    for (const p of frontier) {
+  // Tiles grouped by what it costs to reach them (a step costs 1 or 2), cheapest first.
+  const buckets: { x: number; y: number }[][] = [[{ x: from.x, y: from.y }]];
+  for (let spent = 0; spent <= maxSteps; spent++) {
+    for (const p of buckets[spent] ?? []) {
+      if (out.get(`${p.x},${p.y}`) !== spent) continue;
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
           if (!dx && !dy) continue;
           const x = p.x + dx;
           const y = p.y + dy;
-          if (x < 0 || y < 0 || x >= map.width || y >= map.height || out.has(`${x},${y}`)) continue;
+          if (x < 0 || y < 0 || x >= map.width || y >= map.height) continue;
+          const total = spent + (cost ? cost(x, y) : 1);
+          if (total > maxSteps || (out.get(`${x},${y}`) ?? Infinity) <= total) continue;
           if (stepBlocked(p.x, p.y, x, y)) continue;
-          out.set(`${x},${y}`, step);
-          next.push({ x, y });
+          out.set(`${x},${y}`, total);
+          (buckets[total] ??= []).push({ x, y });
         }
       }
     }
-    frontier = next;
   }
   return out;
 }

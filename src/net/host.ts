@@ -35,7 +35,8 @@ import { MAX_ROLL_DEPTH, rollLines, rollOn, type RollTable } from "../../shared/
 import { sharedWithPlayer, type LibraryEntry } from "../../shared/library.ts";
 import { ReplayRecorder, type CombatReplay } from "../../shared/replay.ts";
 import { watcherAllowed } from "../../shared/watch.ts";
-import { playersCanRollTables, playersCanSeeCalendar, playersCanSeeDifficulty, playersCanHearMusic, effectsClearAfterCombat, endOfCombatRecoveryOn, knockOutRulesOn, playersCanStoryRoll, rangedPagesUseAmmo, weaponPropertiesOn, ammoSwitchedFromInventory, transfersNeedApproval, lineOfSightOn, wallsBlockMovementOn, playersUseMapOn, spectatorLinkOn } from "../../shared/types.ts";
+import { playersCanRollTables, playersCanSeeCalendar, playersCanSeeDifficulty, playersCanHearMusic, effectsClearAfterCombat, endOfCombatRecoveryOn, knockOutRulesOn, playersCanStoryRoll, rangedPagesUseAmmo, weaponPropertiesOn, ammoSwitchedFromInventory, transfersNeedApproval, lineOfSightOn, wallsBlockMovementOn, playersUseMapOn, spectatorLinkOn, lightingOn, rememberExploredOn } from "../../shared/types.ts";
+import { rememberSeen } from "../../shared/lighting.ts";
 import { gameStatFormulas } from "../../shared/formulas.ts";
 import { clearLog, logClearedAt, logClearRequested } from "../../shared/clearLog.ts";
 import { sessionLog, startNewLog } from "../../shared/core.ts";
@@ -686,6 +687,8 @@ export class Host {
     }
     if (changed) {
       this.afterCombatChange(hadCombat);
+      // "Remember explored areas": what the party sees now joins what they've seen (shared/lighting.ts).
+      if (rememberExploredOn(this.game) && lineOfSightOn(this.game)) rememberSeen(this.table.map, Object.values(this.table.tokens), this.sight());
       if (before) {
         this.undos.push(undoLabel(action.type), before);
         this.update({ undo: this.undos.next });
@@ -714,9 +717,14 @@ export class Host {
     }
   }
 
+  /** What hides the map from the party: Line of sight, Lighting and Remember explored areas. */
+  private sight() {
+    return { lineOfSight: lineOfSightOn(this.game), lighting: lightingOn(this.game), remember: rememberExploredOn(this.game) && lineOfSightOn(this.game) };
+  }
+
   /** A table as players see it: the board's ("") or one player's phone. */
   private forPlayers(table: TableState, viewerId: string): TableState {
-    return tableForPlayers(playerView(table, viewerId || undefined, { lineOfSight: lineOfSightOn(this.game) }), { calendar: playersCanSeeCalendar(this.game), difficulty: playersCanSeeDifficulty(this.game), sound: !viewerId || playersCanHearMusic(this.game) });
+    return tableForPlayers(playerView(table, viewerId || undefined, this.sight()), { calendar: playersCanSeeCalendar(this.game), difficulty: playersCanSeeDifficulty(this.game), sound: !viewerId || playersCanHearMusic(this.game) });
   }
 
   /** Marks the table unsaved and schedules an autosave. */

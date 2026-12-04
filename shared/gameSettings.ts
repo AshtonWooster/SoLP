@@ -221,6 +221,22 @@ export const SWITCHES: SettingSwitch[] = [
     defaultOn: false,
   },
   {
+    key: "lighting",
+    kind: "rules",
+    label: "Lighting",
+    hint: "On maps you mark dark, players see only what a light reaches and the tiles around their characters.",
+    more: "On: in the Map editor's Map settings, mark a map dark, then give pins or assets a light (a torch, a brazier) and characters a light they carry. Players see the tiles a light reaches, past no walls, and one tile around their own characters; everything else is covered like fog. Off: every map is lit.",
+    defaultOn: false,
+  },
+  {
+    key: "rememberExplored",
+    kind: "rules",
+    label: "Remember explored areas",
+    hint: "With Line of sight on, tiles the party has seen stay drawn, dimmed, once no one can see them.",
+    more: "On: the map the party has seen stays on players' screens, dimmed, when they walk away; enemies and other tokens there are hidden until seen again. Each map remembers between sessions, and Map settings can make the party forget. Off: players see only what they see right now.",
+    defaultOn: false,
+  },
+  {
     key: "spectatorLink",
     kind: "players",
     label: "Spectator link",
@@ -303,7 +319,7 @@ export interface SettingsPreset {
  * Switches no preset sets, so adding one never turns a game's preset into "Custom": the presets
  * leave it as the GM set it.
  */
-export const PRESET_FREE: SwitchKey[] = ["approveTransfers", "lineOfSight", "wallsBlockMovement", "playersUseMap", "spectatorLink"];
+export const PRESET_FREE: SwitchKey[] = ["approveTransfers", "lineOfSight", "wallsBlockMovement", "playersUseMap", "lighting", "rememberExplored", "spectatorLink"];
 
 const keysOf = (kind: "players" | "rules") => SWITCHES.filter((s) => s.kind === kind && !PRESET_FREE.includes(s.key)).map((s) => s.key);
 const all = (keys: SwitchKey[], on: (k: SwitchKey) => boolean) => Object.fromEntries(keys.map((k) => [k, on(k)])) as Partial<Record<SwitchKey, boolean>>;

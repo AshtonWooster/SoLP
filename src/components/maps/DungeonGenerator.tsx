@@ -6,6 +6,7 @@ import { dungeonContents, dungeonKey, encounterInRoom, roomThemes, MAX_FLOORS, M
 import type { Encounter } from "../../../shared/encounters.ts";
 import { PICTURE_SIZES, type PictureSize } from "../../../shared/dungeonRecipe.ts";
 import { STARTER_PACK, starterUrl } from "../../../shared/starterPack.ts";
+import { MAX_MAP_AREAS } from "../../../shared/mapZones.ts";
 import { newId } from "../../../shared/engine.ts";
 import { newEntry, type LibraryEntry } from "../../../shared/library.ts";
 import { libraryEntries, type MapAsset } from "../../../shared/mapAssets.ts";
@@ -171,6 +172,12 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
     const items = [...handMade, ...content.items].slice(0, MAX_ITEMS);
     if (items.length || remake) act({ type: "setMapItems", mapId: id, items: items as MapItem[] });
     if (remake || content.walls.length) act({ type: "setWalls", mapId: id, walls: content.walls.slice(0, MAX_WALLS).map((w) => ({ ...w, id: newId() })) as Wall[] });
+    // Each room is an area, to reveal in one click from the Fog menu.
+    const areas = [
+      ...(remake?.areas ?? []).filter((x) => !x.gen),
+      ...d.rooms.map((r, i) => ({ id: newId(), name: content.stock[i]?.label ?? `Room ${i + 1}`, x: r.x, y: r.y, w: r.w, h: r.h, gen: true })),
+    ].slice(0, MAX_MAP_AREAS);
+    if (areas.length || remake?.areas) act({ type: "setAreas", mapId: id, areas });
     if (fog) {
       act({ type: "fogAll", mapId: id, hidden: true });
       if (content.reveal) act({ type: "drawFog", mapId: id, ...content.reveal, reveal: true });

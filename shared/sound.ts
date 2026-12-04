@@ -358,6 +358,8 @@ export function dropFaded(table: TableState, now: number): void {
  * playing; the GM's playlists and pads stay on the GM's screen. Phones with it off get nothing.
  */
 export function soundForPlayers(table: TableState, hear: boolean): void {
+  // Sounds on map items (shared/mapZones.ts) follow the same rule.
+  if (!hear && table.map.items?.some((i) => i.sound)) table.map = { ...table.map, items: table.map.items.map(({ sound: _s, ...i }) => i) };
   const s = table.sound;
   if (!s) return;
   if (!hear) {
