@@ -9,7 +9,7 @@ import {
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
-import { getBytes, listAll, ref, uploadBytes } from "firebase/storage";
+import { deleteObject, getBytes, listAll, ref, uploadBytes } from "firebase/storage";
 
 let env: RulesTestEnvironment;
 const GAME = "game1";
@@ -619,25 +619,49 @@ test("users: you can read and write only your own profile", async () => {
 test("storage: GM uploads game images, members view, others can't", async () => {
   const png = new Uint8Array([137, 80, 78, 71]);
   const path = `games/${GAME}/assets/map.png`;
-  await assertSucceeds(uploadBytes(ref(env.authenticatedContext("gm").storage(), path), png, { contentType: "image/png" }));
-  await assertFails(uploadBytes(ref(env.authenticatedContext("p1").storage(), path), png, { contentType: "image/png" }));
+  await assertSucceeds(uploadBytes(ref(env.authenticatedContext("gm", { email_verified: true }).storage(), path), png, { contentType: "image/png" }));
+  await assertFails(uploadBytes(ref(env.authenticatedContext("p1", { email_verified: true }).storage(), path), png, { contentType: "image/png" }));
   await assertFails(
-    uploadBytes(ref(env.authenticatedContext("gm").storage(), `games/${GAME}/assets/x.html`), png, { contentType: "text/html" }),
+    uploadBytes(ref(env.authenticatedContext("gm", { email_verified: true }).storage(), `games/${GAME}/assets/x.html`), png, { contentType: "text/html" }),
   );
   // SVGs can carry scripts, so only raster images go up.
   await assertFails(
-    uploadBytes(ref(env.authenticatedContext("gm").storage(), `games/${GAME}/assets/map.svg`), png, { contentType: "image/svg+xml" }),
+    uploadBytes(ref(env.authenticatedContext("gm", { email_verified: true }).storage(), `games/${GAME}/assets/map.svg`), png, { contentType: "image/svg+xml" }),
   );
-  await assertSucceeds(uploadBytes(ref(env.authenticatedContext("gm").storage(), `games/${GAME}/assets/map.webp`), png, { contentType: "image/webp" }));
+  await assertSucceeds(uploadBytes(ref(env.authenticatedContext("gm", { email_verified: true }).storage(), `games/${GAME}/assets/map.webp`), png, { contentType: "image/webp" }));
   // Particle images for the VFX editor go under the game's assets too: the GM uploads, players can't.
-  await assertSucceeds(uploadBytes(ref(env.authenticatedContext("gm").storage(), `games/${GAME}/assets/vfx/spark.webp`), png, { contentType: "image/webp" }));
-  await assertFails(uploadBytes(ref(env.authenticatedContext("p1").storage(), `games/${GAME}/assets/vfx/spark.webp`), png, { contentType: "image/webp" }));
-  await assertSucceeds(getBytes(ref(env.authenticatedContext("p1").storage(), path)));
-  await assertFails(getBytes(ref(env.authenticatedContext("stranger").storage(), path)));
+  await assertSucceeds(uploadBytes(ref(env.authenticatedContext("gm", { email_verified: true }).storage(), `games/${GAME}/assets/vfx/spark.webp`), png, { contentType: "image/webp" }));
+  await assertFails(uploadBytes(ref(env.authenticatedContext("p1", { email_verified: true }).storage(), `games/${GAME}/assets/vfx/spark.webp`), png, { contentType: "image/webp" }));
+  await assertSucceeds(getBytes(ref(env.authenticatedContext("p1", { email_verified: true }).storage(), path)));
+  await assertFails(getBytes(ref(env.authenticatedContext("stranger", { email_verified: true }).storage(), path)));
+});
+
+test("storage: uploading needs a confirmed email address; deleting doesn't", async () => {
+  const png = new Uint8Array([137, 80, 78, 71]);
+  const pdf = new Uint8Array([37, 80, 68, 70]);
+  const unconfirmed = (uid: string) => env.authenticatedContext(uid, { email_verified: false }).storage();
+  const confirmed = (uid: string) => env.authenticatedContext(uid, { email_verified: true }).storage();
+  // Older tokens carry no email_verified claim at all: those count as unconfirmed.
+  const noClaim = (uid: string) => env.authenticatedContext(uid).storage();
+  const tries: [string, (uid: string) => ReturnType<typeof confirmed>, string, Uint8Array, string][] = [
+    ["gm", unconfirmed, `games/${GAME}/assets/a.png`, png, "image/png"],
+    ["gm", noClaim, `games/${GAME}/assets/b.png`, png, "image/png"],
+    ["p1", unconfirmed, `games/${GAME}/users/p1/portrait.png`, png, "image/png"],
+    ["gm", unconfirmed, `games/${GAME}/library/rules.pdf`, pdf, "application/pdf"],
+    ["gm", unconfirmed, `games/${GAME}/sessions/s1/log.json`, png, "application/json"],
+    ["p1", unconfirmed, "workshopUploads/p1/upload.solp", png, "application/zip"],
+  ];
+  for (const [uid, as, path, bytes, contentType] of tries) await assertFails(uploadBytes(ref(as(uid), path), bytes, { contentType }));
+  // Confirmed, the same uploads go through.
+  for (const [uid, , path, bytes, contentType] of tries) await assertSucceeds(uploadBytes(ref(confirmed(uid), path), bytes, { contentType }));
+  // Someone who hasn't confirmed can still clean up their own files.
+  await assertSucceeds(deleteObject(ref(unconfirmed("gm"), `games/${GAME}/assets/a.png`)));
+  await assertSucceeds(deleteObject(ref(unconfirmed("p1"), `games/${GAME}/users/p1/portrait.png`)));
+  await assertSucceeds(deleteObject(ref(unconfirmed("p1"), "workshopUploads/p1/upload.solp")));
 });
 
 test("storage: members open a game's files by path, but only the GM lists its folders", async () => {
-  const st = (uid: string) => env.authenticatedContext(uid).storage();
+  const st = (uid: string) => env.authenticatedContext(uid, { email_verified: true }).storage();
   const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
   await assertSucceeds(uploadBytes(ref(st("gm"), `games/${GAME}/assets/hidden-map.png`), png, { contentType: "image/png" }));
   await assertSucceeds(uploadBytes(ref(st("gm"), `games/${GAME}/library/secret.pdf`), png, { contentType: "application/pdf" }));
@@ -653,24 +677,24 @@ test("storage: members open a game's files by path, but only the GM lists its fo
 test("storage: only the GM uploads the game's image; members can view it", async () => {
   const png = new Uint8Array([137, 80, 78, 71]);
   const path = `games/${GAME}/assets/cover/a.jpg`;
-  await assertSucceeds(uploadBytes(ref(env.authenticatedContext("gm").storage(), path), png, { contentType: "image/jpeg" }));
-  await assertFails(uploadBytes(ref(env.authenticatedContext("p1").storage(), `games/${GAME}/assets/cover/b.jpg`), png, { contentType: "image/jpeg" }));
-  await assertFails(uploadBytes(ref(env.authenticatedContext("stranger").storage(), `games/${GAME}/assets/cover/c.jpg`), png, { contentType: "image/jpeg" }));
-  await assertSucceeds(getBytes(ref(env.authenticatedContext("p1").storage(), path)));
-  await assertFails(getBytes(ref(env.authenticatedContext("stranger").storage(), path)));
+  await assertSucceeds(uploadBytes(ref(env.authenticatedContext("gm", { email_verified: true }).storage(), path), png, { contentType: "image/jpeg" }));
+  await assertFails(uploadBytes(ref(env.authenticatedContext("p1", { email_verified: true }).storage(), `games/${GAME}/assets/cover/b.jpg`), png, { contentType: "image/jpeg" }));
+  await assertFails(uploadBytes(ref(env.authenticatedContext("stranger", { email_verified: true }).storage(), `games/${GAME}/assets/cover/c.jpg`), png, { contentType: "image/jpeg" }));
+  await assertSucceeds(getBytes(ref(env.authenticatedContext("p1", { email_verified: true }).storage(), path)));
+  await assertFails(getBytes(ref(env.authenticatedContext("stranger", { email_verified: true }).storage(), path)));
 });
 
 test("storage: players (and the GM) upload a player's portrait and Page art; other players can view but not overwrite", async () => {
   const png = new Uint8Array([137, 80, 78, 71]);
   const path = `games/${GAME}/users/p1/portrait.png`;
-  await assertSucceeds(uploadBytes(ref(env.authenticatedContext("p1").storage(), path), png, { contentType: "image/png" }));
-  await assertSucceeds(uploadBytes(ref(env.authenticatedContext("gm").storage(), path), png, { contentType: "image/png" }));
-  await assertFails(uploadBytes(ref(env.authenticatedContext("p1").storage(), `games/${GAME}/users/gm/portrait.png`), png, { contentType: "image/png" }));
-  await assertFails(uploadBytes(ref(env.authenticatedContext("p1").storage(), `games/${GAME}/users/p1/x.js`), png, { contentType: "text/javascript" }));
-  await assertFails(uploadBytes(ref(env.authenticatedContext("p1").storage(), `games/${GAME}/users/p1/x.svg`), png, { contentType: "image/svg+xml" }));
-  await assertSucceeds(uploadBytes(ref(env.authenticatedContext("p1").storage(), `games/${GAME}/users/p1/art.jpg`), png, { contentType: "image/jpeg" }));
-  await assertSucceeds(getBytes(ref(env.authenticatedContext("gm").storage(), path)));
-  await assertFails(getBytes(ref(env.authenticatedContext("stranger").storage(), path)));
+  await assertSucceeds(uploadBytes(ref(env.authenticatedContext("p1", { email_verified: true }).storage(), path), png, { contentType: "image/png" }));
+  await assertSucceeds(uploadBytes(ref(env.authenticatedContext("gm", { email_verified: true }).storage(), path), png, { contentType: "image/png" }));
+  await assertFails(uploadBytes(ref(env.authenticatedContext("p1", { email_verified: true }).storage(), `games/${GAME}/users/gm/portrait.png`), png, { contentType: "image/png" }));
+  await assertFails(uploadBytes(ref(env.authenticatedContext("p1", { email_verified: true }).storage(), `games/${GAME}/users/p1/x.js`), png, { contentType: "text/javascript" }));
+  await assertFails(uploadBytes(ref(env.authenticatedContext("p1", { email_verified: true }).storage(), `games/${GAME}/users/p1/x.svg`), png, { contentType: "image/svg+xml" }));
+  await assertSucceeds(uploadBytes(ref(env.authenticatedContext("p1", { email_verified: true }).storage(), `games/${GAME}/users/p1/art.jpg`), png, { contentType: "image/jpeg" }));
+  await assertSucceeds(getBytes(ref(env.authenticatedContext("gm", { email_verified: true }).storage(), path)));
+  await assertFails(getBytes(ref(env.authenticatedContext("stranger", { email_verified: true }).storage(), path)));
 });
 
 // ---- Campaign library (shared/library.ts) ----
@@ -797,17 +821,17 @@ test("Players can read shared library entries is a Game setting only the GM chan
 
 test("storage: the GM uploads library PDFs within their limits; audio can't be uploaded; members can view", async () => {
   const bytes = new Uint8Array([37, 80, 68, 70]);
-  const gmStorage = () => env.authenticatedContext("gm").storage();
+  const gmStorage = () => env.authenticatedContext("gm", { email_verified: true }).storage();
   const path = `games/${GAME}/library/rules.pdf`;
   await assertSucceeds(uploadBytes(ref(gmStorage(), path), bytes, { contentType: "application/pdf" }));
   await assertFails(uploadBytes(ref(gmStorage(), `games/${GAME}/library/theme.mp3`), bytes, { contentType: "audio/mpeg" }), "audio is added by link");
   await assertFails(uploadBytes(ref(gmStorage(), `games/${GAME}/library/theme.ogg`), bytes, { contentType: "audio/ogg" }));
-  await assertFails(uploadBytes(ref(env.authenticatedContext("p1").storage(), `games/${GAME}/library/mine.pdf`), bytes, { contentType: "application/pdf" }));
+  await assertFails(uploadBytes(ref(env.authenticatedContext("p1", { email_verified: true }).storage(), `games/${GAME}/library/mine.pdf`), bytes, { contentType: "application/pdf" }));
   await assertFails(uploadBytes(ref(gmStorage(), `games/${GAME}/library/page.html`), bytes, { contentType: "text/html" }));
   await assertFails(uploadBytes(ref(gmStorage(), `games/${GAME}/library/x.svg`), bytes, { contentType: "image/svg+xml" }));
   await assertFails(uploadBytes(ref(gmStorage(), `games/${GAME}/library/big.pdf`), new Uint8Array(20 * 1024 * 1024 + 1), { contentType: "application/pdf" }));
-  await assertSucceeds(getBytes(ref(env.authenticatedContext("p1").storage(), path)));
-  await assertFails(getBytes(ref(env.authenticatedContext("stranger").storage(), path)));
+  await assertSucceeds(getBytes(ref(env.authenticatedContext("p1", { email_verified: true }).storage(), path)));
+  await assertFails(getBytes(ref(env.authenticatedContext("stranger", { email_verified: true }).storage(), path)));
 });
 
 test("library: audio is a secure link only the GM saves or changes; players can't add, edit or repoint one", async () => {
@@ -982,7 +1006,7 @@ test("Players can add and edit shared notes is a Game setting only the GM change
 
 test("storage: with shared notes on, players upload pictures to their own party folder only", async () => {
   const bytes = new Uint8Array([137, 80, 78, 71]);
-  const st = (uid: string) => env.authenticatedContext(uid).storage();
+  const st = (uid: string) => env.authenticatedContext(uid, { email_verified: true }).storage();
   await assertFails(uploadBytes(ref(st("p1"), `games/${GAME}/party/p1/a.png`), bytes, { contentType: "image/png" }), "setting off");
   await partyOn();
   await assertSucceeds(uploadBytes(ref(st("p1"), `games/${GAME}/party/p1/a.png`), bytes, { contentType: "image/png" }));
@@ -1157,7 +1181,7 @@ test("recaps: players read a recap once it's shared with everyone, even in a gam
 });
 
 test("storage: the GM saves a session's log as JSON; only the GM reads it (it keeps what the GM hid)", async () => {
-  const st = (uid: string) => env.authenticatedContext(uid).storage();
+  const st = (uid: string) => env.authenticatedContext(uid, { email_verified: true }).storage();
   const json = new TextEncoder().encode(JSON.stringify({ lines: ["a"] }));
   const path = `games/${GAME}/sessions/s1/log.json`;
   await assertFails(uploadBytes(ref(st("p1"), path), json, { contentType: "application/json" }));
@@ -1230,7 +1254,7 @@ test("package imports: only the GM leaves maps, scenes and playlists in the inbo
 });
 
 test("storage: imported images and PDFs land in the GM's folders only; audio isn't uploaded", async () => {
-  const st = (uid: string) => env.authenticatedContext(uid).storage();
+  const st = (uid: string) => env.authenticatedContext(uid, { email_verified: true }).storage();
   const png = new Uint8Array([137, 80, 78, 71]);
   await assertSucceeds(uploadBytes(ref(st("gm"), `games/${GAME}/assets/imports/a.png`), png, { contentType: "image/png" }));
   await assertSucceeds(uploadBytes(ref(st("gm"), `games/${GAME}/library/imports/a.pdf`), png, { contentType: "application/pdf" }));
@@ -1309,7 +1333,7 @@ test("workshop: only the GM reads which listings a game added; nobody writes it"
 });
 
 test("workshop storage: creators upload only to their own folder, in its one slot; nobody reads packages", async () => {
-  const st = (uid: string) => env.authenticatedContext(uid).storage();
+  const st = (uid: string) => env.authenticatedContext(uid, { email_verified: true }).storage();
   const zip = new Uint8Array([0x50, 0x4b, 3, 4]);
   await assertSucceeds(uploadBytes(ref(st("ada"), "workshopUploads/ada/upload.solp"), zip, { contentType: "application/zip" }));
   // Publishing again replaces the upload rather than adding another file.
@@ -1373,7 +1397,7 @@ test("co-GMs: change the game's name and settings, but not who's in it or their 
 
 test("co-GMs: storage like the GM: upload maps, list folders, read session logs", async () => {
   await addCoGm();
-  const st = (uid: string) => env.authenticatedContext(uid).storage();
+  const st = (uid: string) => env.authenticatedContext(uid, { email_verified: true }).storage();
   const png = new Uint8Array([137, 80, 78, 71]);
   await assertSucceeds(uploadBytes(ref(st("co"), `games/${GAME}/assets/maps/a.png`), png, { contentType: "image/png" }));
   await assertSucceeds(listAll(ref(st("co"), `games/${GAME}/assets`)));

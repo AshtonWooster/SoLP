@@ -216,6 +216,8 @@ npm run dev
 
 This starts the Firebase emulators (a local copy of Auth, Firestore, Functions and Storage) and the site at http://localhost:5173. Open the GM screen in one tab and the board or a player in another (use a private window for a second account). The emulator dashboard at http://localhost:4000 shows accounts and data. Emulator data is wiped when you stop it.
 
+Uploads need a confirmed email, in the emulators too: after signing up, open the link the Auth emulator prints in the terminal (or the one in the emulator dashboard's Authentication tab), then reload.
+
 Phones and iPads on the same Wi-Fi can open `http://<laptop-ip>:5173`. This doubles as the **offline fallback** at the venue: it needs no internet once installed, but accounts there are separate from the hosted site.
 
 Security rules tests: `npm run test:rules`.

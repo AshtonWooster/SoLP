@@ -4,7 +4,8 @@ import { X } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { collection, deleteDoc, deleteField, doc, limit, onSnapshot, orderBy, query, setDoc, updateDoc, where } from "firebase/firestore";
-import { getBytes, ref, uploadBytes } from "firebase/storage";
+import { getBytes, ref } from "firebase/storage";
+import { uploadFile } from "../../verify.ts";
 import { newId } from "../../../shared/id.ts";
 import { newEntry, type LibraryEntry } from "../../../shared/library.ts";
 import {
@@ -448,7 +449,7 @@ export function GmSessionMenu({ gameId, game, soFar, onEnded }: { gameId: string
       const { lines, popups } = soFar();
       const r = ref(storage, sessionLogPath(gameId, id));
       const file: ArchivedLog = { sessionId: id, title: base.title, endedAt: at, lines };
-      await uploadBytes(r, new Blob([JSON.stringify(file)], { type: "application/json" }), { contentType: "application/json" });
+      await uploadFile(r, new Blob([JSON.stringify(file)], { type: "application/json" }), { contentType: "application/json" });
       const who = players.filter(([u]) => attended.has(u)).map(([u]) => u);
       let recapId: string | undefined;
       if (recap) {

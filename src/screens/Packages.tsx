@@ -5,7 +5,8 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { collection, doc, getDoc, getDocs, orderBy, query, setDoc, where, writeBatch } from "firebase/firestore";
-import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
+import { getDownloadURL, ref } from "firebase/storage";
+import { uploadFile } from "../verify.ts";
 import { newId } from "../../shared/id.ts";
 import {
   assetName,
@@ -300,7 +301,7 @@ function ImportPanel({ gameId, uid, assets, onDone }: { gameId: string; uid: str
         const f = opened.files[name];
         if (!path) continue;
         const r = ref(storage, path);
-        await uploadBytes(r, f.bytes, { contentType: f.contentType, cacheControl: IMAGE_CACHE_CONTROL });
+        await uploadFile(r, f.bytes, { contentType: f.contentType, cacheControl: IMAGE_CACHE_CONTROL });
         to[FILE_REF + name] = await getDownloadURL(r);
       }
       // A file that didn't come along leaves nothing behind.

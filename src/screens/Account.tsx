@@ -13,6 +13,7 @@ import { applyPrefs, usePrefs } from "../prefs.ts";
 import { prefsOf, type Prefs } from "../../shared/prefs.ts";
 import { Footer } from "../components/Footer.tsx";
 import { StableLabel } from "../components/StableLabel.tsx";
+import { sendConfirmationEmail } from "../verify.ts";
 
 const PREF_ROWS: [keyof Prefs, string, string][] = [
   ["reduceMotion", "Reduce motion", "Turns off the app's animations. Also on when your device asks for less motion."],
@@ -150,6 +151,7 @@ export function Account() {
               )}
             </div>
           </form>
+          <ConfirmEmail email={me.email} />
           <ChangePassword email={me.email} />
         </section>
 
@@ -325,6 +327,61 @@ function DeleteAccountSection({ me }: { me: User }) {
             </button>
           </div>
         </form>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The account's email and whether it's confirmed. Uploading pictures and posting to the Workshop
+ * need a confirmed email (shared/verify.ts); playing doesn't.
+ */
+function ConfirmEmail({ email }: { email: string }) {
+  const [confirmed, setConfirmed] = useState(() => !!auth.currentUser?.emailVerified);
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  // Opening the link (often in another tab) confirms the account; reload it to see that here.
+  useEffect(() => {
+    const u = auth.currentUser;
+    if (!u || u.emailVerified) return;
+    const check = () => void u.reload().then(() => auth.currentUser?.emailVerified && (setConfirmed(true), void auth.currentUser.getIdToken(true))).catch(() => {});
+    check();
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
+  }, []);
+  const send = async () => {
+    setBusy(true);
+    setMsg("");
+    try {
+      await sendConfirmationEmail();
+      setMsg(`Sent. Check ${email} (and its spam folder) for a link from SoLP.`);
+    } catch (err) {
+      setMsg(friendlyError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="account-part stack" data-confirmed={confirmed || undefined}>
+      <h3>Email</h3>
+      <p className="row wrap">
+        <span>{email}</span>
+        <span className={"chip static " + (confirmed ? "ok" : "warn")}>{confirmed ? "Confirmed" : "Not confirmed"}</span>
+      </p>
+      {!confirmed && (
+        <>
+          <p className="muted small">Confirm your email to upload pictures and maps and to post in the Workshop. Playing doesn't need it.</p>
+          <div className="row wrap">
+            <button type="button" onClick={send} disabled={busy}>
+              <StableLabel labels={["Send the link again", "Sending…"]} show={busy ? 1 : 0} />
+            </button>
+            {msg && (
+              <span className="muted small inline-note" role="status">
+                {msg}
+              </span>
+            )}
+          </div>
+        </>
       )}
     </div>
   );
