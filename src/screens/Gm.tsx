@@ -577,7 +577,7 @@ export function Gm() {
               key={selected.id}
               token={selected}
               gear={tokenGear(selected, gearSource(selected))}
-              gm={{ act, note: snapshot.notes[selected.id] ?? "", sheetHref: sheetHref(selected), onRemoved: () => setSelectedId(null) }}
+              gm={{ act, note: snapshot.notes[selected.id] ?? "", sheetHref: sheetHref(selected), onRemoved: () => setSelectedId(null), others: Object.values(snapshot.table?.tokens ?? {}).filter((t) => t.id !== selected.id) }}
               onClose={() => setSelectedId(null)}
             />
           )}

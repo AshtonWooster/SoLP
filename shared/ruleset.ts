@@ -782,6 +782,7 @@ export function npcSpawnData(t: NpcTemplate, formulas: StatFormulas, library?: R
     maxLight: s.maxLight,
     maxSanity: s.maxSanity,
     justice: t.primary.justice,
+    rank: t.rank,
     resistances: s.resistances,
     staggerResistances: s.staggerResistances,
     pages: withWeaponRanges(t, npcPages(t).map((x) => x.page)),

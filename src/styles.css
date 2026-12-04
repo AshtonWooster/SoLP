@@ -2903,6 +2903,9 @@ svg.tool-icon { grid-row: 1 / span 2; width: 1.35rem; height: 1.35rem; margin-to
 .gm-dice-quick { gap: 6px; }
 .gm-dice-history { display: grid; gap: 4px; font-size: var(--fs-s); }
 .tp-story { gap: 6px; align-items: center; margin: 6px 0; }
+.tp-contest { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; margin: 6px 0; display: grid; gap: 6px; }
+.tp-contest .row { gap: 6px; align-items: center; }
+.tp-contest p { margin: 0; }
 
 /* The printed character sheet (usability 10b): hidden on screen; on paper it's all there is. */
 .print-sheet { display: none; }

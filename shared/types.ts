@@ -393,6 +393,8 @@ export interface Token {
   deck?: DeckEntry[];
   /** The enemy template this token was copied from. */
   templateId?: string;
+  /** A GM character's Rank (9 to 1), copied from its template, for Contests. Players' come from their character. */
+  rank?: number;
   /** Portrait image URL (players' from their character, enemies' from their template). */
   portrait?: string;
   /** Effects on the character: set by the GM, or given by automated effects. */
@@ -927,6 +929,8 @@ export interface SpawnData {
   maxLight: number;
   maxSanity: number;
   justice: number;
+  /** Its Rank, for Contests. Missing on copies made before Contests. */
+  rank?: number;
   resistances: ResistanceSet;
   staggerResistances: ResistanceSet;
   pages: Page[];
@@ -1016,6 +1020,8 @@ export type TableAction =
   | { type: "turnMove"; x: number; y: number }
   /** Roll a Story Roll with one of the character's Stats; the result goes in the log. */
   | { type: "storyRoll"; tokenId: string; stat: string }
+  /** A Contested Roll (Act 7) between two characters, with the Rank modifier. GM only. A rank overrides the one the app knows. */
+  | { type: "contest"; tokenId: string; stat: string; targetId: string; targetStat: string; rank?: number; targetRank?: number }
   /** On your turn, help a Panicking ally: a Prudence Story Roll, and on PANIC_RECOVERY_ROLL or more they recover. */
   | { type: "panicRecovery"; tokenId: string }
   /** Knocked Out rules: on your turn, revive a Knocked Out ally with a Temperance Story Roll of KO_RECOVERY_ROLL or more. */
