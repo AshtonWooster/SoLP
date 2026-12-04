@@ -1,9 +1,11 @@
 import { Castle, Dices, Lock, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { cleanDungeonOptions, DEFAULT_DUNGEON, DUNGEON_LAYOUTS, furthestRoom, generateDungeon, MAX_KEPT_ROOMS, PROP_PLACES, type DungeonLayout, type DungeonOptions, type PropPlace, type Room } from "../../../shared/dungeon.ts";
-import { dungeonContents, dungeonKey, encounterInRoom, MAX_FLOORS, MAX_THEMES, MAX_TRAPS, type DungeonRecipe, type RecipeProp, type RoomTheme } from "../../../shared/dungeonStock.ts";
+import { cleanDungeonOptions, DEFAULT_DUNGEON, DUNGEON_LAYOUTS, dungeonDoors, dungeonTilePixels, furthestRoom, generateDungeon, secretDoorFlags, type Dungeon, MAX_KEPT_ROOMS, PROP_PLACES, type DungeonLayout, type DungeonOptions, type PropPlace, type Room } from "../../../shared/dungeon.ts";
+import { dungeonContents, dungeonKey, encounterInRoom, roomThemes, MAX_FLOORS, MAX_THEMES, MAX_TRAPS, type DungeonRecipe, type RecipeProp, type RoomTheme } from "../../../shared/dungeonStock.ts";
 import type { Encounter } from "../../../shared/encounters.ts";
+import { PICTURE_SIZES, type PictureSize } from "../../../shared/dungeonRecipe.ts";
+import { STARTER_PACK, starterUrl } from "../../../shared/starterPack.ts";
 import { newId } from "../../../shared/engine.ts";
 import { newEntry, type LibraryEntry } from "../../../shared/library.ts";
 import { libraryEntries, type MapAsset } from "../../../shared/mapAssets.ts";
@@ -17,7 +19,7 @@ import { auth, db, friendlyError } from "../../firebase.ts";
 import { IMAGE_ACCEPT, uploadImage } from "../ImageUpload.tsx";
 import { libraryLookup } from "../library/RollTableParts.tsx";
 import { useDialogFocus } from "../useDialogFocus.ts";
-import { canvasFile, DUNGEON_STYLES, type DungeonStyle, loadLocalImage, paintDungeon } from "./dungeonPaint.ts";
+import { canvasFile, DUNGEON_STYLES, type DungeonStyle, loadLocalImage, paintDungeon, type PaintOptions } from "./dungeonPaint.ts";
 
 type Act = (a: TableAction) => boolean;
 
@@ -57,7 +59,9 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
   const from = remake?.dungeon;
   const [opts, setOpts] = useState<DungeonOptions>(() => (from ? from.options : { ...DEFAULT_DUNGEON, seed: newSeed() }));
   const [style, setStyle] = useState<DungeonStyle>(() => (DUNGEON_STYLES.some((s) => s.key === from?.style) ? (from!.style as DungeonStyle) : "stone"));
-  const [floorImage, setFloorImage] = useState<HTMLImageElement>();
+  const [floorImages, setFloorImages] = useState<HTMLImageElement[]>([]);
+  const [detail, setDetail] = useState(from?.detail ?? 0.4);
+  const [size, setSize] = useState<PictureSize>(from?.size ?? "large");
   const [rockImage, setRockImage] = useState<HTMLImageElement>();
   const [name, setName] = useState(remake?.name ?? "Dungeon");
   const [props, setProps] = useState<RecipeProp[]>(from?.props ?? []);
@@ -77,7 +81,8 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
   const [error, setError] = useState("");
   const saved = useCollection<MapAsset>(`games/${gameId}/mapAssets`);
   const maps = [table.map, ...Object.values(table.maps ?? {})];
-  const entries = libraryEntries(saved, maps);
+  // Starter props placed on a map show up as used assets too; they're listed once, with the pack.
+  const entries = libraryEntries(saved, maps).filter((e) => !STARTER_PACK.some((p) => e.url === starterUrl(location.origin, p.file)));
   const library = useStockLibrary(gameId, stocking || !!encounterId);
   const lookup = libraryLookup(library.entries);
   const dungeon = generateDungeon(opts);
@@ -91,13 +96,22 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
     ...(traps ? { traps } : {}),
     ...(entrance ? { entrance: true } : {}),
     ...(floor && floors > 1 ? { floor, floors } : {}),
+    ...(detail ? { detail } : {}),
+    ...(size !== "large" ? { size } : {}),
   });
+  /** How a floor is painted: its look, doors (secret ones as wall), each room's floor and the detail. */
+  const paintWith = (d: Dungeon, seed: number, tile?: number): PaintOptions => {
+    const doors = walls ? dungeonDoors(d) : [];
+    const secret = secretDoorFlags(doors, secretDoors, seed);
+    const looks = roomThemes(d.rooms.length, themes, seed).map((i) => (i === undefined ? undefined : (themes[i]?.floor as DungeonStyle | undefined)));
+    return { style, floorImages, rockImage, tile, detail, doors: doors.map((w, i) => ({ ...w, secret: secret[i] })), roomLooks: entrance ? [undefined, ...looks.slice(1)] : looks };
+  };
 
   useEffect(() => {
     const c = preview.current;
     if (!c) return;
     const tile = Math.max(6, Math.floor(560 / Math.max(dungeon.width, dungeon.height)));
-    paintDungeon(c, dungeon, { style, floorImage, rockImage, tile });
+    paintDungeon(c, dungeon, paintWith(dungeon, opts.seed, tile));
     // Kept rooms are outlined, so the GM sees what a re-roll won't touch.
     const g = c.getContext("2d")!;
     g.strokeStyle = "#e0b04f";
@@ -105,7 +119,7 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
     g.setLineDash([6, 4]);
     for (const r of kept) g.strokeRect(r.x * tile + 1, r.y * tile + 1, r.w * tile - 2, r.h * tile - 2);
     g.setLineDash([]);
-  }, [opts, style, floorImage, rockImage]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [opts, style, floorImages, rockImage, detail, themes, walls, secretDoors, entrance]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
     window.addEventListener("keydown", onKey);
@@ -134,7 +148,7 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
     const fo = floor === 1 ? opts : { ...opts, seed: (opts.seed + floor * 7919) % 2 ** 31, keep: undefined };
     const d = generateDungeon(fo);
     const canvas = document.createElement("canvas");
-    paintDungeon(canvas, d, { style, floorImage, rockImage });
+    paintDungeon(canvas, d, paintWith(d, fo.seed, dungeonTilePixels(d, PICTURE_SIZES[size])));
     const floorName = floors > 1 ? `${name || "Dungeon"}, floor ${floor}` : name || "Dungeon";
     const url = await uploadImage(`games/${gameId}/assets/maps`, await canvasFile(canvas, floorName), "mapBackground");
     const r = { ...recipe(floor), options: fo };
@@ -259,7 +273,7 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
             <input aria-label="Map name" placeholder="Map name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
             <label className="inline">
               Layout
-              <select value={layout} onChange={(e) => set({ layout: e.target.value === "rooms" ? undefined : (e.target.value as DungeonLayout), keep: [] })}>
+              <select value={layout} onChange={(e) => set({ layout: e.target.value === "rooms" ? undefined : (e.target.value as DungeonLayout), keep: [], smooth: e.target.value === "cave" || undefined })}>
                 {DUNGEON_LAYOUTS.map((l) => (
                   <option key={l.key} value={l.key} title={l.hint}>
                     {l.label}
@@ -287,6 +301,11 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
                 )}
               </div>
             )}
+            {layout === "cave" && (
+              <label className="me-check">
+                <input type="checkbox" checked={!!opts.smooth} onChange={(e) => set({ smooth: e.target.checked || undefined })} /> Smooth cave walls (slanted, not in steps)
+              </label>
+            )}
             {layout !== "cave" && slider(layout === "building" ? "Extra doors" : "Loops", opts.loops, (loops) => set({ loops }))}
             {layout === "rooms" && (
               <>
@@ -308,15 +327,29 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
               </select>
             </label>
             <div className="row wrap">
-              <LocalPicture label="Floor picture" set={!!floorImage} onPick={(f) => pickLocal(f, setFloorImage)} onClear={() => setFloorImage(undefined)} />
-              <LocalPicture label="Rock picture" set={!!rockImage} onPick={(f) => pickLocal(f, setRockImage)} onClear={() => setRockImage(undefined)} />
+              <LocalPicture
+                label={floorImages.length ? `Floor pictures (${floorImages.length})` : "Floor pictures"}
+                set={floorImages.length > 0}
+                multiple
+                onPick={(files) => files.slice(0, 4 - floorImages.length).forEach((f) => pickLocal(f, (img) => setFloorImages((list) => [...list, img].slice(0, 4))))}
+                onClear={() => setFloorImages([])}
+              />
+              <LocalPicture label="Rock picture" set={!!rockImage} onPick={(files) => pickLocal(files[0], setRockImage)} onClear={() => setRockImage(undefined)} />
             </div>
-            <p className="muted small">Your own pictures are tiled one per square in place of the look's floor or rock.</p>
+            <p className="muted small">Your own pictures are tiled one per square in place of the look's floor or rock. Pick up to 4 floor pictures to mix them.</p>
+            {slider("Detail", detail, setDetail, "Rubble along the walls, stains, moss and cobwebs in corners")}
+            <label className="inline">
+              Picture size
+              <select value={size} onChange={(e) => setSize(e.target.value as PictureSize)}>
+                <option value="small">Small (quicker, about a quarter of the storage)</option>
+                <option value="medium">Medium</option>
+                <option value="large">Large (sharpest)</option>
+              </select>
+            </label>
             <fieldset className="dungeon-props">
-              <legend>Props from your asset library</legend>
-              {saved && entries.length === 0 && <p className="muted small">Upload crates, rubble or furniture to the asset library to scatter them in the rooms.</p>}
+              <legend>Props: the starter pack, then your asset library</legend>
               <ul className="plain stamp-grid">
-                {entries.map((e) => {
+                {[...STARTER_PACK.map((p) => ({ id: `starter-${p.file}`, url: starterUrl(location.origin, p.file), name: p.name, place: p.place })), ...entries.map((e) => ({ ...e, place: "any" as PropPlace }))].map((e) => {
                   const on = props.some((p) => p.url === e.url);
                   return (
                     <li key={e.id}>
@@ -325,7 +358,7 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
                         aria-pressed={on}
                         title={e.name}
                         aria-label={`Scatter ${e.name} in the rooms`}
-                        onClick={() => setProps(on ? props.filter((p) => p.url !== e.url) : [...props, { url: e.url, name: e.name, place: "any" as PropPlace }].slice(0, 8))}
+                        onClick={() => setProps(on ? props.filter((p) => p.url !== e.url) : [...props, { url: e.url, name: e.name, place: e.place }].slice(0, 8))}
                       >
                         <img src={e.url} alt="" draggable={false} />
                       </button>
@@ -369,6 +402,14 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
                       {library.tables.map(([id, e]) => (
                         <option key={id} value={id}>
                           {e.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select aria-label={`${t.name || "Room"} floor`} value={t.floor ?? ""} onChange={(e) => setThemes(themes.map((x, j) => (j === i ? { ...x, floor: e.target.value || undefined } : x)))}>
+                      <option value="">Map's floor</option>
+                      {DUNGEON_STYLES.map((s) => (
+                        <option key={s.key} value={s.key}>
+                          {s.label}
                         </option>
                       ))}
                     </select>
@@ -446,7 +487,7 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
               <span className="muted small">
                 {remake
                   ? "Replaces the picture, walls and generated pins and props. What you added by hand stays."
-                  : `Uploads ${floors > 1 ? `${floors} background pictures` : "one background picture"} (about 0.3 to 1 MB each of your game's storage).`}
+                  : `Uploads ${floors > 1 ? `${floors} background pictures` : "one background picture"} (${size === "small" ? "about 0.1 to 0.3" : size === "medium" ? "about 0.2 to 0.6" : "about 0.3 to 1"} MB each of your game's storage).`}
               </span>
             </div>
           </div>
@@ -457,7 +498,7 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
   );
 }
 
-function LocalPicture({ label, set, onPick, onClear }: { label: string; set: boolean; onPick: (f: File | undefined) => void; onClear: () => void }) {
+function LocalPicture({ label, set, multiple, onPick, onClear }: { label: string; set: boolean; multiple?: boolean; onPick: (files: File[]) => void; onClear: () => void }) {
   return (
     <span className="row">
       <label className="button-like small">
@@ -467,8 +508,9 @@ function LocalPicture({ label, set, onPick, onClear }: { label: string; set: boo
           accept={IMAGE_ACCEPT}
           className="sr-only"
           aria-label={label}
+          multiple={multiple}
           onChange={(e) => {
-            onPick(e.target.files?.[0]);
+            onPick([...(e.target.files ?? [])]);
             e.target.value = "";
           }}
         />

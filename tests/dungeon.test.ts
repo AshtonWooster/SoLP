@@ -1,7 +1,7 @@
 // The room and dungeon generator. Run with `npm run test:engine`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cleanDungeonOptions, corridorTiles, DEFAULT_DUNGEON, dungeonDoors, dungeonTilePixels, dungeonWalls, furthestRoom, generateDungeon, inShape, propSpots, roomCentre, secretDoorFlags, smartPropSpots, trapSpots } from "../shared/dungeon.ts";
+import { cleanDungeonOptions, corridorTiles, DEFAULT_DUNGEON, dungeonDoors, dungeonTilePixels, dungeonWalls, furthestRoom, generateDungeon, inShape, propSpots, roomCentre, secretDoorFlags, smartPropSpots, smoothOutline, trapSpots } from "../shared/dungeon.ts";
 
 /** Every floor tile reachable from the first one, by steps up, down, left and right. */
 function reachable(floor: boolean[][]): number {
@@ -234,4 +234,36 @@ test("the furthest room is the one most corridor steps from the entrance", () =>
   const d = generateDungeon({ seed: 2, rooms: 6 });
   const f = furthestRoom(d);
   assert.ok(f > 0 && f < d.rooms.length);
+});
+
+test("smooth cave walls form closed outlines that are slanted at corners, and only caves get them", () => {
+  assert.equal(cleanDungeonOptions({ smooth: true }).smooth, undefined, "rooms ignore it");
+  assert.equal(cleanDungeonOptions({ smooth: true, layout: "cave" }).smooth, true);
+  for (let seed = 1; seed <= 10; seed++) {
+    const d = generateDungeon({ seed, layout: "cave", smooth: true, width: 36, height: 26 });
+    assert.equal(d.smooth, true);
+    const ends = new Map<string, number>();
+    for (const w of d.walls) for (const k of [`${w.x1},${w.y1}`, `${w.x2},${w.y2}`]) ends.set(k, (ends.get(k) ?? 0) + 1);
+    assert.ok([...ends.values()].every((n) => n % 2 === 0), `seed ${seed}: every outline closes`);
+    assert.ok(d.walls.some((w) => w.x1 !== w.x2 && w.y1 !== w.y2), "some walls are slanted");
+    assert.ok(d.walls.length < generateDungeon({ seed, layout: "cave", width: 36, height: 26 }).walls.length, "fewer pieces than tile edges");
+    // The floor itself is the same either way: only the walls change.
+    assert.deepEqual(d.floor, generateDungeon({ seed, layout: "cave", width: 36, height: 26 }).floor);
+  }
+});
+
+test("the smoothed outline covers every floor tile's middle", () => {
+  const d = generateDungeon({ seed: 5, layout: "cave", smooth: true });
+  const { cells } = smoothOutline(d.floor);
+  const inside = (px: number, py: number) =>
+    cells.some((poly) => {
+      let hit = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const [xi, yi] = poly[i];
+        const [xj, yj] = poly[j];
+        if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) hit = !hit;
+      }
+      return hit;
+    });
+  for (let y = 0; y < d.height; y++) for (let x = 0; x < d.width; x++) if (d.floor[y][x]) assert.ok(inside(x + 0.5001, y + 0.5002), `tile ${x},${y}`);
 });

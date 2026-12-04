@@ -28,6 +28,8 @@ export interface DungeonOptions {
   deadEnds?: number;
   /** rooms layout: rooms the GM kept (locked) from an earlier roll; they stay put and the rest grows around them. */
   keep?: Room[];
+  /** cave layout: smooth, slanted walls instead of square tile edges (marching squares). */
+  smooth?: boolean;
 }
 
 export type DungeonLayout = "rooms" | "cave" | "building";
@@ -70,6 +72,8 @@ export interface Dungeon {
   walls: DungeonWall[];
   /** Doors worked out while generating (a building's); missing: dungeonDoors finds them. */
   doors?: DungeonWall[];
+  /** Its walls follow the floor's smoothed outline (smoothOutline) rather than tile edges. */
+  smooth?: true;
 }
 
 const int = (v: unknown, lo: number, hi: number, fallback: number) => {
@@ -99,6 +103,7 @@ export function cleanDungeonOptions(raw: Partial<DungeonOptions> | undefined): D
     ...(fraction(r.winding) ? { winding: fraction(r.winding) } : {}),
     ...(fraction(r.deadEnds) ? { deadEnds: fraction(r.deadEnds) } : {}),
     ...(keptRooms(r.keep, width, height).length ? { keep: keptRooms(r.keep, width, height) } : {}),
+    ...(r.smooth === true && r.layout === "cave" ? { smooth: true } : {}),
   };
 }
 
@@ -311,7 +316,87 @@ function generateCave(o: DungeonOptions): Dungeon {
     const room: Room = { x: x - 1, y: y - 1, w: 3, h: 3, shape: "cave" };
     if (!rooms.some((r) => overlaps(r, room, 3))) rooms.push(room);
   }
-  return { width: w, height: h, rooms, floor, walls: dungeonWalls(floor) };
+  return { width: w, height: h, rooms, floor, ...(o.smooth ? { walls: smoothOutline(floor).walls, smooth: true as const } : { walls: dungeonWalls(floor) }) };
+}
+
+type Pt = [number, number];
+
+/**
+ * The floor's outline smoothed by marching squares over the tile centres: each square between four
+ * tile centres gets the floor part of it as a polygon, cut at the midpoints where floor meets rock, so
+ * walls run at 45 degrees around corners instead of in steps. `cells` are those polygons (for painting
+ * the floor) and `walls` the cuts, joined into straight runs (for Line of sight), all in tiles.
+ */
+export function smoothOutline(floor: boolean[][]): { cells: Pt[][]; walls: DungeonWall[] } {
+  const h = floor.length;
+  const w = floor[0]?.length ?? 0;
+  const at = (x: number, y: number) => !!floor[y]?.[x];
+  const cells: Pt[][] = [];
+  const segs: [Pt, Pt][] = [];
+  for (let y = -1; y < h; y++) {
+    for (let x = -1; x < w; x++) {
+      // The square's corners clockwise from top left: tile centres.
+      const corners: [Pt, boolean][] = [
+        [[x + 0.5, y + 0.5], at(x, y)],
+        [[x + 1.5, y + 0.5], at(x + 1, y)],
+        [[x + 1.5, y + 1.5], at(x + 1, y + 1)],
+        [[x + 0.5, y + 1.5], at(x, y + 1)],
+      ];
+      if (!corners.some((c) => c[1])) continue;
+      const poly: Pt[] = [];
+      const mids: number[] = [];
+      for (let i = 0; i < 4; i++) {
+        const [p, f] = corners[i];
+        const [q, g] = corners[(i + 1) % 4];
+        if (f) poly.push(p);
+        if (f !== g) {
+          mids.push(poly.length);
+          poly.push([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]);
+        }
+      }
+      cells.push(poly);
+      // A cut is an edge of the polygon from one midpoint straight to the next.
+      for (let i = 0; i < poly.length; i++) {
+        const j = (i + 1) % poly.length;
+        if (mids.includes(i) && mids.includes(j)) segs.push([poly[i], poly[j]]);
+      }
+    }
+  }
+  return { cells, walls: joinSegments(segs) };
+}
+
+/** Joins wall pieces that meet end to end in the same direction into one longer wall. */
+function joinSegments(segs: [Pt, Pt][]): DungeonWall[] {
+  const key = (p: Pt) => `${p[0]},${p[1]}`;
+  const dir = (a: Pt, b: Pt) => `${Math.sign(b[0] - a[0])},${Math.sign(b[1] - a[1])}`;
+  // Each piece pointed one way, so a run's pieces all point the same direction.
+  const ends = new Map<string, number[]>();
+  segs.forEach(([a, b], i) => {
+    for (const p of [a, b]) ends.set(key(p), [...(ends.get(key(p)) ?? []), i]);
+  });
+  const used = new Set<number>();
+  const out: DungeonWall[] = [];
+  segs.forEach(([a0, b0], i) => {
+    if (used.has(i)) return;
+    used.add(i);
+    let a = a0;
+    let b = b0;
+    const d = dir(a, b);
+    const back = dir(b, a);
+    const grow = (from: Pt, way: string): Pt => {
+      for (;;) {
+        const next = (ends.get(key(from)) ?? []).find((j) => !used.has(j) && (dir(from, segs[j][0][0] === from[0] && segs[j][0][1] === from[1] ? segs[j][1] : segs[j][0]) === way));
+        if (next === undefined) return from;
+        used.add(next);
+        const [p, q] = segs[next];
+        from = p[0] === from[0] && p[1] === from[1] ? q : p;
+      }
+    };
+    b = grow(b, d);
+    a = grow(a, back);
+    out.push({ x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
+  });
+  return out;
 }
 
 /**
