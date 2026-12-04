@@ -15,7 +15,8 @@ import { applyPrefs, usePrefs } from "../prefs.ts";
 import { prefsOf, type Prefs } from "../../shared/prefs.ts";
 import { Footer } from "../components/Footer.tsx";
 import { StableLabel } from "../components/StableLabel.tsx";
-import { sendConfirmationEmail } from "../verify.ts";
+import { confirmationWaitLeft, sendConfirmationEmail } from "../verify.ts";
+import { TOO_MANY_CONFIRMATIONS, waitLabel } from "../../shared/verify.ts";
 import { currentLanguage, LANGUAGES, setLanguage, useT } from "../i18n/index.ts";
 
 /** The language of the table screens, kept on this device (src/i18n). */
@@ -377,16 +378,25 @@ function ConfirmEmail({ email }: { email: string }) {
     window.addEventListener("focus", check);
     return () => window.removeEventListener("focus", check);
   }, []);
+  // Sign-up already sent a link, and Firebase refuses a new one that comes too soon: hold the button.
+  const [wait, setWait] = useState(() => confirmationWaitLeft());
+  useEffect(() => {
+    if (wait <= 0) return;
+    const t = window.setTimeout(() => setWait(confirmationWaitLeft()), Math.min(wait, 1000));
+    return () => window.clearTimeout(t);
+  }, [wait]);
   const send = async () => {
+    if (confirmationWaitLeft() > 0) return setWait(confirmationWaitLeft());
     setBusy(true);
     setMsg("");
     try {
       await sendConfirmationEmail();
       setMsg(`Sent. Check ${email} (and its spam folder) for a link from SoLP.`);
     } catch (err) {
-      setMsg(friendlyError(err));
+      setMsg((err as { code?: string })?.code === "auth/too-many-requests" ? TOO_MANY_CONFIRMATIONS : friendlyError(err));
     } finally {
       setBusy(false);
+      setWait(confirmationWaitLeft());
     }
   };
   return (
@@ -400,8 +410,8 @@ function ConfirmEmail({ email }: { email: string }) {
         <>
           <p className="muted small">Confirm your email to upload pictures and maps and to post in the Workshop. Playing doesn't need it.</p>
           <div className="row wrap">
-            <button type="button" onClick={send} disabled={busy}>
-              <StableLabel labels={["Send the link again", "Sending…"]} show={busy ? 1 : 0} />
+            <button type="button" onClick={send} disabled={busy || wait > 0}>
+              <StableLabel labels={["Send the link again", "Sending…", `Send again in ${waitLabel(wait)}`]} show={busy ? 1 : wait > 0 ? 2 : 0} />
             </button>
             {msg && (
               <span className="muted small inline-note" role="status">
