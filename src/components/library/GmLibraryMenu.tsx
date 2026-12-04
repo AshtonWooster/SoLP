@@ -1,3 +1,4 @@
+import type { Combatant } from "../../../shared/encounters.ts";
 import { useState } from "react";
 import { canPopup, entryPopup, folderPath, parentOf, searchLibrary } from "../../../shared/library.ts";
 import type { PlayerListEntry } from "../../../shared/players.ts";
@@ -27,7 +28,7 @@ export function GmLibraryMenu({
   /** Places a character on the map, as the Characters menu does; false if it's gone. */
   onPlace?: (templateId: string) => boolean;
   /** What placing a prepared encounter needs: the live table, the GM's characters, and the party's Ranks for the guide. */
-  encounters?: { table: TableState; templates: Record<string, NpcTemplate> | undefined; party: { rank: number }[] };
+  encounters?: { table: TableState; templates: Record<string, NpcTemplate> | undefined; party: Combatant[] };
 }) {
   const entries = useGmLibrary(gameId);
   const [selected, setSelected] = useState<string>();

@@ -1,5 +1,6 @@
 // The GM screen's Scenes menu (shared/scenes.ts): the running order with Next scene, a preview of
 // what a scene will change before it plays, one-step undo, and the scene editor.
+import { refHealth, type Combatant } from "../../../shared/encounters.ts";
 import { ArrowDown, ArrowUp, Play, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { NpcTemplate } from "../../../shared/character.ts";
@@ -16,7 +17,7 @@ import { libraryLookup } from "../library/RollTableParts.tsx";
 type Act = (a: TableAction) => boolean;
 
 /** The playScene action, with what the scene needs from the library. */
-function playAction(scene: Scene, table: TableState, entries: Entries | undefined, kit: { templates: Record<string, NpcTemplate> | undefined; formulas: ReturnType<typeof useStatFormulas>; party: { rank: number }[] }): TableAction {
+function playAction(scene: Scene, table: TableState, entries: Entries | undefined, kit: { templates: Record<string, NpcTemplate> | undefined; formulas: ReturnType<typeof useStatFormulas>; party: Combatant[] }): TableAction {
   const entry = scene.entryId ? entries?.[scene.entryId] : undefined;
   const enc = scene.encounterId ? entries?.[scene.encounterId] : undefined;
   const popup = entry && canPopup(entry) ? entryPopup(entry, POPUP_TEXT_MAX) : undefined;
@@ -29,6 +30,7 @@ function playAction(scene: Scene, table: TableState, entries: Entries | undefine
       templates: placeable(kit.templates, kit.formulas),
       lookup: libraryLookup(entries),
       party: kit.party,
+      refHp: refHealth(kit.formulas),
     }).action;
     encounter = rest;
   }
@@ -40,7 +42,7 @@ function playAction(scene: Scene, table: TableState, entries: Entries | undefine
   };
 }
 
-export function GmScenesMenu({ gameId, table, act, templates, party }: { gameId: string; table: TableState; act: Act; templates: Record<string, NpcTemplate> | undefined; party: { rank: number }[] }) {
+export function GmScenesMenu({ gameId, table, act, templates, party }: { gameId: string; table: TableState; act: Act; templates: Record<string, NpcTemplate> | undefined; party: Combatant[] }) {
   const entries = useGmLibrary(gameId);
   const formulas = useStatFormulas(gameId);
   const [previewing, setPreviewing] = useState<string | null>(null);

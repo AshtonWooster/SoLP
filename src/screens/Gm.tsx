@@ -39,6 +39,7 @@ import { TableError } from "../components/TableError.tsx";
 import { useGmTable } from "../net/hooks.ts";
 import type { HostSeed } from "../net/host.ts";
 import { useStandby } from "../net/standby.ts";
+import { partyCombatants } from "../../shared/encounters.ts";
 import { standbyHostOn } from "../../shared/types.ts";
 import { isGameGm } from "../../shared/gms.ts";
 import { useDrag } from "../components/drag.ts";
@@ -408,7 +409,7 @@ export function Gm() {
                   table={table}
                   act={act}
                   templates={templates}
-                  party={players.flatMap((p) => (characters?.[p.uid] ? [{ rank: characters[p.uid].rank }] : []))}
+                  party={partyCombatants(players.flatMap((p) => (characters?.[p.uid] ? [characters[p.uid]] : [])), formulas)}
                 />
               )}
             </ToolbarMenu>
@@ -480,7 +481,7 @@ export function Gm() {
                   encounters={{
                     table,
                     templates,
-                    party: players.flatMap((p) => (characters?.[p.uid] ? [{ rank: characters[p.uid].rank }] : [])),
+                    party: partyCombatants(players.flatMap((p) => (characters?.[p.uid] ? [characters[p.uid]] : [])), formulas),
                   }}
                   onPlace={(templateId) => {
                     const template = personNpc({ npc: templateId }, templates) ? templates?.[templateId] : undefined;

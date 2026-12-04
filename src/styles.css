@@ -3257,3 +3257,19 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .remote-pads button { min-height: 56px; display: flex; align-items: center; justify-content: center; gap: 6px; }
 .remote-field { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
 .remote-field input, .remote-field textarea { width: 100%; font-weight: 400; }
+
+/* Availability poll (shared/sessions.ts): the GM's grid of who can make each time. */
+.poll-grid-wrap { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.poll-grid-wrap > table { display: block; max-width: 100%; overflow-x: auto; }
+.poll-grid { border-collapse: separate; border-spacing: 0; font-size: var(--fs-s); }
+.poll-grid th, .poll-grid td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; }
+.poll-grid thead th { vertical-align: bottom; font-weight: 600; }
+.poll-grid thead th > span { display: block; }
+.poll-grid thead th .chip { margin-top: 3px; }
+.poll-grid tbody th { text-align: left; font-weight: 600; }
+.poll-grid .best { background: color-mix(in srgb, var(--ok) 10%, transparent); }
+.poll-grid td { font-weight: 700; font-size: var(--fs-base); }
+.poll-yes { color: var(--ok); }
+.poll-maybe { color: var(--stagger); }
+.poll-no { color: var(--hp); }
+.poll-none { color: var(--muted, inherit); opacity: 0.5; }

@@ -1201,7 +1201,11 @@ test("sessions: the GM plans them; players read them in every game, even one sav
   await assertFails(getDoc(sessionDoc("stranger")));
   // Checked for shape.
   await assertFails(setDoc(sessionDoc("gm", "s3"), planned({ status: "lost" })));
-  await assertFails(setDoc(sessionDoc("gm", "s3"), planned({ options: [1, 2, 3, 4, 5] })));
+  // An availability poll offers up to ten times, and players answer up to ten.
+  await assertSucceeds(setDoc(sessionDoc("gm", "s4"), planned({ options: Array.from({ length: 10 }, (_, i) => ({ id: `o${i}`, at: FRI + i * 86_400_000 })) })));
+  await assertSucceeds(updateDoc(sessionDoc("p1", "s4"), { "rsvps.p1": Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`o${i}`, "yes"])) }));
+  await assertFails(updateDoc(sessionDoc("p1", "s4"), { "rsvps.p1": Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`o${i}`, "yes"])) }));
+  await assertFails(setDoc(sessionDoc("gm", "s3"), planned({ options: Array.from({ length: 11 }, (_, i) => i) })));
   await assertFails(setDoc(sessionDoc("gm", "s3"), planned({ secret: true })));
 });
 
