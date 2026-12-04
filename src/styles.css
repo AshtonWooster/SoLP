@@ -1691,6 +1691,59 @@ select.piece.add { color: #6fb4ff; }
 }
 .fog-draw.hide .fog-draw-box { background: #000a; color: var(--text); }
 .fog-draw.reveal .fog-draw-box { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); }
+/* Walls and doors (shared/walls.ts): lines over the map; the GM clicks a door's handle to open or close it. */
+.map-layer.walls { z-index: 1; width: 100%; height: 100%; overflow: visible; }
+.map-layer.walls line { stroke: #e8dccb; stroke-width: 4px; stroke-linecap: round; }
+.map-layer.walls .wall.window line { stroke: #8fc7e8; stroke-dasharray: 2 5; }
+.map-layer.walls .wall.door line { stroke: #d39b4a; stroke-width: 6px; }
+.map-layer.walls .wall.door.open line { stroke-dasharray: 3 6; opacity: 0.75; }
+.map-layer.walls:not(.walls-gm) line { stroke-width: 3px; }
+.map-layer.walls.doors-live { z-index: 4; }
+.map-layer.walls .door-handle { pointer-events: auto; cursor: pointer; fill: #d39b4a; stroke: #1a1613; stroke-width: 0.06; }
+.map-layer.walls .door.open .door-handle { fill: #1a1613; stroke: #d39b4a; }
+.map-layer.walls .door-handle:hover, .map-layer.walls .door-handle:focus-visible { fill: var(--accent); outline: none; }
+.wall-draw { position: absolute; inset: 0; z-index: 6; cursor: crosshair; touch-action: none; }
+.wall-draw.erase { cursor: not-allowed; }
+.wall-draw svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.wall-draw .wall-preview { stroke: var(--accent); stroke-width: 3px; stroke-dasharray: 6 4; }
+.wall-draw .wall-cursor { fill: var(--accent); }
+.wall-draw .wall-erase-target { stroke: var(--danger, #d9534f); stroke-width: 7px; stroke-linecap: round; }
+.wall-tools { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.wall-tools .seg { display: inline-flex; }
+.wall-tools .seg > button { border-radius: 0; }
+.wall-tools .seg > button:first-child { border-radius: 8px 0 0 8px; }
+.wall-tools .seg > button:last-child { border-radius: 0 8px 8px 0; }
+.wall-tools .seg > button.on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
+.gm-toolbar .wall-tools { display: flex; flex-direction: column; align-items: stretch; gap: 8px; max-width: 260px; }
+.gm-toolbar .wall-tools .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.gm-toolbar .wall-tools .seg > button { border-radius: 8px; }
+/* The ruler and area templates (shared/areas.ts). */
+.map-layer.areas { z-index: 0; width: 100%; height: 100%; overflow: visible; }
+.map-layer.areas path { fill-opacity: 0.22; stroke-width: 0.03; stroke-opacity: 0.6; }
+.map-layer.areas .area-mass { fill: #d9534f; stroke: #d9534f; fill-opacity: 0.16; stroke-dasharray: 0.1 0.08; }
+.map-layer.areas text { font-size: 0.42px; font-weight: 600; paint-order: stroke; stroke: #0b0908; stroke-width: 0.08px; }
+.ruler-draw, .area-draw { position: absolute; inset: 0; z-index: 6; cursor: crosshair; touch-action: none; }
+.ruler-draw svg, .area-draw svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.ruler-line { stroke: var(--accent); stroke-width: 3px; stroke-dasharray: 8 5; }
+.ruler-end { fill: color-mix(in srgb, var(--accent) 25%, transparent); stroke: var(--accent); stroke-width: 0.04; }
+.area-draw .area-preview { fill-opacity: 0.3; stroke-width: 0.03; }
+.ruler-label {
+  position: absolute; translate: 4px -100%; pointer-events: none; white-space: nowrap;
+  padding: 2px 8px; border-radius: var(--r-sm, 6px); background: var(--panel); color: var(--text); border: 1px solid var(--accent); font-size: var(--fs-sm, 0.85rem);
+}
+.measure-menu { display: flex; flex-direction: column; gap: 8px; max-width: 280px; }
+.measure-menu > button.on, .board-ruler.on { border-color: var(--accent); color: var(--accent); }
+.board-ruler { margin-left: auto; }
+.area-tools { display: flex; flex-direction: column; gap: 8px; }
+.area-tools .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.area-tools .seg > button.on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
+.area-colors { gap: 6px; }
+.swatch { width: 22px; height: 22px; min-width: 0; padding: 0; border-radius: 50%; border: 2px solid transparent; }
+.swatch.on { border-color: var(--text); }
+.swatch.static { display: inline-block; width: 12px; height: 12px; }
+.area-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.area-list li { gap: 8px; align-items: center; }
+.area-list li > span:nth-child(2) { flex: 1; }
 .fog-tools { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .fog-tools .seg { display: inline-flex; }
 .fog-tools .seg > button { border-radius: 0; }
@@ -3214,6 +3267,69 @@ body.driver-active .tour-pill { display: none; }
 .weapon-points ul { margin: 4px 0; display: grid; gap: 2px; }
 .weapon-points p { margin: 4px 0 0; }
 .workshop-older { align-self: flex-start; }
+
+/* Combat replay on the board (shared/replay.ts): over the whole board until it ends or is skipped. */
+.replay-player { position: fixed; inset: 0; z-index: var(--z-menu, 50); display: flex; flex-direction: column; gap: 10px; padding: 14px 20px; background: var(--bg, #0d0b0a); }
+.replay-player .map-view { flex: 1; min-height: 0; }
+.replay-head { display: flex; align-items: center; gap: 14px; }
+.replay-head strong { font-family: var(--f-display, inherit); font-size: 1.3rem; letter-spacing: 0.04em; color: var(--accent); }
+.replay-progress { flex: 1; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.replay-progress > span { display: block; height: 100%; background: var(--accent); transition: width var(--dur-fast, 0.2s) linear; }
+.replay-menu { display: flex; flex-direction: column; gap: 8px; max-width: 280px; }
+
+/* Spectators (shared/watch.ts): the watch page, and the see-through stream overlay. */
+.watch-msg { padding: 48px 16px; }
+.watch-link .watch-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.watch-link .watch-row > .small { min-width: 120px; }
+.watch-url { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 8px; border-radius: var(--r-sm, 6px); background: color-mix(in srgb, var(--text) 6%, transparent); }
+html.watch-overlay-page, html.watch-overlay-page body, html.watch-overlay-page #root { background: transparent !important; }
+html.watch-overlay-page body::before, html.watch-overlay-page body::after { display: none !important; }
+.stream-overlay { position: fixed; inset: 0; pointer-events: none; font-size: 20px; color: #f4ece0; text-shadow: 0 1px 3px #000c; }
+.ov-order { position: absolute; left: 24px; top: 24px; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; width: 340px; }
+.ov-round { font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.8em; color: #e0b04f; }
+.ov-row { display: grid; grid-template-columns: 44px 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 6px 10px; border-radius: 10px; background: #0b0908cc; border: 2px solid transparent; }
+.ov-row.current { border-color: #e0b04f; }
+.ov-row.enemy .ov-name { color: #f2a19c; }
+.ov-row.ko { opacity: 0.5; }
+.ov-face { grid-row: span 2; width: 44px; height: 44px; border-radius: 50%; border: 2px solid #f4ece055; }
+.ov-name { font-weight: 600; }
+.ov-bars { display: flex; flex-direction: column; gap: 3px; }
+.ov-bar { position: relative; height: 12px; border-radius: 6px; background: #ffffff22; overflow: hidden; }
+.ov-bar > span { position: absolute; inset: 0 auto 0 0; transition: width 0.4s ease-out; }
+.ov-bar.hp > span { background: #d9534f; }
+.ov-bar.stagger > span { background: #e0b04f; }
+.ov-bar > em { position: absolute; right: 6px; top: -3px; font-size: 12px; font-style: normal; font-weight: 700; }
+.ov-clash { position: absolute; left: 50%; bottom: 40px; translate: -50% 0; display: flex; align-items: center; gap: 18px; padding: 12px 22px; border-radius: 14px; background: #0b0908dd; border: 2px solid #e0b04f; white-space: nowrap; }
+.ov-side { display: flex; align-items: center; gap: 8px; }
+.ov-side .muted { color: #c9b8a0; font-size: 0.85em; }
+.ov-vs { font-weight: 800; letter-spacing: 0.1em; color: #e0b04f; text-transform: uppercase; font-size: 0.8em; }
+.ov-die { display: inline-grid; place-items: center; min-width: 40px; height: 40px; border-radius: 8px; background: #e0b04f; color: #0b0908; font-size: 1.1em; text-shadow: none; }
+
+/* Larger text (Account settings): the whole app is sized in rem, so the root size scales it. */
+html[data-text="large"] { font-size: 118.75%; }
+@media (max-width: 600px) { html[data-text="large"] { font-size: 125%; } }
+
+/* Colourblind-friendly bars (Account settings): a colourblind-safe palette (Okabe and Ito), and each
+   resource its own pattern, so they never rely on colour alone: Health solid, Stagger stripes,
+   Sanity dots, Light lines. */
+html[data-colorblind="on"] {
+  --hp: #d55e00 !important;
+  --stagger: #f0e442 !important;
+  --sanity: #0072b2 !important;
+  --light: #cc79a7 !important;
+  --p-stagger: #f0e442 !important;
+  --p-light: #cc79a7 !important;
+  --pat-stagger: repeating-linear-gradient(135deg, #0009 0 2px, transparent 2px 6px);
+  --pat-sanity: radial-gradient(circle, #fffb 0 1.2px, transparent 1.6px) 0 0 / 6px 6px;
+  --pat-light: repeating-linear-gradient(90deg, #0008 0 2px, transparent 2px 5px);
+}
+html[data-colorblind="on"] :is(.fill.stagger, .token .bar.stagger, .ov-bar.stagger > span, .hud-stagger .hud-bar i) { background-image: var(--pat-stagger); }
+html[data-colorblind="on"] :is(.fill.sanity, .mini-res .res-sanity, .hud-sanity .hud-bar i) { background-image: var(--pat-sanity); }
+html[data-colorblind="on"] :is(.fill.light, .hud-light .hud-bar i) { background-image: var(--pat-light); }
+/* Light pips: a ring as well as a fill. */
+html[data-colorblind="on"] .hud-pips i.on { outline: 2px solid #fff; outline-offset: -4px; }
+/* Health and Stagger on tokens: a 1px dark edge so they stand apart on any map. */
+html[data-colorblind="on"] .token .bar:not(.ghost) { box-shadow: 0 0 0 1px #000a; }
 
 /* GM remote (shared/remote.ts): a phone-sized GM control view. */
 .remote { max-width: 520px; margin: 0 auto; padding: 10px 12px 24px; display: flex; flex-direction: column; gap: 10px; }

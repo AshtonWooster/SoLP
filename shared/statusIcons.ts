@@ -57,9 +57,10 @@ export function statusIconInfo(effect: Pick<Effect, "name" | "defId">, library: 
 }
 
 /** The lines under an effect's name in its details: how long it lasts and stacks still to come. */
-export function effectDetailLines(effect: Pick<Effect, "duration" | "pending">): string[] {
+export function effectDetailLines(effect: Pick<Effect, "duration" | "pending" | "roundsLeft">): string[] {
   const lines: string[] = [];
   if (effect.duration) lines.push(effect.duration);
+  if (effect.roundsLeft) lines.push(effect.roundsLeft === 1 ? "Wears off at the end of this round" : `Wears off in ${effect.roundsLeft} rounds`);
   if (effect.pending) lines.push(`+${effect.pending} next round`);
   return lines;
 }

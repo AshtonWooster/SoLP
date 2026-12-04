@@ -152,3 +152,28 @@ export function uvttImageBytes(m: Pick<UvttMap, "imageBase64">): Uint8Array {
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
+
+/**
+ * A file's walls and doors as map walls (shared/walls.ts), both in tiles from the top-left. Pieces
+ * that carry straight on from the one before are joined, since map makers send long walls in many
+ * short pieces. Doors come first; past `max`, the rest of the walls are left out (`dropped`).
+ */
+export function uvttWalls(map: Pick<UvttMap, "walls" | "doors">, max: number): { walls: { x1: number; y1: number; x2: number; y2: number; door?: true; open?: true }[]; dropped: number } {
+  const doors = map.doors.map((d) => ({ x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, door: true as const, ...(d.closed ? {} : { open: true as const }) }));
+  const joined: UvttSegment[] = [];
+  for (const s of map.walls) {
+    const p = joined[joined.length - 1];
+    const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+    if (p && near(p.x2, s.x1) && near(p.y2, s.y1)) {
+      const cross = (p.x2 - p.x1) * (s.y2 - s.y1) - (p.y2 - p.y1) * (s.x2 - s.x1);
+      const dot = (p.x2 - p.x1) * (s.x2 - s.x1) + (p.y2 - p.y1) * (s.y2 - s.y1);
+      if (Math.abs(cross) < 1e-6 && dot > 0) {
+        joined[joined.length - 1] = { ...p, x2: s.x2, y2: s.y2 };
+        continue;
+      }
+    }
+    joined.push({ ...s });
+  }
+  const all = [...doors.slice(0, max), ...joined.slice(0, Math.max(0, max - doors.length))];
+  return { walls: all, dropped: doors.length + joined.length - all.length };
+}

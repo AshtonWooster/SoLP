@@ -1,17 +1,19 @@
 import { NOT_MEMBER } from "../../shared/usability.ts";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { RoundCard } from "../motion/RoundCard.tsx";
 import type { Character } from "../../shared/character.ts";
 import { tokenGear } from "../../shared/tokenPreview.ts";
-import { ammoSwitchedFromInventory, rangedPagesUseAmmo, type GameDoc, type TableAction } from "../../shared/types.ts";
+import { ammoSwitchedFromInventory, rangedPagesUseAmmo, wallsBlockMovementOn, type GameDoc, type TableAction } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { TokenPopup } from "../components/TokenPopup.tsx";
 import { activeToken, reachableTiles } from "../../shared/engine.ts";
 import { isMassAttack } from "../../shared/ruleset.ts";
-import { PHASE_LABELS } from "../components/ActionPanel.tsx";
+import { useT } from "../i18n/index.ts";
 import { aimTargets, Grid } from "../components/Grid.tsx";
 import { MapView } from "../components/maps/MapView.tsx";
+import { RulerButton, RulerDraw } from "../components/maps/Areas.tsx";
+import { ReplayPlayer } from "../components/ReplayPlayer.tsx";
 import { useClashPlayback } from "../components/ClashFx.tsx";
 import { useSpeedRollPlayback } from "../components/SpeedRollFx.tsx";
 import { useStoryRollPlayback } from "../components/StoryRollFx.tsx";
@@ -35,11 +37,20 @@ import { isGameGm } from "../../shared/gms.ts";
 export function Board() {
   const { id = "" } = useParams();
   const { user } = useAuth();
+  const t = useT();
   const game = useDoc<GameDoc>(`games/${id}`);
   const isGm = isGameGm(game.data, user?.id);
   const isMember = !!user && !!game.data?.members[user.id];
   const { snapshot, client } = useClient(id, isMember ? user.id : undefined, "board");
   const [moving, setMoving] = useState(false);
+  // The ruler (shared/areas.ts): this screen only.
+  const [measuring, setMeasuring] = useState(false);
+  // The last combat, while it plays back (shared/replay.ts).
+  const [replaying, setReplaying] = useState<string | null>(null);
+  useEffect(() => {
+    if (snapshot.replay) setReplaying(snapshot.replay.id);
+  }, [snapshot.replay?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stopReplay = useCallback(() => setReplaying(null), []);
   // Outside combat: the token picked up to move anywhere (your own, or any on the GM's account).
   const [carrying, setCarrying] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -59,8 +70,8 @@ export function Board() {
   // The GM's account can act for whoever's turn it is; a player only for themselves.
   const mayAct = !!playerTurn && (isGm || playerTurn.ownerId === user?.id);
   const reachable = useMemo(
-    () => (moving && mayAct && playerTurn && table && combat ? reachableTiles(table, playerTurn, combat.movementLeft) : undefined),
-    [moving, mayAct, playerTurn, table, combat],
+    () => (moving && mayAct && playerTurn && table && combat ? reachableTiles(table, playerTurn, combat.movementLeft, { walls: wallsBlockMovementOn(game.data) }) : undefined),
+    [moving, mayAct, playerTurn, table, combat, game.data],
   );
   // A new turn (or the end of combat) clears any half-finished move.
   useEffect(() => {
@@ -94,11 +105,13 @@ export function Board() {
         <ConnectionBadge status={snapshot.status} />
         {combat && (
           <span className="muted">
-            Round {combat.round} · {PHASE_LABELS[combat.phase]}
+            {t("common.round", { n: combat.round })} · {t(`phase.${combat.phase}`)}
           </span>
         )}
-        {!combat && <span className="muted small">{carrying ? "Tap a tile to move there." : "Tap your token, then a tile, to move."}</span>}
+        {!combat && <span className="muted small">{measuring ? t("ruler.hint") : carrying ? t("board.tapToMove") : t("board.tapTokenThenTile")}</span>}
+        <RulerButton className="board-ruler" on={measuring} onChange={setMeasuring} />
       </header>
+      {replaying && snapshot.replay?.id === replaying && <ReplayPlayer replay={snapshot.replay.replay} onDone={stopReplay} />}
       <TrackerStrip table={table} offset={snapshot.hostOffset} className="board-trackers" />
       <SoundPlayer sound={snapshot.table?.sound} offset={snapshot.hostOffset} />
       <div className={combat ? "board-layout" : ""}>
@@ -114,19 +127,19 @@ export function Board() {
               story={story}
               vfx={vfx}
               fog="players"
-              onTokenClick={(t) => {
-                if (aiming && targetable.has(t.id)) {
+              onTokenClick={(tk) => {
+                if (aiming && targetable.has(tk.id)) {
                   // A player's Ranged Page asks which Ammo to load, which only their phone knows (their inventory).
                   if (!mass && !isGm && aimedPage?.type === "ranged" && rangedPagesUseAmmo(game.data) && !ammoSwitchedFromInventory(game.data)) {
-                    setError("Pick the target on your phone, so you can choose which Ammo to load.");
+                    setError(t("board.pickOnPhone"));
                     return;
                   }
-                  send(mass ? { type: "aimTarget", tokenId: t.id } : { type: "slot", targets: [t.id] });
+                  send(mass ? { type: "aimTarget", tokenId: tk.id } : { type: "slot", targets: [tk.id] });
                   return;
                 }
-                if (mayAct && playerTurn && t.id === playerTurn.id) return setMoving((m) => !m);
-                if (!combat && (isGm || t.ownerId === user?.id)) return setCarrying((c) => (c === t.id ? null : t.id));
-                setPeekId((p) => (p === t.id ? null : t.id));
+                if (mayAct && playerTurn && tk.id === playerTurn.id) return setMoving((m) => !m);
+                if (!combat && (isGm || tk.ownerId === user?.id)) return setCarrying((c) => (c === tk.id ? null : tk.id));
+                setPeekId((p) => (p === tk.id ? null : tk.id));
               }}
               onCellClick={(x, y) => {
                 if (!combat && carrying) {
@@ -136,7 +149,9 @@ export function Board() {
                 if (!reachable?.has(`${x},${y}`)) return setMoving(false);
                 send({ type: "turnMove", x, y })?.then(() => setMoving(false));
               }}
-            />
+            >
+              {measuring && <RulerDraw map={table.map} />}
+            </Grid>
           </MapView>
           <TableRollCard table={table} />
           {peek && (
@@ -153,33 +168,33 @@ export function Board() {
           <aside className="board-side">
             <div className="board-turn">
               {/* No one active: it's the turn of someone under the fog. */}
-              <strong>{active ? `${active.name}'s turn` : "Someone else's turn"}</strong>
+              <strong>{active ? t("play.theirTurn", { name: active.name }) : t("play.someoneElsesTurn")}</strong>
               {aim && aimedPage ? (
                 <>
                   <span>
-                    {table.tokens[aim.tokenId]?.name} is using <strong>{aimedPage.name}</strong>.{" "}
-                    {aiming ? (mass ? "Tap lit tokens to pick targets." : "Tap a lit token to target it.") : ""}
+                    {t("board.isUsing", { name: table.tokens[aim.tokenId]?.name ?? "", page: aimedPage.name })}{" "}
+                    {aiming ? (mass ? t("board.tapTargets") : t("board.tapTarget")) : ""}
                   </span>
-                  {aiming && <button onClick={() => send({ type: "clearAim" })}>Cancel</button>}
+                  {aiming && <button onClick={() => send({ type: "clearAim" })}>{t("common.cancel")}</button>}
                   {aiming && mass && (
                     <button className="big-button" disabled={aim.targets.length === 0} onClick={() => send({ type: "slot" })}>
-                      Use on {aim.targets.length} target{aim.targets.length === 1 ? "" : "s"}
+                      {t("play.useOnTargets", { n: aim.targets.length })}
                     </button>
                   )}
                 </>
               ) : playerTurn ? (
                 <span className="muted">
                   {mayAct
-                    ? `${moving ? "Tap a lit tile to move there." : "Tap your glowing token to move."} Pick Pages on your phone.`
-                    : "Pick Pages and move from your phone."}{" "}
-                  {combat.movementLeft} Movement left.
+                    ? `${moving ? t("board.tapLitTile") : t("board.tapGlowing")} ${t("board.pickOnYourPhone")}`
+                    : t("board.pickAndMove")}{" "}
+                  {t("board.movementLeft", { n: combat.movementLeft })}
                 </span>
               ) : (
-                active && <span className="muted">The GM is taking this turn.</span>
+                active && <span className="muted">{t("board.gmTakesTurn")}</span>
               )}
               {mayAct && !aim && (
                 <button className="big-button" onClick={() => send({ type: "endTurn" })}>
-                  End {playerTurn!.name}'s turn
+                  {t("board.endTurnOf", { name: playerTurn!.name })}
                 </button>
               )}
               {error && <span className="error">{error}</span>}

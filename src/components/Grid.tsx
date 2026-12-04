@@ -12,6 +12,10 @@ import type { StoryStep } from "./storyRoll.ts";
 import type { SpeedStep } from "./speedRoll.ts";
 import { AssetLayer, PinLayer, type GrabItem } from "./maps/MapLayers.tsx";
 import { FogLayer } from "./maps/Fog.tsx";
+import { WallLayer } from "./maps/Walls.tsx";
+import { AreaLayer } from "./maps/Areas.tsx";
+import { massAttackArea } from "../../shared/areas.ts";
+import type { Wall } from "../../shared/walls.ts";
 import { tokenVfx } from "../../shared/vfx.ts";
 import { motionOff } from "../prefs.ts";
 import { EASE_OUT, SETTLE_IN } from "../motion/useFlip.ts";
@@ -46,6 +50,8 @@ interface Props {
   onMoveItem?: (itemId: string, to: { x: number; y: number }) => void;
   /** The game's VFX by the status Effect they play on, when "Status effect VFX" is on (shared/vfx.ts). Missing: none play. */
   vfx?: VfxByStatus;
+  /** The GM opens or closes a door by clicking it. Missing: doors are only drawn. */
+  onDoor?: (w: Wall) => void;
   /** Drawn over the whole map (the GM's fog drawing tool). */
   children?: ReactNode;
   /** Lets a tapped arrow's Page be marked in Cover (GM) or answered (its owner). Missing: view only. */
@@ -68,7 +74,7 @@ export function aimTargets(table: TableState): { targetable: Set<string>; picked
  * The battle map: the background image, the assets layer, a tile grid with tokens on it, and pins on
  * top. Used full-screen on the board, smaller on the GM screen (where hidden things show faded).
  */
-export function Grid({ state, selectedId, activeId, reachable, onTokenClick, onCellClick, fx, speed, story, fog, layer = "tokens", snap = true, onMoveItem, vfx, children, slotControls }: Props) {
+export function Grid({ state, selectedId, activeId, reachable, onTokenClick, onCellClick, fx, speed, story, fog, layer = "tokens", snap = true, onMoveItem, vfx, onDoor, children, slotControls }: Props) {
   const { width, height } = state.map;
   const { targetable, picked } = aimTargets(state);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -189,7 +195,9 @@ export function Grid({ state, selectedId, activeId, reachable, onTokenClick, onC
     >
       <AssetLayer map={drawn} onGrab={editing && layer === "assets" ? grab : undefined} />
       {cells}
+      <AreaLayer map={state.map} areas={state.areas} mass={massAttackArea(state)?.tiles} />
       {fog && <FogLayer map={state.map} gm={fog === "gm"} />}
+      <WallLayer map={state.map} gm={fog === "gm"} onDoor={onDoor} />
       {Object.values(state.tokens).map((t) => {
         const st = t.status ?? {};
         const classes = [

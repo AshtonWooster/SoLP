@@ -33,7 +33,9 @@ import { popupsFor } from "../../shared/popups.ts";
 import { tableForGm, tableForPlayers } from "../../shared/secrets.ts";
 import { MAX_ROLL_DEPTH, rollLines, rollOn, type RollTable } from "../../shared/randomTables.ts";
 import { sharedWithPlayer, type LibraryEntry } from "../../shared/library.ts";
-import { playersCanRollTables, playersCanSeeCalendar, playersCanSeeDifficulty, playersCanHearMusic, effectsClearAfterCombat, endOfCombatRecoveryOn, knockOutRulesOn, playersCanStoryRoll, rangedPagesUseAmmo, weaponPropertiesOn, ammoSwitchedFromInventory, transfersNeedApproval } from "../../shared/types.ts";
+import { ReplayRecorder, type CombatReplay } from "../../shared/replay.ts";
+import { watcherAllowed } from "../../shared/watch.ts";
+import { playersCanRollTables, playersCanSeeCalendar, playersCanSeeDifficulty, playersCanHearMusic, effectsClearAfterCombat, endOfCombatRecoveryOn, knockOutRulesOn, playersCanStoryRoll, rangedPagesUseAmmo, weaponPropertiesOn, ammoSwitchedFromInventory, transfersNeedApproval, lineOfSightOn, wallsBlockMovementOn, spectatorLinkOn } from "../../shared/types.ts";
 import { gameStatFormulas } from "../../shared/formulas.ts";
 import { clearLog, logClearedAt, logClearRequested } from "../../shared/clearLog.ts";
 import { sessionLog, startNewLog } from "../../shared/core.ts";
@@ -71,6 +73,8 @@ export interface HostSnapshot {
   online: string[];
   /** What Undo would take back (the GM's last table action), if anything. */
   undo?: string;
+  /** The last combat this tab saw, ready to play on the board (shared/replay.ts): how long it was. */
+  replay?: { clashes: number; rounds: number };
 }
 
 interface Peer {
@@ -78,6 +82,8 @@ interface Peer {
   channel?: RTCDataChannel;
   actor: Actor;
   view?: View;
+  /** A spectator from the watch link (shared/watch.ts): sees the board, does nothing. */
+  spectator?: boolean;
   /** A GM screen that asked for the host's own copy of the table (shared/standby.ts). */
   raw?: boolean;
 }
@@ -136,6 +142,10 @@ export class Host {
     this.game = game;
     // Hang up on anyone the GM removed from the game, or whose role changed (a co-GM appointed or stepping down).
     for (const peer of this.peers) {
+      if (peer.spectator) {
+        if (!spectatorLinkOn(game)) this.refuse(peer, "The GM turned the watch link off.");
+        continue;
+      }
       const member = game.members[peer.actor.uid];
       if (!member) this.refuse(peer, "The GM removed you from this game.");
       else if (member.role !== peer.actor.role) {
@@ -279,6 +289,24 @@ export class Host {
     }
   }
 
+  /**
+   * Combat replay (shared/replay.ts): every resolution of the combat running now, in this tab's memory
+   * only. Nothing is saved, so it's gone on reload.
+   */
+  private recorder = new ReplayRecorder();
+  /** The last finished combat's replay, and the one the board was last asked to play. */
+  private lastReplay?: CombatReplay;
+  private replayToSend?: { id: string; replay: CombatReplay };
+
+  /** Plays the last combat on every open board. False when there's none. */
+  playReplay(): boolean {
+    if (!this.lastReplay) return false;
+    this.replayToSend = { id: newId(), replay: this.lastReplay };
+    this.publish();
+    this.replayToSend = undefined;
+    return true;
+  }
+
   /** Applies an action made on the GM screen itself. Throws ActionError if not allowed. */
   act(action: TableAction) {
     this.apply(action, this.me);
@@ -383,7 +411,8 @@ export class Host {
     if (change.type !== "added" || this.handled.has(id) || signal.answer) return;
     this.handled.add(id);
     const member = this.game.members[signal.uid];
-    if (!member || Date.now() - signal.createdAt > SIGNAL_MAX_AGE_MS) {
+    const spectator = !member && (await this.isSpectator(signal.uid));
+    if ((!member && !spectator) || Date.now() - signal.createdAt > SIGNAL_MAX_AGE_MS) {
       deleteDoc(change.doc.ref).catch(() => {});
       return;
     }
@@ -391,7 +420,8 @@ export class Host {
     if (this.stopped) return;
     const peer: Peer = {
       pc: newPeerConnection(),
-      actor: { uid: signal.uid, role: member.role, displayName: member.displayName },
+      actor: member ? { uid: signal.uid, role: member.role, displayName: member.displayName } : { uid: signal.uid, role: "player", displayName: "Spectator" },
+      ...(spectator ? { spectator: true } : {}),
     };
     this.peers.add(peer);
     peer.pc.ondatachannel = (e) => this.attach(peer, e.channel);
@@ -410,6 +440,17 @@ export class Host {
     }
   }
 
+  /** Whether someone outside the game opened the current watch link (two small reads, only for strangers). */
+  private async isSpectator(uid: string): Promise<boolean> {
+    if (!spectatorLinkOn(this.game)) return false;
+    try {
+      const [mine, current] = await Promise.all([getDoc(doc(db, "games", this.gameId, "watchers", uid)), getDoc(doc(db, "games", this.gameId, "gm", "watch"))]);
+      return watcherAllowed({ setting: spectatorLinkOn(this.game), currentCode: current.data()?.code, watcher: mine.data() });
+    } catch {
+      return false;
+    }
+  }
+
   private attach(peer: Peer, channel: RTCDataChannel) {
     peer.channel = channel;
     channel.onclose = () => this.drop(peer);
@@ -421,6 +462,8 @@ export class Host {
         return;
       }
       if (msg.t === "hello") this.onHello(peer, msg.view, msg.raw === true);
+      // Spectators only watch.
+      else if (peer.spectator) this.send(peer, { t: "ack", id: msg.id, error: "Spectators can only watch." });
       else if (msg.t === "undo" && peer.view === "gm") {
         // A GM screen that joined the table (multiple GM tabs): the shared undo.
         this.send(peer, this.undo() ? { t: "ack", id: msg.id } : { t: "ack", id: msg.id, error: "Nothing to undo." });
@@ -443,6 +486,7 @@ export class Host {
   }
 
   private onHello(peer: Peer, view: View, raw = false) {
+    if (peer.spectator && view !== "board") return this.refuse(peer, "The watch link shows the board only.");
     if (view === "play" && peer.actor.role === "gm") {
       return this.refuse(peer, "You're the GM of this game. Use the GM screen.");
     }
@@ -555,6 +599,8 @@ export class Host {
     rangedAmmo: () => rangedPagesUseAmmo(this.game),
     ammoFromInventory: () => ammoSwitchedFromInventory(this.game),
     knockOutRules: () => knockOutRulesOn(this.game),
+    wallsBlockMovement: () => wallsBlockMovementOn(this.game),
+    onClash: (fx) => this.table && this.recorder.record(this.table, fx),
     endOfCombatRecovery: () => endOfCombatRecoveryOn(this.game),
     playersStoryRoll: () => playersCanStoryRoll(this.game),
     approveTransfers: () => transfersNeedApproval(this.game),
@@ -629,6 +675,7 @@ export class Host {
     const gmSide = actor.role === "gm";
     const before = gmSide && undoable(action?.type) ? { table: structuredClone(this.table), notes: this.notes } : undefined;
     let changed: boolean;
+    const hadCombat = !!this.table.combat;
     if (action?.type === "setNote") {
       applyAction(this.table, action, actor, this.ctx); // permission check only
       this.notes = { ...this.notes, [action.tokenId]: String(action.note ?? "").slice(0, 2000) };
@@ -637,6 +684,7 @@ export class Host {
       changed = applyAction(this.table, action, actor, this.ctx);
     }
     if (changed) {
+      this.afterCombatChange(hadCombat);
       if (before) {
         this.undos.push(undoLabel(action.type), before);
         this.update({ undo: this.undos.next });
@@ -651,6 +699,25 @@ export class Host {
     return changed;
   }
 
+  /** A combat starting clears the recorder; one ending makes the replay the board can play. */
+  private afterCombatChange(hadCombat: boolean) {
+    const has = !!this.table?.combat;
+    if (!hadCombat && has) this.recorder.clear();
+    if (hadCombat && !has && this.recorder.size) {
+      const replay = this.recorder.build(this.table!, (t) => this.forPlayers(t, ""));
+      this.recorder.clear();
+      if (replay) {
+        this.lastReplay = replay;
+        this.update({ replay: { clashes: replay.clashes.length, rounds: replay.rounds } });
+      }
+    }
+  }
+
+  /** A table as players see it: the board's ("") or one player's phone. */
+  private forPlayers(table: TableState, viewerId: string): TableState {
+    return tableForPlayers(playerView(table, viewerId || undefined, { lineOfSight: lineOfSightOn(this.game) }), { calendar: playersCanSeeCalendar(this.game), difficulty: playersCanSeeDifficulty(this.game), sound: !viewerId || playersCanHearMusic(this.game) });
+  }
+
   /** Marks the table unsaved and schedules an autosave. */
   private changed() {
     this.dirty = true;
@@ -661,7 +728,7 @@ export class Host {
   /** Sends the current table to every device (GM-only notes go to GM devices only). */
   private publish() {
     if (!this.table || this.stopped) return;
-    const online = [this.me.uid, ...[...this.peers].filter((p) => p.view).map((p) => p.actor.uid)];
+    const online = [this.me.uid, ...[...this.peers].filter((p) => p.view && !p.spectator).map((p) => p.actor.uid)];
     const unique = [...new Set(online)];
     // Players see how many Pages are left in each draw pile, but not their order, and nothing the GM
     // hid: on the map, or on their characters' sheets (shared/secrets.ts). The board is a shared
@@ -671,7 +738,7 @@ export class Host {
     const forPlayers = new Map<string, TableState>();
     const playersTable = (viewerId: string) => {
       let t = forPlayers.get(viewerId);
-      if (!t) forPlayers.set(viewerId, (t = tableForPlayers(playerView(this.table!, viewerId || undefined), { calendar: playersCanSeeCalendar(this.game), difficulty: playersCanSeeDifficulty(this.game), sound: !viewerId || playersCanHearMusic(this.game) })));
+      if (!t) forPlayers.set(viewerId, (t = this.forPlayers(this.table!, viewerId)));
       return t;
     };
     let forGm: TableState | undefined;
@@ -689,6 +756,7 @@ export class Host {
         popups: peer.view === "play" && !gm ? popupsFor(this.table, peer.actor.uid) : undefined,
         now,
         undo: peer.view === "gm" ? this.undos.next : undefined,
+        replay: peer.view === "board" ? this.replayToSend : undefined,
       });
     }
     // Hand the GM screen a fresh copy so React sees the change.

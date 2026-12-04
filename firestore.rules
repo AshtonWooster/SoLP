@@ -6,8 +6,22 @@ rules_version = '2';
 // table, and other devices reach it through the signals collection.
 service cloud.firestore {
   match /databases/{database}/documents {
+    // A real account. Spectators' anonymous sign-ins (the watch link, shared/watch.ts) aren't one:
+    // they reach only the watch rules below (watcher()).
     function signedIn() {
+      return request.auth != null && request.auth.token.get("firebase", {}).get("sign_in_provider", "") != "anonymous";
+    }
+    // Anyone signed in, spectators included.
+    function anyAuth() {
       return request.auth != null;
+    }
+    // A spectator of this game: signed in (anonymously or not), registered under watchers with the
+    // game's current watch code (shared/watch.ts). A new code or turning the link off ends it.
+    function watcher(gameId) {
+      return anyAuth()
+        && exists(/databases/$(database)/documents/games/$(gameId)/watchers/$(request.auth.uid))
+        && exists(/databases/$(database)/documents/watch/$(get(/databases/$(database)/documents/games/$(gameId)/watchers/$(request.auth.uid)).data.code))
+        && get(/databases/$(database)/documents/watch/$(get(/databases/$(database)/documents/games/$(gameId)/watchers/$(request.auth.uid)).data.code)).data.gameId == gameId;
     }
     function game(gameId) {
       return get(/databases/$(database)/documents/games/$(gameId)).data;
@@ -315,10 +329,21 @@ service cloud.firestore {
     // Account settings (shared/account.ts): display name and theme.
     // Motion and feedback preferences (shared/prefs.ts): only known switches, each on or off.
     function validPrefs(p) {
-      return p is map && p.keys().hasOnly(["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels"])
+      return p is map && p.keys().hasOnly(["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels", "largeText", "colorblind"])
         && p.get("reduceMotion", false) is bool && p.get("roundCard", true) is bool
         && p.get("ambient", true) is bool && p.get("vibrate", false) is bool
-        && p.get("railLabels", false) is bool;
+        && p.get("railLabels", false) is bool
+        && p.get("largeText", false) is bool && p.get("colorblind", false) is bool;
+    }
+
+    // Watch links (shared/watch.ts): a code names the game it watches. Opened one at a time by its
+    // code (never listed), by anyone signed in, spectators included; only that game's GMs make or remove one.
+    match /watch/{code} {
+      allow get: if anyAuth();
+      allow create: if isGm(request.resource.data.gameId)
+        && request.resource.data.keys().hasOnly(["gameId", "createdAt"])
+        && code.size() >= 16 && code.size() <= 40;
+      allow delete: if isGm(resource.data.gameId);
     }
 
     match /users/{uid} {
@@ -375,21 +400,40 @@ service cloud.firestore {
         allow read: if isGm(gameId) || (doc == "status" && isMember(gameId));
         // Autosave from the GM's hosting tab.
         allow write: if doc == "state" && isGm(gameId)
-          && request.resource.data.keys().hasOnly(["map", "maps", "mapFolders", "tokens", "log", "combat", "popups", "questsPaid", "storyRoll", "clocks", "timers", "calendar", "tableRoll", "encounter", "sound", "scenes", "sceneAt", "sceneLast"]);
+          && request.resource.data.keys().hasOnly(["map", "maps", "mapFolders", "tokens", "log", "combat", "popups", "questsPaid", "storyRoll", "clocks", "timers", "calendar", "tableRoll", "encounter", "sound", "scenes", "sceneAt", "sceneLast", "areas"]);
         allow write: if doc == "status" && isGm(gameId)
           && request.resource.data.keys().hasOnly(["combat"])
           && request.resource.data.combat is bool;
       }
 
+      // Spectators (shared/watch.ts): each registers itself with the watch code it opened. The GM
+      // screen reads them to let spectators connect; only the GM sees the list.
+      match /watchers/{uid} {
+        allow read: if isGm(gameId) || (anyAuth() && request.auth.uid == uid);
+        allow create, update: if anyAuth() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(["code", "at"])
+          && request.resource.data.code is string
+          && request.resource.data.at is int
+          && get(/databases/$(database)/documents/watch/$(request.resource.data.code)).data.gameId == gameId;
+        allow delete: if isGm(gameId) || (anyAuth() && request.auth.uid == uid);
+      }
+
+      // The game's current watch code (shared/watch.ts), so the GM can show or replace the link.
+      match /gm/watch {
+        allow read: if isGm(gameId);
+        allow write: if isGm(gameId)
+          && (request.resource == null || (request.resource.data.keys().hasOnly(["code"]) && request.resource.data.code is string));
+      }
+
       // Present while a GM screen is hosting; devices watch it to know where to connect.
       match /session/{doc} {
-        allow read: if isMember(gameId);
+        allow read: if isMember(gameId) || watcher(gameId);
         allow write: if doc == "host" && isGm(gameId);
       }
 
       // Connection handshakes: a member posts an offer as themselves, only the GM answers.
       match /signals/{signalId} {
-        allow create: if isMember(gameId)
+        allow create: if (isMember(gameId) || watcher(gameId))
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.keys().hasOnly(["uid", "sessionId", "offer", "createdAt", "expireAt"])
           && request.resource.data.offer is string
@@ -397,8 +441,8 @@ service cloud.firestore {
           && request.resource.data.get("expireAt", request.time) is timestamp
           && request.resource.data.offer.size() < 20000;
         // A deleted (already answered) signal reads as empty instead of an error.
-        allow read: if signedIn() && (resource == null || resource.data.uid == request.auth.uid || isGm(gameId));
-        allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isGm(gameId));
+        allow read: if anyAuth() && (resource == null || resource.data.uid == request.auth.uid || isGm(gameId));
+        allow delete: if anyAuth() && (resource.data.uid == request.auth.uid || isGm(gameId));
         allow update: if isGm(gameId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["answer"])
           && request.resource.data.answer is string

@@ -25,6 +25,9 @@ import type { ThemeId } from "./account.ts";
 import type { DeckEntry, Dice, InventoryItem, NpcSide, Page, ResistanceSet } from "./character.ts";
 import type { Calendar, Clock, Timer, TimerOp } from "./clocks.ts";
 import type { Fog } from "./fog.ts";
+import type { Wall } from "./walls.ts";
+import type { AreaTemplate } from "./areas.ts";
+import type { CombatReplay } from "./replay.ts";
 import type { TableRoll } from "./randomTables.ts";
 import type { Scene, SceneLast } from "./scenes.ts";
 import type { NextSession } from "./sessions.ts";
@@ -145,6 +148,21 @@ export interface GameSettings {
    * turns it on: then Ranged Pages need no Ammo.
    */
   rangedAmmo?: boolean;
+  /**
+   * Players see only the tiles their characters can see past the map's walls and closed doors
+   * (shared/sight.ts); the rest is covered like fog. Off unless the GM turns it on: then walls hide nothing.
+   */
+  lineOfSight?: boolean;
+  /**
+   * Players' tokens can't cross walls or closed doors, and in combat a move costs the steps around
+   * them (shared/sight.ts). Off unless the GM turns it on: then walls stop no one.
+   */
+  wallsBlockMovement?: boolean;
+  /**
+   * People without an account can watch the board read-only, or as a stream overlay, from a watch
+   * link the GM shares (shared/watch.ts). Off unless the GM turns it on: then no link works.
+   */
+  spectatorLink?: boolean;
   /**
    * With "Ranged Pages use Ammo" on: each player switches which Ammo they fire by clicking it in their
    * inventory, and their Ranged Pages fire it without asking (the first Ammo they hold if they never
@@ -307,6 +325,21 @@ export function effectsClearAfterCombat(game: GameDoc | undefined): boolean {
   return game?.settings?.clearEffectsAfterCombat === true;
 }
 
+/** The Game setting "Line of sight" (shared/sight.ts). */
+export function lineOfSightOn(game: GameDoc | undefined): boolean {
+  return game?.settings?.lineOfSight === true;
+}
+
+/** The Game setting "Spectator link" (shared/watch.ts). */
+export function spectatorLinkOn(game: GameDoc | undefined): boolean {
+  return game?.settings?.spectatorLink === true;
+}
+
+/** The Game setting "Walls block movement" (shared/sight.ts). */
+export function wallsBlockMovementOn(game: GameDoc | undefined): boolean {
+  return game?.settings?.wallsBlockMovement === true;
+}
+
 export function knockOutRulesOn(game: GameDoc | undefined): boolean {
   return game?.settings?.knockOutRules === true;
 }
@@ -457,6 +490,11 @@ export interface Effect {
   description: string;
   /** e.g. "until end of next turn". */
   duration?: string;
+  /**
+   * A note the GM tracks by hand that wears off on its own: the rounds left, counted down at the end
+   * of each round of combat; at 0 it comes off. Missing: it stays until removed.
+   */
+  roundsLeft?: number;
   /** The automated effect from the library this is (count is its stacks). Missing: a note the GM tracks by hand. */
   defId?: string;
   /** Stacks given "next round": they arrive at the start of the next round. */
@@ -723,6 +761,8 @@ export interface MapInfo {
   items?: MapItem[];
   /** Fog of war over this map (shared/fog.ts). Missing: nothing is hidden. */
   fog?: Fog;
+  /** Walls and doors, in tiles (shared/walls.ts). Missing: none. They hide anything only with "Line of sight" on. */
+  walls?: Wall[];
   /** The GM's folder this map is sorted into (shared/mapFolders.ts). Missing: the top level. */
   folder?: string;
 }
@@ -805,6 +845,8 @@ export interface TableState {
   sound?: SoundState;
   /** The GM's scenes, in the running order (shared/scenes.ts). GM only. */
   scenes?: Scene[];
+  /** Burst, line and cone shapes the GM put on the table for everyone to see (shared/areas.ts). Missing: none. */
+  areas?: AreaTemplate[];
   /** The scene played last, for Next scene. */
   sceneAt?: string;
   /** What the GM's screen shows of the scene played last: skipped parts, and whether undo is there. */
@@ -1008,6 +1050,15 @@ export type TableAction =
   | { type: "drawFog"; mapId?: string; x: number; y: number; w: number; h: number; reveal?: boolean }
   /** Hide or reveal the whole map. */
   | { type: "fogAll"; mapId?: string; hidden: boolean }
+  /** Walls and doors (shared/walls.ts): add some (drawn, or from a map import), remove some, or replace them all. */
+  | { type: "addWalls"; mapId?: string; walls: Partial<Wall>[] }
+  | { type: "removeWalls"; mapId?: string; wallIds: string[] }
+  | { type: "setWalls"; mapId?: string; walls: Wall[] }
+  /** Area templates (shared/areas.ts): put a burst, line or cone on the table; remove one, or all (no id). */
+  | { type: "placeArea"; area: Partial<AreaTemplate> }
+  | { type: "removeArea"; areaId?: string }
+  /** Open or close a door. */
+  | { type: "setDoor"; mapId?: string; wallId: string; open: boolean }
   /** Move the players to another map. */
   | { type: "switchMap"; mapId: string }
   | { type: "deleteMap"; mapId: string }
@@ -1199,6 +1250,8 @@ export type HostMessage =
       now?: number;
       /** A GM screen that joined the table: what Undo would take back, if anything. */
       undo?: string;
+      /** The board: the GM asked it to play the last combat back (shared/replay.ts). Sent once. */
+      replay?: { id: string; replay: CombatReplay };
     }
   | { t: "ack"; id: number; error?: string }
   | { t: "bye"; reason: string };

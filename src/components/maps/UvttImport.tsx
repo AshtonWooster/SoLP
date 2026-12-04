@@ -2,7 +2,8 @@ import { FileUp } from "lucide-react";
 import { useState } from "react";
 import { newId } from "../../../shared/engine.ts";
 import type { TableAction } from "../../../shared/types.ts";
-import { parseUvtt, UVTT_MAX_BYTES, UvttError, uvttImageBytes, uvttMapName } from "../../../shared/uvtt.ts";
+import { parseUvtt, UVTT_MAX_BYTES, UvttError, uvttImageBytes, uvttMapName, uvttWalls } from "../../../shared/uvtt.ts";
+import { MAX_WALLS } from "../../../shared/walls.ts";
 import { friendlyError } from "../../firebase.ts";
 import { uploadImage } from "../ImageUpload.tsx";
 
@@ -27,7 +28,13 @@ export function UvttImport({ gameId, act, onCreated }: { gameId: string; act: (a
       const url = await uploadImage(`games/${gameId}/assets/maps`, picture, "mapBackground");
       const id = newId();
       if (act({ type: "createMap", id, name: uvttMapName(file.name), width: parsed.width, height: parsed.height, background: url })) {
-        setDone(`Imported ${uvttMapName(file.name)} (${parsed.width}×${parsed.height}).`);
+        // Its walls and doors too (shared/walls.ts), for Line of sight and Walls block movement.
+        const { walls, dropped } = uvttWalls(parsed, MAX_WALLS);
+        const withWalls = walls.length > 0 && act({ type: "addWalls", mapId: id, walls });
+        setDone(
+          `Imported ${uvttMapName(file.name)} (${parsed.width}×${parsed.height})` +
+            (withWalls ? ` with ${walls.length} walls and doors${dropped ? ` (${dropped} more left out: a map keeps ${MAX_WALLS})` : ""}.` : "."),
+        );
         onCreated?.(id);
       }
     } catch (err) {

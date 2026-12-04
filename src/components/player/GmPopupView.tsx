@@ -5,24 +5,25 @@ import type { DealOutcome, PlayerPopup, PopupDeal } from "../../../shared/types.
 import { AnyStatIcon } from "../LorIcons.tsx";
 import { Overlay } from "./Overlay.tsx";
 import { StableLabel } from "../StableLabel.tsx";
+import { t, useT } from "../../i18n/index.ts";
 
 /** What the player reads about a deal before it's settled. */
 function dealAsk(d: PopupDeal): string {
   const what = dealSummary(d);
   if (d.kind === "cost") {
-    return d.when === "roll" ? `Roll ${d.need} or more to keep it, or you lose ${what}.` : `You lose ${what}.`;
+    return d.when === "roll" ? t("popup.rollToKeep", { n: d.need ?? 0, what }) : t("popup.youLose", { what });
   }
-  return d.when === "roll" ? `Roll ${d.need} or more to get ${what}.` : d.when === "buy" ? `For sale: ${what}.` : `You get ${what}.`;
+  return d.when === "roll" ? t("popup.rollToGet", { n: d.need ?? 0, what }) : d.when === "buy" ? t("popup.forSale", { what }) : t("popup.youGet", { what });
 }
 
 const OUTCOME_TEXT: Record<DealOutcome, (what: string) => string> = {
-  gained: (w) => `You got ${w}. It's on your character sheet.`,
-  missed: (w) => `Not this time: no ${w}.`,
-  lost: (w) => `You lost ${w}.`,
-  kept: () => "You kept it.",
-  full: (w) => `Your inventory was full, so you got only the Ahn, not all of ${w}.`,
-  none: () => "You had none of it to lose.",
-  nosheet: () => "Make a character to receive items and Ahn.",
+  gained: (what) => t("popup.gained", { what }),
+  missed: (what) => t("popup.missed", { what }),
+  lost: (what) => t("popup.lost", { what }),
+  kept: () => t("popup.kept"),
+  full: (what) => t("popup.full", { what }),
+  none: () => t("popup.none"),
+  nosheet: () => t("popup.nosheet"),
 };
 
 /**
@@ -59,59 +60,60 @@ export function GmPopupView({
   const roll = popup.roll;
   const deal = popup.deal;
   const buying = deal?.when === "buy" && !popup.outcome;
+  useT();
   const bonus = (key: string) => {
     const v = stats[key] ?? 0;
     return `${v >= 0 ? "+" : ""}${v}`;
   };
   return (
-    <Overlay title={popup.title || "From your GM"} onClose={onClose}>
+    <Overlay title={popup.title || t("popup.fromGm")} onClose={onClose}>
       <div className="gm-popup">
         {popup.image && <img className="gm-popup-image" src={popup.image} alt="" />}
         {popup.text && <p className="gm-popup-text">{popup.text}</p>}
         {deal && (
           <div className={`gm-popup-deal ${deal.kind}`}>
-            <strong>{deal.kind === "cost" ? "Cost" : "Reward"}</strong>
+            <strong>{deal.kind === "cost" ? t("popup.cost") : t("popup.reward")}</strong>
             <p>{popup.outcome ? OUTCOME_TEXT[popup.outcome](dealSummary(deal)) : dealAsk(deal)}</p>
             {buying && (
               <>
                 <button type="button" className="big-button" disabled={ahn < (deal.price ?? 0)} onClick={onBuy}>
-                  Buy for {deal.price} Ahn
+                  {t("popup.buyFor", { n: deal.price ?? 0 })}
                 </button>
-                <p className="muted small">You have {ahn} Ahn.</p>
+                <p className="muted small">{t("popup.youHave", { n: ahn })}</p>
               </>
             )}
           </div>
         )}
         {popup.loot && (
           <div className="gm-popup-deal reward gm-popup-loot">
-            <strong>Loot to share</strong>
-            {popup.loot.ahnEach ? <p className="small">You got {popup.loot.ahnEach} Ahn, your share.</p> : null}
+            <strong>{t("popup.loot")}</strong>
+            {popup.loot.ahnEach ? <p className="small">{t("popup.ahnShare", { n: popup.loot.ahnEach })}</p> : null}
             {popup.loot.items.length > 0 && (
               <ul className="plain loot-list">
                 {popup.loot.items.map((i) => (
                   <li key={i.itemId} className="row-between">
                     <span>
-                      {i.itemName} <span className="muted small">{i.left} of {i.count} left{popup.loot!.mine?.[i.itemId] ? ` · you took ${popup.loot!.mine[i.itemId]}` : ""}</span>
+                      {i.itemName} <span className="muted small">{t("popup.left", { left: i.left, n: i.count })}{popup.loot!.mine?.[i.itemId] ? ` · ${t("popup.youTook", { n: popup.loot!.mine[i.itemId] })}` : ""}</span>
                     </span>
                     <button type="button" disabled={i.left <= 0 || !onTake} onClick={() => onTake?.(i.itemId)}>
-                      Take one
+                      {t("popup.takeOne")}
                     </button>
                   </li>
                 ))}
               </ul>
             )}
-            <p className="muted small">Take what you want; the rest stays for the party. Who took what goes in the log.</p>
+            <p className="muted small">{t("popup.lootHint")}</p>
           </div>
         )}
         {roll && (
           <div className="gm-popup-roll">
             {popup.rolled !== undefined ? (
               <p role="status">
-                <strong>You rolled {popup.rolled}.</strong> <span className="muted small">It's in the table log.</span>
+                <strong>{t("popup.rolled", { n: popup.rolled })}</strong> <span className="muted small">{t("popup.inLog")}</span>
               </p>
             ) : roll.stat === ANY_STAT ? (
               <>
-                <p className="muted small">Your GM asks for a Story Roll. Pick a Stat: 1d{STORY_DIE} + the Stat.</p>
+                <p className="muted small">{t("popup.pickStat", { die: STORY_DIE })}</p>
                 <div className="story-grid">
                   {POPUP_STATS.map((s) => (
                     <button type="button" key={s.key} className="story-stat" disabled={!canRoll} onClick={() => onRoll(s.key)}>
@@ -125,17 +127,17 @@ export function GmPopupView({
               </>
             ) : (
               <button type="button" className="big-button" disabled={!canRoll} onClick={() => onRoll()}>
-                Roll {statLabel(roll.stat)} (1d{STORY_DIE} {bonus(roll.stat)})
+                {t("popup.roll", { stat: statLabel(roll.stat), die: STORY_DIE, bonus: bonus(roll.stat) })}
               </button>
             )}
-            {!canRoll && popup.rolled === undefined && <p className="muted small">You can roll once your character is on the table.</p>}
+            {!canRoll && popup.rolled === undefined && <p className="muted small">{t("popup.rollLater")}</p>}
           </div>
         )}
         <div className="row-between">
-          <span className="muted small">{more > 0 ? `${more} more from your GM` : ""}</span>
+          <span className="muted small">{more > 0 ? t("popup.more", { n: more }) : ""}</span>
           <button type="button" onClick={onClose}>
             <StableLabel
-              labels={roll ? ["Close", "Next", "Close without rolling"] : buying ? ["Close", "Next", "No thanks"] : ["Close", "Next"]}
+              labels={roll ? [t("common.close"), t("popup.next"), t("popup.closeNoRoll")] : buying ? [t("common.close"), t("popup.next"), t("popup.noThanks")] : [t("common.close"), t("popup.next")]}
               show={(roll && popup.rolled === undefined) || buying ? 2 : more > 0 ? 1 : 0}
             />
           </button>

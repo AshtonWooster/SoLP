@@ -1,6 +1,7 @@
 import type { Page } from "../../../shared/character.ts";
 import { DieEffectNames } from "../effects/library.tsx";
-import { DiceIcon, DIE_NAMES, dieClass, dieRange } from "./DiceIcon.tsx";
+import { DiceIcon, dieClass, dieName, dieRange } from "./DiceIcon.tsx";
+import { useT } from "../../i18n/index.ts";
 import { PvCard } from "./LorCard.tsx";
 import { Overlay } from "./Overlay.tsx";
 import { RulesText } from "../rules/RulesRef.tsx";
@@ -20,8 +21,9 @@ export function PageView({
   /** e.g. "Select this Page", when it can be selected from here. */
   action?: { label: string; run: () => void; disabled?: boolean };
 }) {
+  const t = useT();
   return (
-    <Overlay title={page.name || "Page"} onClose={onClose}>
+    <Overlay title={page.name || t("dice.page")} onClose={onClose}>
       <PageDetail page={page} />
       <div className="row pv-actions">
         {action && (
@@ -30,7 +32,7 @@ export function PageView({
           </button>
         )}
         <button type="button" onClick={onClose}>
-          Close
+          {t("common.close")}
         </button>
       </div>
     </Overlay>
@@ -39,6 +41,7 @@ export function PageView({
 
 /** The enlarged Page itself (card and dice), without the popup around it. */
 export function PageDetail({ page }: { page: Page }) {
+  const t = useT();
   return (
     <div className={"page-view" + (page.kind === "special" ? " special" : "")}>
       <PvCard page={page} />
@@ -57,13 +60,13 @@ export function PageDetail({ page }: { page: Page }) {
                 {dieRange(d)}
               </span>
               <span className="pv-die-text">
-                {d.counter && <span className="pv-counter">Counter {DIE_NAMES[d.kind]}. </span>}
+                {d.counter && <span className="pv-counter">{t("dice.counterDie", { kind: dieName(d.kind) })} </span>}
                 <RulesText text={d.effect ?? ""} />
                 <DieEffectNames dice={d} />
               </span>
             </li>
           ))}
-          {page.dice.length === 0 && <li className="muted">No dice</li>}
+          {page.dice.length === 0 && <li className="muted">{t("dice.noDice")}</li>}
         </ul>
       </div>
     </div>

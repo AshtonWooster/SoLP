@@ -109,6 +109,10 @@ export interface EngineContext {
   rangedAmmo?(): boolean;
   /** The Game setting "Switch Ammo from the inventory": a Ranged Page fired with no Ammo picked uses the player's loaded Ammo. */
   ammoFromInventory?(): boolean;
+  /** A Page resolved (a Clash or One-Sided Attack), for the host to keep for Combat replay (shared/replay.ts). */
+  onClash?(fx: ClashFx): void;
+  /** The Game setting "Walls block movement" (shared/sight.ts). */
+  wallsBlockMovement?(): boolean;
   /** The Game setting "Knocked Out rules" (shared/types.ts), read when combat starts. */
   knockOutRules?(): boolean;
   /** The Game setting "Recover when combat ends" (shared/types.ts). */
@@ -905,7 +909,9 @@ export const MAX_PROCS = 16;
 function recordFx(c: CombatState, fx: Omit<ClashFx, "id">) {
   if (fx.rounds.length === 0) return;
   c.fxSeq = (c.fxSeq ?? 0) + 1;
-  c.fx = [...(c.fx ?? []), { ...fx, id: c.fxSeq }].slice(-8);
+  const full = { ...fx, id: c.fxSeq };
+  c.fx = [...(c.fx ?? []), full].slice(-8);
+  engineCtx?.onClash?.(full);
 }
 
 /** Remember a status Effect going off, for its VFX; only the latest few are kept. */
@@ -1325,6 +1331,16 @@ function endRound(table: TableState) {
   const round = table.combat?.round;
   for (const t of fighters(table)) trigger(table, "roundEnd", t);
   for (const t of fighters(table)) decayAtEnd(ops, t, "round");
+  // Notes the GM gave a number of rounds count down, and come off at 0.
+  for (const t of fighters(table)) {
+    if (!t.effects?.some((e) => e.roundsLeft)) continue;
+    t.effects = t.effects.flatMap((e) => {
+      if (!e.roundsLeft || e.defId) return [e];
+      if (e.roundsLeft > 1) return [{ ...e, roundsLeft: e.roundsLeft - 1 }];
+      log(table, `  ${t.name}'s ${e.name || "effect"} wore off.`);
+      return [];
+    });
+  }
   // Resistances changed "until the end of the round" go back.
   for (const t of Object.values(table.tokens)) {
     if (!t.resistMods) continue;

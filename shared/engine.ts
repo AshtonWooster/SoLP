@@ -35,6 +35,9 @@ import {
 } from "./combat.ts";
 import { ActionError, clamp, log, occupied, type Actor } from "./core.ts";
 import { parseDice, rollDice } from "./dice.ts";
+import { walkSteps } from "./sight.ts";
+import { placeArea, removeArea } from "./areas.ts";
+import { blocksMove } from "./walls.ts";
 import {
   addMapItem,
   arrangeMapItem,
@@ -43,6 +46,10 @@ import {
   deleteMap,
   drawFogOn,
   fogAllOn,
+  addWallsOn,
+  removeWallsOn,
+  setWallsOn,
+  setDoorOn,
   placeToken,
   removeMapItem,
   setMapItems,
@@ -236,6 +243,17 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
     c.movementLeft -= cost;
   };
   /**
+   * What a player's move costs in tiles. With "Walls block movement" on, it's the steps around the
+   * walls and closed doors, and a move with no way through is refused; otherwise a straight line.
+   */
+  const walled = ctx?.wallsBlockMovement?.() === true && !!table.map.walls?.length;
+  const pathCost = (token: Token, to: { x: number; y: number }, most: number) => {
+    if (!walled) return moveCost(token, to);
+    const steps = walkSteps(table.map, token, most, blocksMove).get(`${to.x},${to.y}`);
+    if (steps === undefined) throw new ActionError(moveCost(token, to) > most ? `${token.name} can't get there with the Movement left.` : "A wall is in the way.");
+    return steps;
+  };
+  /**
    * Moves a token. The GM moves anything, any time, for free. Players move their own token
    * freely outside combat; in combat only during their own Combat Actions, spending Movement.
    */
@@ -247,8 +265,8 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       if (combat) {
         if (actingToken(table, actor).id !== token.id) throw new ActionError("It isn't your turn.");
         if (occupied(table, to.x, to.y, token.id)) throw new ActionError("Someone is already there.");
-        spendMovement(token, moveCost(token, to));
-      }
+        spendMovement(token, pathCost(token, to, combat.movementLeft));
+      } else if (walled) pathCost(token, to, width * height);
     }
     token.x = to.x;
     token.y = to.y;
@@ -268,10 +286,9 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       // From the board or the active player's phone: always within Movement Points.
       const token = actingToken(table, actor);
       const to = { x: clamp(action.x, 0, width - 1), y: clamp(action.y, 0, height - 1) };
-      const cost = moveCost(token, to);
-      if (cost === 0) return false;
+      if (moveCost(token, to) === 0) return false;
       if (occupied(table, to.x, to.y, token.id)) throw new ActionError("Someone is already there.");
-      spendMovement(token, cost);
+      spendMovement(token, pathCost(token, to, inCombat().movementLeft));
       token.x = to.x;
       token.y = to.y;
       return true;
@@ -477,6 +494,25 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
     case "fogAll":
       gmOnly();
       return fogAllOn(table, action);
+    case "addWalls":
+      gmOnly();
+      return addWallsOn(table, action);
+    case "removeWalls":
+      gmOnly();
+      return removeWallsOn(table, action);
+    case "setWalls":
+      gmOnly();
+      return setWallsOn(table, action);
+    case "setDoor":
+      gmOnly();
+      return setDoorOn(table, action);
+    case "placeArea":
+      gmOnly();
+      placeArea(table, action.area);
+      return true;
+    case "removeArea":
+      gmOnly();
+      return removeArea(table, action.areaId);
     case "endCombat": {
       gmOnly();
       if (!combat) return false;
@@ -611,6 +647,7 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
         count: Math.max(0, Math.min(999, Math.round(Number(e?.count) || 0))),
         description: String(e?.description ?? "").slice(0, 1000),
         ...(e?.duration ? { duration: String(e.duration).slice(0, 80) } : {}),
+        ...(!e?.defId && Number(e?.roundsLeft) > 0 ? { roundsLeft: Math.min(99, Math.round(Number(e.roundsLeft))) } : {}),
         ...(e?.defId ? { defId: String(e.defId).slice(0, 80) } : {}),
         ...(e?.defId && Number(e.pending) > 0 ? { pending: Math.min(999, Math.round(Number(e.pending))) } : {}),
         ...(e?.defId && e.sourceId ? { sourceId: String(e.sourceId).slice(0, 80) } : {}),
@@ -871,8 +908,16 @@ function cleanDeckEntries(deck: unknown): DeckEntry[] {
 }
 
 /** Free tiles the token can reach with the given Movement Points, as "x,y". */
-export function reachableTiles(table: TableState, token: Token, movement: number): Set<string> {
+export function reachableTiles(table: TableState, token: Token, movement: number, opts: { walls?: boolean } = {}): Set<string> {
   const out = new Set<string>();
+  if (opts.walls && table.map.walls?.length) {
+    // With "Walls block movement" on: the steps around walls and closed doors.
+    for (const [key, steps] of walkSteps(table.map, token, movement, blocksMove)) {
+      const [x, y] = key.split(",").map(Number);
+      if (steps > 0 && !occupied(table, x, y, token.id)) out.add(key);
+    }
+    return out;
+  }
   const { width, height } = table.map;
   for (let y = Math.max(0, token.y - movement); y <= Math.min(height - 1, token.y + movement); y++) {
     for (let x = Math.max(0, token.x - movement); x <= Math.min(width - 1, token.x + movement); x++) {
