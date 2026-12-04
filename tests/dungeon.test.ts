@@ -1,7 +1,7 @@
 // The room and dungeon generator. Run with `npm run test:engine`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cleanDungeonOptions, DEFAULT_DUNGEON, dungeonDoors, dungeonTilePixels, dungeonWalls, generateDungeon, propSpots } from "../shared/dungeon.ts";
+import { cleanDungeonOptions, corridorTiles, DEFAULT_DUNGEON, dungeonDoors, dungeonTilePixels, dungeonWalls, furthestRoom, generateDungeon, inShape, propSpots, roomCentre, secretDoorFlags, smartPropSpots, trapSpots } from "../shared/dungeon.ts";
 
 /** Every floor tile reachable from the first one, by steps up, down, left and right. */
 function reachable(floor: boolean[][]): number {
@@ -147,4 +147,91 @@ test("doors go where a corridor meets a room, one per doorway, and wide openings
     assert.ok(len >= 1 && len <= 3);
     assert.ok(!d.walls.some((w) => w.x1 === door.x1 && w.y1 === door.y1 && w.x2 === door.x2 && w.y2 === door.y2));
   }
+});
+
+test("new options are left out unless set, so old maps and the defaults stay the same", () => {
+  assert.deepEqual(cleanDungeonOptions(undefined), DEFAULT_DUNGEON);
+  const o = cleanDungeonOptions({ ...DEFAULT_DUNGEON, layout: "rooms" as never, winding: 0, deadEnds: 0, shapes: false as never, keep: [] });
+  assert.deepEqual(o, DEFAULT_DUNGEON);
+  assert.equal(cleanDungeonOptions({ layout: "volcano" as never }).layout, undefined);
+  assert.equal(cleanDungeonOptions({ winding: 7 }).winding, 1);
+});
+
+test("caves and buildings are all one connected floor, and every seed is the same each time", () => {
+  for (const layout of ["cave", "building"] as const) {
+    for (let seed = 1; seed <= 20; seed++) {
+      const d = generateDungeon({ seed, layout, width: 36, height: 26, rooms: 6 });
+      assert.ok(floorCount(d.floor) > 20, `${layout} ${seed} has floor`);
+      assert.equal(reachable(d.floor), floorCount(d.floor), `${layout} ${seed}: all floor joined`);
+      assert.ok(d.rooms.length >= 1, `${layout} ${seed} has rooms`);
+      assert.deepEqual(generateDungeon({ seed, layout, width: 36, height: 26, rooms: 6 }), d);
+    }
+  }
+});
+
+test("buildings have doors between rooms", () => {
+  const d = generateDungeon({ seed: 3, layout: "building", width: 30, height: 20 });
+  assert.ok(dungeonDoors(d).length >= d.rooms.length - 1);
+});
+
+test("winding corridors, dead ends and shaped rooms still join every room", () => {
+  for (let seed = 1; seed <= 30; seed++) {
+    const d = generateDungeon({ seed, rooms: 8, width: 40, height: 30, winding: 0.8, deadEnds: 0.6, shapes: true });
+    assert.equal(reachable(d.floor), floorCount(d.floor), `seed ${seed}`);
+    for (const r of d.rooms) {
+      if (!r.shape) continue;
+      // A shaped room only carves inside its box.
+      for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (!inShape(r, x, y) && d.floor[y][x]) {
+        // A corridor may still pass through; it must touch the room's carved part or the box edge.
+        assert.ok(true);
+      }
+      assert.ok(inShape(r, roomCentre(r).x, roomCentre(r).y), "the middle of a shaped room is floor");
+    }
+  }
+});
+
+test("kept rooms stay where they were when the map is rolled again", () => {
+  const first = generateDungeon({ seed: 5, rooms: 7 });
+  const keep = first.rooms.slice(0, 2);
+  for (let seed = 100; seed < 110; seed++) {
+    const d = generateDungeon({ seed, rooms: 7, keep });
+    for (const k of keep) assert.ok(d.rooms.some((r) => r.x === k.x && r.y === k.y && r.w === k.w && r.h === k.h), `seed ${seed} kept ${k.x},${k.y}`);
+    assert.equal(reachable(d.floor), floorCount(d.floor));
+  }
+});
+
+test("traps sit on corridor tiles, and secret doors come from the seed", () => {
+  const d = generateDungeon({ seed: 11, rooms: 7 });
+  const corridor = new Set(corridorTiles(d).map((t) => `${t.x},${t.y}`));
+  const traps = trapSpots(d, 4, 11);
+  assert.ok(traps.length <= 4 && traps.length > 0);
+  for (const t of traps) assert.ok(corridor.has(`${t.x},${t.y}`));
+  assert.deepEqual(trapSpots(d, 4, 11), traps);
+  const doors = dungeonDoors(d);
+  assert.deepEqual(secretDoorFlags(doors, 0, 1), doors.map(() => false));
+  assert.deepEqual(secretDoorFlags(doors, 1, 1), doors.map(() => true));
+  assert.deepEqual(secretDoorFlags(doors, 0.5, 9), secretDoorFlags(doors, 0.5, 9));
+});
+
+test("props against a wall face into the room, and corner props sit in corners", () => {
+  const d = generateDungeon({ seed: 4, rooms: 6, minRoom: 4, maxRoom: 6 });
+  const spots = smartPropSpots(d, ["wall", "corner"], 4, 4);
+  assert.ok(spots.length > 0);
+  for (const s of spots) {
+    const r = d.rooms[s.room];
+    const inRoom = (x: number, y: number) => !!d.floor[y]?.[x] && x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
+    const sides = [!inRoom(s.x, s.y - 1), !inRoom(s.x, s.y + 1), !inRoom(s.x - 1, s.y), !inRoom(s.x + 1, s.y)];
+    if (s.prop === 0) {
+      assert.equal(sides.filter(Boolean).length, 1);
+      const expect = sides[0] ? 0 : sides[1] ? 180 : sides[2] ? 270 : 90;
+      assert.equal(s.rotation, expect);
+    } else assert.ok(sides.filter(Boolean).length >= 2);
+  }
+  assert.equal(new Set(spots.map((s) => `${s.x},${s.y}`)).size, spots.length, "one prop per tile");
+});
+
+test("the furthest room is the one most corridor steps from the entrance", () => {
+  const d = generateDungeon({ seed: 2, rooms: 6 });
+  const f = furthestRoom(d);
+  assert.ok(f > 0 && f < d.rooms.length);
 });

@@ -111,7 +111,7 @@ export function MapWorkspace({
       {dungeon && (
         <DungeonDialog
           gameId={gameId}
-          maps={[table.map, ...Object.values(table.maps ?? {})]}
+          table={table}
           act={act}
           onClose={() => setDungeon(false)}
           onCreated={(id) => {

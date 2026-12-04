@@ -3,7 +3,7 @@
 // Map editor draws it into one background picture with the GM's own floor and wall images
 // (src/components/maps/DungeonGenerator.tsx) and scatters their props in the rooms as assets.
 import { MAP_MAX, MAP_MIN } from "./maps.ts";
-import { seededRandom } from "./stamps.ts";
+import { seededRandom } from "./random.ts";
 
 export interface DungeonOptions {
   width: number;
@@ -18,7 +18,28 @@ export interface DungeonOptions {
   /** Extra corridors beyond the ones that join every room, 0 to 1: loops make it less of a maze. */
   loops: number;
   seed: number;
+  /** rooms: rooms joined by corridors. cave: organic caverns. building: rooms split from one block, sharing walls. */
+  layout?: DungeonLayout;
+  /** rooms layout: mix round and cross-shaped rooms in with the rectangles. */
+  shapes?: boolean;
+  /** rooms layout, 0 to 1: how much corridors wander instead of turning once. */
+  winding?: number;
+  /** rooms layout, 0 to 1: extra corridors that lead nowhere. */
+  deadEnds?: number;
+  /** rooms layout: rooms the GM kept (locked) from an earlier roll; they stay put and the rest grows around them. */
+  keep?: Room[];
 }
+
+export type DungeonLayout = "rooms" | "cave" | "building";
+
+export const DUNGEON_LAYOUTS: { key: DungeonLayout; label: string; hint: string }[] = [
+  { key: "rooms", label: "Rooms and corridors", hint: "Rooms placed apart, joined by corridors" },
+  { key: "cave", label: "Cave", hint: "Winding caverns with no straight walls" },
+  { key: "building", label: "Building", hint: "Rooms packed side by side with doors between them: a manor, inn or keep" },
+];
+
+/** Most rooms the GM can keep from one roll to the next. */
+export const MAX_KEPT_ROOMS = 12;
 
 export const DEFAULT_DUNGEON: DungeonOptions = { width: 30, height: 20, rooms: 7, minRoom: 3, maxRoom: 7, corridor: 1, loops: 0.2, seed: 1 };
 
@@ -27,6 +48,8 @@ export interface Room {
   y: number;
   w: number;
   h: number;
+  /** Not a rectangle: a round or cross-shaped room, or a cave's chamber. Such rooms get no doors. */
+  shape?: "round" | "cross" | "cave";
 }
 
 /** A straight wall piece along tile edges, in tiles (the same shape as shared/walls.ts and UVTT walls). */
@@ -45,6 +68,8 @@ export interface Dungeon {
   floor: boolean[][];
   /** Every edge between floor and rock, joined into long straight pieces. */
   walls: DungeonWall[];
+  /** Doors worked out while generating (a building's); missing: dungeonDoors finds them. */
+  doors?: DungeonWall[];
 }
 
 const int = (v: unknown, lo: number, hi: number, fallback: number) => {
@@ -68,26 +93,77 @@ export function cleanDungeonOptions(raw: Partial<DungeonOptions> | undefined): D
     corridor: r.corridor === 2 ? 2 : 1,
     loops: Number.isFinite(loops) ? Math.min(1, Math.max(0, loops)) : DEFAULT_DUNGEON.loops,
     seed: int(r.seed, 0, 2 ** 31 - 1, DEFAULT_DUNGEON.seed),
+    // The newer options only show up when set, so older recipes and tests read the same.
+    ...(r.layout === "cave" || r.layout === "building" ? { layout: r.layout } : {}),
+    ...(r.shapes === true ? { shapes: true } : {}),
+    ...(fraction(r.winding) ? { winding: fraction(r.winding) } : {}),
+    ...(fraction(r.deadEnds) ? { deadEnds: fraction(r.deadEnds) } : {}),
+    ...(keptRooms(r.keep, width, height).length ? { keep: keptRooms(r.keep, width, height) } : {}),
   };
 }
 
-const overlaps = (a: Room, b: Room, gap: number) => a.x - gap < b.x + b.w && b.x - gap < a.x + a.w && a.y - gap < b.y + b.h && b.y - gap < a.y + a.h;
+const fraction = (v: unknown) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(1, Math.max(0, Math.round(n * 100) / 100)) : 0;
+};
+
+/** Kept rooms that still fit the map inside its rock edge, without overlapping each other. */
+function keptRooms(raw: unknown, width: number, height: number): Room[] {
+  const out: Room[] = [];
+  for (const r of (Array.isArray(raw) ? raw : []).slice(0, MAX_KEPT_ROOMS)) {
+    const room: Room = { x: int(r?.x, 1, width - 3, 1), y: int(r?.y, 1, height - 3, 1), w: int(r?.w, 2, 16, 3), h: int(r?.h, 2, 16, 3) };
+    if (r?.shape === "round" || r?.shape === "cross") room.shape = r.shape;
+    if (room.x + room.w > width - 1 || room.y + room.h > height - 1) continue;
+    if (!out.some((o) => overlaps(o, room, 1))) out.push(room);
+  }
+  return out;
+}
+
+/** Whether a tile of the room is floor: rectangles fill their box; round and cross rooms don't. */
+export function inShape(r: Room, x: number, y: number): boolean {
+  if (x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h) return false;
+  if (r.shape === "round") {
+    const cx = r.x + r.w / 2;
+    const cy = r.y + r.h / 2;
+    return ((x + 0.5 - cx) / (r.w / 2)) ** 2 + ((y + 0.5 - cy) / (r.h / 2)) ** 2 <= 1.05;
+  }
+  if (r.shape === "cross") {
+    const bx = Math.max(1, Math.floor(r.w / 3));
+    const by = Math.max(1, Math.floor(r.h / 3));
+    return (x >= r.x + bx && x < r.x + r.w - bx) || (y >= r.y + by && y < r.y + r.h - by);
+  }
+  return true;
+}
+
+function overlaps(a: Room, b: Room, gap: number) {
+  return overlapsBox(a, b, gap);
+}
+const overlapsBox = (a: Room, b: Room, gap: number) => a.x - gap < b.x + b.w && b.x - gap < a.x + a.w && a.y - gap < b.y + b.h && b.y - gap < a.y + a.h;
 const centre = (r: Room) => ({ x: Math.floor(r.x + r.w / 2), y: Math.floor(r.y + r.h / 2) });
 
 /** Make a dungeon: rooms placed at random without touching, every room reachable, a few loops. */
 export function generateDungeon(opts: Partial<DungeonOptions>): Dungeon {
   const o = cleanDungeonOptions(opts);
+  if (o.layout === "cave") return generateCave(o);
+  if (o.layout === "building") return generateBuilding(o);
   const rnd = seededRandom(o.seed);
   const between = (lo: number, hi: number) => lo + Math.floor(rnd() * (hi - lo + 1));
-  const rooms: Room[] = [];
+  const rooms: Room[] = [...(o.keep ?? []).map((r) => ({ ...r }))];
   // Keep a tile of rock around the edge, so walls have somewhere to be.
   const maxW = Math.min(o.maxRoom, o.width - 2);
   const maxH = Math.min(o.maxRoom, o.height - 2);
   for (let tries = 0; rooms.length < o.rooms && tries < o.rooms * 60; tries++) {
     const w = between(Math.min(o.minRoom, maxW), maxW);
     const h = between(Math.min(o.minRoom, maxH), maxH);
-    const room = { x: between(1, o.width - w - 1), y: between(1, o.height - h - 1), w, h };
-    if (!rooms.some((r) => overlaps(r, room, 2))) rooms.push(room);
+    const room: Room = { x: between(1, o.width - w - 1), y: between(1, o.height - h - 1), w, h };
+    if (rooms.some((r) => overlaps(r, room, 2))) continue;
+    // Only drawn when asked for, so dungeons rolled before shapes existed come out the same.
+    if (o.shapes && w >= 5 && h >= 5) {
+      const pick = rnd();
+      if (pick < 0.3) room.shape = "round";
+      else if (pick < 0.55) room.shape = "cross";
+    }
+    rooms.push(room);
   }
   const floor = Array.from({ length: o.height }, () => Array<boolean>(o.width).fill(false));
   const dig = (x: number, y: number) => {
@@ -97,7 +173,7 @@ export function generateDungeon(opts: Partial<DungeonOptions>): Dungeon {
       if (fx >= 1 && fy >= 1 && fx < o.width - 1 && fy < o.height - 1) floor[fy][fx] = true;
     }
   };
-  for (const r of rooms) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) floor[y][x] = true;
+  for (const r of rooms) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (inShape(r, x, y)) floor[y][x] = true;
 
   // Join every room to its nearest joined neighbour (a spanning tree, Prim's), then add some loops.
   const links: [number, number][] = [];
@@ -127,6 +203,26 @@ export function generateDungeon(opts: Partial<DungeonOptions>): Dungeon {
   for (const [a, b] of links) {
     const p = centre(rooms[a]);
     const q = centre(rooms[b]);
+    if (o.winding) {
+      // A wandering corridor: each step heads for the far room, now and then sideways.
+      let x = p.x;
+      let y = p.y;
+      dig(x, y);
+      for (let steps = 0; (x !== q.x || y !== q.y) && steps < o.width * o.height; steps++) {
+        const dx = Math.sign(q.x - x);
+        const dy = Math.sign(q.y - y);
+        if (rnd() < o.winding * 0.5) {
+          // Sideways, staying inside the rock edge.
+          if (dx !== 0 && rnd() < 0.5) y = Math.min(o.height - 2, Math.max(1, y + (rnd() < 0.5 ? 1 : -1)));
+          else if (dy !== 0) x = Math.min(o.width - 2, Math.max(1, x + (rnd() < 0.5 ? 1 : -1)));
+          else x += dx;
+        } else if (dx !== 0 && (dy === 0 || rnd() < 0.5)) x += dx;
+        else y += dy;
+        dig(x, y);
+      }
+      dig(q.x, q.y);
+      continue;
+    }
     // An L-shaped corridor, turning one way or the other.
     const horizontalFirst = rnd() < 0.5;
     const corner = horizontalFirst ? { x: q.x, y: p.y } : { x: p.x, y: q.y };
@@ -134,7 +230,167 @@ export function generateDungeon(opts: Partial<DungeonOptions>): Dungeon {
       for (let x = Math.min(from.x, to.x); x <= Math.max(from.x, to.x); x++) for (let y = Math.min(from.y, to.y); y <= Math.max(from.y, to.y); y++) dig(x, y);
     }
   }
+  if (o.deadEnds && rooms.length) {
+    // Corridors that lead nowhere: straight out from a room's side for a few tiles.
+    const count = Math.round(o.deadEnds * Math.max(2, rooms.length));
+    for (let i = 0; i < count; i++) {
+      const r = rooms[Math.floor(rnd() * rooms.length)];
+      const c = centre(r);
+      const [dx, dy] = [[1, 0], [-1, 0], [0, 1], [0, -1]][Math.floor(rnd() * 4)];
+      const len = 3 + Math.floor(rnd() * 6);
+      let x = c.x;
+      let y = c.y;
+      while (inShape(r, x, y)) (x += dx), (y += dy);
+      for (let k = 0; k < len && x > 0 && y > 0 && x < o.width - 1 && y < o.height - 1; k++, x += dx, y += dy) dig(x, y);
+    }
+  }
   return { width: o.width, height: o.height, rooms, floor, walls: dungeonWalls(floor) };
+}
+
+/** Floor reachable from (x, y), by steps up, down, left and right. */
+function region(floor: boolean[][], x: number, y: number, seen: Set<number>): number[] {
+  const w = floor[0].length;
+  const out: number[] = [];
+  const stack = [y * w + x];
+  seen.add(y * w + x);
+  while (stack.length) {
+    const i = stack.pop()!;
+    out.push(i);
+    const cx = i % w;
+    const cy = (i - cx) / w;
+    for (const [nx, ny] of [[cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]]) {
+      const j = ny * w + nx;
+      if (floor[ny]?.[nx] && !seen.has(j)) {
+        seen.add(j);
+        stack.push(j);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * A cave: noise smoothed into caverns (cellular automata), keeping only the biggest connected one.
+ * Its "rooms" are open chambers in it, for props and room numbers; caves get no doors.
+ */
+function generateCave(o: DungeonOptions): Dungeon {
+  const rnd = seededRandom(o.seed);
+  const { width: w, height: h } = o;
+  const inner = (x: number, y: number) => x > 0 && y > 0 && x < w - 1 && y < h - 1;
+  let floor = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => inner(x, y) && rnd() >= 0.44));
+  for (let pass = 0; pass < 5; pass++) {
+    floor = floor.map((row, y) =>
+      row.map((_, x) => {
+        if (!inner(x, y)) return false;
+        let rock = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (!floor[y + dy]?.[x + dx]) rock++;
+        return rock < 5;
+      }),
+    );
+  }
+  // Only the biggest cavern, so everything is reachable.
+  const seen = new Set<number>();
+  let biggest: number[] = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (floor[y][x] && !seen.has(y * w + x)) {
+    const r = region(floor, x, y, seen);
+    if (r.length > biggest.length) biggest = r;
+  }
+  const keep = new Set(biggest);
+  floor = floor.map((row, y) => row.map((f, x) => f && keep.has(y * w + x)));
+  // Chambers: open 3×3 spots spread across the cave.
+  const rooms: Room[] = [];
+  const open = (x: number, y: number) => {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (!floor[y + dy]?.[x + dx]) return false;
+    return true;
+  };
+  for (let tries = 0; rooms.length < o.rooms && tries < o.rooms * 80 && biggest.length; tries++) {
+    const i = biggest[Math.floor(rnd() * biggest.length)];
+    const x = i % w;
+    const y = (i - x) / w;
+    if (!open(x, y)) continue;
+    const room: Room = { x: x - 1, y: y - 1, w: 3, h: 3, shape: "cave" };
+    if (!rooms.some((r) => overlaps(r, room, 3))) rooms.push(room);
+  }
+  return { width: w, height: h, rooms, floor, walls: dungeonWalls(floor) };
+}
+
+/**
+ * A building: the map split again and again into rooms side by side (binary space partition), a
+ * tile of wall between neighbours, and a door through it joining each pair of halves, plus a few
+ * more for loops.
+ */
+function generateBuilding(o: DungeonOptions): Dungeon {
+  const rnd = seededRandom(o.seed);
+  const { width: w, height: h } = o;
+  type Box = { x: number; y: number; w: number; h: number };
+  const min = o.minRoom + 1;
+  const leaves: Box[] = [];
+  const splits: { a: Box[]; b: Box[]; vertical: boolean; at: number }[] = [];
+  const split = (b: Box): Box[] => {
+    const canV = b.w >= min * 2;
+    const canH = b.h >= min * 2;
+    const small = b.w <= o.maxRoom + 1 && b.h <= o.maxRoom + 1;
+    if ((!canV && !canH) || (small && rnd() < 0.5)) {
+      leaves.push(b);
+      return [b];
+    }
+    const vertical = canV && (!canH || b.w > b.h || (b.w === b.h && rnd() < 0.5));
+    const size = vertical ? b.w : b.h;
+    const at = min + Math.floor(rnd() * (size - min * 2 + 1));
+    const [p, q]: Box[] = vertical ? [{ ...b, w: at }, { ...b, x: b.x + at, w: b.w - at }] : [{ ...b, h: at }, { ...b, y: b.y + at, h: b.h - at }];
+    const a = split(p);
+    const c = split(q);
+    splits.push({ a, b: c, vertical, at: vertical ? b.x + at : b.y + at });
+    return [...a, ...c];
+  };
+  // Inside the rock edge; each box keeps its right and bottom tile as wall.
+  split({ x: 1, y: 1, w: w - 1, h: h - 1 });
+  const rooms: Room[] = leaves.map((b) => ({ x: b.x, y: b.y, w: b.w - 1, h: b.h - 1 }));
+  const floor = Array.from({ length: h }, () => Array<boolean>(w).fill(false));
+  for (const r of rooms) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) floor[y][x] = true;
+  const roomOf = new Map(leaves.map((b, i) => [b, rooms[i]]));
+  const doors: DungeonWall[] = [];
+  const seen = new Set<string>();
+  /** A doorway through the wall tile between two rooms that touch across it; false if they don't. */
+  const doorway = (r: Room, s: Room, vertical: boolean): boolean => {
+    const lo = vertical ? Math.max(r.y, s.y) : Math.max(r.x, s.x);
+    const hi = vertical ? Math.min(r.y + r.h, s.y + s.h) : Math.min(r.x + r.w, s.x + s.w);
+    if (hi - lo < 1) return false;
+    const at = lo + Math.floor(rnd() * (hi - lo));
+    const key = vertical ? `v${r.x + r.w},${at}` : `h${at},${r.y + r.h}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    if (vertical) {
+      floor[at][r.x + r.w] = true;
+      doors.push({ x1: r.x + r.w, y1: at, x2: r.x + r.w, y2: at + 1 });
+    } else {
+      floor[r.y + r.h][at] = true;
+      doors.push({ x1: at, y1: r.y + r.h, x2: at + 1, y2: r.y + r.h });
+    }
+    return true;
+  };
+  /** Pairs of rooms either side of a split line that touch across it. */
+  const pairs = (sp: (typeof splits)[number]) => {
+    const out: [Room, Room][] = [];
+    for (const a of sp.a) for (const b of sp.b) {
+      const r = roomOf.get(a)!;
+      const s = roomOf.get(b)!;
+      if (sp.vertical ? r.x + r.w + 1 === s.x : r.y + r.h + 1 === s.y) out.push([r, s]);
+    }
+    return out;
+  };
+  for (const sp of splits) {
+    const list = pairs(sp);
+    if (!list.length) continue;
+    // One door joins the halves (so everything is reachable); loops add more.
+    const order = list.map((p) => [rnd(), p] as const).sort((x, y) => x[0] - y[0]).map(([, p]) => p);
+    let made = 0;
+    for (const [r, s] of order) {
+      if (made && rnd() >= o.loops) continue;
+      if (doorway(r, s, sp.vertical)) made++;
+    }
+  }
+  return { width: w, height: h, rooms, floor, walls: dungeonWalls(floor), doors };
 }
 
 /** The edges between floor and rock, joined into long straight walls (so a 6-tile room side is one wall). */
@@ -180,7 +436,8 @@ export const MAX_DOOR_WIDTH = 3;
  * MAX_DOOR_WIDTH tiles long, becomes one door along that edge (a DungeonWall, in tiles). Doorways
  * shared by two rooms are only counted once.
  */
-export function dungeonDoors(d: Pick<Dungeon, "rooms" | "floor">): DungeonWall[] {
+export function dungeonDoors(d: Pick<Dungeon, "rooms" | "floor" | "doors">): DungeonWall[] {
+  if (d.doors) return d.doors;
   const h = d.floor.length;
   const w = d.floor[0]?.length ?? 0;
   const at = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && d.floor[y][x];
@@ -208,7 +465,8 @@ export function dungeonDoors(d: Pick<Dungeon, "rooms" | "floor">): DungeonWall[]
       }
     }
   };
-  for (const r of d.rooms) {
+  // Round, cross-shaped and cave rooms are open archways.
+  for (const r of d.rooms.filter((x) => !x.shape)) {
     const outside = (x: number, y: number) => at(x, y) && !inRoom(x, y);
     side(r.x, r.x + r.w, (x) => outside(x, r.y - 1), (a, b) => ({ x1: a, y1: r.y, x2: b, y2: r.y }));
     side(r.x, r.x + r.w, (x) => outside(x, r.y + r.h), (a, b) => ({ x1: a, y1: r.y + r.h, x2: b, y2: r.y + r.h }));
@@ -243,4 +501,125 @@ export function propSpots(d: Dungeon, perRoom: number, seed: number): { x: numbe
 /** Pixels per tile for the picture: as sharp as fits SoLP's biggest background (4096 pixels). */
 export function dungeonTilePixels(d: Pick<Dungeon, "width" | "height">, max = 4096): number {
   return Math.max(16, Math.min(128, Math.floor(max / Math.max(d.width, d.height))));
+}
+
+/** Floor tiles outside every room: the corridors (and a cave's passages). */
+export function corridorTiles(d: Pick<Dungeon, "rooms" | "floor">): { x: number; y: number }[] {
+  const out: { x: number; y: number }[] = [];
+  d.floor.forEach((row, y) =>
+    row.forEach((f, x) => {
+      if (f && !d.rooms.some((r) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h)) out.push({ x, y });
+    }),
+  );
+  return out;
+}
+
+/** Up to `count` corridor tiles for hidden traps, picked from the seed, never two side by side. */
+export function trapSpots(d: Pick<Dungeon, "rooms" | "floor">, count: number, seed: number): { x: number; y: number }[] {
+  const rnd = seededRandom(seed ^ 0x2c1b3c6d);
+  const tiles = corridorTiles(d);
+  const out: { x: number; y: number }[] = [];
+  for (let tries = 0; out.length < count && tries < count * 30 && tiles.length; tries++) {
+    const t = tiles[Math.floor(rnd() * tiles.length)];
+    if (!out.some((o) => Math.abs(o.x - t.x) <= 1 && Math.abs(o.y - t.y) <= 1)) out.push(t);
+  }
+  return out;
+}
+
+/** Which doors are secret: each with chance `share`, from the seed (so a re-roll keeps them). */
+export function secretDoorFlags(doors: DungeonWall[], share: number, seed: number): boolean[] {
+  const rnd = seededRandom(seed ^ 0x1b873593);
+  return doors.map(() => share > 0 && rnd() < share);
+}
+
+/** Where a prop goes in a room. any: anywhere; wall: along a side, facing in; corner: in a corner; centre: near the middle. */
+export type PropPlace = "any" | "wall" | "corner" | "centre";
+
+export const PROP_PLACES: { key: PropPlace; label: string }[] = [
+  { key: "any", label: "Anywhere" },
+  { key: "wall", label: "Against a wall" },
+  { key: "corner", label: "In a corner" },
+  { key: "centre", label: "In the middle" },
+];
+
+/**
+ * Smart prop spots: up to `perRoom` props per room, each from `places` (one entry per prop the GM
+ * picked) put where it belongs. Props against a wall are turned to face into the room, as if their
+ * picture's bottom edge is their front. Only floor tiles, one prop per tile.
+ */
+export function smartPropSpots(
+  d: Pick<Dungeon, "rooms" | "floor">,
+  places: PropPlace[],
+  perRoom: number,
+  seed: number,
+  rooms?: number[],
+): { x: number; y: number; room: number; prop: number; rotation: number }[] {
+  const rnd = seededRandom(seed ^ 0x68e31da4);
+  const out: { x: number; y: number; room: number; prop: number; rotation: number }[] = [];
+  if (!places.length) return out;
+  d.rooms.forEach((r, ri) => {
+    if (rooms && !rooms.includes(ri)) return;
+    const taken = new Set<string>();
+    const c = centre(r);
+    const floorAt = (x: number, y: number) => !!d.floor[y]?.[x] && x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
+    const candidates = (place: PropPlace): { x: number; y: number; rotation: number }[] => {
+      const all: { x: number; y: number; rotation: number }[] = [];
+      for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+        if (!floorAt(x, y) || (x === c.x && y === c.y) || taken.has(`${x},${y}`)) continue;
+        const top = !floorAt(x, y - 1);
+        const bottom = !floorAt(x, y + 1);
+        const left = !floorAt(x - 1, y);
+        const right = !floorAt(x + 1, y);
+        const sides = [top, bottom, left, right].filter(Boolean).length;
+        if (place === "wall" && sides === 1) all.push({ x, y, rotation: top ? 0 : bottom ? 180 : left ? 270 : 90 });
+        else if (place === "corner" && sides >= 2) all.push({ x, y, rotation: 0 });
+        else if (place === "centre" && Math.abs(x - c.x) <= 1 && Math.abs(y - c.y) <= 1) all.push({ x, y, rotation: Math.floor(rnd() * 4) * 90 });
+        else if (place === "any") all.push({ x, y, rotation: Math.floor(rnd() * 4) * 90 });
+      }
+      return all;
+    };
+    for (let n = 0; n < perRoom; n++) {
+      const prop = Math.floor(rnd() * places.length);
+      const list = candidates(places[prop]);
+      if (!list.length) continue;
+      const spot = list[Math.floor(rnd() * list.length)];
+      taken.add(`${spot.x},${spot.y}`);
+      out.push({ ...spot, room: ri, prop });
+    }
+  });
+  return out;
+}
+
+/** A room's middle tile (for stairs, encounter positions and fog). */
+export function roomCentre(r: Room): { x: number; y: number } {
+  return centre(r);
+}
+
+/** The rooms' order from the entrance (room 0) outward, by corridor steps; the last is the furthest. */
+export function furthestRoom(d: Pick<Dungeon, "rooms" | "floor">): number {
+  if (d.rooms.length < 2) return 0;
+  const w = d.floor[0].length;
+  const start = centre(d.rooms[0]);
+  const dist = new Map<number, number>([[start.y * w + start.x, 0]]);
+  const queue = [start.y * w + start.x];
+  for (let qi = 0; qi < queue.length; qi++) {
+    const i = queue[qi];
+    const x = i % w;
+    const y = (i - x) / w;
+    for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+      const j = ny * w + nx;
+      if (d.floor[ny]?.[nx] && !dist.has(j)) {
+        dist.set(j, dist.get(i)! + 1);
+        queue.push(j);
+      }
+    }
+  }
+  let best = 0;
+  let far = -1;
+  d.rooms.forEach((r, i) => {
+    const c = centre(r);
+    const v = dist.get(c.y * w + c.x) ?? -1;
+    if (v > far) (far = v), (best = i);
+  });
+  return best;
 }

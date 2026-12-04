@@ -3440,6 +3440,22 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .dungeon-props legend { padding: 0 4px; font-size: var(--fs-sm); }
 @media (max-width: 760px) { .dungeon-body { grid-template-columns: 1fr; } }
 .dungeon-fields .big-button { white-space: nowrap; }
+/* The preview stays in view while the GM scrolls the longer list of choices. */
+.dungeon-preview { position: sticky; top: 0; }
+.dungeon-preview canvas.keepable { cursor: pointer; }
+.dungeon-stock { display: grid; gap: 8px; }
+.dungeon-stock > summary { cursor: pointer; }
+.dungeon-stock[open] { border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+.dungeon-stock > button { justify-self: start; display: inline-flex; align-items: center; gap: 6px; }
+.dungeon-themes { display: grid; gap: 6px; }
+.dungeon-themes li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dungeon-themes li > input { flex: 1 1 8em; min-width: 0; }
+.dungeon-themes li > select { flex: 1 1 8em; min-width: 0; }
+.dungeon-themes li > .row { flex-basis: 100%; }
+.dungeon-prop-places { display: grid; gap: 4px; }
+.dungeon-prop-places li { display: flex; align-items: center; gap: 6px; }
+.dungeon-prop-places img { width: 28px; height: 28px; object-fit: contain; }
+.dungeon-prop-places span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Token maker (src/components/TokenMaker.tsx) */
 .token-maker-open { display: inline-flex; align-items: center; gap: 6px; }

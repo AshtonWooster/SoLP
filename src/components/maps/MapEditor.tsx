@@ -1,4 +1,4 @@
-import { BrickWall, CloudFog, Eye, EyeOff, Grid3x3, ImagePlus, Images, Layers as LayersIcon, Lock, LockOpen, MapPin, MousePointer2, Redo2, RotateCcw, SlidersHorizontal, Stamp, Undo2, Users, ZoomIn, ZoomOut } from "lucide-react";
+import { BrickWall, Castle, CloudFog, Eye, EyeOff, Grid3x3, ImagePlus, Images, Layers as LayersIcon, Lock, LockOpen, MapPin, MousePointer2, Redo2, RotateCcw, SlidersHorizontal, Stamp, Undo2, Users, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { NpcTemplate } from "../../../shared/character.ts";
 import { newId } from "../../../shared/engine.ts";
@@ -12,6 +12,7 @@ import { PIN_COLORS, Pin } from "./MapLayers.tsx";
 import { FogDraw, FogLayer, FogTools, type FogMode } from "./Fog.tsx";
 import { WallDraw, WallLayer, WallProps, WallTools, type WallMode } from "./Walls.tsx";
 import { ThingEditor } from "./ThingEditor.tsx";
+import { DungeonDialog } from "./DungeonGenerator.tsx";
 import { fogMask, itemInView, tokenInView } from "../../../shared/fog.ts";
 import { assetName } from "../../../shared/mapAssets.ts";
 import { ASSET_DRAG_TYPE, AssetLibrary, saveToLibrary } from "./AssetLibrary.tsx";
@@ -423,7 +424,7 @@ export function MapEditor({
           )}
         </ToolbarMenu>
         <ToolbarMenu icon={SlidersHorizontal} title="Map settings" label="Map">
-          {() => <MapSettings gameId={gameId} map={map} act={act} />}
+          {() => <MapSettings gameId={gameId} map={map} act={act} table={table} />}
         </ToolbarMenu>
         <RailButton icon={Grid3x3} label="Snap to grid" pressed={snap} title="Snap to the grid while dragging (hold Alt to flip it for one drag)" onClick={() => setSnap(!snap)} />
         <RailButton icon={asPlayers ? EyeOff : Eye} label="As players" ariaLabel="View as players" pressed={asPlayers} title="Leave out everything hidden, the way players see this map" onClick={() => setAsPlayers(!asPlayers)} />
@@ -839,10 +840,19 @@ function MapName({ map, act }: { map: MapInfo & { id: string }; act: Act }) {
 }
 
 /** Size in tiles, background, and grid lines. */
-function MapSettings({ gameId, map, act }: { gameId: string; map: MapInfo & { id: string }; act: Act }) {
+function MapSettings({ gameId, map, act, table }: { gameId: string; map: MapInfo & { id: string }; act: Act; table: TableState }) {
+  const [remaking, setRemaking] = useState(false);
   return (
     <section className="me-section">
       <h4>Map</h4>
+      {map.dungeon && (
+        <>
+          <button onClick={() => setRemaking(true)} title="Open the generator on how this map was made: roll again, change the look, keep rooms you like">
+            <Castle aria-hidden="true" /> Remake this dungeon…
+          </button>
+          {remaking && <DungeonDialog gameId={gameId} table={table} act={act} remake={map} onClose={() => setRemaking(false)} onCreated={() => setRemaking(false)} />}
+        </>
+      )}
       <div className="row map-size">
         <label className="inline">
           Width <NumberField label="Width in tiles" value={map.width} onCommit={(n) => act({ type: "updateMap", mapId: map.id, width: n })} />

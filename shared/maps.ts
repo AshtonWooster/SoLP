@@ -12,6 +12,7 @@ import { cleanFog, cleanFogRect, drawFog, fogMask, isFogged, itemInView, setFogA
 import { sightViewers, withSight } from "./sight.ts";
 import { cleanWall, cleanWalls, MAX_WALLS, wallForPlayers, wallHasSecrets, type Wall } from "./walls.ts";
 import { cleanItemExtras, itemForPlayers } from "./mapThings.ts";
+import { cleanRecipe } from "./dungeonRecipe.ts";
 import { newId } from "./id.ts";
 import type { CombatState, MapInfo, MapItem, SavedMap, TableState, Token } from "./types.ts";
 
@@ -78,7 +79,7 @@ function size(n: unknown, fallback: number) {
 
 export function createMap(
   table: TableState,
-  a: { id?: unknown; name?: unknown; width?: unknown; height?: unknown; background?: unknown; copyFrom?: unknown },
+  a: { id?: unknown; name?: unknown; width?: unknown; height?: unknown; background?: unknown; copyFrom?: unknown; dungeon?: unknown; folder?: unknown },
 ): SavedMap {
   const taken = new Set([currentMapId(table), ...Object.keys(table.maps ?? {})]);
   // The editor names the new map itself, so it can open it straight away.
@@ -94,6 +95,10 @@ export function createMap(
   };
   const bg = cleanBackground(a.background ?? source?.background);
   if (bg) map.background = bg;
+  const recipe = cleanRecipe(a.dungeon ?? source?.dungeon);
+  if (recipe) map.dungeon = recipe;
+  // The generator files a dungeon's floors in a folder of their own.
+  if (typeof a.folder === "string" && table.mapFolders?.[a.folder]) map.folder = a.folder;
   if (source) {
     // A copy takes the source's look (background, assets, pins) but none of its tokens.
     if (source.backgroundHidden) map.backgroundHidden = true;
@@ -125,6 +130,7 @@ export function updateMap(
     background?: unknown;
     backgroundHidden?: unknown;
     hideGrid?: unknown;
+    dungeon?: unknown;
   },
 ) {
   const id = String(a.mapId ?? "");
@@ -141,6 +147,11 @@ export function updateMap(
   }
   if (a.backgroundHidden !== undefined) setFlag(map, "backgroundHidden", a.backgroundHidden === true);
   if (a.hideGrid !== undefined) setFlag(map, "hideGrid", a.hideGrid === true);
+  if (a.dungeon !== undefined) {
+    const recipe = cleanRecipe(a.dungeon);
+    if (recipe) map.dungeon = recipe;
+    else delete map.dungeon;
+  }
   // Fog boxes that ran off a smaller map are cut to it.
   if (map.fog) cleanFog(map);
   // Walls are pulled in to a smaller map's edge.
@@ -266,6 +277,7 @@ export function cleanItem(raw: Partial<MapItem> | undefined, base?: MapItem): Ma
   if (name) out.name = name;
   if (r.hidden === true) out.hidden = true;
   if (r.locked === true) out.locked = true;
+  if (r.gen === true) out.gen = true;
   cleanItemExtras(r as Record<string, unknown>, out);
   return out;
 }
@@ -466,7 +478,7 @@ export function arrivalSpot(map: SavedMap, tokenId: string, index: number) {
  * the fog. The fog comes along so screens can cover it.
  */
 export function visibleMap<M extends MapInfo>(map: M): M {
-  const { background, backgroundHidden: _hidden, items, fog, folder: _folder, ...rest } = map;
+  const { background, backgroundHidden: _hidden, items, fog, folder: _folder, dungeon: _recipe, ...rest } = map;
   const out = { ...rest } as M;
   if (background && !map.backgroundHidden) out.background = background;
   const mask = fogMask(map);
@@ -661,6 +673,8 @@ export function cleanImportedMap(raw: unknown): SavedMap | undefined {
   if (bg) map.background = bg;
   if (r.backgroundHidden === true) map.backgroundHidden = true;
   if (r.hideGrid === true) map.hideGrid = true;
+  const recipe = cleanRecipe(r.dungeon);
+  if (recipe) map.dungeon = recipe;
   if (Array.isArray(r.items)) {
     // An asset whose image didn't come along is left out.
     map.items = r.items.slice(0, MAX_ITEMS).flatMap((i) => {
