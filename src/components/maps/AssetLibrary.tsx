@@ -8,6 +8,7 @@ import { db, friendlyError } from "../../firebase.ts";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 import { IMAGE_ACCEPT, useImageUpload } from "../ImageUpload.tsx";
 import { StableLabel } from "../StableLabel.tsx";
+import { TokenMakerButton } from "../TokenMaker.tsx";
 
 /** The drag type for an image dragged from the library onto the map. */
 export const ASSET_DRAG_TYPE = "application/x-solp-asset";
@@ -116,6 +117,14 @@ export function AssetLibrary({
           }}
         />
       </label>
+      <TokenMakerButton
+        folder={`games/${gameId}/assets/maps`}
+        onMade={(url, name) => {
+          const fileName = `${name.replace(/\.[a-z0-9]+$/i, "")} token`;
+          saveToLibrary(gameId, url, fileName).catch((e) => setError(friendlyError(e)));
+          onUploaded(url, fileName);
+        }}
+      />
       {entries.length > 6 && <input type="search" aria-label="Search the asset library" placeholder="Search assets" value={search} onChange={(e) => setSearch(e.target.value)} />}
       {error && <span className="error small">{error}</span>}
       {saved && entries.length === 0 && <p className="muted small">Images you upload for your maps are kept here, so you can place them again on any map.</p>}

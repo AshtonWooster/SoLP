@@ -3238,3 +3238,13 @@ body.driver-active .tour-pill { display: none; }
 .dungeon-props legend { padding: 0 4px; font-size: var(--fs-sm); }
 @media (max-width: 760px) { .dungeon-body { grid-template-columns: 1fr; } }
 .dungeon-fields .big-button { white-space: nowrap; }
+
+/* Token maker (src/components/TokenMaker.tsx) */
+.token-maker-open { display: inline-flex; align-items: center; gap: 6px; }
+.token-maker-body { display: grid; grid-template-columns: 240px 1fr; gap: 16px; align-items: start; }
+.token-maker-preview { width: 240px; height: 240px; background: repeating-conic-gradient(#2a2420 0 25%, #1c1815 0 50%) 0 0 / 24px 24px; border-radius: 8px; }
+.token-maker-frames { display: grid; gap: 6px; }
+.token-maker-frames > button { display: flex; align-items: center; gap: 8px; justify-content: flex-start; }
+.token-maker-frames > button.on { border-color: var(--accent); color: var(--accent); }
+.token-maker-frames .swatch { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+@media (max-width: 560px) { .token-maker-body { grid-template-columns: 1fr; } }

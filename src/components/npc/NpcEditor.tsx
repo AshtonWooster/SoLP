@@ -1,4 +1,6 @@
 import { X } from "lucide-react";
+import { TokenMakerButton } from "../TokenMaker.tsx";
+import { saveToLibrary } from "../maps/AssetLibrary.tsx";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { doc, setDoc } from "firebase/firestore";
@@ -156,6 +158,15 @@ function ProfileTab({ t, update, gameId, folders }: { t: NpcTemplate; update: Up
             onChange={(url) => update((d) => void (url ? (d.portrait = url) : delete d.portrait))}
           />
           <div className="npc-id-facts">
+            <TokenMakerButton
+              folder={`games/${gameId}/assets/enemies`}
+              defaultColor={t.color}
+              onMade={(url, name) => {
+                update((d) => void (d.portrait = url));
+                // Also kept in the map asset library, to place as a prop or use again.
+                saveToLibrary(gameId, url, `${name.replace(/\.[a-z0-9]+$/i, "")} token`).catch(() => {});
+              }}
+            />
             <div className="row wrap">
               <select aria-label="Rank" value={t.rank} onChange={(e) => update((d) => void (d.rank = Number(e.target.value)))}>
                 {RANKS.map((r) => (
