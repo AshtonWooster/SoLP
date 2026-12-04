@@ -7,6 +7,8 @@ test("placeholders in the legal details are flagged until filled in", () => {
   assert.equal(isPlaceholder("[CONTACT EMAIL]"), true);
   assert.equal(isPlaceholder("hello@example.com"), false);
   assert.equal(isPlaceholder(13), false);
+  // An empty address means "don't show one", not a detail still to fill in.
+  assert.equal(isPlaceholder(""), false);
   assert.deepEqual(missingLegalDetails({ operator: "Ashton", contactEmail: "[CONTACT EMAIL]", minimumAge: 13 }), ["contactEmail"]);
   // Every placeholder in the shipped details is listed, so nothing goes live half-filled by accident.
   for (const [k, v] of Object.entries(LEGAL)) assert.equal(missingLegalDetails().includes(k), isPlaceholder(v));

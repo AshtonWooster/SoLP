@@ -178,8 +178,12 @@ export function Privacy() {
       <p>
         <D k="operator" />
         <br />
-        <D k="address" />
-        <br />
+        {LEGAL.address && (
+          <>
+            <D k="address" />
+            <br />
+          </>
+        )}
         <Email />
       </p>
     </LegalPage>
