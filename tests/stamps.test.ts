@@ -77,3 +77,16 @@ test("a saved brush is cleaned: numbers in range, only web images, at most 8", (
   assert.equal(b.images.length, 8);
   assert.ok(b.images.every((i) => i.url.startsWith("https://")));
 });
+
+test("tile painting lays one square per tile the drag crosses, lined up with the grid", () => {
+  const brush = cleanBrush({ images: [crate], tiles: true, rotate: true, sizeJitter: 0.5, scatter: 2, size: 4 });
+  assert.equal(brush.tiles, true);
+  assert.equal(cleanBrush({ images: [crate] }).tiles, undefined, "off unless asked");
+  const pts = pointsAlong([{ x: 0.5, y: 0.5 }, { x: 3.2, y: 0.5 }], 0.25);
+  const items = stampItems(pts, brush, { random: seededRandom(3), newId: ids });
+  assert.deepEqual(items.map((i) => [i.x, i.y, i.w, i.h]), [[0, 0, 1, 1], [1, 0, 1, 1], [2, 0, 1, 1], [3, 0, 1, 1]]);
+  assert.ok(items.every((i) => i.rotation === undefined), "no turning");
+  // The map's room still caps a stroke.
+  assert.equal(stampItems(pts, brush, { random: seededRandom(3), newId: ids, room: 2 }).length, 2);
+  assert.doesNotThrow(() => cleanItem(items[0]));
+});

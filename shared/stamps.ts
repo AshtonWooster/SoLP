@@ -23,6 +23,8 @@ export interface StampBrush {
   scatter: number;
   /** Place the stamps hidden from players. */
   hidden: boolean;
+  /** Paint whole tiles: one square per tile the drag crosses, lined up with the grid, no turning or jitter. */
+  tiles?: boolean;
 }
 
 export const DEFAULT_BRUSH: StampBrush = { images: [], size: 1, spacing: 1, rotate: true, sizeJitter: 0.2, scatter: 0.2, hidden: false };
@@ -54,6 +56,7 @@ export function cleanBrush(raw: Partial<StampBrush> | undefined): StampBrush {
     sizeJitter: clampN(r.sizeJitter, 0, 0.5, DEFAULT_BRUSH.sizeJitter),
     scatter: clampN(r.scatter, 0, 2, DEFAULT_BRUSH.scatter),
     hidden: r.hidden === true,
+    ...(r.tiles === true ? { tiles: true } : {}),
   };
 }
 
@@ -100,6 +103,24 @@ export function stampItems(
   if (!brush.images.length) return [];
   const room = Math.max(0, opts.room ?? MAX_ITEMS);
   const out: Partial<MapItem>[] = [];
+  if (brush.tiles) {
+    // One square per grid tile, lined up, each tile painted once a stroke.
+    const seen = new Set<string>();
+    for (const p of points) {
+      if (out.length >= room) break;
+      const x = Math.floor(p.x);
+      const y = Math.floor(p.y);
+      const key = `${x},${y}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const img = brush.images[brush.images.length === 1 ? 0 : Math.floor(opts.random() * brush.images.length)];
+      const item: Partial<MapItem> = { id: opts.newId(), kind: "image", url: img.url, x, y, w: 1, h: 1 };
+      if (img.name) item.name = img.name;
+      if (brush.hidden) item.hidden = true;
+      out.push(item);
+    }
+    return out;
+  }
   for (const p of points.slice(0, room)) {
     const rnd = opts.random;
     const img = brush.images[brush.images.length === 1 ? 0 : Math.floor(rnd() * brush.images.length)];

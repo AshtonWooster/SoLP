@@ -177,3 +177,34 @@ export function uvttWalls(map: Pick<UvttMap, "walls" | "doors">, max: number): {
   const all = [...doors.slice(0, max), ...joined.slice(0, Math.max(0, max - doors.length))];
   return { walls: all, dropped: doors.length + joined.length - all.length };
 }
+
+/**
+ * A map as a Universal VTT file (format 0.3), for Foundry, Owlbear Rodeo, Arkenforge and other
+ * tables: its size, walls as `line_of_sight`, doors (secret ones too) as `portals`, and the picture
+ * when the GM's browser could read it (base64; missing otherwise, which most importers accept).
+ * Windows are left out: the format has nothing that blocks movement but not sight.
+ */
+export function exportUvtt(
+  map: { width: number; height: number; walls?: { x1: number; y1: number; x2: number; y2: number; door?: boolean; open?: boolean; seeThrough?: boolean }[] },
+  image?: { base64: string; pixelsPerGrid: number },
+): string {
+  const pt = (x: number, y: number) => ({ x, y });
+  const walls = (map.walls ?? []).filter((w) => !w.door && !w.seeThrough);
+  const doors = (map.walls ?? []).filter((w) => w.door);
+  return JSON.stringify({
+    format: 0.3,
+    resolution: { map_origin: pt(0, 0), map_size: pt(map.width, map.height), pixels_per_grid: image?.pixelsPerGrid ?? 70 },
+    line_of_sight: walls.map((w) => [pt(w.x1, w.y1), pt(w.x2, w.y2)]),
+    objects_line_of_sight: [],
+    portals: doors.map((w) => ({
+      position: pt((w.x1 + w.x2) / 2, (w.y1 + w.y2) / 2),
+      bounds: [pt(w.x1, w.y1), pt(w.x2, w.y2)],
+      rotation: Math.atan2(w.y2 - w.y1, w.x2 - w.x1),
+      closed: !w.open,
+      freestanding: false,
+    })),
+    environment: { baked_lighting: false, ambient_light: "ffffffff" },
+    lights: [],
+    ...(image ? { image: image.base64 } : {}),
+  });
+}
