@@ -169,14 +169,16 @@ test("a hidden Deck: unplayed Pages aren't sent; Pages the enemy plays are", () 
   assert.ok(!c.pages.bite && !c.pages.lunge, "none of the Rat's Pages before it plays one");
   assert.ok(c.pages.slash, "the party's Pages are there");
   assert.ok(c.decks.rat.hand.every((x) => x.pageId === "hidden"));
-  // On the Rat's turn the GM plays Bite: now players see it.
+  // On the Rat's turn the GM plays a Page from its hand (the draw is random, so whichever it holds):
+  // now players see that one, and still not the other.
   s.act({ type: "endTurn" }, p1);
-  const bite = s.table.combat!.decks.rat.hand.find((x) => x.pageId === "bite")!;
-  s.act({ type: "aim", source: "hand", cardId: bite.id });
+  const played = s.table.combat!.decks.rat.hand[0];
+  const other = played.pageId === "bite" ? "lunge" : "bite";
+  s.act({ type: "aim", source: "hand", cardId: played.id });
   s.act({ type: "slot", targets: ["roland"] });
   c = forPlayers(s.table).combat!;
-  assert.ok(c.pages.bite);
-  assert.ok(!c.pages.lunge);
+  assert.ok(c.pages[played.pageId]);
+  assert.ok(!c.pages[other]);
 });
 
 test("log markers: concealLine drops a fully secret line and keeps the rest", () => {
