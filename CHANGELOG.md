@@ -32,6 +32,7 @@ SoLP opens to everyone. This release gets it ready for people the GM doesn't kno
 - **Clash or Unopposed** is the GM's call, and attackers must be clashed when they can be.
 - GMs can use an enemy's **Auxiliary Deck and items**, with a player-style turn view.
 - **Rewards:** quest and encounter rewards, loot piles, objective rewards and item trades.
+- **Secrets on the map:** secret doors, locked doors and keys, breakable walls, and things to search, read, pull or step through, plus traps and an Insight prompt when someone walks near something hidden. **Players use things on the map** (Game setting, off by default) lets players do it from their phone.
 
 ### Items and rules
 - **Item effects** such as medkits and Ammo. Ammo is spent when the shot fires.

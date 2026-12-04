@@ -113,6 +113,8 @@ export interface EngineContext {
   onClash?(fx: ClashFx): void;
   /** The Game setting "Walls block movement" (shared/sight.ts). */
   wallsBlockMovement?(): boolean;
+  /** The Game setting "Players use things on the map" (shared/mapThings.ts). */
+  playersUseMap?(): boolean;
   /** The Game setting "Knocked Out rules" (shared/types.ts), read when combat starts. */
   knockOutRules?(): boolean;
   /** The Game setting "Recover when combat ends" (shared/types.ts). */

@@ -10,7 +10,8 @@ import { keepCredit } from "./credit.ts";
 import { ActionError, clamp, log } from "./core.ts";
 import { cleanFog, cleanFogRect, drawFog, fogMask, isFogged, itemInView, setFogAll, tokenInView } from "./fog.ts";
 import { sightViewers, withSight } from "./sight.ts";
-import { cleanWall, cleanWalls, MAX_WALLS, type Wall } from "./walls.ts";
+import { cleanWall, cleanWalls, MAX_WALLS, wallForPlayers, wallHasSecrets, type Wall } from "./walls.ts";
+import { cleanItemExtras, itemForPlayers } from "./mapThings.ts";
 import { newId } from "./id.ts";
 import type { CombatState, MapInfo, MapItem, SavedMap, TableState, Token } from "./types.ts";
 
@@ -265,6 +266,7 @@ export function cleanItem(raw: Partial<MapItem> | undefined, base?: MapItem): Ma
   if (name) out.name = name;
   if (r.hidden === true) out.hidden = true;
   if (r.locked === true) out.locked = true;
+  cleanItemExtras(r as Record<string, unknown>, out);
   return out;
 }
 
@@ -424,6 +426,18 @@ export function setWallsOn(table: TableState, a: { mapId?: unknown; walls?: unkn
   return JSON.stringify(map.walls ?? []) !== before;
 }
 
+/** The GM changes one wall or door (secret, locked, key, notice, Health) on any map. Returns false if nothing changed. */
+export function updateWallOn(table: TableState, a: { mapId?: unknown; wallId?: unknown; patch?: unknown }): boolean {
+  const { map } = findMap(table, a.mapId ?? currentMapId(table));
+  const i = (map.walls ?? []).findIndex((w) => w.id === a.wallId);
+  if (i < 0) throw new ActionError("That wall isn't on the map any more.");
+  const patch = a.patch && typeof a.patch === "object" ? (a.patch as Record<string, unknown>) : {};
+  const next = cleanWall(map, { ...map.walls![i], ...patch, id: map.walls![i].id });
+  if (JSON.stringify(next) === JSON.stringify(map.walls![i])) return false;
+  map.walls![i] = next;
+  return true;
+}
+
 /** The GM opens or closes a door on any map. Returns false if it already was. */
 export function setDoorOn(table: TableState, a: { mapId?: unknown; wallId?: unknown; open?: unknown }): boolean {
   const { map } = findMap(table, a.mapId ?? currentMapId(table));
@@ -431,8 +445,13 @@ export function setDoorOn(table: TableState, a: { mapId?: unknown; wallId?: unkn
   if (!door?.door) throw new ActionError("That door isn't on the map any more.");
   const open = a.open === true;
   if (!!door.open === open) return false;
-  if (open) door.open = true;
-  else delete door.open;
+  if (open) {
+    door.open = true;
+    // Opening a secret or locked door finds it and unlocks it.
+    delete door.secret;
+    delete door.notice;
+    delete door.locked;
+  } else delete door.open;
   log(table, `GM ${open ? "opened" : "closed"} a door.`);
   return true;
 }
@@ -451,8 +470,10 @@ export function visibleMap<M extends MapInfo>(map: M): M {
   const out = { ...rest } as M;
   if (background && !map.backgroundHidden) out.background = background;
   const mask = fogMask(map);
-  const shown = (items ?? []).filter((i) => !i.hidden && itemInView(map, mask, i));
+  const shown = (items ?? []).filter((i) => !i.hidden && itemInView(map, mask, i)).map(itemForPlayers);
   if (shown.length) out.items = shown;
+  // Secret doors are plain walls to players, and locks' keys, notice totals and Health stay with the GM.
+  if (out.walls?.some(wallHasSecrets)) out.walls = out.walls.map(wallForPlayers);
   if (mask && fog) out.fog = structuredClone(fog);
   return out;
 }

@@ -1698,6 +1698,29 @@ select.piece.add { color: #6fb4ff; }
 .map-layer.walls .wall.door line { stroke: #d39b4a; stroke-width: 6px; }
 .map-layer.walls .wall.door.open line { stroke-dasharray: 3 6; opacity: 0.75; }
 .map-layer.walls:not(.walls-gm) line { stroke-width: 3px; }
+.map-layer.walls .wall.door.secret line { stroke: #b48cf0; stroke-dasharray: 8 4; }
+.map-layer.walls .wall.door.locked line { stroke: #e0a03a; stroke-dasharray: 1 0; filter: drop-shadow(0 0 2px #e0a03a); }
+.map-layer.walls .wall.breakable line { stroke-dasharray: 10 3 2 3; }
+.map-layer.walls .wall.picked line { stroke: var(--accent); filter: drop-shadow(0 0 3px var(--accent)); }
+.wall-draw.pick { cursor: pointer; }
+.wall-draw .wall-pick-target { stroke: var(--accent); stroke-width: 7px; stroke-linecap: round; opacity: 0.8; }
+.wall-props { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 8; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-ctl); box-shadow: 0 6px 20px rgb(0 0 0 / 0.35); max-width: min(640px, 92%); }
+.wall-props input[type="number"] { width: 64px; }
+.me-side .wall-props { position: static; transform: none; box-shadow: none; }
+.thing-editor, .me-side .wall-props { flex-shrink: 0; }
+.thing-editor textarea { min-height: 64px; }
+.thing-editor .field { display: flex; flex-direction: column; gap: 2px; }
+.thing-editor > .field { flex: none; }
+.thing-editor .field input[type="number"] { width: 84px; }
+.thing-links { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 6px 8px; }
+.secrets-menu { display: flex; flex-direction: column; gap: 10px; min-width: 300px; max-width: 440px; }
+.secrets-menu h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; }
+.secrets-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.secrets-list li { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-ctl); }
+.secrets-list li.is-hidden { border-style: dashed; }
+.thing-damage input { width: 56px; }
+.nearby-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.nearby-strip .chip svg { width: 14px; height: 14px; vertical-align: -2px; }
 .map-layer.walls.doors-live { z-index: 4; }
 .map-layer.walls .door-handle { pointer-events: auto; cursor: pointer; fill: #d39b4a; stroke: #1a1613; stroke-width: 0.06; }
 .map-layer.walls .door.open .door-handle { fill: #1a1613; stroke: #d39b4a; }

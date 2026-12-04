@@ -10,7 +10,8 @@ import { ImageUpload, IMAGE_ACCEPT, useImageUpload } from "../ImageUpload.tsx";
 import { NumberField } from "../NumberField.tsx";
 import { PIN_COLORS, Pin } from "./MapLayers.tsx";
 import { FogDraw, FogLayer, FogTools, type FogMode } from "./Fog.tsx";
-import { WallDraw, WallLayer, WallTools, type WallMode } from "./Walls.tsx";
+import { WallDraw, WallLayer, WallProps, WallTools, type WallMode } from "./Walls.tsx";
+import { ThingEditor } from "./ThingEditor.tsx";
 import { fogMask, itemInView, tokenInView } from "../../../shared/fog.ts";
 import { assetName } from "../../../shared/mapAssets.ts";
 import { ASSET_DRAG_TYPE, AssetLibrary, saveToLibrary } from "./AssetLibrary.tsx";
@@ -108,6 +109,8 @@ export function MapEditor({
   const [asPlayers, setAsPlayers] = useState(false);
   const [fogMode, setFogMode] = useState<FogMode>(null);
   const [wallMode, setWallMode] = useState<WallMode>(null);
+  // The wall or door being changed (secret, locked, breakable), picked with the walls' Change tool.
+  const [pickedWallId, setPickedWallId] = useState<string | null>(null);
   const [brush, setBrush] = useBrush();
   const [painting, setPainting] = useState(false);
   const [layers, setLayers] = useState<Record<LayerKey, { show: boolean; lock: boolean }>>({
@@ -142,6 +145,7 @@ export function MapEditor({
   const hist = (history.current[mapId] ??= { undo: [], redo: [] });
   const selectedItem = sel?.type === "item" ? items.find((i) => i.id === sel.id) : undefined;
   const selectedToken = sel?.type === "token" ? scope?.tokens.find((t) => t.id === sel.id) : undefined;
+  const pickedWall = pickedWallId ? map?.walls?.find((w) => w.id === pickedWallId) : undefined;
 
   /** Every change to assets and pins goes through here, so it can be undone. */
   const change = (action: TableAction) => {
@@ -434,7 +438,7 @@ export function MapEditor({
           <MapName map={map} act={act} />
           {error && <span className="error small">{error}</span>}
           <span className="muted small me-hint">
-            {painting ? "Drag across the map to paint stamps. Esc to stop." : fogMode ? `Drag across the map to ${fogMode} an area.` : wallMode === "erase" ? "Click a wall or door to remove it. Esc to stop." : wallMode ? `Click to start a ${wallMode}, click again to end it. Right-click or Esc ends the line.` : tool === "pin" ? "Click the map to drop a pin. Esc to stop." : "Drag to move; drag a corner to resize. Ctrl+scroll zooms."}
+            {painting ? "Drag across the map to paint stamps. Esc to stop." : fogMode ? `Drag across the map to ${fogMode} an area.` : wallMode === "erase" ? "Click a wall or door to remove it. Esc to stop." : wallMode === "pick" ? "Click a wall or door to make it secret, locked or breakable. Esc to stop." : wallMode ? `Click to start a ${wallMode === "secret" ? "secret door" : wallMode}, click again to end it. Right-click or Esc ends the line.` : tool === "pin" ? "Click the map to drop a pin. Esc to stop." : "Drag to move; drag a corner to resize. Ctrl+scroll zooms."}
           </span>
         </div>
         <div className="me-canvas-box">
@@ -513,7 +517,7 @@ export function MapEditor({
               )}
               {!map.hideGrid && <div className="me-gridlines" style={{ backgroundSize: `${cell}px ${cell}px` }} />}
               <FogLayer map={map} gm={!asPlayers} />
-              <WallLayer map={map} gm={!asPlayers} />
+              <WallLayer map={map} gm={!asPlayers} picked={pickedWall?.id} />
               {layers.tokens.show && (
                 <div className={"me-layer" + (layers.tokens.lock ? " locked" : "")}>
                   {tokens.map((t) => {
@@ -573,7 +577,16 @@ export function MapEditor({
                 />
               )}
               {fogMode && <FogDraw map={map} mode={fogMode} onDraw={(r) => act({ type: "drawFog", mapId, ...r })} />}
-              {wallMode && <WallDraw map={map} mode={wallMode} snap={snap} onAdd={(w) => act({ type: "addWalls", mapId, walls: [w] })} onRemove={(w) => act({ type: "removeWalls", mapId, wallIds: [w.id] })} />}
+              {wallMode && (
+                <WallDraw
+                  map={map}
+                  mode={wallMode}
+                  snap={snap}
+                  onAdd={(w) => act({ type: "addWalls", mapId, walls: [w] })}
+                  onRemove={(w) => act({ type: "removeWalls", mapId, wallIds: [w.id] })}
+                  onPick={(w) => setPickedWallId(w?.id ?? null)}
+                />
+              )}
             </div>
           </div>
           <div className="map-overlay-tools">
@@ -607,6 +620,8 @@ export function MapEditor({
         {selectedItem?.kind === "pin" && (
           <PinInspector key={selectedItem.id} pin={selectedItem} onChange={(patch) => updateItem(selectedItem.id, patch)} onRemove={() => removeItem(selectedItem.id)} />
         )}
+        {selectedItem && <ThingEditor key={`use-${selectedItem.id}`} gameId={gameId} map={map} item={selectedItem} onChange={(patch) => updateItem(selectedItem.id, patch)} />}
+        {pickedWall && <WallProps wall={pickedWall} onChange={(patch) => act({ type: "updateWall", mapId, wallId: pickedWall.id, patch })} onClose={() => setPickedWallId(null)} />}
         {selectedToken && (
           <TokenInspector
             token={selectedToken}
@@ -615,7 +630,7 @@ export function MapEditor({
             onEdit={scope.current && onEditToken ? () => onEditToken(selectedToken.id) : undefined}
           />
         )}
-        {!selectedItem && !selectedToken && (
+        {!selectedItem && !selectedToken && !pickedWall && (
           <section className="me-section me-empty">
             <h4>Nothing selected</h4>
             <p className="muted small">Click an asset, pin or token on the map to change it here.</p>

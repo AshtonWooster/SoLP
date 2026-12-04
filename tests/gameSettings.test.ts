@@ -70,6 +70,7 @@ test("one list of switches, each once, with the retired ones gone", () => {
     "ammoFromInventory",
     "lineOfSight",
     "wallsBlockMovement",
+    "playersUseMap",
     "spectatorLink",
     "standbyHost",
   ]);

@@ -1,6 +1,6 @@
 import { combatSummary, type CombatSummary } from "../../shared/discord.ts";
 import { postToDiscord } from "../discord.ts";
-import { ArrowDown, ArrowUp, CalendarDays, Clapperboard, CloudFog, History, Shapes, Dices, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, PencilRuler, Play, ScrollText, Swords, Tent, Undo2, Users, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarDays, KeyRound, Clapperboard, CloudFog, History, Shapes, Dices, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, PencilRuler, Play, ScrollText, Swords, Tent, Undo2, Users, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTakeoverCheck } from "../net/takeover.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
@@ -43,11 +43,12 @@ import { useGmTable } from "../net/hooks.ts";
 import type { HostSeed } from "../net/host.ts";
 import { useStandby } from "../net/standby.ts";
 import { partyCombatants } from "../../shared/encounters.ts";
-import { standbyHostOn } from "../../shared/types.ts";
+import { playersUseMapOn, standbyHostOn } from "../../shared/types.ts";
 import { isGameGm } from "../../shared/gms.ts";
 import { useDrag } from "../components/drag.ts";
 import { gmTurnToken } from "../../shared/combat.ts";
 import { BLANK_DRAFT, GmPopups, type PopupDraft } from "../components/GmPopups.tsx";
+import { openNoticeChecks, SecretsMenu } from "../components/maps/SecretsPanel.tsx";
 import { GmLibraryMenu } from "../components/library/GmLibraryMenu.tsx";
 import { GmQuestsMenu } from "../components/quests/QuestParts.tsx";
 import { personNpc } from "../../shared/people.ts";
@@ -441,6 +442,15 @@ export function Gm() {
                   />
                 </div>
               )}
+            </ToolbarMenu>
+            <ToolbarMenu
+              icon={KeyRound}
+              title="Secrets and things to use"
+              label="Secrets"
+              badge={openNoticeChecks(table).length ? <span className="count-badge" aria-label="Characters near something hidden">{openNoticeChecks(table).length}</span> : null}
+              wide
+            >
+              {() => <SecretsMenu table={table} act={act} selectedId={selectedId} playersUse={playersUseMapOn(game.data)} />}
             </ToolbarMenu>
             <span className="rail-sep" aria-hidden="true" />
             {/* Stays put during combat (greyed out), so the fog tools beside it don't jump. */}

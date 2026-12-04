@@ -50,6 +50,7 @@ import {
   removeWallsOn,
   setWallsOn,
   setDoorOn,
+  updateWallOn,
   placeToken,
   removeMapItem,
   setMapItems,
@@ -59,6 +60,7 @@ import {
   updateMapItem,
 } from "./maps.ts";
 import { newId } from "./id.ts";
+import { damageThing, noticeRoll, playerSetDoor, revealThing, setLocked, springTraps, useThing } from "./mapThings.ts";
 import { addPopup, clearPopups, closePopup, popupBuy, popupRoll, popupTakeLoot, removePopup, sendPopup } from "./popups.ts";
 import { lootPopup, lootSummary } from "./loot.ts";
 import { giveItem, settleTransfer } from "./transfers.ts";
@@ -270,6 +272,7 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
     }
     token.x = to.x;
     token.y = to.y;
+    springTraps(table, token);
     return true;
   };
 
@@ -291,6 +294,7 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       spendMovement(token, pathCost(token, to, inCombat().movementLeft));
       token.x = to.x;
       token.y = to.y;
+      springTraps(table, token);
       return true;
     }
     case "addToken": {
@@ -504,8 +508,27 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       gmOnly();
       return setWallsOn(table, action);
     case "setDoor":
-      gmOnly();
+      // Players open doors beside them with "Players use things on the map" on.
+      if (!isGm) return playerSetDoor(table, actor, action, ctx);
       return setDoorOn(table, action);
+    case "updateWall":
+      gmOnly();
+      return updateWallOn(table, action);
+    case "useThing":
+      return useThing(table, actor, action, ctx);
+    case "revealThing":
+      gmOnly();
+      return revealThing(table, action);
+    case "setLocked":
+      gmOnly();
+      return setLocked(table, action);
+    case "damageThing":
+      gmOnly();
+      return damageThing(table, action, ctx);
+    case "noticeRoll":
+      gmOnly();
+      noticeRoll(table, actor, action, ctx);
+      return true;
     case "placeArea":
       gmOnly();
       placeArea(table, action.area);

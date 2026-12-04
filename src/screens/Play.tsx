@@ -6,7 +6,7 @@ import type { Character, InventoryItem, ItemTemplate, Page } from "../../shared/
 import { activeToken, ammoLoaded, canRecoverFromPanic, canRevive, revivable, validTargets } from "../../shared/engine.ts";
 import { blankCharacter, linkInventory, loadedAmmo, moveCost, pageRange, PANIC_TYPES, PANIC_UPKEEPS, STAGGER_UPKEEPS, STAGGERED_RESISTANCE, asMeleeWithoutAmmo, isAmmo, isMassAttack, PRIMARY_STATS, SECONDARY_STATS, STORY_DIE, usedAtTable, useItemIn } from "../../shared/ruleset.ts";
 import { partsNeedingApproval, proposeEdits, withProposals } from "../../shared/permissions.ts";
-import { ammoSwitchedFromInventory, playersCanOpenRules, playersCanSeeQuests, playersCanRollTables, playersCanStoryRoll, rangedPagesUseAmmo, transfersNeedApproval, wallsBlockMovementOn, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
+import { ammoSwitchedFromInventory, playersCanOpenRules, playersCanSeeQuests, playersCanRollTables, playersCanStoryRoll, rangedPagesUseAmmo, transfersNeedApproval, wallsBlockMovementOn, playersUseMapOn, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
 import { QuestLog, usePlayerQuests } from "../components/quests/QuestParts.tsx";
 import { RulesButton, RulesProvider } from "../components/rules/RulesRef.tsx";
 import { useAuth, useCollection, useDoc } from "../api.ts";
@@ -39,6 +39,7 @@ import { buzz } from "../prefs.ts";
 import { useWakeLock } from "../components/player/wakeLock.ts";
 import { Check, Dices, Flag, Footprints, RefreshCw, Scroll, ScrollText } from "lucide-react";
 import { MoveMap } from "../components/player/MoveMap.tsx";
+import { NearbyStrip } from "../components/player/NearbyStrip.tsx";
 import { phoneLog, phoneTurnOrder } from "../../shared/usability.ts";
 import { InlineLoader } from "../components/feedback/Loader.tsx";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
@@ -402,6 +403,7 @@ export function Play() {
         </ol>
       )}
       <TrackerStrip table={table} offset={snapshot.hostOffset} className="player-trackers" />
+      {user && playersUseMapOn(gameDoc.data) && <NearbyStrip table={table} uid={user.id} act={act} />}
       <PhoneSoundControls sound={snapshot.table?.sound} local={localSound} />
       <SoundPlayer sound={snapshot.table?.sound} offset={snapshot.hostOffset} volume={localSound.volume} muted={localSound.muted} />
       {speed && combat && <SpeedRollCard step={speed} tokenId={mine?.id} order={combat.order} />}
