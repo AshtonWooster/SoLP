@@ -3267,3 +3267,9 @@ body.driver-active .tour-pill { display: none; }
 .page-library .library-filters { align-items: center; }
 .page-library .library-filters input[type="search"] { flex: 1 1 220px; }
 .page-library .library-filters .me-check { white-space: nowrap; }
+
+/* Workshop forks and collections */
+.fork-line { gap: 0.5rem; align-items: center; }
+.fork-banner { border-left: 3px solid var(--accent, #c9a14a); padding: 0.5rem 0.75rem; background: color-mix(in srgb, var(--accent, #c9a14a) 10%, transparent); border-radius: 4px; }
+.collection-list li { gap: 0.5rem; align-items: center; padding: 0.35rem 0; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+.add-to-collection summary { cursor: pointer; display: flex; gap: 0.4rem; align-items: center; }

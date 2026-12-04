@@ -66,7 +66,7 @@ function filesInOrder(pkg: SolpPackage): string[] {
   return [...urls.filter((u) => backgrounds.has(u)), ...urls.filter((u) => !backgrounds.has(u))];
 }
 
-export function PublishForm({ pkg, gameId, listingId, onCancel, onDone }: { pkg: SolpPackage; gameId?: string; listingId?: string; onCancel: () => void; onDone: (listingId: string, pending: boolean) => void }) {
+export function PublishForm({ pkg, gameId, listingId, forkOf, onCancel, onDone }: { pkg: SolpPackage; gameId?: string; listingId?: string; forkOf?: string; onCancel: () => void; onDone: (listingId: string, pending: boolean) => void }) {
   const { user } = useAuth();
   const [title, setTitle] = useState(pkg.name);
   const [type, setType] = useState<WorkshopType>(() => guessType(pkg));
@@ -104,7 +104,7 @@ export function PublishForm({ pkg, gameId, listingId, onCancel, onDone }: { pkg:
       const thumb = await makeThumb(got);
       if (thumb) await uploadFile(ref(storage, uploadPath(user.id, uploadId, "thumb")), thumb, { contentType: "image/jpeg" });
       setBusy("Checking and publishing…");
-      const { data } = await publishListingFn({ uploadId, listingId, title, description, tags: cleanTags(tags), type, changelog, unlisted, publicName, agree, thumb: !!thumb, gameId });
+      const { data } = await publishListingFn({ uploadId, listingId, title, description, tags: cleanTags(tags), type, changelog, unlisted, publicName, agree, thumb: !!thumb, gameId, ...(!listingId && forkOf ? { forkOf } : {}) });
       onDone(data.listingId, data.state === "pending");
     } catch (err) {
       setError(err instanceof Error && !(err as { code?: string }).code ? err.message : friendlyError(err));
@@ -114,7 +114,7 @@ export function PublishForm({ pkg, gameId, listingId, onCancel, onDone }: { pkg:
 
   return (
     <section className="panel stack publish-form" aria-label="Publish to the Workshop">
-      <h2>{listingId ? "Publish a new version" : "Publish to the Workshop"}</h2>
+      <h2>{listingId ? "Publish a new version" : forkOf ? "Publish your fork" : "Publish to the Workshop"}</h2>
       <p className="muted">Anyone with a SoLP account can find it, add it to their games and copy it. {packageSummary(pkg)}.</p>
       <label>
         Title

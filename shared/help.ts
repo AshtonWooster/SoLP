@@ -300,7 +300,10 @@ The **Campaign library** keeps documents, images, PDFs and audio in folders. Eac
 
 ## Sharing with other GMs
 
-**Export and import** moves maps, characters, encounters and more between your games, or into a .solp file. The **Workshop** is where GMs share what they've made with everyone.`,
+**Export and import** moves maps, characters, encounters and more between your games, or into a .solp file. The **Workshop** is where GMs share what they've made with everyone.
+
+- **Fork** a listing to publish your own version of it. Add it to your game, change it, then publish from Export and import. Your listing says "Forked from…" and credits the original. Creators can turn forks off on their listing.
+- **Collections** bundle up to 30 listings, yours or anyone's, into one page with each creator's credit. Open a listing and use **Add to a collection**; a collection's page has **Add all to a game**.`,
   },
   {
     id: "run-the-table",

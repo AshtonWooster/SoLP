@@ -150,6 +150,20 @@ function ExportPanel({ gameId, uid, game, assets }: { gameId: string; uid: strin
     );
   }, [uid]);
   const [publishAs, setPublishAs] = useState(params.get("update") ?? "");
+  // "?forkOf=" comes from a Workshop listing's Fork panel: publish a new listing that credits it.
+  const forkId = params.get("forkOf") ?? "";
+  const [forkSource, setForkSource] = useState<{ title: string; creatorName: string } | null>(null);
+  useEffect(() => {
+    if (!forkId) return;
+    getDoc(doc(db, "workshop", forkId)).then(
+      (s) => {
+        const l = s.data() as Listing | undefined;
+        if (l) setForkSource({ title: l.title, creatorName: l.creatorName });
+      },
+      () => {},
+    );
+  }, [forkId]);
+  const forking = !!forkSource && !mine.some((m) => m.id === publishAs);
   // "?all=1" comes from the game page's backup reminder: start with everything ticked.
   const [picked, setPicked] = useState<Set<string>>(() => new Set(params.get("all") ? everyPick(assets).map((p) => `${p.kind}:${p.id}`) : []));
   const [open, setOpen] = useState<Set<PackageKind>>(new Set(["maps", "npcs"]));
@@ -185,6 +199,7 @@ function ExportPanel({ gameId, uid, game, assets }: { gameId: string; uid: strin
         pkg={pkg}
         gameId={gameId}
         listingId={publishing || undefined}
+        forkOf={!publishing && forking ? forkId : undefined}
         onCancel={() => setPublishing(null)}
         onDone={(listingId) => navigate(`/workshop/${listingId}`)}
       />
@@ -248,6 +263,11 @@ function ExportPanel({ gameId, uid, game, assets }: { gameId: string; uid: strin
           {busy || "Export .solp"}
         </button>
       </div>
+      {forkSource && (
+        <p className="fork-banner small" role="note">
+          Forking <Link to={`/workshop/${forkId}`}>{forkSource.title}</Link> by {forkSource.creatorName}. Tick what goes in your version, change it in your game, then publish it as a new listing. It credits them as the original.
+        </p>
+      )}
       <div className="row wrap workshop-publish-row">
         <span className="muted small">Or share it with everyone on the Workshop.</span>
         <span className="grow" />
