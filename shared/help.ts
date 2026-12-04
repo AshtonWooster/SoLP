@@ -281,7 +281,7 @@ New settings start off, so a game behaves the same until you change it. Next: [[
 
 ## Maps
 
-**Map editor** builds maps in three layers: a **background** image, **assets** (props you drag, resize and rotate), and **tokens**. Drop **pins** with notes players can read. Anything can be **hidden** from players, and **fog of war** covers areas until the party explores them. A game can have many maps; players stay on the current one until you move them. The **stamp brush** paints copies of your assets (rubble, crates, trees) along a drag. From the Maps menu you can **import a .dd2vtt or .uvtt** map from Dungeondraft and other map makers, or **generate a dungeon** of rooms and corridors in a few clicks.
+**Map editor** builds maps in three layers: a **background** image, **assets** (props you drag, resize and rotate), and **tokens**. Drop **pins** with notes players can read. Anything can be **hidden** from players, and **fog of war** covers areas until the party explores them. A game can have many maps; players stay on the current one until you move them. The **stamp brush** paints copies of your assets (rubble, crates, trees) along a drag. From the Maps menu you can **import a .dd2vtt or .uvtt** map from Dungeondraft and other map makers, or **generate a dungeon** of rooms and corridors in a few clicks. Both bring their walls and doors with them, for Line of sight.
 
 ## Characters
 

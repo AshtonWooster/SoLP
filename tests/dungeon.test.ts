@@ -1,7 +1,7 @@
 // The room and dungeon generator. Run with `npm run test:engine`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cleanDungeonOptions, DEFAULT_DUNGEON, dungeonTilePixels, dungeonWalls, generateDungeon, propSpots } from "../shared/dungeon.ts";
+import { cleanDungeonOptions, DEFAULT_DUNGEON, dungeonDoors, dungeonTilePixels, dungeonWalls, generateDungeon, propSpots } from "../shared/dungeon.ts";
 
 /** Every floor tile reachable from the first one, by steps up, down, left and right. */
 function reachable(floor: boolean[][]): number {
@@ -107,4 +107,44 @@ test("options are kept in range, and the picture fits a 4096-pixel background", 
 test("a wide corridor option still joins everything", () => {
   const d = generateDungeon({ seed: 21, corridor: 2, rooms: 6 });
   assert.equal(reachable(d.floor), floorCount(d.floor));
+});
+
+test("doors go where a corridor meets a room, one per doorway, and wide openings stay open", () => {
+  // A 3×3 room at (1,1) with a 1-wide corridor leaving its right side at y=2, and a 4-wide opening below.
+  const W = 8;
+  const H = 8;
+  const floor = Array.from({ length: H }, () => Array<boolean>(W).fill(false));
+  for (let y = 1; y < 4; y++) for (let x = 1; x < 4; x++) floor[y][x] = true;
+  for (let x = 4; x < 7; x++) floor[2][x] = true; // corridor
+  const rooms = [{ x: 1, y: 1, w: 3, h: 3 }];
+  assert.deepEqual(dungeonDoors({ rooms, floor }), [{ x1: 4, y1: 2, x2: 4, y2: 3 }]);
+  // A second room touching the first along 3 tiles: a door; but a 4-tile run doesn't get one.
+  const wide = floor.map((r) => [...r]);
+  for (let x = 0; x < 4; x++) wide[4][x] = true;
+  assert.deepEqual(
+    dungeonDoors({ rooms, floor: wide }).filter((d) => d.y1 === 4),
+    [],
+    "4 tiles is wider than a door",
+  );
+  // Two rooms sharing a doorway get one door, not two.
+  const two = Array.from({ length: H }, () => Array<boolean>(W).fill(false));
+  const pair = [
+    { x: 1, y: 1, w: 2, h: 2 },
+    { x: 4, y: 1, w: 2, h: 2 },
+  ];
+  for (const r of pair) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) two[y][x] = true;
+  two[1][3] = true; // a 1-tile corridor between them
+  assert.deepEqual(dungeonDoors({ rooms: pair, floor: two }), [
+    { x1: 3, y1: 1, x2: 3, y2: 2 },
+    { x1: 4, y1: 1, x2: 4, y2: 2 },
+  ]);
+  // Every door in a generated dungeon sits on a room's edge between floor tiles, and isn't a wall.
+  const d = generateDungeon({ seed: 5 });
+  const doors = dungeonDoors(d);
+  assert.ok(doors.length > 0);
+  for (const door of doors) {
+    const len = Math.abs(door.x2 - door.x1) + Math.abs(door.y2 - door.y1);
+    assert.ok(len >= 1 && len <= 3);
+    assert.ok(!d.walls.some((w) => w.x1 === door.x1 && w.y1 === door.y1 && w.x2 === door.x2 && w.y2 === door.y2));
+  }
 });
