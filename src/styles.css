@@ -3204,3 +3204,7 @@ body.driver-active .tour-pill { display: none; }
 /* Armor editor: the Rank's resistance levels (Game setting "Armor follows its Rank"). */
 .armor-rank-hint { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-top: 6px; padding: 4px 8px; border-left: 2px solid var(--hp); color: var(--muted); }
 .armor-rank-hint.ok { border-left-color: var(--ok); }
+.weapon-points { margin: 6px 0; }
+.weapon-points summary { cursor: pointer; }
+.weapon-points ul { margin: 4px 0; display: grid; gap: 2px; }
+.weapon-points p { margin: 4px 0 0; }

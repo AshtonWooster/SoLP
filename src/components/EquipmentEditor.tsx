@@ -1,6 +1,7 @@
 import { armorFitsRank, armorLevels, describeLevels, fitArmorToRank } from "../../shared/armorRank.ts";
 import { useState } from "react";
 import type { Armor, Dice, DiceKind, Equipment, Page, PageType, Passive, Weapon, WeaponProperty, WeaponStyle } from "../../shared/character.ts";
+import { dieCost, extraWeaponPoints, weaponPagePoints } from "../../shared/pagePoints.ts";
 import { blankArmor, blankPage, blankPassive, blankWeapon, clonePage, equipmentMaxCost, MAX_WEAPON_RANGE, RANKS, WEAPON_PROPERTIES, WEAPON_STYLES, weaponRange, withWeaponProperty } from "../../shared/ruleset.ts";
 import { PassiveSlots } from "./effects/library.tsx";
 import { NumberInput, Stepper, TextField } from "./Fields.tsx";
@@ -88,6 +89,7 @@ function EquipmentCardEditor<T extends Weapon | Armor>({
         Rank {rank}: Passives up to {max} Passive Cost, plus Negative Passives up to {max}.
       </p>
       {isWeapon && weaponProperties && <WeaponPropertyFields weapon={item as Weapon} onChange={(w) => onChange(w as T)} />}
+      {isWeapon && weaponProperties && (item as Weapon).property && <WeaponPointsGuide weapon={item as Weapon} characterRank={characterRank} />}
       {isWeapon && (
         <label className="inline">
           Hands
@@ -198,6 +200,40 @@ function WeaponPropertyFields({ weapon, onChange }: { weapon: Weapon; onChange: 
         </span>
       )}
     </div>
+  );
+}
+
+/**
+ * Page Points and Weapon Points, as far as the rulebook defines them (shared/pagePoints.ts): what each
+ * Page's dice cost at this Weapon's rate, Heavy and High Caliber's extra Page Points, and Medium's
+ * extra Weapon Points. The budgets aren't in the rulebook yet, so nothing is checked.
+ */
+function WeaponPointsGuide({ weapon, characterRank }: { weapon: Weapon; characterRank: number }) {
+  const rank = weapon.rank ?? characterRank;
+  const per = dieCost(weapon.property);
+  const lines = weaponPagePoints(weapon, characterRank);
+  const weaponPoints = extraWeaponPoints(weapon.property, rank);
+  const label = weapon.property ? WEAPON_PROPERTIES[weapon.property].label : "";
+  return (
+    <details className="weapon-points">
+      <summary className="small">
+        Page Points: a new die costs {per}
+        {weaponPoints ? ` · +${weaponPoints} Weapon Point${weaponPoints === 1 ? "" : "s"} (${label}, Rank ${rank})` : ""}
+      </summary>
+      {lines.length > 0 ? (
+        <ul className="plain small">
+          {lines.map((l) => (
+            <li key={l.pageId}>
+              <strong>{l.name || "Unnamed Page"}</strong>: {l.dice} {l.dice === 1 ? "die" : "dice"} × {per} = {l.diceCost} Page Points
+              {l.extra ? `, +${l.extra} extra Page Points for its Light Cost (${label})` : ""}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="small muted">No Pages on this Weapon yet.</p>
+      )}
+      <p className="small muted">The rulebook doesn't give the Page Point and Weapon Point budgets yet (Creating Pages is empty), so the app shows these as a guide and doesn't check totals.</p>
+    </details>
   );
 }
 
