@@ -227,6 +227,15 @@ button:disabled { opacity: 0.6; cursor: default; }
 .game-players { display: flex; flex-direction: column; gap: 10px; }
 .game-players h3 { margin: 0; }
 .game-players ul { display: flex; flex-direction: column; gap: 12px; }
+/* "Test my connection" (src/components/ConnectionCheck.tsx): on the game page and the waiting screen. */
+.connection-check { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding-top: 12px; border-top: 1px solid var(--line); }
+.connection-check.compact { align-items: center; border-top: 0; text-align: center; }
+.connection-check h3 { margin: 0; }
+.connection-check p { margin: 0; }
+.connection-check button svg { width: 1em; height: 1em; vertical-align: -0.125em; }
+.connection-result { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-left: 3px solid var(--ok); background: var(--panel); }
+.connection-check[data-verdict="relay"] .connection-result { border-left-color: var(--p-light); }
+.connection-check[data-verdict="blocked"] .connection-result { border-left-color: var(--hp); }
 .game-player { display: flex; flex-direction: column; gap: 6px; }
 .game-player-name { font-weight: 600; }
 .player-preview { display: flex; align-items: center; gap: 10px; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-panel); color: var(--text); text-decoration: none; }
@@ -3159,3 +3168,25 @@ body.driver-active .tour-pill { display: none; }
 .driver-popover.solp-tour .driver-popover-arrow-side-right.driver-popover-arrow { border-right-color: var(--accent); }
 .driver-popover.solp-tour .driver-popover-arrow-side-top.driver-popover-arrow { border-top-color: var(--accent); }
 .driver-popover.solp-tour .driver-popover-arrow-side-bottom.driver-popover-arrow { border-bottom-color: var(--accent); }
+
+/* "Report a problem" (src/components/ReportProblem.tsx): in the footer and on the error screen. */
+.report-problem { display: inline-flex; align-items: center; gap: 10px; }
+.report-problem a { display: inline-flex; align-items: center; gap: 4px; }
+.report-problem svg { width: 1em; height: 1em; }
+
+/* Game page: the GM's reminder to keep a copy of the campaign. */
+.export-reminder { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; border-left: 3px solid var(--accent); }
+.export-reminder > svg { width: 1.6rem; height: 1.6rem; color: var(--accent); flex: none; }
+.export-reminder p { margin: 0.2rem 0 0; }
+.export-reminder .go { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 700; text-decoration: none; }
+
+/* A number the rulebook doesn't give yet (HouseRule.tsx). */
+.house-rule { font-size: 0.7rem; padding: 0.05rem 0.4rem; margin-left: 0.35rem; vertical-align: middle; text-decoration: none; font-weight: 600; letter-spacing: 0.02em; border-style: dashed; }
+
+/* Front page: the open-beta note (BetaNotice.tsx). */
+.beta-notice { display: flex; gap: 10px; align-items: flex-start; max-width: 720px; margin: 0 auto 1rem; padding: 0.7rem 0.9rem; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--r-ctl); background: var(--panel); text-align: left; font-size: var(--fs-sm); }
+.beta-notice > svg { flex: none; width: 1.2rem; height: 1.2rem; color: var(--accent); margin-top: 2px; }
+.beta-notice p { margin: 0; flex: 1; }
+.beta-notice .report-problem.inline { display: inline-flex; }
+.beta-notice > button { flex: none; }
+.beta-notice > button svg { width: 1rem; height: 1rem; }

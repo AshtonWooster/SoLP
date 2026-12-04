@@ -33,6 +33,7 @@ import { PEEK_WIDTH } from "../peek.ts";
 import { PvCard } from "../player/LorCard.tsx";
 import { type GearEntry, GearLibrary } from "./GearLibrary.tsx";
 import { ConfirmButton } from "../ConfirmButton.tsx";
+import { HouseRule } from "../HouseRule.tsx";
 
 const SAVE_DELAY_MS = 600;
 const TABS = [
@@ -224,6 +225,7 @@ function ProfileTab({ t, update, gameId, folders }: { t: NpcTemplate; update: Up
               <div>
                 <strong>
                   <SecondaryStatIcon stat={st.key} /> {st.label}
+                  {st.houseRule && <HouseRule />}
                 </strong>
                 <div className="muted small">{st.effect}</div>
               </div>

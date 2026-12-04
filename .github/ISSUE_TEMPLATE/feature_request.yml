@@ -1,0 +1,21 @@
+name: An idea
+description: Suggest something SoLP should do, for players, GMs or making things.
+labels: [idea]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would it help with?
+      description: The problem or the moment at the table where you wanted it.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+  - type: dropdown
+    id: who
+    attributes:
+      label: Who is it for?
+      multiple: true
+      options: [Players, GMs, Making maps and art, The Workshop, Everyone]

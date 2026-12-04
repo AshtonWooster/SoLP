@@ -3,7 +3,9 @@
 import { sendEmailVerification } from "firebase/auth";
 import { uploadBytes, type StorageReference, type UploadMetadata } from "firebase/storage";
 import { emailConfirmed, VERIFY_TO_UPLOAD } from "../shared/verify.ts";
-import { auth } from "./firebase.ts";
+import { doc, getDoc } from "firebase/firestore";
+import { fitsInGame, gameFullMessage, gameOfPath, type GameStorage } from "../shared/storageQuota.ts";
+import { auth, db } from "./firebase.ts";
 
 /**
  * Resolves once the signed-in account's email is confirmed and its ID token says so. Someone who
@@ -19,9 +21,18 @@ export async function ensureEmailConfirmed(): Promise<void> {
   if (!emailConfirmed((await now.getIdTokenResult()).claims)) await now.getIdToken(true);
 }
 
-/** uploadBytes, after checking the email is confirmed (storage.rules refuses uploads otherwise). */
+/**
+ * uploadBytes, after checking what storage.rules checks: the email is confirmed, and the file fits in
+ * its game's Storage allowance (shared/storageQuota.ts). Says why in words instead of "permission denied".
+ */
 export async function uploadFile(r: StorageReference, data: Blob | Uint8Array | ArrayBuffer, metadata?: UploadMetadata) {
   await ensureEmailConfirmed();
+  const gameId = gameOfPath(r.fullPath);
+  if (gameId) {
+    const size = data instanceof Blob ? data.size : data.byteLength;
+    const used = (await getDoc(doc(db, "gameStorage", gameId)).catch(() => undefined))?.data() as GameStorage | undefined;
+    if (!fitsInGame(used?.bytes, size)) throw new Error(gameFullMessage(used?.bytes ?? 0));
+  }
   return uploadBytes(r, data, metadata);
 }
 

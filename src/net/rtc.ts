@@ -66,6 +66,15 @@ function iceServers(): RTCIceServer[] {
   return [STUN, ...relay];
 }
 
+/**
+ * For "Test my connection" (src/components/ConnectionCheck.tsx): two separate STUN servers, so a
+ * router that maps each to a different public port shows up, plus the relay when there is one.
+ */
+export function checkIceServers(): RTCIceServer[] {
+  const relay = iceServers().slice(1);
+  return [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun.cloudflare.com:3478" }, ...relay];
+}
+
 export function newPeerConnection(): RTCPeerConnection {
   return new RTCPeerConnection({ iceServers: iceServers() });
 }

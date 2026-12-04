@@ -220,6 +220,68 @@ service cloud.firestore {
     }
     // Anyone signed in opens an approved listing that isn't hidden (an unlisted one too, by its link);
     // its creator and admins open it whatever its state. Browse and search ask for listed ones only.
+    // ---- Size limits on what players write (security audit L2) ----
+    // Every screen and the GM's host download these on each change, so a player can't fill them with
+    // megabytes. Caps sit well above anything the app writes (shared/ruleset.ts, shared/effects.ts).
+    // The GM's own writes aren't limited here. A rule can't measure a whole document, so this caps
+    // the number of fields, the big lists and the free text.
+    function textFits(d, key, max) {
+      return !(key in d) || !(d[key] is string) || d[key].size() <= max;
+    }
+    function listFits(d, key, max) {
+      return !(key in d) || !(d[key] is list) || d[key].size() <= max;
+    }
+    // A character sheet a player saves. New fields must be ones a sheet has (Character in
+    // shared/character.ts); fields an older sheet already holds are left alone.
+    function playerSheetFits(d) {
+      return d.keys().size() <= 40
+        && (resource == null
+            ? d.keys().hasOnly(SHEET_KEYS())
+            : d.diff(resource.data).addedKeys().hasOnly(SHEET_KEYS()))
+        && textFits(d, "name", 120)
+        && textFits(d, "portrait", 2048)
+        && textFits(d, "credit", 400)
+        && listFits(d, "weapons", 30)
+        && listFits(d, "deck", 300)
+        && listFits(d, "ego", 30)
+        && listFits(d, "proficiencies", 80)
+        && (!("details" in d) || !(d.details is map) || (d.details.size() <= 20
+            && textFits(d.details, "appearance", 8000)
+            && textFits(d.details, "personality", 8000)
+            && textFits(d.details, "relationships", 8000)))
+        && (!("inventory" in d) || !(d.inventory is map) || listFits(d.inventory, "items", 200))
+        && (!("augment" in d) || !(d.augment is map) || (listFits(d.augment, "passives", 40) && textFits(d.augment, "description", 8000)));
+    }
+    function SHEET_KEYS() {
+      return ["ownerId", "credit", "name", "rank", "primary", "secondary", "proficiencies", "augment", "weapons", "armor",
+        "details", "ahn", "inventory", "deck", "ego", "portrait", "loadedAmmo", "pendingEdits", "updatedAt"];
+    }
+    // An item a player makes (ItemTemplate, cleanTemplate in shared/ruleset.ts).
+    function playerItemFits(d) {
+      return d.keys().size() <= 40
+        && textFits(d, "name", 120)
+        && textFits(d, "description", 8000)
+        && textFits(d, "image", 2048)
+        && listFits(d, "effectIds", 10);
+    }
+    // An effect a player makes (EffectDef, cleanEffect in shared/effects.ts).
+    function playerEffectFits(d) {
+      return d.keys().size() <= 40
+        && textFits(d, "name", 120)
+        && textFits(d, "note", 4000)
+        && textFits(d, "icon", 2048)
+        && listFits(d, "rules", 12)
+        && listFits(d, "requires", 10);
+    }
+
+    // ---- Collections ----
+    // Each game's Storage total (shared/storageQuota.ts): kept by the Cloud Functions, read by members
+    // so an upload that won't fit says so first.
+    match /gameStorage/{gameId} {
+      allow read: if isMember(gameId);
+      allow write: if false;
+    }
+
     match /workshop/{listingId} {
       allow get: if signedIn() && (resource.data.visible == true || resource.data.creatorUid == request.auth.uid || isAdmin());
       allow list: if signedIn() && (resource.data.listed == true || resource.data.creatorUid == request.auth.uid || isAdmin());
@@ -351,12 +413,14 @@ service cloud.firestore {
         allow create: if isMember(gameId) && request.auth.uid == uid
           && request.resource.data.ownerId == uid
           && request.resource.data.rank == 9
-          && blankWhereLocked(gameId);
+          && blankWhereLocked(gameId)
+          && playerSheetFits(request.resource.data);
         // Players can't change their Combat Deck mid-combat (Act 6: edit decks while resting).
         allow update: if isGm(gameId)
           || (request.auth.uid == uid
               && request.resource.data.ownerId == uid
               && request.resource.data.rank == resource.data.rank
+              && playerSheetFits(request.resource.data)
               && (playerMayEdit(gameId, "stats") || unchanged(["primary", "secondary"]))
               && (playerMayEdit(gameId, "inventory") || unchanged(["inventory", "ahn"]))
               && (playerMayEdit(gameId, "augment") || unchanged(["augment", "proficiencies"]))
@@ -375,11 +439,13 @@ service cloud.firestore {
         allow write: if isGm(gameId);
         allow create: if isMember(gameId)
           && request.resource.data.createdBy == request.auth.uid
-          && (playersMakeItems(gameId) || request.resource.data.get("pending", false) == true);
+          && (playersMakeItems(gameId) || request.resource.data.get("pending", false) == true)
+          && playerItemFits(request.resource.data);
         allow update: if isMember(gameId)
           && resource.data.get("createdBy", null) == request.auth.uid
           && request.resource.data.createdBy == request.auth.uid
-          && (playersMakeItems(gameId) || request.resource.data.get("pending", false) == true);
+          && (playersMakeItems(gameId) || request.resource.data.get("pending", false) == true)
+          && playerItemFits(request.resource.data);
         allow delete: if isMember(gameId)
           && resource.data.get("createdBy", null) == request.auth.uid
           && (playersMakeItems(gameId) || resource.data.get("pending", false) == true);
@@ -398,14 +464,16 @@ service cloud.firestore {
         allow create: if isMember(gameId)
           && request.resource.data.createdBy == request.auth.uid
           && (playersMakeEffects(gameId) || request.resource.data.get("approved", false) == false)
-          && (!proficienciesNeedApproval(gameId) || !isProficiency(request.resource.data) || pendingProficiency(request.resource.data));
+          && (!proficienciesNeedApproval(gameId) || !isProficiency(request.resource.data) || pendingProficiency(request.resource.data))
+          && playerEffectFits(request.resource.data);
         allow update: if isMember(gameId)
           && resource.data.get("createdBy", null) == request.auth.uid
           && request.resource.data.createdBy == request.auth.uid
           && (playersMakeEffects(gameId) || request.resource.data.get("approved", false) == false)
           && (!proficienciesNeedApproval(gameId)
             || (!isProficiency(request.resource.data) && !isProficiency(resource.data))
-            || pendingProficiency(request.resource.data));
+            || pendingProficiency(request.resource.data))
+          && playerEffectFits(request.resource.data);
         allow delete: if isMember(gameId)
           && resource.data.get("createdBy", null) == request.auth.uid
           && (playersMakeEffects(gameId) || resource.data.get("approved", false) == false)

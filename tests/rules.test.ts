@@ -394,6 +394,42 @@ test("characters: players edit their own, the GM edits any and sets Rank", async
   await assertSucceeds(deleteDoc(ref("p1")));
 });
 
+test("size limits: players can't fill their sheets, items or effects with megabytes; the GM isn't limited", async () => {
+  const ref = (who: string) => doc(as(who), "games", GAME, "characters", "p1");
+  const long = (n: number) => "x".repeat(n);
+  const sheet = { ownerId: "p1", name: "Roland", rank: 9, details: { appearance: "Tall." }, inventory: { slotCount: 9, items: [], trinket: null }, weapons: [], updatedAt: 1 };
+  // New fields must be ones a sheet has.
+  await assertFails(setDoc(ref("p1"), { ...sheet, junk: long(100) }));
+  await assertSucceeds(setDoc(ref("p1"), sheet));
+  await assertFails(updateDoc(ref("p1"), { junk: 1 }));
+  await assertFails(updateDoc(ref("p1"), { name: long(121) }));
+  await assertFails(updateDoc(ref("p1"), { "details.appearance": long(8001) }));
+  await assertSucceeds(updateDoc(ref("p1"), { "details.appearance": long(8000) }));
+  await assertFails(updateDoc(ref("p1"), { weapons: Array.from({ length: 31 }, () => ({})) }));
+  await assertSucceeds(updateDoc(ref("p1"), { weapons: Array.from({ length: 30 }, () => ({})) }));
+  await assertFails(updateDoc(ref("p1"), { "inventory.items": Array.from({ length: 201 }, () => ({})) }));
+  await assertFails(updateDoc(ref("p1"), { deck: Array.from({ length: 301 }, () => ({})) }));
+  // A field an older sheet already holds stays, and the player can still save around it.
+  await assertSucceeds(updateDoc(ref("gm"), { legacyField: true, notesFromOldVersion: long(20) }));
+  await assertSucceeds(updateDoc(ref("p1"), { name: "Roland of the Library" }));
+  // The GM writes what they like.
+  await assertSucceeds(updateDoc(ref("gm"), { name: long(500), anything: 1 }));
+
+  // Items and effects a player makes.
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await updateDoc(doc(ctx.firestore(), "games", GAME), { "settings.playersCreateItems": true, "settings.playersCreateEffects": true });
+  });
+  const item = (id: string, data: object) => setDoc(doc(as("p1"), "games", GAME, "items", id), { name: "Rope", kind: "item", createdBy: "p1", ...data });
+  await assertSucceeds(item("ok", { description: long(8000) }));
+  await assertFails(item("long", { description: long(8001) }));
+  await assertFails(item("many", Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`k${i}`, 1]))));
+  const effect = (id: string, data: object) => setDoc(doc(as("p1"), "games", GAME, "effects", id), { name: "Grit", kind: "passive", createdBy: "p1", rules: [], approved: true, ...data });
+  await assertSucceeds(effect("ok", { note: long(1000) }));
+  await assertFails(effect("long", { note: long(4001) }));
+  await assertFails(effect("rules", { rules: Array.from({ length: 13 }, () => ({})) }));
+  await assertSucceeds(setDoc(doc(as("gm"), "games", GAME, "effects", "gm"), { name: long(300), kind: "passive", rules: [] }));
+});
+
 test("decks lock for players during combat; the GM can still edit them", async () => {
   const sheet = { ownerId: "p1", name: "Roland", rank: 9, deck: [{ pageId: "a", copies: 12 }], inventory: { items: [] } };
   const ref = (who: string) => doc(as(who), "games", GAME, "characters", "p1");
@@ -672,6 +708,30 @@ test("storage: uploading needs a confirmed email address; deleting doesn't", asy
   await assertSucceeds(deleteObject(ref(unconfirmed("gm"), `games/${GAME}/assets/a.png`)));
   await assertSucceeds(deleteObject(ref(unconfirmed("p1"), `games/${GAME}/users/p1/portrait.png`)));
   await assertSucceeds(deleteObject(ref(unconfirmed("p1"), "workshopUploads/p1/upload.solp")));
+});
+
+test("storage: each game's uploads fit in its 500 MB; members read the total, nobody writes it", async () => {
+  const png = new Uint8Array(1000);
+  const st = (uid: string) => env.authenticatedContext(uid, { email_verified: true }).storage();
+  // No total yet: the game counts as empty.
+  await assertSucceeds(uploadBytes(ref(st("gm"), `games/${GAME}/assets/a.png`), png, { contentType: "image/png" }));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "gameStorage", GAME), { bytes: 500 * 1024 * 1024 - 999, updatedAt: 1 });
+  });
+  for (const [uid, path] of [
+    ["gm", `games/${GAME}/assets/b.png`],
+    ["p1", `games/${GAME}/users/p1/c.png`],
+  ]) {
+    await assertFails(uploadBytes(ref(st(uid), path), png, { contentType: "image/png" }));
+    await assertSucceeds(uploadBytes(ref(st(uid), path), png.slice(0, 999), { contentType: "image/png" }));
+  }
+  // Deleting always works, full or not.
+  await assertSucceeds(deleteObject(ref(st("gm"), `games/${GAME}/assets/a.png`)));
+  // Workshop uploads aren't part of a game.
+  await assertSucceeds(uploadBytes(ref(st("p1"), "workshopUploads/p1/upload.solp"), png, { contentType: "application/zip" }));
+  await assertSucceeds(getDoc(doc(as("p1"), "gameStorage", GAME)));
+  await assertFails(getDoc(doc(as("stranger"), "gameStorage", GAME)));
+  await assertFails(setDoc(doc(as("gm"), "gameStorage", GAME), { bytes: 0, updatedAt: 2 }));
 });
 
 test("storage: members open a game's files by path, but only the GM lists its folders", async () => {

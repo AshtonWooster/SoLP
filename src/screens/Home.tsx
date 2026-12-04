@@ -8,6 +8,7 @@ import { useAuth } from "../api.ts";
 import { db, friendlyError } from "../firebase.ts";
 import { TopBar } from "../components/TopBar.tsx";
 import { Footer } from "../components/Footer.tsx";
+import { BetaNotice } from "../components/BetaNotice.tsx";
 import { NextSessionLine, useNow } from "../components/sessions/Sessions.tsx";
 import { PageLoader, Skeleton } from "../components/feedback/Loader.tsx";
 import { NewGamePopup } from "../components/NewGamePopup.tsx";
@@ -25,6 +26,7 @@ export function Home() {
         <Link className="big-button" to="/signup">Create an account</Link>
         <Link className="big-button secondary" to="/login">Log in</Link>
         <Link to="/help/what-is-a-ttrpg" className="home-learn">New to tabletop RPGs? See how to play</Link>
+        <BetaNotice />
       </main>
       <Footer />
       </>
@@ -92,6 +94,7 @@ function Dashboard({ uid, name }: { uid: string; name: string }) {
     <>
       <TopBar />
       <main className="home">
+        <BetaNotice />
         <header className="home-hero">
           <p className="home-kicker">
             <span className="ornament" aria-hidden="true" />

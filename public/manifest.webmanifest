@@ -1,0 +1,14 @@
+{
+  "name": "SoLP: Seed of Light",
+  "short_name": "SoLP",
+  "description": "A digital table for the LoR PMTTRPG. Run the board on a big screen, the game from your laptop, and play from your phone.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#100c09",
+  "theme_color": "#100c09",
+  "icons": [
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

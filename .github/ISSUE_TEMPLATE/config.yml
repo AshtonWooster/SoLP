@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Help with playing or running a game
+    url: https://github.com/AshtonWooster/SoLP#readme
+    about: How SoLP works. The app's own Help page (the Help link at the top) covers most questions.
