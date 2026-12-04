@@ -1,21 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import type { GameDoc, User, View } from "../../shared/types.ts";
 import { Client, type ClientSnapshot } from "./client.ts";
-import { Host, type HostSnapshot } from "./host.ts";
+import { Host, type HostSeed, type HostSnapshot } from "./host.ts";
 import { connectionToast } from "../components/feedback/connectionToast.ts";
 import { toast } from "../components/feedback/toastStore.ts";
 import { isGameGm } from "../../shared/gms.ts";
 import type { TableAction, TableState } from "../../shared/types.ts";
 
 /** Hosts the game's live table in this tab while the GM screen is open. */
-export function useHost(gameId: string, user: User | null | undefined, game: GameDoc | undefined) {
+export function useHost(gameId: string, user: User | null | undefined, game: GameDoc | undefined, seed?: HostSeed) {
   const [snapshot, setSnapshot] = useState<HostSnapshot>({ status: "starting", notes: {}, online: [] });
   const hostRef = useRef<Host | null>(null);
   const isGm = isGameGm(game, user?.id);
 
   useEffect(() => {
     if (!isGm || !user || !game) return;
-    const host = new Host(gameId, { uid: user.id, role: "gm", displayName: user.displayName }, game);
+    const host = new Host(gameId, { uid: user.id, role: "gm", displayName: user.displayName }, game, seed);
     hostRef.current = host;
     const unsub = host.subscribe(setSnapshot);
     host.start();
@@ -94,6 +94,8 @@ export interface GmTable {
   act: (action: TableAction, onError: (message: string) => void) => void;
   /** Takes back the last GM action. False when there was nothing to undo. */
   doUndo: () => boolean;
+  /** Joined: what a standby needs to take over hosting (shared/standby.ts). */
+  joined?: Pick<ClientSnapshot, "raw" | "hostSession" | "lastConnected" | "lostAt">;
 }
 
 /**
@@ -101,8 +103,8 @@ export interface GmTable {
  * account or a co-GM's, can join it like the board does and gets the GM's full view. No extra reads
  * or writes beyond a board's connection.
  */
-export function useGmTable(gameId: string, user: User | null | undefined, game: GameDoc | undefined, mode: GmMode | undefined): GmTable {
-  const hosted = useHost(gameId, user, mode === "host" ? game : undefined);
+export function useGmTable(gameId: string, user: User | null | undefined, game: GameDoc | undefined, mode: GmMode | undefined, seed?: HostSeed): GmTable {
+  const hosted = useHost(gameId, user, mode === "host" ? game : undefined, seed);
   const joined = useClient(gameId, mode === "join" ? user?.id : undefined, "gm");
   if (mode === "join") {
     const s = joined.snapshot;
@@ -116,6 +118,7 @@ export function useGmTable(gameId: string, user: User | null | undefined, game: 
       undo: s.undo,
       hostOffset: s.hostOffset,
       host: null,
+      joined: { raw: s.raw, hostSession: s.hostSession, lastConnected: s.lastConnected, lostAt: s.lostAt },
       act: (action, onError) => void client?.act(action).catch((err: Error) => onError(err.message)),
       doUndo: () => {
         if (!s.undo || !client) return false;

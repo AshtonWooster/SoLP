@@ -66,8 +66,8 @@ export const RETIRED_SETTINGS: Record<string, boolean> = {
 
 export interface SettingSwitch {
   key: SwitchKey;
-  /** Which presets set it. */
-  kind: "players" | "rules";
+  /** Which presets set it ("hosting": none do). */
+  kind: "players" | "rules" | "hosting";
   label: string;
   /** One line under the label. */
   hint: string;
@@ -194,6 +194,14 @@ export const SWITCHES: SettingSwitch[] = [
     hint: "Players pick their Ammo once in the inventory instead of every shot.",
     more: "On: players switch which Ammo they fire by clicking it in their inventory, and their Ranged Pages fire it without asking each time (their first Ammo until they switch, or once the one they picked runs out). Off: players pick the Ammo every time they fire a Ranged Page.",
     parent: "rangedAmmo",
+    defaultOn: false,
+  },
+  {
+    key: "standbyHost",
+    kind: "hosting",
+    label: "Standby GM screen",
+    hint: "A second GM screen takes over hosting by itself if yours drops.",
+    more: "On: a GM screen that joined the table (a co-GM's, or your own second device) stands by. If the hosting screen drops (a crashed tab, a laptop going to sleep, a lost network), the standby counts down 15 seconds and takes over with the latest table, and phones and the board reconnect to it on their own. Closing the table on purpose never sets it off. Off: a joined screen waits for you to click \"Run the table here\".",
     defaultOn: false,
   },
 ];

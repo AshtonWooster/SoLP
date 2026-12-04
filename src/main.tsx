@@ -31,6 +31,7 @@ const Join = lazy(() => import("./screens/Join.tsx").then((m) => ({ default: m.J
 const GamePage = lazy(() => import("./screens/GamePage.tsx").then((m) => ({ default: m.GamePage })));
 const Board = lazy(() => import("./screens/Board.tsx").then((m) => ({ default: m.Board })));
 const Gm = lazy(() => import("./screens/Gm.tsx").then((m) => ({ default: m.Gm })));
+const Remote = lazy(() => import("./screens/Remote.tsx").then((m) => ({ default: m.Remote })));
 const MapsPage = lazy(() => import("./screens/MapsPage.tsx").then((m) => ({ default: m.MapsPage })));
 const Play = lazy(() => import("./screens/Play.tsx").then((m) => ({ default: m.Play })));
 const CharacterSheet = lazy(() => import("./screens/CharacterSheet.tsx").then((m) => ({ default: m.CharacterSheet })));
@@ -121,6 +122,7 @@ function App() {
             <Route path="/join/:code" element={authed(<Join />)} />
             <Route path="/games/:id" element={authed(<GamePage />)} />
             <Route path="/games/:id/gm" element={authed(<Gm />)} />
+            <Route path="/games/:id/remote" element={authed(<Remote />)} />
             <Route path="/games/:id/maps" element={authed(<MapsPage />)} />
             <Route path="/games/:id/board" element={authed(<Board />)} />
             <Route path="/games/:id/play" element={authed(<Play />)} />

@@ -331,6 +331,11 @@ button:disabled { opacity: 0.6; cursor: default; }
 .count-badge { position: absolute; top: -7px; right: -7px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); font-size: var(--fs-xs); font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }
 /* The connection badge sits at the far end of the header, where its changing text moves nothing. */
 .gm-header > .badge { margin-left: auto; min-width: 7.5em; text-align: center; }
+/* Standby GM screen (shared/standby.ts): its chip sits before the connection badge, and the takeover countdown spans the header. */
+.gm-header > .badge.standby-chip { min-width: 0; }
+.gm-header > .standby-chip + .badge { margin-left: 0; }
+.standby-bar { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-radius: var(--r-panel); border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); font-weight: 600; }
+.standby-bar .big-button { padding: 0.35rem 0.8rem; font-size: var(--fs-s); }
 .toolbar-dropdown { position: absolute; top: calc(100% + 4px); left: 0; z-index: var(--z-menu); width: min(340px, calc(100vw - 24px)); max-height: calc(60vh - var(--drag-y, 0px)); overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-panel); display: flex; flex-direction: column; box-shadow: 0 8px 24px #0008; }
 .toolbar-dropdown p, .toolbar-dropdown h3 { margin: 0; }
 /* Popups and menus: a header that stays put (drag it to move the box) over a body that scrolls. */
@@ -3209,3 +3214,46 @@ body.driver-active .tour-pill { display: none; }
 .weapon-points ul { margin: 4px 0; display: grid; gap: 2px; }
 .weapon-points p { margin: 4px 0 0; }
 .workshop-older { align-self: flex-start; }
+
+/* GM remote (shared/remote.ts): a phone-sized GM control view. */
+.remote { max-width: 520px; margin: 0 auto; padding: 10px 12px 24px; display: flex; flex-direction: column; gap: 10px; }
+.remote-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.remote-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 4px 0; }
+.remote-tabs button { padding: 0.6rem 0; font-weight: 600; }
+.remote-tabs button.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.remote .ok { color: var(--ok); margin: 0; }
+.remote .error { margin: 0; }
+.remote-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-panel); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.remote-card p { margin: 0; }
+.remote-h { font-size: var(--fs-base); margin: 0; }
+svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
+.remote-turn { font-size: var(--fs-lg); font-weight: 700; }
+.remote-next { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 56px; font-size: var(--fs-lg); }
+.remote-steps { display: inline-flex; gap: 4px; }
+.remote-steps button { min-width: 2.6em; }
+.remote-steps button.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.remote-tokens { display: flex; flex-direction: column; gap: 6px; }
+.remote-token { border: 1px solid var(--line); border-radius: var(--r-panel); overflow: hidden; }
+.remote-token.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.remote-token.hidden-token .remote-token-name { opacity: 0.65; font-style: italic; }
+.remote-token-head { width: 100%; display: grid; grid-template-columns: auto 1fr 64px auto; align-items: center; gap: 8px; padding: 10px; background: none; border: 0; border-radius: 0; text-align: left; min-height: 48px; }
+.remote-token-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.remote-mini { display: flex; flex-direction: column; gap: 3px; }
+.remote-mini-bar { display: block; height: 5px; border-radius: var(--r-pill); min-width: 2px; }
+.remote-mini-bar.hp { background: var(--hp); }
+.remote-mini-bar.stagger { background: var(--stagger); }
+.remote-token-nums { font-variant-numeric: tabular-nums; min-width: 4.5em; text-align: right; }
+.remote-token-body { display: flex; flex-direction: column; gap: 6px; padding: 0 10px 10px; }
+.remote-res { display: grid; grid-template-columns: 1fr 48px 5.5em 48px; align-items: center; gap: 6px; }
+.remote-res button.icon { width: 48px; height: 44px; display: grid; place-items: center; }
+.remote-res-label { font-weight: 600; }
+.remote-hp .remote-res-label { color: var(--hp); }
+.remote-stagger .remote-res-label { color: var(--stagger); }
+.remote-res-value { text-align: center; font-variant-numeric: tabular-nums; font-size: var(--fs-lg); font-weight: 700; }
+.remote-list { display: flex; flex-direction: column; gap: 6px; }
+.remote-wide { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 48px; text-align: left; }
+.remote-playing { min-height: 40px; }
+.remote-pads { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.remote-pads button { min-height: 56px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.remote-field { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.remote-field input, .remote-field textarea { width: 100%; font-weight: 400; }

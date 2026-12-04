@@ -89,6 +89,11 @@ export function GamePage() {
               />
               </div>
               <div className="screen-links tools" data-tour="gm-tools">
+                <Link className="big-button secondary" data-kind="system" to={`/games/${id}/remote`}>
+                  <Smartphone className="tool-icon" aria-hidden="true" />
+                  GM remote
+                  <small>Next turn, Health and Stagger, sounds and popups from your phone, while the laptop hosts</small>
+                </Link>
                 <Link className="big-button secondary" data-kind="prep" to={`/games/${id}/maps`} onClick={() => markSetupVisited(id, "map")}>
                   <MapIcon className="tool-icon" aria-hidden="true" />
                   Map editor
