@@ -933,3 +933,14 @@ test("slotting without a chosen die still clashes with the target's first Speed 
   const bite = s.c().slots.find((x) => x.pageId === "bite")!;
   assert.equal(s.c().slots.find((x) => x.ownerId === "roland")!.clashWith, bite.id);
 });
+
+test("the combat keeps a tally for the Discord summary: damage dealt and best roll, and players never get it", async () => {
+  const { tableForPlayers } = await import("../shared/secrets.ts");
+  const s = setup([page("slash", "melee", [die("slash", 3), die("pierce", 4)], 2)]);
+  play(s, "slash", ["rat"]);
+  endTurn(s, p1);
+  endTurn(s);
+  assert.equal(s.hp("rat"), 30 - 3 - 4);
+  assert.deepEqual(s.c().tally?.roland, { won: 0, dealt: 7, best: 4 });
+  assert.equal(tableForPlayers(s.table).combat?.tally, undefined);
+});

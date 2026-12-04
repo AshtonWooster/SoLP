@@ -254,7 +254,7 @@ service cloud.firestore {
     }
     function SHEET_KEYS() {
       return ["ownerId", "credit", "name", "rank", "primary", "secondary", "proficiencies", "augment", "weapons", "armor",
-        "details", "ahn", "inventory", "deck", "ego", "portrait", "loadedAmmo", "pendingEdits", "updatedAt"];
+        "details", "ahn", "inventory", "deck", "ego", "portrait", "loadedAmmo", "pendingEdits", "discordQuiet", "updatedAt"];
     }
     // An item a player makes (ItemTemplate, cleanTemplate in shared/ruleset.ts).
     function playerItemFits(d) {
@@ -724,6 +724,13 @@ service cloud.firestore {
         allow write: if isGm(gameId)
           && request.resource.data.keys().hasOnly(["tokens"])
           && request.resource.data.tokens is map;
+      }
+
+      // The game's Discord webhook URL (shared/discord.ts). Anyone holding it can post to the
+      // channel, so no browser reads or writes it, a GM's included: only the discordConnect and
+      // discordPost Cloud Functions touch it.
+      match /secret/{doc} {
+        allow read, write: if false;
       }
     }
   }

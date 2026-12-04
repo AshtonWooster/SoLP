@@ -13,6 +13,7 @@
 //   games/{gameId}/table/status     TableStatus        members read; GM write (host autosave)
 //   games/{gameId}/gm/meta          GmMeta             GM read; functions write
 //   games/{gameId}/gm/notes         GmNotes            GM read/write
+//   games/{gameId}/secret/discord   { url, by, at }    functions only: the Discord webhook URL (shared/discord.ts)
 //   games/{gameId}/session/host     SessionDoc         members read; GM write
 //   games/{gameId}/signals/{id}     SignalDoc          connection handshakes (see src/net)
 //   games/{gameId}/characters/{uid} Character          members read; owner or GM write (shared/character.ts)
@@ -20,6 +21,7 @@
 //   games/{gameId}/vfx/{id}         VfxDef             members read; GM write (shared/vfx.ts)
 //   games/{gameId}/library/{id}     LibraryEntry       GM read/write; players read shared entries if allowed (shared/library.ts)
 
+import type { DiscordSettings } from "./discord.ts";
 import type { Prefs } from "./prefs.ts";
 import type { ThemeId } from "./account.ts";
 import type { DeckEntry, Dice, InventoryItem, NpcSide, Page, ResistanceSet } from "./character.ts";
@@ -199,6 +201,11 @@ export interface GameSettings {
    * unless the GM turns it on: then trades happen right away. Either way, each goes in the log.
    */
   approveTransfers?: boolean;
+  /**
+   * Posting to a Discord channel (shared/discord.ts): whether a webhook is connected and which events
+   * post. Missing: nothing posts. The webhook URL itself is never here (games/{id}/secret/discord).
+   */
+  discord?: DiscordSettings;
 }
 
 export function playersCanReadLibrary(game: GameDoc | undefined): boolean {
@@ -633,6 +640,14 @@ export interface CombatState {
   procSeq?: number;
   /** Pages each character has used this round, by token id. */
   used?: Record<string, number>;
+  /** Each character's Clashes won, damage dealt and best roll this combat, by token id, for the Discord combat summary (shared/discord.ts). */
+  tally?: Record<string, CombatTally>;
+}
+
+export interface CombatTally {
+  won: number;
+  dealt: number;
+  best: number;
 }
 
 /** A status Effect going off on a character: its rules fired. */

@@ -1,5 +1,7 @@
 // Sessions between sessions (shared/sessions.ts): planning the next one and answering it on the game
 // page, the next session on the front page, and ending one from the GM screen.
+import { discordOn } from "../../../shared/discord.ts";
+import { postToDiscord } from "../../discord.ts";
 import { CalendarPlus, X } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -277,7 +279,7 @@ export function SessionsPanel({ gameId, game, uid, isGm }: { gameId: string; gam
           <strong>{next[1].title}</strong> · {reminder.toLowerCase().startsWith("happening") ? "Happening now" : reminder}, {formatWhen(sessionTime(next[1])!)}
         </p>
       )}
-      {planning && <PlanForm gameId={gameId} count={nextNumber(sessions)} onDone={() => setPlanning(false)} />}
+      {planning && <PlanForm gameId={gameId} game={game} count={nextNumber(sessions)} onDone={() => setPlanning(false)} />}
       {sessions === undefined && <InlineLoader />}
       {sessions && !upcoming.length && !planning && <p className="muted">{isGm ? "Nothing planned. Propose a time, or a few for players to choose from." : "No session planned yet."}</p>}
       <ul className="plain session-list">
@@ -331,10 +333,16 @@ export function SessionsPanel({ gameId, game, uid, isGm }: { gameId: string; gam
             </ul>
             {isGm && notAnswered(s, game.members).length > 0 && <p className="muted small">Not answered yet: {notAnswered(s, game.members).join(", ")}</p>}
             {s.chosen && (
-              <div className="row">
+              <div className="row wrap">
                 <button type="button" className="small" onClick={() => downloadIcs(gameId, id, s, game.name)}>
                   <CalendarPlus aria-hidden="true" /> Add to calendar
                 </button>
+                {/* Game starting (shared/discord.ts): the GM says so in the game's Discord channel. */}
+                {isGm && id === next?.[0] && discordOn(game, "start") && (
+                  <ConfirmButton className="small" confirmLabel="Post it?" confirmHint="Says the game starts now, in your Discord channel." ms={4000} onConfirm={() => void postToDiscord(gameId, game, { event: "start", title: s.title }, { confirm: true })}>
+                    Post to Discord: starting now
+                  </ConfirmButton>
+                )}
               </div>
             )}
           </li>
@@ -397,7 +405,7 @@ function dayAfter(value: string): string {
 }
 
 /** The GM proposes a session: a title and one time, or up to four for players to choose from. */
-function PlanForm({ gameId, count, onDone }: { gameId: string; count: number; onDone: () => void }) {
+function PlanForm({ gameId, game, count, onDone }: { gameId: string; game: GameDoc; count: number; onDone: () => void }) {
   // A week from now at 7 PM, the GM's time.
   const weekOn = new Date();
   weekOn.setDate(weekOn.getDate() + 7);
@@ -416,6 +424,8 @@ function PlanForm({ gameId, count, onDone }: { gameId: string; count: number; on
       const now = Date.now();
       const s = cleanSession({ title, options: ats.map((at) => ({ id: newId().slice(0, 8), at })), rsvps: {}, status: "planned", createdAt: now }, now);
       await setDoc(sessionRef(gameId, newId()), s);
+      // An availability poll (a few times to vote on) goes to Discord when the GM turned that on.
+      if (s.options.length > 1) void postToDiscord(gameId, game, { event: "poll", title: s.title, times: s.options.map((o) => o.at) }, { confirm: true });
       onDone();
     } catch (err) {
       setError(friendlyError(err));

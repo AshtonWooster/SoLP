@@ -181,7 +181,9 @@ function concealCombat(c: CombatState, tokens: Record<string, Token>): CombatSta
     before: concealFxState(tokens, f.before),
     rounds: f.rounds.map((r) => ({ ...r, after: concealFxState(tokens, r.after) })),
   }));
-  const out: CombatState = { ...c, decks, pages, order };
+  // The Discord tally adds up damage to characters whose Health may be secret: it stays on the host.
+  const { tally: _tally, ...rest } = c;
+  const out: CombatState = { ...rest, decks, pages, order };
   if (fx) out.fx = fx;
   // An Effect going off on a character whose Effects are secret isn't shown either.
   if (c.procs) out.procs = c.procs.filter((p) => !isSecret(tokens[p.tokenId], "effects"));

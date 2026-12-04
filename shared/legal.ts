@@ -11,7 +11,7 @@ export const LEGAL = {
   /** Whose law governs the Terms, e.g. "the State of California, USA". */
   jurisdiction: "the State of Missouri, USA",
   /** The date these documents take effect. Update it whenever they change. */
-  effectiveDate: "12/3/2026",
+  effectiveDate: "12/4/2026",
   /** Youngest age allowed to make an account (13 meets COPPA in the US; some EU countries require 16). */
   minimumAge: 16,
 };

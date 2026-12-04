@@ -1,3 +1,5 @@
+import { combatSummary, type CombatSummary } from "../../shared/discord.ts";
+import { postToDiscord } from "../discord.ts";
 import { ArrowDown, ArrowUp, CalendarDays, Clapperboard, CloudFog, Dices, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, PencilRuler, Play, ScrollText, Swords, Tent, Undo2, Users, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTakeoverCheck } from "../net/takeover.ts";
@@ -636,7 +638,15 @@ export function Gm() {
       </section>
 
       <section className="gm-side">
-        {table?.combat && <CombatPanel table={table} act={act} speed={speed} />}
+        {table?.combat && (
+          <CombatPanel
+            table={table}
+            act={act}
+            speed={speed}
+            onEnded={(summary) => void postToDiscord(id, game.data, { event: "combat", summary })}
+            quiet={(uid) => characters?.[uid]?.discordQuiet === true}
+          />
+        )}
         <div className="gm-log" data-tour="gm-log">
           <h3>Log</h3>
           <ol className="log">
@@ -792,7 +802,21 @@ function EnemyTurnPopup({ table, act, onTarget }: { table: TableState; act: (act
 }
 
 /** Run the turn order and end combat. */
-function CombatPanel({ table, act, speed }: { table: TableState; act: (action: TableAction) => boolean; speed: SpeedStep | null }) {
+function CombatPanel({
+  table,
+  act,
+  speed,
+  onEnded,
+  quiet,
+}: {
+  table: TableState;
+  act: (action: TableAction) => boolean;
+  speed: SpeedStep | null;
+  /** Combat ended, with its summary for Discord (taken just before, while the tally is still there). */
+  onEnded?: (summary: CombatSummary) => void;
+  /** Players who keep their character out of Discord posts. */
+  quiet?: (uid: string) => boolean;
+}) {
   const tokens = Object.values(table.tokens);
   const combat = table.combat!;
 
@@ -802,7 +826,11 @@ function CombatPanel({ table, act, speed }: { table: TableState; act: (action: T
     <div className="combat-panel">
       <div className="row-between">
         <h3>Combat · Round {combat.round}</h3>
-        <ConfirmButton className="danger" confirmLabel="End it?" onConfirm={() => act({ type: "endCombat" })}>
+        <ConfirmButton className="danger" confirmLabel="End it?" onConfirm={() => {
+            const summary = combatSummary(table, quiet ?? (() => false));
+            if (act({ type: "endCombat" }) && summary) onEnded?.(summary);
+          }}
+        >
           End combat
         </ConfirmButton>
       </div>

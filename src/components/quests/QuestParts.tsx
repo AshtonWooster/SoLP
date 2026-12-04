@@ -1,3 +1,5 @@
+import { questNews } from "../../../shared/discord.ts";
+import { postToDiscord } from "../../discord.ts";
 import { Eye, EyeOff, Gift, ScrollText, Square, SquareCheck, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { collection, doc, onSnapshot, query, where, writeBatch } from "firebase/firestore";
@@ -32,8 +34,8 @@ import {
   withChange,
 } from "../../../shared/quests.ts";
 import { MAX_AHN, MAX_DEAL_COUNT } from "../../../shared/rewards.ts";
-import type { TableAction } from "../../../shared/types.ts";
-import { useCollection } from "../../api.ts";
+import type { GameDoc, TableAction } from "../../../shared/types.ts";
+import { useCollection, useDoc } from "../../api.ts";
 import { db, friendlyError } from "../../firebase.ts";
 import { uploadImage } from "../ImageUpload.tsx";
 import { type Entries, type PlayerName, SharingPicker, useGmLibrary } from "../library/LibraryParts.tsx";
@@ -147,6 +149,8 @@ const SAVE_DELAY_MS = 600;
 
 /** A quest being changed: saves typing after a pause, and clicks right away, with history lines. */
 function useQuestDraft(gameId: string, id: string, saved: Quest) {
+  // Only for its Discord setting: the same listener the page already has, so no extra reads.
+  const game = useDoc<GameDoc>(`games/${gameId}`).data;
   const [quest, setQuest] = useState(saved);
   const [status, setStatus] = useState("");
   const latest = useRef(saved);
@@ -171,6 +175,7 @@ function useQuestDraft(gameId: string, id: string, saved: Quest) {
   useEffect(() => () => void flush(), [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const change = (patch: Partial<Quest>, now = true) => {
     const next = withChange(latest.current, patch, Date.now());
+    for (const post of questNews(latest.current, next)) void postToDiscord(gameId, game, post);
     latest.current = next;
     setQuest(next);
     dirty.current = true;
@@ -679,6 +684,7 @@ function GmQuestEdit({
  */
 export function GmQuestsMenu({ gameId, act, players }: { gameId: string; act: (a: TableAction) => boolean; players: PlayerName[] }) {
   const quests = useGmQuests(gameId);
+  const game = useDoc<GameDoc>(`games/${gameId}`).data;
   const [selected, setSelected] = useState<string>();
   const [editing, setEditing] = useState(false);
   const [note, setNote] = useState("");
@@ -749,7 +755,9 @@ export function GmQuestsMenu({ gameId, act, players }: { gameId: string; act: (a
   }
   const save = async (patch: Partial<Quest>) => {
     try {
-      await saveQuest(gameId, selected, withChange(q, patch, Date.now()));
+      const next = withChange(q, patch, Date.now());
+      await saveQuest(gameId, selected, next);
+      for (const post of questNews(q, next)) void postToDiscord(gameId, game, post);
     } catch (err) {
       setNote(friendlyError(err));
     }

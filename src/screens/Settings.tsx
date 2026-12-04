@@ -19,6 +19,7 @@ import { pendingCount } from "../../shared/permissions.ts";
 import { type GameDoc, type GmMeta, sheetCheckOptions } from "../../shared/types.ts";
 import { presetPatch, SETTINGS_TABS, settingsTabOf, type SettingsPreset, type SettingsTab, type SwitchKey, switchPatch } from "../../shared/gameSettings.ts";
 import { Presets, SwitchList } from "../components/GameSwitches.tsx";
+import { DiscordSection } from "../components/DiscordSettings.tsx";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
@@ -639,6 +640,7 @@ export function Settings() {
               <Presets game={g} onApply={applyPreset} />
               {note("settings")}
               <SwitchList game={g} onSet={setSwitch} />
+              <DiscordSection gameId={id} game={g} />
               <StatFormulasSection
                 game={g}
                 note={message?.at === "formulas" ? message.text : ""}

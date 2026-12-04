@@ -11,6 +11,7 @@ SoLP opens to everyone. This release gets it ready for people the GM doesn't kno
 - **GM remote** for your phone: Next turn, Health and Stagger, playlists, the soundboard and quick popups, while your laptop hosts.
 - **Availability poll.** Offer up to 10 times. The GM sees who can make each one in a grid, with the best time marked and a "Pick the best" button.
 - **Add to calendar** downloads a picked session as an .ics file.
+- **Post to Discord** (Game settings, off by default). Paste a Discord webhook and pick what posts to your channel: game starting (with an optional @here), availability polls, session recaps, combat summaries with an MVP, and quest and clue reveals. The webhook stays on the server, players see what posts, and each can keep their character out.
 - **Smarter difficulty guide.** It weighs Health, both sides' dice and Passive Costs as well as Rank, and says why ("Likely hard: 2 Rank 5 enemies against 3 Rank 8 characters; they have more Health for their Rank").
 
 ### Ready for the open beta

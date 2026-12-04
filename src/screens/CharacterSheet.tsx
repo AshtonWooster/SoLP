@@ -1,3 +1,4 @@
+import { discordConnected, discordEventLabels } from "../../shared/discord.ts";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { doc, onSnapshot, setDoc } from "firebase/firestore";
@@ -295,6 +296,14 @@ export function CharacterSheet() {
             <p className="small">
               <Link to={`/games/${id}/publish-character`}>Publish this character to the Workshop</Link>
             </p>
+          )}
+          {isMine && discordConnected(game.data) && (
+            // The game posts to Discord (shared/discord.ts): the player can keep their character out.
+            <label className="small row discord-quiet">
+              <input type="checkbox" checked={c.discordQuiet === true} onChange={(e) => update((d) => void (e.target.checked ? (d.discordQuiet = true) : delete d.discordQuiet))} />
+              Keep my character out of Discord posts
+              <span className="muted">(your GM posts {discordEventLabels(game.data) || "nothing yet"} to a Discord channel)</span>
+            </label>
           )}
           {isGm && c.pendingEdits && <PendingEdits c={c} name={owner.displayName} update={update} />}
           <nav className="tabs" role="tablist" data-tour="sheet-tabs">

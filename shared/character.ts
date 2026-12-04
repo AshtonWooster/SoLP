@@ -227,6 +227,11 @@ export interface Character {
    * values of that part's fields. They take effect once the GM approves them (shared/permissions.ts).
    */
   pendingEdits?: Partial<Record<PlayerEditKey, Partial<Character>>>;
+  /**
+   * The player keeps this character out of Discord posts (shared/discord.ts): combat summaries leave
+   * them out. Kept outside the approved parts, so it never waits for the GM.
+   */
+  discordQuiet?: boolean;
   updatedAt: number;
 }
 
