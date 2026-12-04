@@ -19,6 +19,8 @@ import { pendingCount } from "../../shared/permissions.ts";
 import { type GameDoc, type GmMeta, sheetCheckOptions } from "../../shared/types.ts";
 import { presetPatch, SETTINGS_TABS, settingsTabOf, type SettingsPreset, type SettingsTab, type SwitchKey, switchPatch } from "../../shared/gameSettings.ts";
 import { Presets, SwitchList } from "../components/GameSwitches.tsx";
+import { WatchLinkSection } from "../components/WatchLink.tsx";
+import { spectatorLinkOn } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
@@ -639,6 +641,7 @@ export function Settings() {
               <Presets game={g} onApply={applyPreset} />
               {note("settings")}
               <SwitchList game={g} onSet={setSwitch} />
+              {spectatorLinkOn(g) && <WatchLinkSection gameId={id} />}
               <StatFormulasSection
                 game={g}
                 note={message?.at === "formulas" ? message.text : ""}

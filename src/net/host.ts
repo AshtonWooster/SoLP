@@ -34,7 +34,8 @@ import { tableForGm, tableForPlayers } from "../../shared/secrets.ts";
 import { MAX_ROLL_DEPTH, rollLines, rollOn, type RollTable } from "../../shared/randomTables.ts";
 import { sharedWithPlayer, type LibraryEntry } from "../../shared/library.ts";
 import { ReplayRecorder, type CombatReplay } from "../../shared/replay.ts";
-import { playersCanRollTables, playersCanSeeCalendar, playersCanSeeDifficulty, playersCanHearMusic, effectsClearAfterCombat, endOfCombatRecoveryOn, knockOutRulesOn, playersCanStoryRoll, rangedPagesUseAmmo, weaponPropertiesOn, ammoSwitchedFromInventory, transfersNeedApproval, lineOfSightOn, wallsBlockMovementOn } from "../../shared/types.ts";
+import { watcherAllowed } from "../../shared/watch.ts";
+import { playersCanRollTables, playersCanSeeCalendar, playersCanSeeDifficulty, playersCanHearMusic, effectsClearAfterCombat, endOfCombatRecoveryOn, knockOutRulesOn, playersCanStoryRoll, rangedPagesUseAmmo, weaponPropertiesOn, ammoSwitchedFromInventory, transfersNeedApproval, lineOfSightOn, wallsBlockMovementOn, spectatorLinkOn } from "../../shared/types.ts";
 import { gameStatFormulas } from "../../shared/formulas.ts";
 import { clearLog, logClearedAt, logClearRequested } from "../../shared/clearLog.ts";
 import { sessionLog, startNewLog } from "../../shared/core.ts";
@@ -81,6 +82,8 @@ interface Peer {
   channel?: RTCDataChannel;
   actor: Actor;
   view?: View;
+  /** A spectator from the watch link (shared/watch.ts): sees the board, does nothing. */
+  spectator?: boolean;
 }
 
 export class Host {
@@ -128,6 +131,10 @@ export class Host {
     this.game = game;
     // Hang up on anyone the GM removed from the game, or whose role changed (a co-GM appointed or stepping down).
     for (const peer of this.peers) {
+      if (peer.spectator) {
+        if (!spectatorLinkOn(game)) this.refuse(peer, "The GM turned the watch link off.");
+        continue;
+      }
       const member = game.members[peer.actor.uid];
       if (!member) this.refuse(peer, "The GM removed you from this game.");
       else if (member.role !== peer.actor.role) {
@@ -381,7 +388,8 @@ export class Host {
     if (change.type !== "added" || this.handled.has(id) || signal.answer) return;
     this.handled.add(id);
     const member = this.game.members[signal.uid];
-    if (!member || Date.now() - signal.createdAt > SIGNAL_MAX_AGE_MS) {
+    const spectator = !member && (await this.isSpectator(signal.uid));
+    if ((!member && !spectator) || Date.now() - signal.createdAt > SIGNAL_MAX_AGE_MS) {
       deleteDoc(change.doc.ref).catch(() => {});
       return;
     }
@@ -389,7 +397,8 @@ export class Host {
     if (this.stopped) return;
     const peer: Peer = {
       pc: newPeerConnection(),
-      actor: { uid: signal.uid, role: member.role, displayName: member.displayName },
+      actor: member ? { uid: signal.uid, role: member.role, displayName: member.displayName } : { uid: signal.uid, role: "player", displayName: "Spectator" },
+      ...(spectator ? { spectator: true } : {}),
     };
     this.peers.add(peer);
     peer.pc.ondatachannel = (e) => this.attach(peer, e.channel);
@@ -408,6 +417,17 @@ export class Host {
     }
   }
 
+  /** Whether someone outside the game opened the current watch link (two small reads, only for strangers). */
+  private async isSpectator(uid: string): Promise<boolean> {
+    if (!spectatorLinkOn(this.game)) return false;
+    try {
+      const [mine, current] = await Promise.all([getDoc(doc(db, "games", this.gameId, "watchers", uid)), getDoc(doc(db, "games", this.gameId, "gm", "watch"))]);
+      return watcherAllowed({ setting: spectatorLinkOn(this.game), currentCode: current.data()?.code, watcher: mine.data() });
+    } catch {
+      return false;
+    }
+  }
+
   private attach(peer: Peer, channel: RTCDataChannel) {
     peer.channel = channel;
     channel.onclose = () => this.drop(peer);
@@ -419,6 +439,8 @@ export class Host {
         return;
       }
       if (msg.t === "hello") this.onHello(peer, msg.view);
+      // Spectators only watch.
+      else if (peer.spectator) this.send(peer, { t: "ack", id: msg.id, error: "Spectators can only watch." });
       else if (msg.t === "undo" && peer.view === "gm") {
         // A GM screen that joined the table (multiple GM tabs): the shared undo.
         this.send(peer, this.undo() ? { t: "ack", id: msg.id } : { t: "ack", id: msg.id, error: "Nothing to undo." });
@@ -441,6 +463,7 @@ export class Host {
   }
 
   private onHello(peer: Peer, view: View) {
+    if (peer.spectator && view !== "board") return this.refuse(peer, "The watch link shows the board only.");
     if (view === "play" && peer.actor.role === "gm") {
       return this.refuse(peer, "You're the GM of this game. Use the GM screen.");
     }
@@ -681,7 +704,7 @@ export class Host {
   /** Sends the current table to every device (GM-only notes go to GM devices only). */
   private publish() {
     if (!this.table || this.stopped) return;
-    const online = [this.me.uid, ...[...this.peers].filter((p) => p.view).map((p) => p.actor.uid)];
+    const online = [this.me.uid, ...[...this.peers].filter((p) => p.view && !p.spectator).map((p) => p.actor.uid)];
     const unique = [...new Set(online)];
     // Players see how many Pages are left in each draw pile, but not their order, and nothing the GM
     // hid: on the map, or on their characters' sheets (shared/secrets.ts). The board is a shared

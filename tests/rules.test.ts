@@ -1501,3 +1501,55 @@ test("after a handover, the new owner reads and edits everything the old GM made
   await assertFails(getDoc(doc(as("gm"), "games", GAME, "libraryGm", "e1")));
   await assertFails(setDoc(doc(as("gm"), "games", GAME, "enemies", "boss"), { name: "Mine" }));
 });
+
+// ---- Spectators and the watch link (shared/watch.ts) ----
+
+const CODE = "abcdefghjkmnpqrstuvw";
+const spectator = (uid: string) => env.authenticatedContext(uid, { firebase: { sign_in_provider: "anonymous" } }).firestore();
+
+test("an anonymous sign-in isn't an account: it can't read games or write its own user doc", async () => {
+  await assertFails(getDoc(doc(spectator("p1"), "games", GAME)));
+  await assertFails(setDoc(doc(spectator("anon1"), "users", "anon1"), { displayName: "x" }));
+});
+
+test("watch links: only the game's GM makes, replaces or removes one; anyone signed in opens one by code, never lists them", async () => {
+  await assertFails(setDoc(doc(as("p1"), "watch", CODE), { gameId: GAME, createdAt: 1 }));
+  await assertFails(setDoc(doc(as("gm"), "watch", "short"), { gameId: GAME, createdAt: 1 }));
+  await assertFails(setDoc(doc(as("gm"), "watch", CODE), { gameId: GAME, createdAt: 1, extra: true }));
+  await assertSucceeds(setDoc(doc(as("gm"), "watch", CODE), { gameId: GAME, createdAt: 1 }));
+  await assertSucceeds(getDoc(doc(spectator("anon1"), "watch", CODE)));
+  await assertFails(getDocs(collection(spectator("anon1"), "watch")));
+  await assertFails(getDoc(doc(anon(), "watch", CODE)));
+  await assertSucceeds(setDoc(doc(as("gm"), "games", GAME, "gm", "watch"), { code: CODE }));
+  await assertFails(getDoc(doc(as("p1"), "games", GAME, "gm", "watch")));
+  await assertFails(deleteDoc(doc(as("p1"), "watch", CODE)));
+  await assertSucceeds(deleteDoc(doc(as("gm"), "watch", CODE)));
+});
+
+test("a spectator registers with the current code, then may read the session and ask to connect; a dead code stops it", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "watch", CODE), { gameId: GAME, createdAt: 1 });
+    await setDoc(doc(ctx.firestore(), "games", GAME, "session", "host"), { sessionId: "s1" });
+  });
+  const s = spectator("anon1");
+  const offer = { uid: "anon1", sessionId: "s1", offer: "sdp", createdAt: 1 };
+  await assertFails(getDoc(doc(s, "games", GAME, "session", "host")));
+  await assertFails(setDoc(doc(s, "games", GAME, "signals", "w1"), offer));
+  await assertFails(setDoc(doc(s, "games", GAME, "watchers", "anon1"), { code: "zzzzzzzzzzzzzzzzzzzz", at: 1 }));
+  await assertFails(setDoc(doc(s, "games", GAME, "watchers", "other"), { code: CODE, at: 1 }));
+  await assertSucceeds(setDoc(doc(s, "games", GAME, "watchers", "anon1"), { code: CODE, at: 1 }));
+  await assertSucceeds(getDoc(doc(s, "games", GAME, "session", "host")));
+  await assertSucceeds(setDoc(doc(s, "games", GAME, "signals", "w1"), offer));
+  await assertFails(getDoc(doc(s, "games", GAME, "table", "state")));
+  await assertFails(getDoc(doc(s, "games", GAME, "characters", "p1")));
+  await assertSucceeds(getDoc(doc(as("gm"), "games", GAME, "watchers", "anon1")));
+  await assertFails(getDoc(doc(as("p1"), "games", GAME, "watchers", "anon1")));
+  // The GM makes a new link: the old registration no longer opens anything.
+  await assertSucceeds(deleteDoc(doc(as("gm"), "watch", CODE)));
+  await assertFails(getDoc(doc(s, "games", GAME, "session", "host")));
+  await assertFails(setDoc(doc(s, "games", GAME, "signals", "w2"), offer));
+});
+
+test("the saved table may hold area templates", async () => {
+  await assertSucceeds(setDoc(doc(as("gm"), "games", GAME, "table", "state"), { map: { name: "m", width: 4, height: 4 }, tokens: {}, log: [], areas: [] }));
+});

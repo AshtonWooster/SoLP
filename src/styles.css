@@ -3271,3 +3271,31 @@ body.driver-active .tour-pill { display: none; }
 .replay-progress { flex: 1; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .replay-progress > span { display: block; height: 100%; background: var(--accent); transition: width var(--dur-fast, 0.2s) linear; }
 .replay-menu { display: flex; flex-direction: column; gap: 8px; max-width: 280px; }
+
+/* Spectators (shared/watch.ts): the watch page, and the see-through stream overlay. */
+.watch-msg { padding: 48px 16px; }
+.watch-link .watch-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.watch-link .watch-row > .small { min-width: 120px; }
+.watch-url { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 8px; border-radius: var(--r-sm, 6px); background: color-mix(in srgb, var(--text) 6%, transparent); }
+html.watch-overlay-page, html.watch-overlay-page body, html.watch-overlay-page #root { background: transparent !important; }
+html.watch-overlay-page body::before, html.watch-overlay-page body::after { display: none !important; }
+.stream-overlay { position: fixed; inset: 0; pointer-events: none; font-size: 20px; color: #f4ece0; text-shadow: 0 1px 3px #000c; }
+.ov-order { position: absolute; left: 24px; top: 24px; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; width: 340px; }
+.ov-round { font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.8em; color: #e0b04f; }
+.ov-row { display: grid; grid-template-columns: 44px 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 6px 10px; border-radius: 10px; background: #0b0908cc; border: 2px solid transparent; }
+.ov-row.current { border-color: #e0b04f; }
+.ov-row.enemy .ov-name { color: #f2a19c; }
+.ov-row.ko { opacity: 0.5; }
+.ov-face { grid-row: span 2; width: 44px; height: 44px; border-radius: 50%; border: 2px solid #f4ece055; }
+.ov-name { font-weight: 600; }
+.ov-bars { display: flex; flex-direction: column; gap: 3px; }
+.ov-bar { position: relative; height: 12px; border-radius: 6px; background: #ffffff22; overflow: hidden; }
+.ov-bar > span { position: absolute; inset: 0 auto 0 0; transition: width 0.4s ease-out; }
+.ov-bar.hp > span { background: #d9534f; }
+.ov-bar.stagger > span { background: #e0b04f; }
+.ov-bar > em { position: absolute; right: 6px; top: -3px; font-size: 12px; font-style: normal; font-weight: 700; }
+.ov-clash { position: absolute; left: 50%; bottom: 40px; translate: -50% 0; display: flex; align-items: center; gap: 18px; padding: 12px 22px; border-radius: 14px; background: #0b0908dd; border: 2px solid #e0b04f; white-space: nowrap; }
+.ov-side { display: flex; align-items: center; gap: 8px; }
+.ov-side .muted { color: #c9b8a0; font-size: 0.85em; }
+.ov-vs { font-weight: 800; letter-spacing: 0.1em; color: #e0b04f; text-transform: uppercase; font-size: 0.8em; }
+.ov-die { display: inline-grid; place-items: center; min-width: 40px; height: 40px; border-radius: 8px; background: #e0b04f; color: #0b0908; font-size: 1.1em; text-shadow: none; }

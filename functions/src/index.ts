@@ -29,8 +29,13 @@ import type { GameDoc, GameRole, GmMeta, UserDoc } from "../../shared/types.ts";
 initializeApp();
 const db = getFirestore();
 
-function requireUid(req: CallableRequest): string {
+/**
+ * The caller's uid. Spectators' anonymous sign-ins (the watch link, shared/watch.ts) may only fetch
+ * relay servers; everything else needs a real account.
+ */
+function requireUid(req: CallableRequest, opts: { anonymous?: boolean } = {}): string {
   if (!req.auth) throw new HttpsError("unauthenticated", "Please log in.");
+  if (!opts.anonymous && req.auth.token.firebase?.sign_in_provider === "anonymous") throw new HttpsError("unauthenticated", "Please log in with an account.");
   return req.auth.uid;
 }
 
@@ -216,7 +221,7 @@ const turnKeyToken = defineSecret("CLOUDFLARE_TURN_KEY_TOKEN");
 
 /** Short-lived TURN credentials for a signed-in device, so players on strict networks can still connect. */
 export const turnServers = onCall({ secrets: [turnKeyId, turnKeyToken] }, async (req) => {
-  const uid = requireUid(req);
+  const uid = requireUid(req, { anonymous: true });
   return askCloudflare(turnKeyId.value(), turnKeyToken.value(), () => workshop.useLimit(db, uid, "turn", Date.now()));
 });
 

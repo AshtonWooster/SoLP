@@ -212,6 +212,14 @@ export const SWITCHES: SettingSwitch[] = [
     more: "On: a player's token can't cross a wall, window or closed door, in or out of combat, and in combat the Movement Points a move costs count the steps around them. You can still move any token anywhere. Off: walls don't stop anyone.",
     defaultOn: false,
   },
+  {
+    key: "spectatorLink",
+    kind: "players",
+    label: "Spectator link",
+    hint: "People without an account watch the board, or add it to a stream.",
+    more: "On: you get a watch link on this page to share. Anyone who opens it sees the board, read-only, exactly as the board shows it (nothing you hide, nothing under the fog), without making an account. A second link is a see-through overlay of the turn order, Health bars and Clashes, for streaming software like OBS. Make a new link to cut off the old one. Spectators connect to your GM screen like the board does. Off: the link stops working.",
+    defaultOn: false,
+  },
 ];
 
 /** Kept under its old name for callers that list every switch. */
@@ -279,7 +287,7 @@ export interface SettingsPreset {
  * Switches no preset sets, so adding one never turns a game's preset into "Custom": the presets
  * leave it as the GM set it.
  */
-export const PRESET_FREE: SwitchKey[] = ["approveTransfers", "lineOfSight", "wallsBlockMovement"];
+export const PRESET_FREE: SwitchKey[] = ["approveTransfers", "lineOfSight", "wallsBlockMovement", "spectatorLink"];
 
 const keysOf = (kind: "players" | "rules") => SWITCHES.filter((s) => s.kind === kind && !PRESET_FREE.includes(s.key)).map((s) => s.key);
 const all = (keys: SwitchKey[], on: (k: SwitchKey) => boolean) => Object.fromEntries(keys.map((k) => [k, on(k)])) as Partial<Record<SwitchKey, boolean>>;

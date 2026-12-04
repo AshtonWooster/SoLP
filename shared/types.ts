@@ -153,6 +153,11 @@ export interface GameSettings {
    */
   wallsBlockMovement?: boolean;
   /**
+   * People without an account can watch the board read-only, or as a stream overlay, from a watch
+   * link the GM shares (shared/watch.ts). Off unless the GM turns it on: then no link works.
+   */
+  spectatorLink?: boolean;
+  /**
    * With "Ranged Pages use Ammo" on: each player switches which Ammo they fire by clicking it in their
    * inventory, and their Ranged Pages fire it without asking (the first Ammo they hold if they never
    * switched, or the one they picked runs out). Off unless the GM turns it on: then players pick Ammo
@@ -312,6 +317,11 @@ export function effectsClearAfterCombat(game: GameDoc | undefined): boolean {
 /** The Game setting "Line of sight" (shared/sight.ts). */
 export function lineOfSightOn(game: GameDoc | undefined): boolean {
   return game?.settings?.lineOfSight === true;
+}
+
+/** The Game setting "Spectator link" (shared/watch.ts). */
+export function spectatorLinkOn(game: GameDoc | undefined): boolean {
+  return game?.settings?.spectatorLink === true;
 }
 
 /** The Game setting "Walls block movement" (shared/sight.ts). */

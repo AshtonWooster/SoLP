@@ -30,6 +30,7 @@ applyPrefs(savedPrefs());
 const Join = lazy(() => import("./screens/Join.tsx").then((m) => ({ default: m.Join })));
 const GamePage = lazy(() => import("./screens/GamePage.tsx").then((m) => ({ default: m.GamePage })));
 const Board = lazy(() => import("./screens/Board.tsx").then((m) => ({ default: m.Board })));
+const Watch = lazy(() => import("./screens/Watch.tsx").then((m) => ({ default: m.Watch })));
 const Gm = lazy(() => import("./screens/Gm.tsx").then((m) => ({ default: m.Gm })));
 const MapsPage = lazy(() => import("./screens/MapsPage.tsx").then((m) => ({ default: m.MapsPage })));
 const Play = lazy(() => import("./screens/Play.tsx").then((m) => ({ default: m.Play })));
@@ -85,8 +86,9 @@ function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
   useEffect(
     () =>
+      // A spectator's anonymous sign-in (the watch link, shared/watch.ts) isn't an account.
       onAuthStateChanged(auth, (u) =>
-        setUser(u ? { id: u.uid, email: u.email ?? "", displayName: u.displayName ?? u.email ?? "" } : null),
+        setUser(u && !u.isAnonymous ? { id: u.uid, email: u.email ?? "", displayName: u.displayName ?? u.email ?? "" } : null),
       ),
     [],
   );
@@ -136,6 +138,7 @@ function App() {
             <Route path="/library" element={authed(<LibraryHub />)} />
             <Route path="/library/:id" element={authed(<Library />)} />
             <Route path="/games/:id/publish-character" element={authed(<PublishCharacter />)} />
+            <Route path="/watch/:code" element={<Watch />} />
             <Route path="/help" element={<Help />} />
             <Route path="/help/:topic" element={<Help />} />
             <Route path="/workshop" element={authed(<WorkshopBrowse />)} />
