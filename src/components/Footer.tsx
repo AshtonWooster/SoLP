@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { LEGAL_PAGES } from "../../shared/legal.ts";
+import { ReportProblem } from "./ReportProblem.tsx";
 
 /** Where SoLP's code is. The AGPL-3.0 (LICENSE) asks every copy run as a website to offer its source. */
 export const SOURCE_URL = "https://github.com/AshtonWooster/SoLP";
@@ -17,6 +18,7 @@ export function Footer({ build = false }: { build?: boolean }) {
         <a href={SOURCE_URL} target="_blank" rel="noreferrer">
           Source code
         </a>
+        <ReportProblem />
       </nav>
       {build && <p className="build muted small">Build {__APP_VERSION__}</p>}
       <p className="muted small">SoLP is a fan-made table for the LoR PMTTRPG, open source under the AGPL-3.0. It isn't affiliated with or endorsed by Project Moon.</p>

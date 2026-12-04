@@ -13,6 +13,7 @@ import { prefsOf } from "../shared/prefs.ts";
 import { Home } from "./screens/Home.tsx";
 import { Login, Signup } from "./screens/Auth.tsx";
 import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
+import { watchErrors } from "./errorLog.ts";
 import { Toaster } from "./components/feedback/Toast.tsx";
 import "./fonts.css";
 import "./styles.css";
@@ -154,6 +155,9 @@ function App() {
 
 // A new deploy can remove the files an old open page asks for: reload to get the new ones.
 window.addEventListener("vite:preloadError", () => location.reload());
+
+// The last few errors, for "Report a problem" (src/errorLog.ts).
+watchErrors();
 
 createRoot(document.getElementById("root")!).render(
   <ErrorBoundary>

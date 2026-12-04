@@ -3168,3 +3168,8 @@ body.driver-active .tour-pill { display: none; }
 .driver-popover.solp-tour .driver-popover-arrow-side-right.driver-popover-arrow { border-right-color: var(--accent); }
 .driver-popover.solp-tour .driver-popover-arrow-side-top.driver-popover-arrow { border-top-color: var(--accent); }
 .driver-popover.solp-tour .driver-popover-arrow-side-bottom.driver-popover-arrow { border-bottom-color: var(--accent); }
+
+/* "Report a problem" (src/components/ReportProblem.tsx): in the footer and on the error screen. */
+.report-problem { display: inline-flex; align-items: center; gap: 10px; }
+.report-problem a { display: inline-flex; align-items: center; gap: 4px; }
+.report-problem svg { width: 1em; height: 1em; }

@@ -1,4 +1,6 @@
 import { Component, type ReactNode } from "react";
+import { logError } from "../errorLog.ts";
+import { ReportProblem } from "./ReportProblem.tsx";
 
 /** Shows what went wrong instead of a blank page, with a way out. */
 export class ErrorBoundary extends Component<{ children: ReactNode }, { error?: Error }> {
@@ -10,6 +12,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error?: 
 
   componentDidCatch(error: Error) {
     console.error(error);
+    logError(error);
   }
 
   render() {
@@ -24,6 +27,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error?: 
           <button onClick={() => location.reload()}>Reload</button>
           <button onClick={() => (location.href = "/")}>Back to your games</button>
         </div>
+        <ReportProblem />
       </main>
     );
   }
