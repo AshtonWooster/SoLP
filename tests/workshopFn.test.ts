@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { before, beforeEach, test } from "node:test";
 import { zipSync } from "fflate";
-import { addToGame, commentOnListing, moderate, publishListing, rateListing, readUpload, reportListing, updateListing, type Caller, type PublishInput } from "../functions/src/workshop.ts";
+import { addToGame, commentOnListing, moderate, publishCollection, publishListing, rateListing, readUpload, reportListing, updateListing, type Caller, type PublishInput } from "../functions/src/workshop.ts";
 import { cleanEffect } from "../shared/effects.ts";
 import { blankCharacter, blankNpc, normalizeNpc } from "../shared/ruleset.ts";
 import type { SolpPackage } from "../shared/packages.ts";
@@ -276,4 +276,60 @@ test("badges: an admin's listing and comments say Admin; nobody else can publish
   await commentOnListing(db, bea, { listingId, text: "Thanks" });
   const comments = (await db.collection(`workshop/${listingId}/comments`).get()).docs.map((d) => d.data());
   assert.deepEqual(comments.map((c) => c.badge ?? null).sort(), ["admin", null]);
+});
+
+test("forks: a new listing made from another says so, credits both, and counts on the original; creators can switch forks off", async () => {
+  const { listingId: original } = await publish(ada, pkg({ npcs: { a: thug() } }));
+  const fork = await publish(bea, pkg({ npcs: { a: thug("Thumb Capo") } }), { publicName: "Bea", title: "Capo remix", forkOf: original });
+  assert.equal(fork.state, "pending");
+  await moderate(db, boss, { action: "approve", listingId: fork.listingId, n: 1 });
+  const l = await listing(fork.listingId);
+  assert.deepEqual(l.forkOf, { listingId: original, title: "Thugs of District 23", creatorName: "Ada" });
+  assert.equal((await listing(original)).forks, 1);
+  // Copies added from the fork credit Bea, then Ada.
+  await addToGame(db, bucket, gm, { listingId: fork.listingId, gameId: "g1" });
+  const [copy] = (await db.collection("games/g1/enemies").get()).docs.map((d) => d.data());
+  assert.equal(copy.credit, "From the Workshop, by Bea · CC BY-NC 4.0 · forked from Thugs of District 23 by Ada");
+  // A new version of the fork keeps where it came from and doesn't count again.
+  await publish(bea, pkg({ npcs: { a: thug("Capo II") } }), { publicName: "Bea", listingId: fork.listingId, forkOf: original });
+  assert.equal((await listing(original)).forks, 1);
+  assert.equal((await listing(fork.listingId)).forkOf?.listingId, original);
+  // Your own listing isn't forked; switched off, nobody forks it.
+  await assert.rejects(publish(ada, pkg({ npcs: { a: thug() } }), { forkOf: original }), /your own listing/);
+  await assert.rejects(updateListing(db, bucket, bea, { listingId: original, allowForks: false }), /Only its creator/);
+  await updateListing(db, bucket, ada, { listingId: original, allowForks: false });
+  assert.equal((await listing(original)).allowForks, false);
+  await assert.rejects(publish(bea, pkg({ npcs: { a: thug() } }), { publicName: "Bea", forkOf: original }), /doesn't allow forks/);
+});
+
+test("collections bundle other people's listings with credit, go through approval, and can't be added as a package", async () => {
+  const { listingId: a } = await publish(ada, pkg({ npcs: { a: thug() } }));
+  const { listingId: b } = await publish(ada, pkg({ npcs: { a: thug("Capo") } }), { title: "Capo" });
+  const form = { title: "District 23 starter", description: "Everything for a first night.", tags: "starter", publicName: "Bea", agree: true };
+  await assert.rejects(publishCollection(db, bea, { ...form, entries: [] }), /at least one/);
+  await assert.rejects(publishCollection(db, bea, { ...form, agree: false, entries: [a] }), /Confirm/);
+  const made = await publishCollection(db, bea, { ...form, entries: [a, b, a, "../x"] });
+  assert.equal(made.state, "pending");
+  let l = await listing(made.listingId);
+  assert.equal(l.type, "collection");
+  assert.equal(l.visible, false);
+  await moderate(db, boss, { action: "approve", listingId: made.listingId, n: 1 });
+  l = await listing(made.listingId);
+  assert.equal(l.visible, true);
+  assert.equal(l.summary, "2 listings");
+  assert.deepEqual(l.collection, [
+    { listingId: a, title: "Thugs of District 23", creatorName: "Ada", type: "npc" },
+    { listingId: b, title: "Capo", creatorName: "Ada", type: "npc" },
+  ]);
+  // Only its creator changes it, and a new version waits for approval again.
+  await assert.rejects(publishCollection(db, ada, { ...form, listingId: made.listingId, entries: [a] }), /Only its creator/);
+  await publishCollection(db, bea, { ...form, listingId: made.listingId, entries: [b] });
+  l = await listing(made.listingId);
+  assert.equal(l.collection?.length, 2, "the public version stays until the new one is approved");
+  // No collections inside collections, no hidden listings, and nothing to add as a package.
+  await assert.rejects(publishCollection(db, bea, { ...form, entries: [made.listingId] }), /can't hold another collection/);
+  await moderate(db, boss, { action: "hide", listingId: b });
+  await assert.rejects(publishCollection(db, bea, { ...form, entries: [b] }), /isn't available/);
+  await assert.rejects(addToGame(db, bucket, gm, { listingId: made.listingId, gameId: "g1" }), /add the listings in it/);
+  await assert.rejects(publish(bea, pkg({ npcs: { a: thug() } }), { publicName: "Bea", type: "collection" }), /doesn't hold a collection/);
 });

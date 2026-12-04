@@ -18,7 +18,7 @@ import {
   WORKSHOP_LICENSE,
   WORKSHOP_LICENSE_URL,
   WORKSHOP_MAX_BYTES,
-  WORKSHOP_TYPES,
+  PACKAGE_TYPES,
   type PublicProfile,
   type WorkshopType,
 } from "../../../shared/workshop.ts";
@@ -124,7 +124,7 @@ export function PublishForm({ pkg, gameId, listingId, onCancel, onDone }: { pkg:
         <label className="grow">
           Kind
           <select value={type} onChange={(e) => setType(e.target.value as WorkshopType)}>
-            {WORKSHOP_TYPES.map((t) => (
+            {PACKAGE_TYPES.map((t) => (
               <option key={t.key} value={t.key}>
                 {t.one}
               </option>

@@ -35,7 +35,7 @@ export const CHANGELOG_MAX = 1000;
 export const COMMENT_MAX = 1000;
 export const PUBLIC_NAME_MAX = 40;
 
-export type WorkshopType = "map" | "character" | "npc" | "encounter" | "item" | "effect" | "vfx" | "table" | "campaign";
+export type WorkshopType = "map" | "character" | "npc" | "encounter" | "item" | "effect" | "vfx" | "table" | "campaign" | "collection";
 
 export const WORKSHOP_TYPES: { key: WorkshopType; label: string; one: string }[] = [
   { key: "map", label: "Maps", one: "Map" },
@@ -47,7 +47,43 @@ export const WORKSHOP_TYPES: { key: WorkshopType; label: string; one: string }[]
   { key: "vfx", label: "VFX", one: "VFX" },
   { key: "table", label: "Random tables", one: "Random table" },
   { key: "campaign", label: "Campaigns", one: "Campaign" },
+  { key: "collection", label: "Collections", one: "Collection" },
 ];
+
+/** The kinds a package can be published as: a collection holds other listings, not a package. */
+export const PACKAGE_TYPES = WORKSHOP_TYPES.filter((t) => t.key !== "collection");
+
+/** Most listings one collection holds. */
+export const COLLECTION_MAX = 30;
+
+/** One listing in a collection, with its title and creator as they were when it was added (for credit). */
+export interface CollectionEntry {
+  listingId: string;
+  title: string;
+  creatorName: string;
+  type: WorkshopType;
+}
+
+/** Where a fork came from: shown as "Forked from {title} by {creatorName}" on the fork. */
+export interface ForkSource {
+  listingId: string;
+  title: string;
+  creatorName: string;
+}
+
+/** Whether a listing may be forked: on unless its creator switched it off. Collections aren't forked. */
+export const forksAllowed = (l: Pick<Listing, "allowForks" | "type">) => l.type !== "collection" && l.allowForks !== false;
+
+/** The credit a fork's copies carry: its own creator first, then the original's. */
+export function forkCreditLine(creatorName: string, source: ForkSource): string {
+  return `${creditLine(creatorName)} · forked from ${source.title} by ${source.creatorName}`;
+}
+
+/** A collection's listing ids, checked: known ids only, no repeats, at most COLLECTION_MAX. */
+export function cleanCollectionIds(raw: unknown): string[] {
+  const ids = (Array.isArray(raw) ? raw : []).filter((x): x is string => typeof x === "string" && /^[\w-]{1,64}$/.test(x));
+  return [...new Set(ids)].slice(0, COLLECTION_MAX);
+}
 
 export const typeLabel = (t: WorkshopType) => WORKSHOP_TYPES.find((x) => x.key === t)?.one ?? "Listing";
 
@@ -75,6 +111,8 @@ export interface ListingVersion {
   automated: boolean;
   /** Its thumbnail's download URL. */
   thumb?: string;
+  /** A collection's listings in this version. */
+  collection?: CollectionEntry[];
 }
 
 export interface Listing {
@@ -121,6 +159,14 @@ export interface Listing {
   comments: number;
   createdAt: number;
   updatedAt: number;
+  /** Set by the creator: others may Fork it and publish their own version (missing: allowed). */
+  allowForks?: boolean;
+  /** A fork: the listing it was made from. */
+  forkOf?: ForkSource;
+  /** How many listings were forked from this one. */
+  forks?: number;
+  /** A collection: the listings it bundles (from its public version). */
+  collection?: CollectionEntry[];
   /** The title, description, tags and type of a version waiting for approval; they show once it's approved. */
   pendingMeta?: Pick<Listing, "title" | "description" | "tags" | "type" | "creatorName" | "words">;
 }
@@ -288,6 +334,8 @@ export function typeFits(type: WorkshopType, pkg: SolpPackage): boolean {
       return library.some((e) => e.kind === "table");
     case "campaign":
       return PACKAGE_KINDS.some((k) => has(k.key));
+    case "collection":
+      return false;
   }
 }
 
@@ -539,6 +587,22 @@ export interface PublishInput {
   thumb?: boolean;
   /** For a player character: the game it's from. */
   gameId?: string;
+  /** A new listing forked from this one (shared/workshop.ts forksAllowed). */
+  forkOf?: string;
+}
+
+export interface CollectionInput {
+  /** Leave out for a new collection. */
+  listingId?: string;
+  title: string;
+  description: string;
+  tags: string[] | string;
+  publicName: string;
+  agree: boolean;
+  unlisted?: boolean;
+  changelog?: string;
+  /** The listings it holds, in order. */
+  entries: string[];
 }
 
 export interface AddInput {
