@@ -190,6 +190,22 @@ test("winding corridors, dead ends and shaped rooms still join every room", () =
   }
 });
 
+test("a building keeps the rooms clicked, splitting the rest around them, and stays joined up", () => {
+  for (let s = 1; s < 30; s++) {
+    const width = 24 + (s % 16);
+    const height = 16 + (s % 9);
+    const first = generateDungeon({ layout: "building", seed: s, width, height });
+    const keep = first.rooms.filter((_, i) => i % 3 === s % 3).slice(0, 4);
+    for (let seed = 200; seed < 206; seed++) {
+      const d = generateDungeon({ layout: "building", seed, width, height, keep });
+      for (const k of keep) assert.ok(d.rooms.some((r) => r.x === k.x && r.y === k.y && r.w === k.w && r.h === k.h), `seed ${seed} kept ${k.x},${k.y}`);
+      assert.equal(reachable(d.floor), floorCount(d.floor));
+    }
+  }
+  // Without kept rooms a building comes out as it always did (saved recipes remake the same).
+  assert.deepEqual(generateDungeon({ layout: "building", seed: 9, width: 30, height: 20, keep: [] }), generateDungeon({ layout: "building", seed: 9, width: 30, height: 20 }));
+});
+
 test("kept rooms stay where they were when the map is rolled again", () => {
   const first = generateDungeon({ seed: 5, rooms: 7 });
   const keep = first.rooms.slice(0, 2);

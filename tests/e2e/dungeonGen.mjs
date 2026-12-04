@@ -86,20 +86,48 @@ try {
   await shot(gm, "generator-cave", dialog);
   await layout.selectOption("building");
   await dialog.getByLabel("Extra doors").waitFor();
+  const canvas = dialog.locator(".dungeon-preview canvas");
+  const rooms = () => canvas.getAttribute("data-rooms");
+  /** Clicks across the preview until a room is kept; the layout mustn't change while doing it. */
+  const keepARoom = async () => {
+    const before = await rooms();
+    const box = await canvas.boundingBox();
+    for (let i = 0; i < 40 && !(await dialog.getByText(/Let go of 1 kept room/).count()); i++) {
+      await canvas.click({ position: { x: (box.width * ((i % 8) + 0.5)) / 8, y: (box.height * (Math.floor(i / 8) + 0.5)) / 5 } });
+    }
+    await dialog.getByText("Let go of 1 kept room").waitFor();
+    assert.equal(await rooms(), before, "keeping a room doesn't roll the map");
+  };
+  await keepARoom();
+  const buildingBefore = (await rooms()).split(" ");
+  await dialog.getByRole("button", { name: "Roll again" }).click();
+  await gm.waitForFunction((b) => document.querySelector(".dungeon-preview canvas").getAttribute("data-rooms") !== b, buildingBefore.join(" "));
+  const buildingAfter = (await rooms()).split(" ");
+  assert.ok(buildingBefore.some((r) => buildingAfter.includes(r)), "the building kept the clicked room");
   await shot(gm, "generator-building", dialog);
+  console.log("A building keeps a clicked room through a re-roll");
   await layout.selectOption("rooms");
+
+  // Width and height take any number typed, digit by digit.
+  const width = dialog.getByLabel("Width", { exact: true });
+  await width.click();
+  await width.press("Control+a");
+  await width.pressSequentially("45");
+  assert.equal(await width.inputValue(), "45");
+  await width.press("Tab");
+  await dialog.locator("canvas[aria-label*='on a 45×']").waitFor();
+  await width.click();
+  await width.press("Control+a");
+  await width.pressSequentially("30");
+  await width.press("Tab");
+  console.log("Typed a width of 45 digit by digit");
   console.log("Cave and building layouts preview");
 
   await dialog.getByLabel("Map name").fill("Old crypt");
   await dialog.getByText("Round and cross-shaped rooms too").click();
   await dialog.getByLabel("Winding corridors").fill("0.6");
-  // Keep the first room of this roll, then roll again.
-  const canvas = dialog.locator(".dungeon-preview canvas");
-  const box = await canvas.boundingBox();
-  for (let i = 0; i < 40 && !(await dialog.getByText(/Let go of 1 kept room/).count()); i++) {
-    await canvas.click({ position: { x: (box.width * ((i % 8) + 0.5)) / 8, y: (box.height * (Math.floor(i / 8) + 0.5)) / 5 } });
-  }
-  await dialog.getByText("Let go of 1 kept room").waitFor();
+  // Keep a room of this roll, then roll again.
+  await keepARoom();
   await dialog.getByRole("button", { name: "Roll again" }).click();
   await dialog.getByText("Let go of 1 kept room").waitFor();
   console.log("A clicked room is kept through a re-roll");
@@ -118,6 +146,22 @@ try {
   await dialog.getByLabel("Traps").fill("3");
   await dialog.getByText("Room 1 is the entrance").click();
   await shot(gm, "generator-rooms", dialog);
+
+  // Two floors: each has its own preview, and rolling one leaves the other alone.
+  await dialog.getByLabel("Floors", { exact: true }).fill("2");
+  await dialog.getByText("Floor 1 of 2").waitFor();
+  const floor1 = await rooms();
+  await dialog.getByRole("button", { name: "Floor below" }).click();
+  await dialog.getByText("Floor 2 of 2").waitFor();
+  const floor2 = await rooms();
+  assert.notEqual(floor2, floor1);
+  await dialog.getByRole("button", { name: "Roll floor 2 again" }).click();
+  await gm.waitForFunction((b) => document.querySelector(".dungeon-preview canvas").getAttribute("data-rooms") !== b, floor2);
+  await shot(gm, "generator-floor-2", dialog);
+  await dialog.getByRole("button", { name: "Floor above" }).click();
+  assert.equal(await rooms(), floor1, "floor 1 stayed as it was");
+  await dialog.getByLabel("Floors", { exact: true }).fill("1");
+  console.log("Each floor previews and rolls on its own");
   await dialog.getByRole("button", { name: "Create map" }).click();
   await Promise.race([
     dialog.waitFor({ state: "detached", timeout: 30_000 }),

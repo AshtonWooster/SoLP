@@ -1,4 +1,4 @@
-import { Castle, Dices, Lock, Plus, X } from "lucide-react";
+import { Castle, ChevronLeft, ChevronRight, Dices, Lock, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cleanDungeonOptions, DEFAULT_DUNGEON, DUNGEON_LAYOUTS, dungeonDoors, dungeonTilePixels, furthestRoom, generateDungeon, secretDoorFlags, type Dungeon, MAX_KEPT_ROOMS, PROP_PLACES, type DungeonLayout, type DungeonOptions, type PropPlace, type Room } from "../../../shared/dungeon.ts";
@@ -73,6 +73,12 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
   const [traps, setTraps] = useState(from?.traps ?? 0);
   const [entrance, setEntrance] = useState(from?.entrance ?? false);
   const [floors, setFloors] = useState(1);
+  /** Which floor the preview shows (1 = top). */
+  const [shown, setShown] = useState(1);
+  /** Floors below the first that were rolled on their own (or held while the first was rolled again). */
+  const [floorRolls, setFloorRolls] = useState<Record<number, { seed: number; keep?: Room[] }>>({});
+  /** Rooms clicked to keep, per floor: they take effect at the next roll of that floor. */
+  const [locked, setLocked] = useState<Record<number, Room[]>>(() => ({ 1: from?.options.keep ?? [] }));
   const [encounterId, setEncounterId] = useState("");
   const [makeKey, setMakeKey] = useState(false);
   const [stocking, setStocking] = useState(!!from?.themes?.length);
@@ -87,8 +93,24 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
   const entries = libraryEntries(saved, maps).filter((e) => !STARTER_PACK.some((p) => e.url === starterUrl(location.origin, p.file)));
   const library = useStockLibrary(gameId, stocking || !!encounterId);
   const lookup = libraryLookup(library.entries);
-  const dungeon = generateDungeon(opts);
-  const kept = opts.keep ?? [];
+  /** A floor's own options: the first floor's are the dialog's; each floor below has its own roll. */
+  const floorOptions = (floor: number): DungeonOptions =>
+    floor === 1 ? opts : { ...opts, seed: floorRolls[floor]?.seed ?? derivedSeed(opts.seed, floor), keep: floorRolls[floor]?.keep };
+  const shownOpts = floorOptions(shown);
+  const dungeon = generateDungeon(shownOpts);
+  const kept = locked[shown] ?? [];
+  const sameRoom = (a: Room, b: Room) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+  /** Rolls the shown floor again, keeping the rooms clicked on it. Other floors stay as they are. */
+  const rollAgain = () => {
+    const keep = kept.length ? kept : undefined;
+    if (shown === 1) {
+      // Floors below were made from the first floor's seed: hold them before it changes.
+      const held = { ...floorRolls };
+      for (let f = 2; f <= MAX_FLOORS; f++) held[f] ??= { seed: derivedSeed(opts.seed, f) };
+      setFloorRolls(held);
+      set({ seed: newSeed(), keep: keep ?? [] });
+    } else setFloorRolls({ ...floorRolls, [shown]: { seed: newSeed(), ...(keep ? { keep } : {}) } });
+  };
   const recipe = (floor?: number): DungeonRecipe => ({
     options: opts,
     style,
@@ -101,6 +123,24 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
     ...(detail ? { detail } : {}),
     ...(size !== "large" ? { size } : {}),
   });
+  const encounterFor = (floor: number) => (encounterId && floor === floors ? library.entries?.[encounterId] : undefined);
+  /** What dungeonContents needs for a floor: its stairs, room pins and the encounter's room. */
+  const contentOptions = (floor: number, makeId: () => string, d: Dungeon) => {
+    const encounter = encounterFor(floor);
+    return {
+      newId: makeId,
+      lookup,
+      numbers,
+      walls,
+      ...(floor > 1 ? { stairsUp: `Up to ${name || "Dungeon"}, floor ${floor - 1}` } : {}),
+      ...(floor < floors ? { stairsDown: `Down to ${name || "Dungeon"}, floor ${floor + 1}` } : {}),
+      ...(encounter ? { encounter: { name: encounter.name, room: furthestRoom(d) } } : {}),
+    };
+  };
+  // The props, pins and stairs the shown floor gets, drawn on the preview.
+  let previewId = 0;
+  const shownContents = dungeonContents(dungeon, { ...recipe(shown), options: shownOpts }, shownOpts.seed, contentOptions(shown, () => `p${previewId++}`, dungeon));
+  const propImages = useImages(props.map((p) => p.url));
   /** How a floor is painted: its look, doors (secret ones as wall), each room's floor and the detail. */
   const paintWith = (d: Dungeon, seed: number, tile?: number): PaintOptions => {
     const doors = walls ? dungeonDoors(d) : [];
@@ -113,7 +153,8 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
     const c = preview.current;
     if (!c) return;
     const tile = Math.max(6, Math.floor(560 / Math.max(dungeon.width, dungeon.height)));
-    paintDungeon(c, dungeon, paintWith(dungeon, opts.seed, tile));
+    paintDungeon(c, dungeon, paintWith(dungeon, shownOpts.seed, tile));
+    drawContents(c.getContext("2d")!, shownContents.items, tile, propImages);
     // Kept rooms are outlined, so the GM sees what a re-roll won't touch.
     const g = c.getContext("2d")!;
     g.strokeStyle = "#e0b04f";
@@ -121,7 +162,7 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
     g.setLineDash([6, 4]);
     for (const r of kept) g.strokeRect(r.x * tile + 1, r.y * tile + 1, r.w * tile - 2, r.h * tile - 2);
     g.setLineDash([]);
-  }, [opts, style, floorImages, rockImage, detail, themes, walls, secretDoors, entrance]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [opts, shown, floorRolls, locked, style, floorImages, rockImage, detail, themes, walls, secretDoors, entrance, props, perRoom, numbers, traps, floors, encounterId, propImages, library.entries]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
     window.addEventListener("keydown", onKey);
@@ -152,19 +193,20 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
   };
   /** Clicking a room on the preview keeps it (or lets it go) for the next roll. */
   const toggleKeep = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (opts.layout) return;
+    if (opts.layout === "cave") return;
     const t = tileOf(e.currentTarget, e, dungeon.width, dungeon.height);
     const at = (r: Room) => t.x >= r.x && t.y >= r.y && t.x < r.x + r.w && t.y < r.y + r.h;
+    // Only marks the room: the map changes when Roll again is pressed.
     const already = kept.find(at);
-    if (already) return set({ keep: kept.filter((r) => r !== already) });
+    if (already) return setLocked({ ...locked, [shown]: kept.filter((r) => r !== already) });
     const room = dungeon.rooms.find(at);
-    if (room && kept.length < MAX_KEPT_ROOMS) set({ keep: [...kept, room] });
+    if (room && kept.length < MAX_KEPT_ROOMS && !kept.some((k) => sameRoom(k, room))) setLocked({ ...locked, [shown]: [...kept, { ...room }] });
   };
 
   /** Makes one floor's picture, and the map (or remakes `remake`). Returns the map id. */
   const makeFloor = async (floor: number, folder: string | undefined, mapIds: string[]): Promise<{ id: string; d: ReturnType<typeof generateDungeon> }> => {
-    // Floors below the first are their own roll; kept rooms stay on the first.
-    const fo = floor === 1 ? opts : { ...opts, seed: (opts.seed + floor * 7919) % 2 ** 31, keep: undefined };
+    // Each floor is the one its preview shows.
+    const fo = floorOptions(floor);
     const d = generateDungeon(fo);
     const canvas = document.createElement("canvas");
     paintDungeon(canvas, d, paintWith(d, fo.seed, dungeonTilePixels(d, PICTURE_SIZES[size])));
@@ -175,16 +217,8 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
     if (remake) {
       if (!act({ type: "updateMap", mapId: id, name: floorName, width: d.width, height: d.height, background: url, dungeon: r })) throw new Error("The map couldn't be changed.");
     } else if (!act({ type: "createMap", id, name: floorName, width: d.width, height: d.height, background: url, dungeon: r, ...(folder ? { folder } : {}) })) throw new Error("The map couldn't be made.");
-    const encounter = encounterId && floor === floors ? library.entries?.[encounterId] : undefined;
-    const content = dungeonContents(d, r, fo.seed, {
-      newId,
-      lookup,
-      numbers,
-      walls,
-      ...(floor > 1 ? { stairsUp: `Up to ${name || "Dungeon"}, floor ${floor - 1}` } : {}),
-      ...(floor < floors ? { stairsDown: `Down to ${name || "Dungeon"}, floor ${floor + 1}` } : {}),
-      ...(encounter ? { encounter: { name: encounter.name, room: furthestRoom(d) } } : {}),
-    });
+    const encounter = encounterFor(floor);
+    const content = dungeonContents(d, r, fo.seed, contentOptions(floor, newId, d));
     // Remaking keeps what the GM added by hand.
     const handMade = remake ? (remake.items ?? []).filter((i) => !i.gen) : [];
     const items = [...handMade, ...content.items].slice(0, MAX_ITEMS);
@@ -243,7 +277,7 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
   const numField = (key: "width" | "height" | "rooms" | "minRoom" | "maxRoom", label: string, min: number, max: number) => (
     <label className="inline">
       {label}
-      <input type="number" min={min} max={max} value={opts[key]} aria-label={label} onChange={(e) => set({ [key]: Number(e.target.value) })} />
+      <DraftNumber min={min} max={max} value={opts[key]} label={label} onChange={(n) => set({ [key]: n })} />
     </label>
   );
   const slider = (label: string, value: number, onChange: (n: number) => void, hint?: string) => (
@@ -267,23 +301,37 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
         </div>
         <div className="overlay-body dungeon-body">
           <div className="dungeon-preview">
+            {floors > 1 && !remake && (
+              <div className="row dungeon-floor-nav" role="group" aria-label="Which floor the preview shows">
+                <button className="icon" aria-label="Floor above" disabled={shown <= 1} onClick={() => setShown(shown - 1)}>
+                  <ChevronLeft aria-hidden="true" />
+                </button>
+                <span aria-live="polite">
+                  Floor {shown} of {floors}
+                </span>
+                <button className="icon" aria-label="Floor below" disabled={shown >= floors} onClick={() => setShown(shown + 1)}>
+                  <ChevronRight aria-hidden="true" />
+                </button>
+              </div>
+            )}
             <canvas
               ref={preview}
               onClick={toggleKeep}
-              className={layout === "rooms" ? "keepable" : ""}
+              className={layout !== "cave" ? "keepable" : ""}
+              data-rooms={dungeon.rooms.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join(" ")}
               aria-label={`Preview: ${dungeon.rooms.length} rooms on a ${dungeon.width}×${dungeon.height} map${kept.length ? `, ${kept.length} kept` : ""}`}
             />
             <div className="row wrap">
-              <button onClick={() => set({ seed: newSeed() })} disabled={busy}>
-                <Dices aria-hidden="true" /> Roll again
+              <button onClick={rollAgain} disabled={busy}>
+                <Dices aria-hidden="true" /> {floors > 1 && !remake ? `Roll floor ${shown} again` : "Roll again"}
               </button>
               {kept.length > 0 && (
-                <button className="link" onClick={() => set({ keep: [] })}>
+                <button className="link" onClick={() => setLocked({ ...locked, [shown]: [] })}>
                   Let go of {kept.length} kept room{kept.length === 1 ? "" : "s"}
                 </button>
               )}
             </div>
-            {layout === "rooms" && (
+            {layout !== "cave" && (
               <p className="muted small">
                 <Lock aria-hidden="true" className="inline-icon" /> Click a room to keep it when you roll again; the rest grows around it.
               </p>
@@ -299,7 +347,12 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
             <input aria-label="Map name" placeholder="Map name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
             <label className="inline">
               Layout
-              <select value={layout} onChange={(e) => set({ layout: e.target.value === "rooms" ? undefined : (e.target.value as DungeonLayout), keep: [], smooth: e.target.value === "cave" || undefined })}>
+              <select value={layout} onChange={(e) => {
+                  set({ layout: e.target.value === "rooms" ? undefined : (e.target.value as DungeonLayout), keep: [], smooth: e.target.value === "cave" || undefined });
+                  // Kept rooms belong to the old layout.
+                  setLocked({});
+                  setFloorRolls(Object.fromEntries(Object.entries(floorRolls).map(([f, r]) => [f, { seed: r.seed }])));
+                }}>
                 {DUNGEON_LAYOUTS.map((l) => (
                   <option key={l.key} value={l.key} title={l.hint}>
                     {l.label}
@@ -490,7 +543,11 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
             </label>
             {!remake && (
               <label className="inline" title="Each floor is its own map, in a folder, with stairs pins between them">
-                Floors <input type="number" min={1} max={MAX_FLOORS} value={floors} aria-label="Floors" onChange={(e) => setFloors(Math.max(1, Math.min(MAX_FLOORS, Math.round(Number(e.target.value) || 1))))} />
+                Floors <input type="number" min={1} max={MAX_FLOORS} value={floors} aria-label="Floors" onChange={(e) => {
+                  const n = Math.max(1, Math.min(MAX_FLOORS, Math.round(Number(e.target.value) || 1)));
+                  setFloors(n);
+                  setShown(Math.min(shown, n));
+                }} />
               </label>
             )}
             <label className="me-check">
@@ -652,4 +709,103 @@ function PresetBar({ maps, current, name, onApply }: { maps: (MapInfo | undefine
       )}
     </fieldset>
   );
+}
+
+/** The seed a floor below the first gets from the first floor's, until it's rolled on its own. */
+const derivedSeed = (seed: number, floor: number) => (seed + floor * 7919) % 2 ** 31;
+
+/**
+ * A number box that lets the GM type freely: "4" on the way to "45" isn't pushed up to the
+ * smallest allowed value while they type. It changes the value once what's typed is in range, and
+ * on leaving the box (or Enter) it settles on the nearest allowed number.
+ */
+export function DraftNumber({ value, min, max, label, onChange }: { value: number; min: number; max: number; label: string; onChange: (n: number) => void }) {
+  const [text, setText] = useState(String(value));
+  const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    if (!editing) setText(String(value));
+  }, [value, editing]);
+  const settle = () => {
+    setEditing(false);
+    const n = Math.round(Number(text));
+    const v = Number.isFinite(n) && text.trim() !== "" ? Math.min(max, Math.max(min, n)) : value;
+    setText(String(v));
+    if (v !== value) onChange(v);
+  };
+  return (
+    <input
+      type="number"
+      min={min}
+      max={max}
+      value={text}
+      aria-label={label}
+      onFocus={() => setEditing(true)}
+      onChange={(e) => {
+        setEditing(true);
+        setText(e.target.value);
+        const n = Number(e.target.value);
+        if (e.target.value.trim() !== "" && Number.isInteger(n) && n >= min && n <= max && n !== value) onChange(n);
+      }}
+      onBlur={settle}
+      onKeyDown={(e) => e.key === "Enter" && settle()}
+    />
+  );
+}
+
+/** Loads pictures for the preview; the list it returns grows as each one arrives. */
+function useImages(urls: string[]): Record<string, HTMLImageElement> {
+  const [loaded, setLoaded] = useState<Record<string, HTMLImageElement>>({});
+  const key = urls.join("|");
+  useEffect(() => {
+    let live = true;
+    for (const url of urls) {
+      if (loaded[url]) continue;
+      const img = new Image();
+      img.onload = () => live && setLoaded((m) => ({ ...m, [url]: img }));
+      img.src = url;
+    }
+    return () => {
+      live = false;
+    };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return loaded;
+}
+
+/** Props and pins on the preview, as they'll be placed: props as their pictures, pins as markers. */
+function drawContents(g: CanvasRenderingContext2D, items: MapItem[], tile: number, images: Record<string, HTMLImageElement>) {
+  for (const i of items) {
+    if (i.kind !== "image" || !i.url) continue;
+    const img = images[i.url];
+    if (!img) continue;
+    const w = (i.w ?? 1) * tile;
+    const h = (i.h ?? 1) * tile;
+    g.save();
+    g.translate(i.x * tile + w / 2, i.y * tile + h / 2);
+    if (i.rotation) g.rotate((i.rotation * Math.PI) / 180);
+    g.drawImage(img, -w / 2, -h / 2, w, h);
+    g.restore();
+  }
+  const r = Math.max(4, tile * 0.32);
+  g.font = `600 ${Math.max(9, Math.round(tile * 0.55))}px system-ui, sans-serif`;
+  g.textBaseline = "middle";
+  for (const i of items) {
+    if (i.kind !== "pin") continue;
+    const x = i.x * tile;
+    const y = i.y * tile;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fillStyle = "#e0b04f";
+    g.fill();
+    g.lineWidth = 1.5;
+    g.strokeStyle = "#1a1410";
+    g.stroke();
+    const label = (i.name ?? "").replace(/^Room (\d+).*/, "$1").slice(0, 18);
+    if (!label) continue;
+    const tx = x + r + 2;
+    const tw = g.measureText(label).width;
+    g.fillStyle = "rgba(20, 16, 12, 0.75)";
+    g.fillRect(tx - 2, y - r - 1, tw + 4, r * 2 + 2);
+    g.fillStyle = "#f3e9d2";
+    g.fillText(label, tx, y);
+  }
 }
