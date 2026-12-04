@@ -4,7 +4,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { doc, getDoc } from "firebase/firestore";
-import { ref, uploadBytes } from "firebase/storage";
+import { ref } from "firebase/storage";
+import { uploadFile } from "../../verify.ts";
 import { PACKAGE_KINDS, packageFiles, packageSummary, type SolpPackage } from "../../../shared/packages.ts";
 import { packZip, type PackedFile } from "../../../shared/packageZip.ts";
 import {
@@ -99,9 +100,9 @@ export function PublishForm({ pkg, gameId, listingId, onCancel, onDone }: { pkg:
       if (zip.length > WORKSHOP_MAX_BYTES) throw new Error(`That's ${Math.ceil(zip.length / 1024 / 1024)} MB; the Workshop takes ${WORKSHOP_MAX_BYTES / 1024 / 1024} MB at most. Leave some maps or images out.`);
       const uploadId = UPLOAD_ID;
       setBusy("Uploading…");
-      await uploadBytes(ref(storage, uploadPath(user.id, uploadId, "package")), zip, { contentType: "application/zip" });
+      await uploadFile(ref(storage, uploadPath(user.id, uploadId, "package")), zip, { contentType: "application/zip" });
       const thumb = await makeThumb(got);
-      if (thumb) await uploadBytes(ref(storage, uploadPath(user.id, uploadId, "thumb")), thumb, { contentType: "image/jpeg" });
+      if (thumb) await uploadFile(ref(storage, uploadPath(user.id, uploadId, "thumb")), thumb, { contentType: "image/jpeg" });
       setBusy("Checking and publishing…");
       const { data } = await publishListingFn({ uploadId, listingId, title, description, tags: cleanTags(tags), type, changelog, unlisted, publicName, agree, thumb: !!thumb, gameId });
       onDone(data.listingId, data.state === "pending");

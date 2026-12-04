@@ -22,6 +22,7 @@ import { EffectBuilder, effectText } from "./EffectBuilder.tsx";
 import { type NodeState, ProficiencyTree, StatFilterBar, TreeLegend } from "./ProficiencyTree.tsx";
 import { StableLabel } from "../StableLabel.tsx";
 import { ConfirmButton } from "../ConfirmButton.tsx";
+import { useLibraryCollection } from "../../hiddenLibrary.ts";
 
 export interface LibraryValue {
   gameId: string;
@@ -39,15 +40,18 @@ export interface LibraryValue {
 export const EffectLibraryContext = createContext<LibraryValue | null>(null);
 export const useLibrary = () => useContext(EffectLibraryContext);
 
-/** A game's effect library: the built-in effects plus the game's own, by id. */
-export function useEffectLibrary(gameId: string | null): Record<string, EffectDef> {
-  const game = useCollection<EffectDef>(gameId ? `games/${gameId}/effects` : null);
+/**
+ * A game's effect library: the built-in effects plus the game's own, by id. The GM's also has the
+ * entries hidden from players (shared/hiddenLibrary.ts).
+ */
+export function useEffectLibrary(gameId: string | null, isGm = false): Record<string, EffectDef> {
+  const game = useLibraryCollection<EffectDef>(gameId, "effects", isGm);
   return useMemo(() => effectLibrary(game), [game]);
 }
 
 /** The context value for a screen: the library, and who's using it. */
 export function useLibraryValue(gameId: string, uid: string | undefined, isGm: boolean, autoApprove = isGm, approveProficiencies = false): LibraryValue {
-  const library = useEffectLibrary(gameId || null);
+  const library = useEffectLibrary(gameId || null, isGm);
   return useMemo(
     () => ({ gameId, library, uid: uid ?? "", isGm, autoApprove: isGm || autoApprove, approveProficiencies }),
     [gameId, library, uid, isGm, autoApprove, approveProficiencies],

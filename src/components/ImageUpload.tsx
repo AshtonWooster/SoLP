@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from "react";
-import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
+import { getDownloadURL, ref } from "firebase/storage";
+import { uploadFile } from "../verify.ts";
 import { newId } from "../../shared/engine.ts";
 import { friendlyError, storage } from "../firebase.ts";
 import { canResize, extensionFor, type ImageCrop, type ImageKind, resizeImage } from "../imageSize.ts";
@@ -24,7 +25,7 @@ export async function uploadImage(folder: string, file: File, kind: ImageKind, c
   const blob = await resizeImage(file, kind, crop);
   if (blob.size > MAX_BYTES) throw new Error("Images must be under 5 MB.");
   const r = ref(storage, `${folder}/${newId()}.${extensionFor(blob.type)}`);
-  await uploadBytes(r, blob, { contentType: blob.type, cacheControl: IMAGE_CACHE_CONTROL });
+  await uploadFile(r, blob, { contentType: blob.type, cacheControl: IMAGE_CACHE_CONTROL });
   return getDownloadURL(r);
 }
 

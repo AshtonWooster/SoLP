@@ -34,6 +34,7 @@ import { NumberInput } from "../Fields.tsx";
 import { type Entries, type PlayerName, updateEntry } from "./LibraryParts.tsx";
 import { RewardTargets } from "../rewards/RewardTargets.tsx";
 import { libraryLookup } from "./RollTableParts.tsx";
+import { useLibraryCollection } from "../../hiddenLibrary.ts";
 
 /** Colors that tell the groups apart on the map picker. */
 const GROUP_COLORS = ["#d9534f", "#e0a34f", "#5bc0de", "#9b59b6", "#5cb85c", "#e67e22", "#1abc9c", "#c0392b"];
@@ -96,8 +97,8 @@ export function EncounterEditor({
   const [active, setActive] = useState<string>();
   const templates = useCollection<NpcTemplate>(`games/${gameId}/enemies`);
   const characters = useCollection<Character>(`games/${gameId}/characters`);
-  const items = useCollection<ItemTemplate>(`games/${gameId}/items`);
-  const effects = useEffectLibrary(gameId);
+  const items = useLibraryCollection<ItemTemplate>(gameId, "items", true);
+  const effects = useEffectLibrary(gameId, true);
   const formulas = useStatFormulas(gameId);
   const savedTable = useTableOnce(gameId, !!liveTable);
   const table = liveTable ?? savedTable;

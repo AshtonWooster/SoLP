@@ -18,6 +18,9 @@ import { ImageUpload } from "../components/ImageUpload.tsx";
 import { LibraryStatusIcon } from "../components/effects/StatusIcons.tsx";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 import { isGameGm } from "../../shared/gms.ts";
+import { isHidden, libraryCollection, mayHide } from "../../shared/hiddenLibrary.ts";
+import { setLibraryHidden, useLibraryCollection } from "../hiddenLibrary.ts";
+import { HideToggle } from "../components/HideToggle.tsx";
 
 const SAVE_DELAY_MS = 500;
 
@@ -31,10 +34,13 @@ function DefEditor({
   autoApprove,
   approveProficiencies,
   footer,
+  hidden,
 }: {
   gameId: string;
   id: string;
   def: EffectDef;
+  /** Hidden from players: kept in the GM-only collection (shared/hiddenLibrary.ts). */
+  hidden: boolean;
   library: Record<string, EffectDef>;
   isGm: boolean;
   /** "Players can create effects" is on: a player's changes work without the GM's approval. */
@@ -67,7 +73,7 @@ function DefEditor({
       try {
         const clean = cleanEffect({ ...next, updatedAt: Date.now() });
         if (clean.createdBy && !clean.approved) clean.approved = false;
-        await setDoc(doc(db, "games", gameId, "effects", id), clean);
+        await setDoc(doc(db, "games", gameId, libraryCollection("effects", hidden), id), clean);
         dirty.current = false;
         setStatus("Saved");
       } catch (err) {
@@ -139,8 +145,11 @@ export function Effects() {
   const [params, setParams] = useSearchParams();
   const kind = kindOf(params.get("kind"));
   const setKind = (k: EffectKind) => setParams({ kind: k }, { replace: true });
-  const own = useCollection<EffectDef>(member ? `games/${id}/effects` : null);
+  // The GM's list includes the entries hidden from players (shared/hiddenLibrary.ts).
+  const own = useLibraryCollection<EffectDef>(member ? id : null, "effects", isGm);
   const library = useMemo(() => effectLibrary(own), [own]);
+  const hiddenIds = useMemo(() => new Set(Object.entries(own ?? {}).filter(([, d]) => isHidden(d)).map(([k]) => k)), [own]);
+  const where = (key: string) => libraryCollection("effects", hiddenIds.has(key));
   // The GM picks status effects' VFX here too (src/screens/Vfx.tsx).
   const vfx = useVfxLibrary(isGm ? id : null);
   const hasVfx = useMemo(() => new Set(Object.values(vfx ?? {}).flatMap((v) => v.statuses ?? [])), [vfx]);
@@ -170,8 +179,9 @@ export function Effects() {
       </>
     );
   }
-  const create = async (from?: EffectDef) => {
-    const ref = doc(collection(db, "games", id, "effects"));
+  /** A new entry, or a variant of one. A variant of a hidden entry stays hidden. */
+  const create = async (from?: EffectDef, hidden = false) => {
+    const ref = doc(collection(db, "games", id, libraryCollection("effects", isGm && hidden)));
     const def = from ? copyEffect(from, `${from.name} (variant)`) : { ...blankEffect(kind), name: `New ${info.label}` };
     const pending = !isGm && approveProficiencies && def.kind === "proficiency";
     try {
@@ -301,7 +311,9 @@ export function Effects() {
           <div className="equip-editor">
             {current && def && mayEdit(current, def) ? (
               <DefEditor
-                key={current}
+                // A new editor after hiding or showing, so a save still waiting can't land in the old place.
+                key={current + (hiddenIds.has(current) ? ":hidden" : "")}
+                hidden={hiddenIds.has(current)}
                 gameId={id}
                 id={current}
                 def={def}
@@ -316,7 +328,7 @@ export function Effects() {
                     <button
                       type="button"
                       className="chip go"
-                      onClick={() => updateDoc(doc(db, "games", id, "effects", current), { pending: false, approved: true }).catch((e) => setMessage(friendlyError(e)))}
+                      onClick={() => updateDoc(doc(db, "games", id, where(current), current), { pending: false, approved: true }).catch((e) => setMessage(friendlyError(e)))}
                     >
                       Approve {maker(def)}'s change to the tree
                     </button>
@@ -325,12 +337,15 @@ export function Effects() {
                     <button
                       type="button"
                       className={def.approved ? "" : "chip go"}
-                      onClick={() => updateDoc(doc(db, "games", id, "effects", current), { approved: !def.approved }).catch((e) => setMessage(friendlyError(e)))}
+                      onClick={() => updateDoc(doc(db, "games", id, where(current), current), { approved: !def.approved }).catch((e) => setMessage(friendlyError(e)))}
                     >
                       <StableLabel labels={[`Approve ${maker(def)}'s effect`, "Withdraw approval"]} show={def.approved ? 1 : 0} />
                     </button>
                   )}
-                  <button type="button" onClick={() => create(def)}>
+                  {isGm && mayHide(def) && (
+                    <HideToggle hidden={hiddenIds.has(current)} what="effect" onChange={(hide) => setLibraryHidden(id, "effects", current, own![current], hide).catch((e) => setMessage(friendlyError(e)))} />
+                  )}
+                  <button type="button" onClick={() => create(def, hiddenIds.has(current))}>
                     Make a variant
                   </button>
                   {/* Removing an approved effect is a change too: only the GM can, unless players' effects need no approval. */}
@@ -341,7 +356,7 @@ export function Effects() {
                       confirmHint="Sheets keep its words"
                       ms={3000}
                       onConfirm={async () => {
-                        await deleteDoc(doc(db, "games", id, "effects", current)).catch((e) => setMessage(friendlyError(e)));
+                        await deleteDoc(doc(db, "games", id, where(current), current)).catch((e) => setMessage(friendlyError(e)));
                         setSelected(null);
                       }}
                     >
@@ -404,6 +419,7 @@ export function Effects() {
                       </span>
                       <span className="row">
                         {isPreset(key) && <span className="chip static">Built in</span>}
+                        {hiddenIds.has(key) && <span className="chip static">Hidden from players</span>}
                         {hasVfx.has(key) && <span className="chip static">VFX</span>}
                         {waiting(d) && <span className="chip static warn">Waiting for approval</span>}
                         {d.kind === "passive" && <span className="chip static">Cost {d.cost ?? 0}</span>}

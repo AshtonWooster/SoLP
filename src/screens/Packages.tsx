@@ -5,7 +5,8 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { collection, doc, getDoc, getDocs, orderBy, query, setDoc, where, writeBatch } from "firebase/firestore";
-import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
+import { getDownloadURL, ref } from "firebase/storage";
+import { uploadFile } from "../verify.ts";
 import { newId } from "../../shared/id.ts";
 import {
   assetName,
@@ -42,10 +43,11 @@ const COLLECTION: Partial<Record<PackageKind | "libraryGm", string>> = { npcs: "
 /** Everything in a game that can go in a package: one read of each library and the table. */
 async function loadAssets(gameId: string): Promise<GameAssets> {
   const col = async <T,>(name: string) => Object.fromEntries((await getDocs(collection(db, "games", gameId, name))).docs.map((d) => [d.id, d.data() as T]));
+  // Items and effects the GM hid from players (shared/hiddenLibrary.ts) are packed too; they arrive shown.
   const [npcs, items, effects, vfx, library, libraryGm, tableSnap] = await Promise.all([
     col("enemies"),
-    col("items"),
-    col("effects"),
+    Promise.all([col("items"), col("itemsGm")]).then(([open, hidden]) => ({ ...open, ...hidden })),
+    Promise.all([col("effects"), col("effectsGm")]).then(([open, hidden]) => ({ ...open, ...hidden })),
     col("vfx"),
     col("library"),
     col("libraryGm"),
@@ -300,7 +302,7 @@ function ImportPanel({ gameId, uid, assets, onDone }: { gameId: string; uid: str
         const f = opened.files[name];
         if (!path) continue;
         const r = ref(storage, path);
-        await uploadBytes(r, f.bytes, { contentType: f.contentType, cacheControl: IMAGE_CACHE_CONTROL });
+        await uploadFile(r, f.bytes, { contentType: f.contentType, cacheControl: IMAGE_CACHE_CONTROL });
         to[FILE_REF + name] = await getDownloadURL(r);
       }
       // A file that didn't come along leaves nothing behind.

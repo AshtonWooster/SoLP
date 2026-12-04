@@ -18,6 +18,7 @@ import { TopBar } from "../components/TopBar.tsx";
 import { db, friendlyError } from "../firebase.ts";
 import { PageLoader, InlineLoader } from "../components/feedback/Loader.tsx";
 import { isGameGm } from "../../shared/gms.ts";
+import { useLibraryCollection } from "../hiddenLibrary.ts";
 
 const EXPORT_FORMAT = "solp-characters";
 
@@ -234,7 +235,7 @@ export function Npcs() {
   const effects = useLibraryValue(isGm ? id : "", user?.id, isGm);
   const raw = useCollection<NpcTemplate>(isGm ? `games/${id}/enemies` : null);
   const players = useCollection<Character>(isGm ? `games/${id}/characters` : null);
-  const items = useCollection<ItemTemplate>(isGm ? `games/${id}/items` : null);
+  const items = useLibraryCollection<ItemTemplate>(isGm ? id : null, "items", true);
   const folderDoc = useDoc<{ folders?: unknown }>(isGm ? `games/${id}/gm/npcFolders` : null);
   const folders = useMemo(() => cleanNpcFolders(folderDoc.data), [folderDoc.data]);
   // ?open=<id> (from the Campaign library) opens that one straight away.

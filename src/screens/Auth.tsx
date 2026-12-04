@@ -7,6 +7,7 @@ import { useAuth } from "../api.ts";
 import { auth, db, friendlyError } from "../firebase.ts";
 import { Footer } from "../components/Footer.tsx";
 import { queueWelcomeTour } from "../tours.tsx";
+import { sendConfirmationEmail } from "../verify.ts";
 
 /** Only follow same-site paths after login, never another website. */
 function safeNext(next: string | null): string {
@@ -44,6 +45,8 @@ function AuthForm({ mode }: { mode: "login" | "signup" }) {
         const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
         await updateProfile(cred.user, { displayName: name });
         await setDoc(doc(db, "users", cred.user.uid), { displayName: name, email: cred.user.email ?? "" } satisfies UserDoc);
+        // Uploads and Workshop posts need a confirmed email (shared/verify.ts); playing doesn't.
+        void sendConfirmationEmail().catch(() => {});
         queueWelcomeTour();
         setUser({ id: cred.user.uid, email: cred.user.email ?? "", displayName: name });
       } else {

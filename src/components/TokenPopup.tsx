@@ -39,7 +39,7 @@ export function TokenPopup({ token, gear, gm, onClose }: { token: Token; gear?: 
   const [viewing, setViewing] = useState<Page | null>(null);
   const drag = useDrag();
   const { id: gameId = "" } = useParams();
-  const library = useEffectLibrary(gameId);
+  const library = useEffectLibrary(gameId, !!gm);
   useEffect(() => {
     // Escape closes the popup, unless a Page opened from it is on top.
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector(".overlay") && onClose();
@@ -282,7 +282,8 @@ function GmFooter({ token, gm }: { token: Token; gm: GmControls }) {
 /** Effects on a character: automated ones from the effect library (with stacks), or notes tracked by hand. */
 function EffectsEditor({ token, act }: { token: Token; act: (action: TableAction) => boolean }) {
   const { id = "" } = useParams();
-  const library = useEffectLibrary(id);
+  // Only the GM edits effects here, so the hidden ones are in the list too.
+  const library = useEffectLibrary(id, true);
   const effects = token.effects ?? [];
   const save = (next: typeof effects) => act({ type: "setEffects", tokenId: token.id, effects: next });
   const statuses = Object.entries(library).filter(([, d]) => d.kind === "status" && isLive(d));

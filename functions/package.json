@@ -1,6 +1,7 @@
 {
   "name": "solp-functions",
   "private": true,
+  "license": "AGPL-3.0-or-later",
   "main": "lib/index.js",
   "engines": {
     "node": "22"

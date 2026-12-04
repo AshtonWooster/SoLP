@@ -9,6 +9,7 @@ import { useCollection } from "../api.ts";
 import { ConfirmButton } from "./ConfirmButton.tsx";
 import { NumberInput } from "./Fields.tsx";
 import { ImageUpload } from "./ImageUpload.tsx";
+import { useLibraryCollection } from "../hiddenLibrary.ts";
 
 /** A popup the GM is writing. */
 export interface PopupDraft {
@@ -71,7 +72,7 @@ export function GmPopups({
   characters: Record<string, Character> | undefined;
 }) {
   // The item library, for rewards and costs: read only while this menu is open.
-  const library = useCollection<ItemTemplate>(`games/${gameId}/items`);
+  const library = useLibraryCollection<ItemTemplate>(gameId, "items", true);
   const { title, text, image, stat, everyone, picked } = draft;
   const set = (patch: Partial<PopupDraft>) => (setDraft({ ...draft, ...patch }), setSent(false));
   const [sent, setSent] = useState(false);

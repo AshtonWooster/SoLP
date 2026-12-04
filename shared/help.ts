@@ -383,7 +383,18 @@ Next: [[Run combat]].`,
 
 ## Stuck on Reconnecting forever?
 
-Some networks (many phone carriers, strict school or office Wi-Fi) block direct connections between devices. Try switching the phone to Wi-Fi, or the Wi-Fi to a different network. If it keeps happening, the site's owner can add a relay server so those players can connect.`,
+Some networks (many phone carriers, strict school or office Wi-Fi) block direct connections between devices. When the site has a relay set up, SoLP sends those devices through it on its own. If a phone still can't connect, try switching it to Wi-Fi or to a different network, and tell the site's owner.`,
+  },
+  {
+    id: "confirm-email",
+    group: "faq",
+    title: "“Confirm your email address to upload files”",
+    blurb: "Why uploads and Workshop posts need a confirmed email, and how to confirm.",
+    body: `Uploading pictures, maps and PDFs, and publishing, commenting or rating in the Workshop, need a confirmed email address. It stops people making throwaway accounts to store files here. Playing, joining games and making characters never need it.
+
+- When you sign up, SoLP emails you a link. Open it, then try the upload again.
+- No email? Check your spam folder, or open **Account settings** (the gear) and press **Send the link again**.
+- Already opened the link but uploads still say no? Reload the page.`,
   },
   {
     id: "devices",

@@ -8,6 +8,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { HttpsError, onCall, type CallableRequest } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
+import { defineSecret } from "firebase-functions/params";
 import { deleteAccountData } from "./deleteAccount.ts";
 import { deleteGameAsGm } from "./deleteGame.ts";
 import { handOverGame, removePlayerAsGm, setGameRole } from "./removePlayer.ts";
@@ -15,6 +16,8 @@ import { isGameGm } from "../../shared/gms.ts";
 import { replaceInviteCode, unusedInviteCode } from "./inviteCodes.ts";
 import { sweepImages } from "./sweepImages.ts";
 import * as workshop from "./workshop.ts";
+import { turnServers as askCloudflare } from "./turn.ts";
+import { emailConfirmed, VERIFY_FOR_WORKSHOP } from "../../shared/verify.ts";
 import { newTable } from "../../shared/engine.ts";
 import { afterWrongCode, type JoinAttempts, mayTryCode, minutesUntilRetry } from "../../shared/invites.ts";
 import { DEFAULT_STAT_FORMULAS } from "../../shared/formulas.ts";
@@ -178,14 +181,37 @@ function caller(req: CallableRequest): workshop.Caller {
   return { uid, admin: t.admin === true, name: String(t.name ?? "") };
 }
 
+/**
+ * The caller, who must have confirmed their email (shared/verify.ts) to post to the public Workshop,
+ * so scripted throwaway accounts can't publish, comment or stuff ratings. Admins always can.
+ */
+function confirmedCaller(req: CallableRequest): workshop.Caller {
+  const c = caller(req);
+  if (!c.admin && !emailConfirmed(req.auth!.token)) throw new HttpsError("failed-precondition", VERIFY_FOR_WORKSHOP);
+  return c;
+}
+
 /** Publishing and adding read and write a whole package (25 MB at most), so they get more memory. */
 const PACKAGE_WORK = { memory: "512MiB" as const, timeoutSeconds: 120 };
 
-export const publishListing = onCall(PACKAGE_WORK, async (req) => workshop.publishListing(db, getStorage().bucket(), caller(req), req.data));
+export const publishListing = onCall(PACKAGE_WORK, async (req) => workshop.publishListing(db, getStorage().bucket(), confirmedCaller(req), req.data));
 export const addToGame = onCall(PACKAGE_WORK, async (req) => workshop.addToGame(db, getStorage().bucket(), caller(req), req.data));
-export const rateListing = onCall(async (req) => workshop.rateListing(db, caller(req), req.data));
-export const commentOnListing = onCall(async (req) => workshop.commentOnListing(db, caller(req), req.data));
+export const rateListing = onCall(async (req) => workshop.rateListing(db, confirmedCaller(req), req.data));
+export const commentOnListing = onCall(async (req) => workshop.commentOnListing(db, confirmedCaller(req), req.data));
 export const deleteComment = onCall(async (req) => (await workshop.deleteComment(db, caller(req), req.data), { ok: true }));
 export const reportListing = onCall(async (req) => (await workshop.reportListing(db, caller(req), req.data), { ok: true }));
-export const updateListing = onCall(async (req) => (await workshop.updateListing(db, getStorage().bucket(), caller(req), req.data), { ok: true }));
+export const updateListing = onCall(async (req) => (await workshop.updateListing(db, getStorage().bucket(), confirmedCaller(req), req.data), { ok: true }));
 export const moderate = onCall(async (req) => (await workshop.moderate(db, caller(req), req.data), { ok: true }));
+
+// ---- Connection relay (shared/turn.ts) ----
+
+// Cloudflare Realtime TURN: the key's id and API token, set with `firebase functions:secrets:set`
+// (README, "Players who can't connect"). Set both to "none" to deploy without a relay.
+const turnKeyId = defineSecret("CLOUDFLARE_TURN_KEY_ID");
+const turnKeyToken = defineSecret("CLOUDFLARE_TURN_KEY_TOKEN");
+
+/** Short-lived TURN credentials for a signed-in device, so players on strict networks can still connect. */
+export const turnServers = onCall({ secrets: [turnKeyId, turnKeyToken] }, async (req) => {
+  const uid = requireUid(req);
+  return askCloudflare(turnKeyId.value(), turnKeyToken.value(), () => workshop.useLimit(db, uid, "turn", Date.now()));
+});

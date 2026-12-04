@@ -13,6 +13,7 @@ import {
   where,
   writeBatch,
   type DocumentChange,
+  type DocumentData,
 } from "firebase/firestore";
 import type { Character, ItemTemplate } from "../../shared/character.ts";
 import {
@@ -56,7 +57,8 @@ import type {
 import { db } from "../firebase.ts";
 import { rememberHosted } from "./takeover.ts";
 import { undoable, undoLabel, UndoStack } from "../../shared/usability.ts";
-import { gathered, newPeerConnection, SIGNAL_MAX_AGE_MS } from "./rtc.ts";
+import { gathered, newPeerConnection, prepareRelay, SIGNAL_MAX_AGE_MS } from "./rtc.ts";
+import { libraryCollection, type HideableLibrary } from "../../shared/hiddenLibrary.ts";
 
 export interface HostSnapshot {
   /** closed: the GM closed this table from the Map editor (its session was removed); it saved first. */
@@ -158,22 +160,28 @@ export class Host {
       this.notes = (notesSnap.data() as GmNotes | undefined)?.tokens ?? {};
       if (notesSnap.exists()) this.lastSaved = loadedNotes(this.notes);
 
-      // The GM's item library: inventories take their items' details from it.
-      this.unsubs.push(
-        onSnapshot(
-          collection(db, "games", this.gameId, "items"),
-          (snap) => (this.library = Object.fromEntries(snap.docs.map((d) => [d.id, d.data() as ItemTemplate]))),
-          () => {},
-        ),
-      );
-      // The effect library: automated Effects and Passives, checked again here since players can write them.
-      this.unsubs.push(
-        onSnapshot(
-          collection(db, "games", this.gameId, "effects"),
-          (snap) => (this.effects = Object.fromEntries(snap.docs.map((d) => [d.id, cleanEffect(d.data())]))),
-          () => {},
-        ),
-      );
+      // Relay credentials, ready before the first device asks to connect (src/net/rtc.ts).
+      void prepareRelay();
+      // The GM's item library: inventories take their items' details from it. The effect library:
+      // automated Effects and Passives, checked again here since players can write them. Each comes
+      // in two parts, what players see and what the GM hid from them (shared/hiddenLibrary.ts).
+      const both = <T,>(kind: HideableLibrary, clean: (d: DocumentData) => T, set: (all: Record<string, T>) => void) => {
+        const parts: Record<string, T>[] = [{}, {}];
+        [false, true].forEach((hidden, i) =>
+          this.unsubs.push(
+            onSnapshot(
+              collection(db, "games", this.gameId, libraryCollection(kind, hidden)),
+              (snap) => {
+                parts[i] = Object.fromEntries(snap.docs.map((d) => [d.id, clean(d.data())]));
+                set({ ...parts[0], ...parts[1] });
+              },
+              () => {},
+            ),
+          ),
+        );
+      };
+      both("items", (d) => d as ItemTemplate, (all) => (this.library = all));
+      both("effects", (d) => cleanEffect(d), (all) => (this.effects = all));
       // Load characters before anyone sits down, then follow edits to them.
       await new Promise<void>((resolve) => {
         this.unsubs.push(
@@ -353,6 +361,8 @@ export class Host {
       deleteDoc(change.doc.ref).catch(() => {});
       return;
     }
+    await prepareRelay();
+    if (this.stopped) return;
     const peer: Peer = {
       pc: newPeerConnection(),
       actor: { uid: signal.uid, role: member.role, displayName: member.displayName },

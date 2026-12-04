@@ -1,7 +1,8 @@
 import { BookText, ChevronDown, ChevronRight, Dices, FileText, Folder, Image as ImageIcon, Landmark, Music, Swords, User, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { collection, deleteDoc, doc, getDoc, onSnapshot, query, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
-import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
+import { getDownloadURL, ref } from "firebase/storage";
+import { uploadFile } from "../../verify.ts";
 import { newId } from "../../../shared/id.ts";
 import {
   byFolderThenName,
@@ -138,7 +139,7 @@ export async function uploadLibraryFile(gameId: string, file: File): Promise<Pic
   }
   const ext = (file.name.match(/\.([A-Za-z0-9]{1,5})$/)?.[1] ?? "pdf").toLowerCase();
   const r = ref(storage, `games/${gameId}/library/${newId()}.${ext}`);
-  await uploadBytes(r, file, { contentType: file.type, cacheControl: IMAGE_CACHE_CONTROL });
+  await uploadFile(r, file, { contentType: file.type, cacheControl: IMAGE_CACHE_CONTROL });
   return { kind, url: await getDownloadURL(r), contentType: file.type, size: file.size };
 }
 

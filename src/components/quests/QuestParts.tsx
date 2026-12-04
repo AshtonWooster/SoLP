@@ -40,6 +40,7 @@ import { type Entries, type PlayerName, SharingPicker, useGmLibrary } from "../l
 import { Markdown } from "../library/Markdown.tsx";
 import { RewardTargets } from "../rewards/RewardTargets.tsx";
 import { ObjectiveRewardFields, objectiveRewardLabel, payObjective } from "./ObjectiveReward.tsx";
+import { useLibraryCollection } from "../../hiddenLibrary.ts";
 
 const gmDoc = (gameId: string, id: string) => doc(db, "games", gameId, "questsGm", id);
 const pubDoc = (gameId: string, id: string) => doc(db, "games", gameId, "quests", id);
@@ -217,7 +218,7 @@ export function QuestEditor({
 }) {
   const [rewardOpen, setRewardOpen] = useState<string>();
   const { quest, change, status, setStatus } = useQuestDraft(gameId, id, saved);
-  const items = useCollection<ItemTemplate>(`games/${gameId}/items`);
+  const items = useLibraryCollection<ItemTemplate>(gameId, "items", true);
   const [mode, setMode] = useState<"write" | "read">(quest.body ? "read" : "write");
   const [clueText, setClueText] = useState("");
   const [uploading, setUploading] = useState(false);

@@ -23,6 +23,7 @@ import { db, friendlyError } from "../firebase.ts";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 import { isGameGm } from "../../shared/gms.ts";
 import { TourStop } from "../tours.tsx";
+import { useLibraryCollection } from "../hiddenLibrary.ts";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 const SAVE_DELAY_MS = 800;
@@ -188,7 +189,7 @@ export function CharacterSheet() {
   // Decks can't change mid-combat (Act 6). The GM's table saves whether combat is running every few seconds.
   const table = useDoc<TableStatus>(`games/${id}/table/status`);
   // The GM's item library: inventory items take their details from it.
-  const library = useCollection<ItemTemplate>(`games/${id}/items`);
+  const library = useLibraryCollection<ItemTemplate>(id, "items", isGm);
   const decksLocked = !!table.data?.combat && !isGm;
   // On parts the GM approves, the player's changes wait for the GM: say so, and let them take the changes back.
   const approvalNote = (key: PlayerEditKey) => {

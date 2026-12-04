@@ -367,7 +367,7 @@ export function Vfx() {
   const game = useDoc<GameDoc>(`games/${id}`);
   const isGm = isGameGm(game.data, user?.id);
   const own = useVfxLibrary(isGm ? id : null);
-  const effectLibrary = useEffectLibrary(isGm ? id : null);
+  const effectLibrary = useEffectLibrary(isGm ? id : null, true);
   const statuses = useMemo(() => entriesOf(effectLibrary, "status"), [effectLibrary]);
   // ?open=<id> (from the Campaign library) opens that one straight away.
   const [selected, setSelected] = useState<string | null>(() => new URLSearchParams(location.search).get("open"));

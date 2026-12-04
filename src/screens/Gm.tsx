@@ -77,7 +77,7 @@ export function Gm() {
   // Status effect VFX, when they're on in Game settings.
   const vfx = useStatusVfx(isGm ? id : "", game.data);
   // The Rules quick reference, with this game's status effects in it.
-  const rulesEffects = useEffectLibrary(isGm ? id : null);
+  const rulesEffects = useEffectLibrary(isGm ? id : null, true);
   const online = new Set(snapshot.online);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** The target the GM tapped for a single-target Page while it holds a Page: Clash with it, or go Unopposed. */
