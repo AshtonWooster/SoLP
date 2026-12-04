@@ -235,7 +235,7 @@ npm run test:e2e     # a GM, a phone and the board connect, in Chromium on the e
 
 ### Deploy to Firebase
 
-The full walkthrough, with costs, backups and updating, is in [docs/self-hosting.md](docs/self-hosting.md). In short, one-time setup in the [Firebase console](https://console.firebase.google.com):
+The full walkthrough, with costs, backups and updating, is in [docs/self-hosting.md](docs/self-hosting.md). Each later release follows [docs/deploying.md](docs/deploying.md): checks, deploying one part at a time, and rolling back. In short, one-time setup in the [Firebase console](https://console.firebase.google.com):
 
 1. Create a project and switch it to the **Blaze** plan (needed for Cloud Functions; your Google credits cover usage).
 2. **Authentication → Sign-in method:** enable **Email/Password**.
