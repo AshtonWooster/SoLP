@@ -1,0 +1,155 @@
+{
+ "version": "v0.3.0",
+ "made": "generated from that version's own code (tests/fixtures/saves/README.md)",
+ "tried": [
+  [
+   "move",
+   true
+  ],
+  [
+   "startCombat",
+   true
+  ]
+ ],
+ "table": {
+  "map": {
+   "id": "6d0b975604e3be2dd8ea584f",
+   "name": "Training Floor",
+   "width": 16,
+   "height": 10
+  },
+  "tokens": {
+   "a584c14bf1c32c3c27029641": {
+    "id": "a584c14bf1c32c3c27029641",
+    "name": "Sweeper",
+    "side": "enemy",
+    "x": 3,
+    "y": 2,
+    "color": "#d9534f",
+    "resources": {
+     "hp": 30,
+     "maxHp": 30,
+     "stagger": 20,
+     "maxStagger": 20,
+     "light": 3,
+     "maxLight": 3,
+     "sanity": 0,
+     "maxSanity": 15
+    }
+   }
+  },
+  "log": [
+   "Table created.",
+   "Combat started. Speed: Sweeper 4a584c14bf1c32c3c27029641justice (4+0).",
+   "Round 1: Sweeper's turn.",
+   "  Upkeep: draws 0."
+  ],
+  "combat": {
+   "round": 1,
+   "order": [
+    {
+     "tokenId": "a584c14bf1c32c3c27029641",
+     "roll": 4,
+     "bonus": 0,
+     "speed": 4,
+     "dice": 1
+    }
+   ],
+   "turn": 0,
+   "phase": "actions",
+   "movementLeft": 3,
+   "pages": {},
+   "decks": {
+    "a584c14bf1c32c3c27029641": {
+     "draw": [],
+     "hand": [],
+     "discard": [],
+     "aux": [],
+     "auxUsed": [],
+     "ego": [],
+     "egoUsed": []
+    }
+   },
+   "slots": [],
+   "counters": {
+    "a584c14bf1c32c3c27029641": []
+   },
+   "speedRoll": {
+    "id": "f8fb4c2624c4c3f4f6ec2bfd",
+    "tokenIds": [
+     "a584c14bf1c32c3c27029641"
+    ]
+   }
+  }
+ },
+ "character": {
+  "ownerId": "p1",
+  "name": "Roland",
+  "rank": 9,
+  "primary": {
+   "fortitude": 2,
+   "prudence": 0,
+   "justice": 0,
+   "temperance": 0
+  },
+  "secondary": {
+   "insight": 0,
+   "other": 0,
+   "placeholder": 0
+  },
+  "proficiencies": [],
+  "augment": {
+   "name": "",
+   "description": "",
+   "passives": []
+  },
+  "weapons": [],
+  "armor": null,
+  "details": {
+   "age": "",
+   "height": "",
+   "occupation": "",
+   "birthplace": "",
+   "residence": "",
+   "appearance": "A tired Fixer in a black coat.",
+   "personality": "",
+   "relationships": ""
+  },
+  "ahn": 0,
+  "inventory": {
+   "slotCount": 9,
+   "items": [
+    {
+     "name": "Healing Ampoule",
+     "description": "Restores 10 Health.",
+     "kind": "item",
+     "stacking": true,
+     "maxStack": 3,
+     "updatedAt": 1796348294249,
+     "id": "inv1",
+     "templateId": "ampoule",
+     "count": 2
+    }
+   ],
+   "trinket": null
+  },
+  "deck": [],
+  "ego": [],
+  "updatedAt": 1796348294249
+ },
+ "item": {
+  "name": "Healing Ampoule",
+  "description": "Restores 10 Health.",
+  "kind": "item",
+  "stacking": true,
+  "maxStack": 3,
+  "updatedAt": 1796348294249
+ },
+ "effect": {
+  "name": "Grit",
+  "kind": "passive",
+  "decay": "none",
+  "rules": [],
+  "cost": 1
+ }
+}
