@@ -1,11 +1,12 @@
 import { Castle, Dices, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { cleanDungeonOptions, DEFAULT_DUNGEON, type DungeonOptions, generateDungeon, propSpots } from "../../../shared/dungeon.ts";
+import { cleanDungeonOptions, DEFAULT_DUNGEON, dungeonDoors, type DungeonOptions, generateDungeon, propSpots } from "../../../shared/dungeon.ts";
 import { newId } from "../../../shared/engine.ts";
 import { libraryEntries, type MapAsset } from "../../../shared/mapAssets.ts";
 import { MAP_MAX, MAX_ITEMS } from "../../../shared/maps.ts";
 import { seededRandom } from "../../../shared/stamps.ts";
+import { MAX_WALLS } from "../../../shared/walls.ts";
 import type { MapInfo, MapItem, TableAction } from "../../../shared/types.ts";
 import { useCollection } from "../../api.ts";
 import { friendlyError } from "../../firebase.ts";
@@ -39,6 +40,7 @@ export function DungeonDialog({ gameId, maps, act, onClose, onCreated }: { gameI
   const [perRoom, setPerRoom] = useState(2);
   const [fog, setFog] = useState(true);
   const [numbers, setNumbers] = useState(true);
+  const [walls, setWalls] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const saved = useCollection<MapAsset>(`games/${gameId}/mapAssets`);
@@ -83,6 +85,12 @@ export function DungeonDialog({ gameId, maps, act, onClose, onCreated }: { gameI
         dungeon.rooms.forEach((r, i) => items.push({ id: newId(), kind: "pin", x: r.x + 0.5, y: r.y + 0.5, name: `Room ${i + 1}`, hidden: true }));
       }
       if (items.length) act({ type: "setMapItems", mapId: id, items: items.slice(0, MAX_ITEMS) as MapItem[] });
+      if (walls) {
+        // Walls along every rock edge, and closed doors where corridors meet rooms (shared/walls.ts).
+        // They only hide or block anything with the Game settings "Line of sight" or "Walls block movement" on.
+        const all = [...dungeon.walls, ...dungeonDoors(dungeon).map((d) => ({ ...d, door: true as const }))];
+        act({ type: "addWalls", mapId: id, walls: all.slice(0, MAX_WALLS) });
+      }
       if (fog) act({ type: "fogAll", mapId: id, hidden: true });
       onCreated(id);
     } catch (e) {
@@ -188,6 +196,9 @@ export function DungeonDialog({ gameId, maps, act, onClose, onCreated }: { gameI
             </fieldset>
             <label className="me-check">
               <input type="checkbox" checked={fog} onChange={(e) => setFog(e.target.checked)} /> Cover it in fog (reveal rooms as the party explores)
+            </label>
+            <label className="me-check">
+              <input type="checkbox" checked={walls} onChange={(e) => setWalls(e.target.checked)} /> Add walls, with closed doors where corridors meet rooms (for Line of sight)
             </label>
             <label className="me-check">
               <input type="checkbox" checked={numbers} onChange={(e) => setNumbers(e.target.checked)} /> Number the rooms with pins only you see

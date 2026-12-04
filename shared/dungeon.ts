@@ -172,6 +172,52 @@ export function dungeonWalls(floor: boolean[][]): DungeonWall[] {
   return walls;
 }
 
+/** Widest opening that gets a door: wider ones (rooms that touch, a corridor running along a wall) stay open. */
+export const MAX_DOOR_WIDTH = 3;
+
+/**
+ * Doors where corridors meet rooms: each run of floor tiles just outside a room's edge, up to
+ * MAX_DOOR_WIDTH tiles long, becomes one door along that edge (a DungeonWall, in tiles). Doorways
+ * shared by two rooms are only counted once.
+ */
+export function dungeonDoors(d: Pick<Dungeon, "rooms" | "floor">): DungeonWall[] {
+  const h = d.floor.length;
+  const w = d.floor[0]?.length ?? 0;
+  const at = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && d.floor[y][x];
+  const inRoom = (x: number, y: number) => d.rooms.some((r) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h);
+  const doors: DungeonWall[] = [];
+  const seen = new Set<string>();
+  const push = (door: DungeonWall) => {
+    const key = `${door.x1},${door.y1},${door.x2},${door.y2}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      doors.push(door);
+    }
+  };
+  // One side of a room, from position `from` to `to`: `open(i)` says whether the tile just outside
+  // position i is floor that isn't another room; `edge(a, b)` makes the door from position a to b.
+  // Runs that reach past the room's corners (a corridor running along its wall) stay open too.
+  const side = (from: number, to: number, open: (i: number) => boolean, edge: (a: number, b: number) => DungeonWall) => {
+    let start = -1;
+    for (let i = from - 1; i <= to + 1; i++) {
+      const o = i <= to && open(i);
+      if (o && start < 0) start = i;
+      if (!o && start >= 0) {
+        if (start >= from && i <= to && i - start <= MAX_DOOR_WIDTH) push(edge(start, i));
+        start = -1;
+      }
+    }
+  };
+  for (const r of d.rooms) {
+    const outside = (x: number, y: number) => at(x, y) && !inRoom(x, y);
+    side(r.x, r.x + r.w, (x) => outside(x, r.y - 1), (a, b) => ({ x1: a, y1: r.y, x2: b, y2: r.y }));
+    side(r.x, r.x + r.w, (x) => outside(x, r.y + r.h), (a, b) => ({ x1: a, y1: r.y + r.h, x2: b, y2: r.y + r.h }));
+    side(r.y, r.y + r.h, (y) => outside(r.x - 1, y), (a, b) => ({ x1: r.x, y1: a, x2: r.x, y2: b }));
+    side(r.y, r.y + r.h, (y) => outside(r.x + r.w, y), (a, b) => ({ x1: r.x + r.w, y1: a, x2: r.x + r.w, y2: b }));
+  }
+  return doors;
+}
+
 /**
  * Where props go: up to `perRoom` spots in each room, on whole tiles away from the doorways' middle,
  * never two on one tile. Returns tile positions with the room they're in.
