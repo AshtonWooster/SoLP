@@ -9,13 +9,16 @@ import { normalizeNpc, npcPages } from "../../shared/ruleset.ts";
 import type { GameDoc } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { CsvImport } from "../components/CsvImport.tsx";
+import { EffectLibraryContext, useLibraryValue } from "../components/effects/library.tsx";
+import { EquipmentTab } from "../components/equipment/EquipmentTab.tsx";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 import { ArtPicker, PageCardEditor, PvCard, TypeIcon } from "../components/player/LorCard.tsx";
 import { TopBar } from "../components/TopBar.tsx";
 import { db, friendlyError } from "../firebase.ts";
 
 const SAVE_DELAY_MS = 500;
-type Tab = "library" | "art" | "import";
+type Tab = "equipment" | "library" | "art" | "import";
+const TABS: Tab[] = ["equipment", "library", "art", "import"];
 
 /** Edits one library Page, saving shortly after each change. */
 function LibraryPageEditor({ gameId, page, onDeleted }: { gameId: string; page: LibraryPage; onDeleted: () => void }) {
@@ -61,16 +64,23 @@ function LibraryPageEditor({ gameId, page, onDeleted }: { gameId: string; page: 
 }
 
 /**
- * The Page library: Combat Pages the GM keeps for this game, to copy onto characters from the
- * Character editor. Also where Pages get their art in bulk, and where spreadsheets are imported.
+ * The Equipment library: every Weapon and Armor in the game, the library's own and those on
+ * characters, edited in place, imported from a file or exported (shared/equipmentLibrary.ts). It took
+ * the Page library's place, which lives on in its Pages tab: Combat Pages the GM keeps to copy onto
+ * characters from the Character editor, their art in bulk, and spreadsheet imports.
  */
-export function PageLibrary() {
+export function EquipmentLibrary({ initialTab }: { initialTab?: Tab }) {
   const { id = "" } = useParams();
   const { user } = useAuth();
   const game = useDoc<GameDoc>(`games/${id}`);
   const isGm = isGameGm(game.data, user?.id);
-  const pages = useCollection<LibraryPage>(isGm ? `games/${id}/pages` : null);
-  const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(location.search).get("tab") as Tab) || "library");
+  const [tab, setTab] = useState<Tab>(() => {
+    const asked = new URLSearchParams(location.search).get("tab") as Tab;
+    return TABS.includes(asked) ? asked : (initialTab ?? "equipment");
+  });
+  // Pages are read only on the tabs that show them.
+  const pages = useCollection<LibraryPage>(isGm && tab !== "equipment" ? `games/${id}/pages` : null);
+  const effects = useLibraryValue(isGm && tab === "equipment" ? id : "", user?.id, isGm);
   const [selected, setSelected] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [missingArt, setMissingArt] = useState(false);
@@ -82,7 +92,7 @@ export function PageLibrary() {
       <>
         <TopBar />
         <main className="center">
-          <p className="error">Only the GM can see the Page library.</p>
+          <p className="error">Only the GM can see the Equipment library.</p>
           <Link to={`/games/${id}`}>Back to the game</Link>
         </main>
       </>
@@ -109,11 +119,16 @@ export function PageLibrary() {
           <Link to={`/games/${id}`} className="muted">
             ← {game.data!.name}
           </Link>
-          <h1>Page library</h1>
-          <p className="muted">Combat Pages you keep for this game. Add copies to any character from the Character editor, give every Page its art, or import a spreadsheet.</p>
-          <div className="row wrap" role="tablist" aria-label="Page library">
+          <h1>Equipment library</h1>
+          <p className="muted">
+            {tab === "equipment"
+              ? "Every Weapon and Armor in this game, in the library and on characters. Edit any of them here, import them from a file, or give the library's to a character."
+              : "Combat Pages you keep for this game. Add copies to any character from the Character editor, give every Page its art, or import a spreadsheet."}
+          </p>
+          <div className="row wrap" role="tablist" aria-label="Equipment library">
             {(
               [
+                ["equipment", "Weapons and Armor"],
                 ["library", "Pages"],
                 ["art", "Art for every Page"],
                 ["import", "Import from a spreadsheet"],
@@ -131,6 +146,11 @@ export function PageLibrary() {
           </div>
         </header>
 
+        {tab === "equipment" && (
+          <EffectLibraryContext.Provider value={effects}>
+            <EquipmentTab gameId={id} game={game.data!} />
+          </EffectLibraryContext.Provider>
+        )}
         {tab === "library" && (
           <div className="equip-studio items-studio">
             <div className="equip-editor">

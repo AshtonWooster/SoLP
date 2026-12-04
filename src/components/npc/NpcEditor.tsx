@@ -603,7 +603,7 @@ function PageLibraryPicker({ gameId, openPage, onPick }: { gameId: string; openP
     <section className="sheet-section gear-library">
       <h2>Page library</h2>
       <p className="muted small">
-        Tap a Page to copy it into this character's own Pages, with one copy in the deck. <Link to={`/games/${gameId}/pages`}>Open the Page library ↗</Link>
+        Tap a Page to copy it into this character's own Pages, with one copy in the deck. <Link to={`/games/${gameId}/equipment?tab=library`}>Open the Page library ↗</Link>
       </p>
       <div className="row wrap">
         {Object.keys(library ?? {}).length > 6 && <input type="search" aria-label="Search the Page library" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />}

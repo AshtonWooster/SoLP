@@ -566,6 +566,21 @@ service cloud.firestore {
           && request.resource.data.get("credit", "") is string && request.resource.data.get("credit", "").size() <= 160;
       }
 
+      // The Equipment library (shared/equipmentLibrary.ts): Weapons and Armor the GM keeps to copy
+      // onto characters. Only the GM sees or edits it; each piece is small, named by its own id.
+      match /equipment/{equipmentId} {
+        allow read, delete: if isGm(gameId);
+        allow create, update: if isGm(gameId)
+          && request.resource.data.keys().hasOnly(["id", "kind", "name", "rank", "description", "passives", "pages", "hands", "category", "property", "style", "meleeRange", "rangedRange", "resistances", "staggerResistances", "updatedAt", "credit"])
+          && request.resource.data.id == equipmentId
+          && request.resource.data.kind in ["weapon", "armor"]
+          && request.resource.data.name is string && request.resource.data.name.size() <= 120
+          && request.resource.data.description is string && request.resource.data.description.size() <= 4000
+          && request.resource.data.passives is list && request.resource.data.passives.size() <= 20
+          && request.resource.data.pages is list && request.resource.data.pages.size() <= 30
+          && request.resource.data.get("credit", "") is string && request.resource.data.get("credit", "").size() <= 160;
+      }
+
       // Enemy templates: only the GM sees or edits them.
       match /enemies/{templateId} {
         allow read, write: if isGm(gameId);

@@ -1,5 +1,5 @@
 import { discordEventLabels, discordEventsOn } from "../../shared/discord.ts";
-import { ArrowLeftRight, Flame, Layers, Library as LibraryIcon, Map as MapIcon, MonitorPlay, Package, Settings, Smartphone, Sparkles, Swords, UserPen, Users } from "lucide-react";
+import { ArrowLeftRight, Flame, Sword, Library as LibraryIcon, Map as MapIcon, MonitorPlay, Package, Settings, Smartphone, Sparkles, Swords, UserPen, Users } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import type { Character } from "../../shared/character.ts";
 import { characterChecks } from "../../shared/ruleset.ts";
@@ -115,10 +115,10 @@ export function GamePage() {
                   Item library
                   <small>Make the items players add to their inventories</small>
                 </Link>
-                <Link className="big-button secondary" data-kind="collection" to={`/games/${id}/pages`}>
-                  <Layers className="tool-icon" aria-hidden="true" />
-                  Page library
-                  <small>Keep Combat Pages to give any character, give them all art, or import a spreadsheet</small>
+                <Link className="big-button secondary" data-kind="collection" to={`/games/${id}/equipment`}>
+                  <Sword className="tool-icon" aria-hidden="true" />
+                  Equipment library
+                  <small>Every Weapon and Armor in the game to edit or import, plus Combat Pages, their art and spreadsheet imports</small>
                 </Link>
                 <Link className="big-button secondary" data-kind="collection" to={`/games/${id}/effects`}>
                   <Sparkles className="tool-icon" aria-hidden="true" />

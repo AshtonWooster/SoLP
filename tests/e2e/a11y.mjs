@@ -46,7 +46,7 @@ const THEMES = ["library", "reception", "facility", "limbus", "backstreets", "da
 const RULES = ["color-contrast", "button-name", "link-name", "image-alt", "input-button-name", "label", "select-name", "aria-command-name", "aria-input-field-name", "aria-toggle-field-name", "svg-img-alt"];
 const PAGES = {
   out: ["/", "/login", "/signup", "/help", "/help/house-rules", "/privacy"],
-  gm: ["/", `/games/${gameId}`, `/games/${gameId}/gm`, `/games/${gameId}/settings`, `/games/${gameId}/packages`, "/settings", "/workshop", `/library/${gameId}`, `/games/${gameId}/maps`],
+  gm: ["/", `/games/${gameId}`, `/games/${gameId}/gm`, `/games/${gameId}/settings`, `/games/${gameId}/packages`, `/games/${gameId}/equipment`, "/settings", "/workshop", `/library/${gameId}`, `/games/${gameId}/maps`],
   player: [`/games/${gameId}/play`, `/games/${gameId}/characters/${playerUid}`, `/games/${gameId}/items`],
 };
 const only = process.env.A11Y_THEMES?.split(",") ?? THEMES;

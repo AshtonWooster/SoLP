@@ -40,7 +40,7 @@ const CharacterSheet = lazy(() => import("./screens/CharacterSheet.tsx").then((m
 const Npcs = lazy(() => import("./screens/Npcs.tsx").then((m) => ({ default: m.Npcs })));
 const Settings = lazy(() => import("./screens/Settings.tsx").then((m) => ({ default: m.Settings })));
 const Packages = lazy(() => import("./screens/Packages.tsx").then((m) => ({ default: m.Packages })));
-const PageLibrary = lazy(() => import("./screens/PageLibrary.tsx").then((m) => ({ default: m.PageLibrary })));
+const EquipmentLibrary = lazy(() => import("./screens/EquipmentLibrary.tsx").then((m) => ({ default: m.EquipmentLibrary })));
 const Items = lazy(() => import("./screens/Items.tsx").then((m) => ({ default: m.Items })));
 const Effects = lazy(() => import("./screens/Effects.tsx").then((m) => ({ default: m.Effects })));
 const WorkshopBrowse = lazy(() => import("./screens/Workshop.tsx").then((m) => ({ default: m.WorkshopBrowse })));
@@ -135,7 +135,9 @@ function App() {
             <Route path="/games/:id/settings" element={authed(<Settings />)} />
             <Route path="/games/:id/enemies" element={<OldEnemiesLink />} />
             <Route path="/games/:id/items" element={authed(<Items />)} />
-            <Route path="/games/:id/pages" element={authed(<PageLibrary />)} />
+            <Route path="/games/:id/equipment" element={authed(<EquipmentLibrary />)} />
+            {/* The Page library is the Equipment library's Pages tab now; old links open it there. */}
+            <Route path="/games/:id/pages" element={authed(<EquipmentLibrary initialTab="library" />)} />
             <Route path="/games/:id/effects" element={authed(<Effects />)} />
             <Route path="/games/:id/vfx" element={authed(<Vfx />)} />
             <Route path="/games/:id/packages" element={authed(<Packages />)} />
