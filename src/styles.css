@@ -3264,3 +3264,6 @@ body.driver-active .tour-pill { display: none; }
 .csv-paste { min-height: 160px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-sm); }
 .csv-problems { color: var(--danger, #e57373); margin: 0; padding-left: 18px; }
 .csv-names { max-height: 4.5em; overflow: auto; }
+.page-library .library-filters { align-items: center; }
+.page-library .library-filters input[type="search"] { flex: 1 1 220px; }
+.page-library .library-filters .me-check { white-space: nowrap; }
