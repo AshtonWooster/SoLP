@@ -9,6 +9,7 @@
 import { keepCredit } from "./credit.ts";
 import { ActionError, clamp, log } from "./core.ts";
 import { cleanFog, cleanFogRect, drawFog, fogMask, itemInView, setFogAll, tokenInView } from "./fog.ts";
+import { cleanWall, cleanWalls, MAX_WALLS, type Wall } from "./walls.ts";
 import { newId } from "./id.ts";
 import type { CombatState, MapInfo, MapItem, SavedMap, TableState, Token } from "./types.ts";
 
@@ -102,6 +103,10 @@ export function createMap(
       map.fog = structuredClone(source.fog);
       cleanFog(map);
     }
+    if (source.walls?.length) {
+      map.walls = structuredClone(source.walls);
+      cleanWalls(map);
+    }
   }
   (table.maps ??= {})[id] = map;
   log(table, `GM created the map ${map.name} (${map.width}×${map.height}).`);
@@ -136,6 +141,8 @@ export function updateMap(
   if (a.hideGrid !== undefined) setFlag(map, "hideGrid", a.hideGrid === true);
   // Fog boxes that ran off a smaller map are cut to it.
   if (map.fog) cleanFog(map);
+  // Walls are pulled in to a smaller map's edge.
+  if (map.walls) cleanWalls(map);
   if (current) {
     // Tokens still on the map keep their tiles; the rest move in next to them.
     const all = Object.values(table.tokens);
@@ -367,6 +374,66 @@ export function fogAllOn(table: TableState, a: { mapId?: unknown; hidden?: unkno
   return setFogAll(map, a.hidden === true);
 }
 
+/**
+ * The GM adds walls or doors to any map (drawn in the editor, or brought in by a map import). Returns
+ * false if none of them had any length.
+ */
+export function addWallsOn(table: TableState, a: { mapId?: unknown; walls?: unknown }): boolean {
+  const { map } = findMap(table, a.mapId ?? currentMapId(table));
+  const list = Array.isArray(a.walls) ? a.walls : [];
+  const have = map.walls ?? [];
+  if (have.length + list.length > MAX_WALLS) throw new ActionError(`A map keeps at most ${MAX_WALLS} walls and doors.`);
+  const ids = new Set(have.map((w) => w.id));
+  const added: Wall[] = [];
+  for (const raw of list) {
+    try {
+      const w = cleanWall(map, raw);
+      if (ids.has(w.id)) w.id = newId();
+      ids.add(w.id);
+      added.push(w);
+    } catch {
+      // No length: nothing to add.
+    }
+  }
+  if (!added.length) return false;
+  map.walls = [...have, ...added];
+  return true;
+}
+
+/** The GM removes walls or doors from any map, by id. Returns false if none of them were there. */
+export function removeWallsOn(table: TableState, a: { mapId?: unknown; wallIds?: unknown }): boolean {
+  const { map } = findMap(table, a.mapId ?? currentMapId(table));
+  const gone = new Set(Array.isArray(a.wallIds) ? a.wallIds.map(String) : []);
+  const before = map.walls?.length ?? 0;
+  const kept = (map.walls ?? []).filter((w) => !gone.has(w.id));
+  if (kept.length === before) return false;
+  if (kept.length) map.walls = kept;
+  else delete map.walls;
+  return true;
+}
+
+/** Replace every wall on a map at once (the editor's undo and redo, and Clear walls). */
+export function setWallsOn(table: TableState, a: { mapId?: unknown; walls?: unknown }): boolean {
+  const { map } = findMap(table, a.mapId ?? currentMapId(table));
+  const before = JSON.stringify(map.walls ?? []);
+  (map as { walls?: unknown }).walls = Array.isArray(a.walls) ? a.walls.slice(0, MAX_WALLS) : [];
+  cleanWalls(map);
+  return JSON.stringify(map.walls ?? []) !== before;
+}
+
+/** The GM opens or closes a door on any map. Returns false if it already was. */
+export function setDoorOn(table: TableState, a: { mapId?: unknown; wallId?: unknown; open?: unknown }): boolean {
+  const { map } = findMap(table, a.mapId ?? currentMapId(table));
+  const door = map.walls?.find((w) => w.id === a.wallId);
+  if (!door?.door) throw new ActionError("That door isn't on the map any more.");
+  const open = a.open === true;
+  if (!!door.open === open) return false;
+  if (open) door.open = true;
+  else delete door.open;
+  log(table, `GM ${open ? "opened" : "closed"} a door.`);
+  return true;
+}
+
 /** Where a player character arrives on a map the first time: lined up from the top-left. */
 export function arrivalSpot(map: SavedMap, tokenId: string, index: number) {
   return map.positions[tokenId] ?? { x: 1, y: 1 + index };
@@ -569,6 +636,10 @@ export function cleanImportedMap(raw: unknown): SavedMap | undefined {
   if (r.fog && typeof r.fog === "object") {
     map.fog = structuredClone(r.fog);
     cleanFog(map);
+  }
+  if (Array.isArray(r.walls)) {
+    map.walls = structuredClone(r.walls);
+    cleanWalls(map);
   }
   return keepCredit(map, r);
 }

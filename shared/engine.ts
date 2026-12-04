@@ -43,6 +43,10 @@ import {
   deleteMap,
   drawFogOn,
   fogAllOn,
+  addWallsOn,
+  removeWallsOn,
+  setWallsOn,
+  setDoorOn,
   placeToken,
   removeMapItem,
   setMapItems,
@@ -477,6 +481,18 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
     case "fogAll":
       gmOnly();
       return fogAllOn(table, action);
+    case "addWalls":
+      gmOnly();
+      return addWallsOn(table, action);
+    case "removeWalls":
+      gmOnly();
+      return removeWallsOn(table, action);
+    case "setWalls":
+      gmOnly();
+      return setWallsOn(table, action);
+    case "setDoor":
+      gmOnly();
+      return setDoorOn(table, action);
     case "endCombat": {
       gmOnly();
       if (!combat) return false;

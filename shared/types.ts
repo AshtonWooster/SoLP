@@ -25,6 +25,7 @@ import type { ThemeId } from "./account.ts";
 import type { DeckEntry, Dice, InventoryItem, NpcSide, Page, ResistanceSet } from "./character.ts";
 import type { Calendar, Clock, Timer, TimerOp } from "./clocks.ts";
 import type { Fog } from "./fog.ts";
+import type { Wall } from "./walls.ts";
 import type { TableRoll } from "./randomTables.ts";
 import type { Scene, SceneLast } from "./scenes.ts";
 import type { NextSession } from "./sessions.ts";
@@ -712,6 +713,8 @@ export interface MapInfo {
   items?: MapItem[];
   /** Fog of war over this map (shared/fog.ts). Missing: nothing is hidden. */
   fog?: Fog;
+  /** Walls and doors, in tiles (shared/walls.ts). Missing: none. They hide anything only with "Line of sight" on. */
+  walls?: Wall[];
   /** The GM's folder this map is sorted into (shared/mapFolders.ts). Missing: the top level. */
   folder?: string;
 }
@@ -997,6 +1000,12 @@ export type TableAction =
   | { type: "drawFog"; mapId?: string; x: number; y: number; w: number; h: number; reveal?: boolean }
   /** Hide or reveal the whole map. */
   | { type: "fogAll"; mapId?: string; hidden: boolean }
+  /** Walls and doors (shared/walls.ts): add some (drawn, or from a map import), remove some, or replace them all. */
+  | { type: "addWalls"; mapId?: string; walls: Partial<Wall>[] }
+  | { type: "removeWalls"; mapId?: string; wallIds: string[] }
+  | { type: "setWalls"; mapId?: string; walls: Wall[] }
+  /** Open or close a door. */
+  | { type: "setDoor"; mapId?: string; wallId: string; open: boolean }
   /** Move the players to another map. */
   | { type: "switchMap"; mapId: string }
   | { type: "deleteMap"; mapId: string }
