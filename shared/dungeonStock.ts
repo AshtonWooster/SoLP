@@ -15,7 +15,6 @@ import type { Encounter } from "./encounters.ts";
 import { rollLoot, rollOn, rowSummary, type RollResult, type TableLookup } from "./randomTables.ts";
 import { seededRandom } from "./random.ts";
 
-/** A kind of room: its name, the random table rolled for what's in it, and the props it gets. */
 /** Which theme each room gets: room 1 is the entrance when asked; the rest are spread over the themes from the seed. */
 export function roomThemes(roomCount: number, themes: RoomTheme[] | undefined, seed: number): (number | undefined)[] {
   if (!themes?.length) return Array.from({ length: roomCount }, () => undefined);

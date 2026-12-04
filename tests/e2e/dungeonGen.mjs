@@ -82,6 +82,7 @@ try {
 
   await layout.selectOption("cave");
   await dialog.getByLabel("Chambers").waitFor();
+  assert.ok(await dialog.getByText("Smooth cave walls").locator("input").isChecked(), "caves start smooth");
   await shot(gm, "generator-cave", dialog);
   await layout.selectOption("building");
   await dialog.getByLabel("Extra doors").waitFor();
@@ -103,9 +104,15 @@ try {
   await dialog.getByText("Let go of 1 kept room").waitFor();
   console.log("A clicked room is kept through a re-roll");
 
+  await dialog.getByRole("button", { name: "Scatter Crate in the rooms" }).click();
+  await dialog.getByRole("button", { name: "Scatter Bookshelf in the rooms" }).click();
+  assert.equal(await dialog.getByLabel("Where Bookshelf goes").inputValue(), "wall", "starter props come with a place");
+  await dialog.getByLabel("Detail").fill("0.8");
   await dialog.getByText("Stock the rooms").click();
   await dialog.getByRole("button", { name: "Add a kind of room" }).click();
   await dialog.getByLabel("Guard room table").selectOption({ label: "Crypt finds" });
+  await dialog.getByRole("button", { name: "Add a kind of room" }).click();
+  await dialog.getByLabel("Shrine floor").selectOption("marble");
   await dialog.getByLabel("Write a dungeon key").check();
   await dialog.getByLabel("Secret doors").fill("0.5");
   await dialog.getByLabel("Traps").fill("3");
@@ -135,6 +142,9 @@ try {
   assert.equal(crypt.items.filter((i) => i.name === "Trap").length, 3);
   assert.ok(crypt.items.some((i) => i.name === "Cache" && i.thing?.ahn === 15), "a cache of the table's loot");
   assert.ok(crypt.walls.some((w) => w.secret), "secret doors");
+  assert.equal(crypt.dungeon.detail, 0.8);
+  assert.equal(crypt.dungeon.themes[1].floor, "marble");
+  assert.ok(crypt.items.some((i) => i.kind === "image" && i.url.endsWith("/starter/crate.svg")), "starter props placed");
   console.log("The map has traps, caches, secret doors and its recipe");
   await gm.keyboard.press("Escape");
   await gm.waitForTimeout(800);

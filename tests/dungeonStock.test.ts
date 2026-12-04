@@ -1,12 +1,15 @@
 // What the dungeon generator puts in a map (shared/dungeonStock.ts) and its saved recipe
 // (shared/dungeonRecipe.ts). Run with `npm run test:engine`.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { generateDungeon } from "../shared/dungeon.ts";
 import { cleanRecipe, dungeonContents, dungeonKey, encounterInRoom, GEN_SECRET_NOTICE, roomThemes, stockRooms, type DungeonRecipe } from "../shared/dungeonStock.ts";
 import { applyAction, type Actor } from "../shared/engine.ts";
 import { playerView } from "../shared/maps.ts";
 import type { RollTable } from "../shared/randomTables.ts";
+import { PICTURE_SIZES } from "../shared/dungeonRecipe.ts";
+import { STARTER_PACK, starterUrl } from "../shared/starterPack.ts";
 import type { TableState } from "../shared/types.ts";
 
 const gm: Actor = { uid: "gm", role: "gm", displayName: "GM" };
@@ -36,7 +39,7 @@ test("a recipe is cleaned: bad values dropped, numbers clamped, and nothing extr
     floor: 0,
     extra: "dropped",
   })!;
-  assert.equal(r.style.length, 20);
+  assert.equal(r.style, "stone", "an unknown look falls back to stone");
   assert.equal(r.options.layout, "cave");
   assert.deepEqual(r.props, [{ url: "https://e.com/crate.png", name: "Crate", place: "wall" }]);
   assert.equal(r.perRoom, 8);
@@ -138,4 +141,27 @@ test("the generated mark survives saving, and remaking keeps what the GM added b
   const again = dungeonContents(generateDungeon({ seed: 4 }), recipe(), 4, { newId });
   applyAction(table, { type: "setMapItems", mapId: "main", items: [...handMade, ...again.items] }, gm, {} as never);
   assert.ok(table.map.items!.some((i) => i.id === "mine"));
+});
+
+test("the look is kept on the recipe: detail, picture size and each room type's floor", () => {
+  const r = cleanRecipe({ options: {}, style: "marble", detail: 0.55, size: "small", themes: [{ name: "Library", floor: "wood" }, { name: "Pit", floor: "lava" }] })!;
+  assert.equal(r.style, "marble");
+  assert.equal(r.detail, 0.55);
+  assert.equal(r.size, "small");
+  assert.deepEqual(r.themes, [{ name: "Library", floor: "wood" }, { name: "Pit" }]);
+  const plain = cleanRecipe({ options: {}, style: "glitter", detail: 0, size: "large" })!;
+  assert.equal(plain.style, "stone");
+  assert.equal("detail" in plain, false);
+  assert.equal("size" in plain, false, "large is the default, so it isn't written");
+  assert.ok(PICTURE_SIZES.small < PICTURE_SIZES.medium && PICTURE_SIZES.medium < PICTURE_SIZES.large);
+});
+
+test("every starter pack prop is a picture that ships with the site, and can be a recipe prop", () => {
+  for (const p of STARTER_PACK) {
+    const svg = readFileSync(new URL(`../public/starter/${p.file}`, import.meta.url), "utf8");
+    assert.match(svg, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" viewBox="0 0 128 128">/, p.file);
+    assert.doesNotMatch(svg, /<script|href=/i, `${p.file} is a plain picture`);
+  }
+  const url = starterUrl("http://localhost:5173", "crate.svg");
+  assert.deepEqual(cleanRecipe({ options: {}, style: "stone", props: [{ url, name: "Crate", place: "corner" }] })!.props, [{ url, name: "Crate", place: "corner" }]);
 });

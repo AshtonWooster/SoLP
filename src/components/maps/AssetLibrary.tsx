@@ -10,6 +10,8 @@ import { IMAGE_ACCEPT, useImageUpload } from "../ImageUpload.tsx";
 import { StableLabel } from "../StableLabel.tsx";
 
 /** The drag type for an image dragged from the library onto the map. */
+import { STARTER_PACK, starterUrl } from "../../../shared/starterPack.ts";
+
 export const ASSET_DRAG_TYPE = "application/x-solp-asset";
 
 /** Save a new upload to the game's library, so it can be placed again later. */
@@ -158,6 +160,33 @@ export function AssetLibrary({
         ))}
       </ul>
       {entries.length > 0 && <p className="muted small me-help">Click to place in the middle of your view, or drag onto the map.</p>}
+      <details className="me-starter">
+        <summary className="small">Starter pack (free to use)</summary>
+        <ul className="plain me-library-grid">
+          {STARTER_PACK.map((p) => {
+            const url = starterUrl(location.origin, p.file);
+            return (
+              <li key={p.file} className="me-library-item">
+                <button
+                  className="me-library-thumb"
+                  onClick={() => onPlace(url, p.name)}
+                  draggable
+                  onDragStart={(ev) => {
+                    ev.dataTransfer.setData(ASSET_DRAG_TYPE, JSON.stringify({ url, name: p.name }));
+                    ev.dataTransfer.effectAllowed = "copy";
+                  }}
+                  title={`${p.name}: click to place on this map, or drag it where you want it`}
+                  aria-label={`Place ${p.name} on this map`}
+                >
+                  <img src={url} alt="" draggable={false} />
+                </button>
+                <span className="me-library-name small">{p.name}</span>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="muted small">Drawn for SoLP and free for anything (CC0). They come with the site, so they use none of your game's storage.</p>
+      </details>
       {editor}
     </aside>
   );
