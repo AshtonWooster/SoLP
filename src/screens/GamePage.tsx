@@ -11,6 +11,7 @@ import { CopyButton } from "../components/CopyButton.tsx";
 import { GameMembership } from "../components/GameMembership.tsx";
 import { markSetupVisited, SetupCard } from "../components/SetupCard.tsx";
 import { ConnectionCheck } from "../components/ConnectionCheck.tsx";
+import { ExportReminder } from "../components/ExportReminder.tsx";
 import { PlayerPreview } from "../components/PlayerPreview.tsx";
 import { TopBar } from "../components/TopBar.tsx";
 import { SessionsPanel } from "../components/sessions/Sessions.tsx";
@@ -61,6 +62,7 @@ export function GamePage() {
 
           {isGm ? (
             <>
+              <ExportReminder gameId={id} createdAt={game.data.createdAt} />
               <div className="screen-banners">
                 <Link className="big-button banner" data-tour="run-game" data-label="Run the game" to={`/games/${id}/gm`} onClick={() => markSetupVisited(id, "run")}>
                   <Swords className="banner-icon" aria-hidden="true" />

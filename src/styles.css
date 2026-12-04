@@ -3173,3 +3173,9 @@ body.driver-active .tour-pill { display: none; }
 .report-problem { display: inline-flex; align-items: center; gap: 10px; }
 .report-problem a { display: inline-flex; align-items: center; gap: 4px; }
 .report-problem svg { width: 1em; height: 1em; }
+
+/* Game page: the GM's reminder to keep a copy of the campaign. */
+.export-reminder { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; border-left: 3px solid var(--accent); }
+.export-reminder > svg { width: 1.6rem; height: 1.6rem; color: var(--accent); flex: none; }
+.export-reminder p { margin: 0.2rem 0 0; }
+.export-reminder .go { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 700; text-decoration: none; }
