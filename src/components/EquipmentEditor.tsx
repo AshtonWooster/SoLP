@@ -6,7 +6,6 @@ import { NumberInput, Stepper, TextField } from "./Fields.tsx";
 import { ResistanceGrid } from "./LorIcons.tsx";
 import { PageCardEditor, PvCard } from "./player/LorCard.tsx";
 import { ConfirmButton } from "./ConfirmButton.tsx";
-import { HouseRule } from "./HouseRule.tsx";
 
 export const PAGE_TYPES: { value: PageType; label: string }[] = [
   { value: "melee", label: "Melee" },
@@ -122,7 +121,7 @@ function EquipmentCardEditor<T extends Weapon | Armor>({
               onChange={(v) => onChange({ ...item, rangedRange: Math.max(0, Math.min(MAX_WEAPON_RANGE, Math.round(v))) })}
             />
           </label>
-          <span className="muted small">Tiles. A ranged weapon can have Melee Pages too: each Page uses the range for its type. <HouseRule /></span>
+          <span className="muted small">Tiles. A ranged weapon can have Melee Pages too: each Page uses the range for its type.</span>
         </div>
       )}
       {"resistances" in item && (

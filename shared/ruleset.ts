@@ -99,9 +99,9 @@ export function movementPoints(justice: number): number {
 }
 
 /** Upkeep: "characters restore, by default, 1 Light." */
-/** PLACEHOLDER: a Staggered character recovers (full Stagger Resist) at the Upkeep that makes this many while Staggered. */
+/** Act 8, Staggered: "Characters recover from Stagger after 2 upkeeps have passed" (with full Stagger Resist). */
 export const STAGGER_UPKEEPS = 2;
-/** PLACEHOLDER: while Staggered, every Resistance (damage and Stagger) is this. */
+/** Act 8, Staggered: "all of their resistances are temporarily set to 2x, Fatal". */
 export const STAGGERED_RESISTANCE = 2;
 export const UPKEEP_LIGHT = 1;
 
@@ -141,14 +141,18 @@ export function restPerHour(c: { rank: number; fortitude: number; prudence: numb
 /** The longest rest the GM can give in one go, in hours. */
 export const MAX_REST_HOURS = 24;
 
-/** You asked for players to start combat with 3 Pages in hand. */
+/** Act 8, Combat Start: each character "draws `3` Pages". */
 export const STARTING_HAND = 3;
 /** Upkeep: "characters first draw a Page from their Combat Deck." */
 export const UPKEEP_DRAW = 1;
-/** PLACEHOLDER: the ruleset doesn't say how many Speed Dice (Page slots) a character has. */
+/** Act 2, Speed Dice: "All characters start with one Speed Dice." */
 export const SPEED_DICE = 1;
 
-/** PLACEHOLDER: "Weapon Range" isn't defined yet. Tiles, measured like movement. */
+/**
+ * Weapon Range in tiles, measured like movement. Act 4 gives Melee Weapons 1 and Ranged Weapons 6
+ * (Low Caliber) or 10 (High Caliber). PLACEHOLDER: Mass Attack and Instant Pages have no range of
+ * their own in the ruleset yet.
+ */
 export const WEAPON_RANGE: Record<PageType, number> = {
   melee: 1,
   ranged: 6,
@@ -168,9 +172,9 @@ export const pageRange = (page: Pick<Page, "type" | "range">): number => page.ra
 export const WEAPON_PROPERTIES: Record<WeaponProperty, { label: string; category: WeaponCategory; hands: 1 | 2; range: number; note: string }> = {
   small: { label: "Small", category: "melee", hands: 1, range: 1, note: "One handed. A new die on a Page costs 2 Page Points instead of 3." },
   medium: { label: "Medium", category: "melee", hands: 2, range: 1, note: "Two handed. 1 extra Weapon Point per Weapon Rank from 9, plus one." },
-  heavy: { label: "Heavy", category: "melee", hands: 2, range: 1, note: "Two handed. (10 − Weapon Rank)/3 rounded up extra Page Points per Light Cost." },
-  lowCaliber: { label: "Low Caliber", category: "ranged", hands: 1, range: 6, note: "One handed, 6 Range. Cheaper dice on a Page." },
-  highCaliber: { label: "High Caliber", category: "ranged", hands: 2, range: 10, note: "Two handed, 10 Range. Higher Light scaling per Page." },
+  heavy: { label: "Heavy", category: "melee", hands: 2, range: 1, note: "Two handed. (10 − Weapon Rank) × (Light Cost − 1) ÷ 2, rounded up, extra Page Points per Light Cost." },
+  lowCaliber: { label: "Low Caliber", category: "ranged", hands: 1, range: 6, note: "One handed, 6 Range. A new die on a Page costs 2 Page Points instead of 3." },
+  highCaliber: { label: "High Caliber", category: "ranged", hands: 2, range: 10, note: "Two handed, 10 Range. (10 − Weapon Rank) × (Light Cost − 1) ÷ 2, rounded up, extra Page Points per Light Cost." },
 };
 
 export const WEAPON_STYLES: Record<WeaponStyle, { label: string; note: string }> = {
@@ -974,16 +978,10 @@ export function characterChecks(c: Character, opts: { weaponProperties?: boolean
  * ruleset fills it in.
  */
 export const HOUSE_RULES: { id: string; title: string; text: string }[] = [
-  { id: "speed-dice", title: "Speed Dice", text: `Every character has ${SPEED_DICE} Speed Die, so plays one Page a round.` },
   {
-    id: "weapon-range",
-    title: "Weapon Range",
-    text: `Melee Pages reach ${WEAPON_RANGE.melee} tile and Ranged Pages ${WEAPON_RANGE.ranged}, unless the weapon says otherwise. Mass Attacks reach ${WEAPON_RANGE.massSummation} tiles and Instant Pages ${WEAPON_RANGE.instant}.`,
+    id: "mass-instant-range",
+    title: "Mass Attack and Instant range",
+    text: `The ruleset gives Weapons a range but not Mass Attack or Instant Pages. SoLP lets Mass Attacks reach ${WEAPON_RANGE.massSummation} tiles and Instant Pages ${WEAPON_RANGE.instant}.`,
   },
   { id: "secondary-stats", title: "Unnamed Secondary Stats", text: "The ruleset names Insight and two more Secondary Stats it hasn't defined yet. They show as Other and Placeholder, and do nothing on their own." },
-  {
-    id: "staggered",
-    title: "Being Staggered",
-    text: `A Staggered character's Resistances are all ${STAGGERED_RESISTANCE}x, and they recover full Stagger Resist at their ${STAGGER_UPKEEPS === 2 ? "second" : `${STAGGER_UPKEEPS}th`} Upkeep while Staggered.`,
-  },
 ];
