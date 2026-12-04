@@ -31,7 +31,8 @@ Firebase handles everything around that:
 | Creating, joining and deleting games; deleting accounts | Cloud Functions (never during play) | `functions/src/index.ts` |
 | Game rules | Run in the GM's browser | `shared/engine.ts` |
 | Who can read what | Security rules | `firestore.rules`, `storage.rules` |
-| Uploaded maps and art | Cloud Storage (rules ready; upload screens coming) | `storage.rules` |
+| Uploaded maps and art | Cloud Storage | `storage.rules` |
+| Connection relay for strict networks | Cloudflare Realtime TURN (optional) | `functions/src/turn.ts` |
 
 The GM tab saves the table to Firestore a few seconds after changes and when it closes, so the next session picks up where you left off. Players can't change anything themselves: their actions go to the GM's tab, which checks them against the rules first.
 
@@ -188,12 +189,21 @@ On the game page, **Game settings** (GM only) has:
 
 ### Players who can't connect
 
-Most networks allow direct connections. Some (many phone carriers, strict school or office Wi-Fi) block them; those players get stuck on "Reconnecting…". They need a **TURN relay**, which forwards their traffic. Firebase doesn't offer one. Options:
+Most networks allow direct connections. Some (many phone carriers, strict school or office Wi-Fi) block them; those players get stuck on "Reconnecting…". They need a **TURN relay**, which forwards their traffic. SoLP uses **Cloudflare Realtime TURN** (the first 1,000 GB a month is free; table updates are tiny). The `turnServers` Cloud Function gets each device short-lived credentials (six hours), so no lasting secret is in the website's code (`shared/turn.ts`, `functions/src/turn.ts`, `src/net/rtc.ts`).
 
-- **Run your own on Google Cloud** (uses your credits): a small Compute Engine VM running [coturn](https://github.com/coturn/coturn), with UDP 3478 and TCP 443/5349 open.
-- **A hosted TURN service** such as Cloudflare Realtime TURN or Metered; several have free tiers (check current limits).
+To turn it on:
 
-Put its details in a `.env` file (see `.env.example`) and redeploy. TURN settings in `.env` end up in the website's code, so use credentials you're fine rotating.
+1. In the Cloudflare dashboard, open **Realtime → TURN Server** and create a TURN key. Copy its **Key ID** and **API token**.
+2. Store them as Cloud Functions secrets (Secret Manager's free tier covers them):
+   ```sh
+   npx firebase functions:secrets:set CLOUDFLARE_TURN_KEY_ID
+   npx firebase functions:secrets:set CLOUDFLARE_TURN_KEY_TOKEN
+   ```
+3. Deploy the functions: `npm run deploy` (or `npx firebase deploy --only functions`).
+
+The function needs both secrets to exist before it deploys. To deploy without a relay for now, set both to `none`; devices then connect directly as before. Each account can ask for credentials 40 times a day, and each device keeps them for the visit, so it asks about once a session.
+
+Prefer to run your own relay? [coturn](https://github.com/coturn/coturn) (open source) on a small always-on VM works too: put its details in a `.env` file (see `.env.example`) and redeploy the site. Those fixed credentials end up in the website's code, so use ones you're fine rotating; they take the place of Cloudflare's.
 
 ### Run locally
 
@@ -229,3 +239,7 @@ npm run deploy
 ```
 
 On the first deploy the CLI asks to let Storage rules read Firestore (used to check who's in a game); answer yes. The site is then live at `https://<project-id>.web.app`. A custom domain can be added under **Hosting** in the console.
+
+### License
+
+SoLP is free software under the [GNU Affero General Public License v3.0 or later](LICENSE). You may run, study, change and share it. If you run a changed copy as a website, the AGPL asks you to offer your changes' source to its users; the site's footer links to this repository for that. Content published in the Workshop is under its own license (CC BY-NC 4.0), shown on each listing. Library of Ruina, Lobotomy Corporation, Limbus Company and related names belong to Project Moon; SoLP is an unofficial fan project.
