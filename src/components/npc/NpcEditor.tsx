@@ -1,4 +1,6 @@
 import { X } from "lucide-react";
+import { filterPages, type LibraryPage, pageFromLibrary, pageToLibrary } from "../../../shared/pageLibrary.ts";
+import { TokenMakerButton } from "../TokenMaker.tsx";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { doc, setDoc } from "firebase/firestore";
@@ -7,7 +9,8 @@ import { linkLibrary } from "../../../shared/effects.ts";
 import { isShown, SHEET_PARTS, showPart } from "../../../shared/secrets.ts";
 import type { NpcFolders } from "../../../shared/npcFolders.ts";
 import type { StatFormulas } from "../../../shared/formulas.ts";
-import { useStatFormulas } from "../../api.ts";
+import { useCollection, useStatFormulas } from "../../api.ts";
+import { Link } from "react-router-dom";
 import {
   blankPage,
   cloneAugment,
@@ -156,6 +159,11 @@ function ProfileTab({ t, update, gameId, folders }: { t: NpcTemplate; update: Up
             onChange={(url) => update((d) => void (url ? (d.portrait = url) : delete d.portrait))}
           />
           <div className="npc-id-facts">
+            <TokenMakerButton
+              folder={`games/${gameId}/assets/enemies`}
+              defaultColor={t.color}
+              onMade={(url) => update((d) => void (d.portrait = url))}
+            />
             <div className="row wrap">
               <select aria-label="Rank" value={t.rank} onChange={(e) => update((d) => void (d.rank = Number(e.target.value)))}>
                 {RANKS.map((r) => (
@@ -476,6 +484,16 @@ function DeckTab({ t, update, gameId, gear }: { t: NpcTemplate; update: Update; 
               </div>
             </div>
           </section>
+          <PageLibraryPicker
+            gameId={gameId}
+            openPage={openPage}
+            onPick={(page) =>
+              update((d) => {
+                d.pages.push(page);
+                d.deck.push({ pageId: page.id, copies: 1 });
+              })
+            }
+          />
           <GearLibrary
             title="Reuse Pages"
             hint="Tap a Page to copy it into this character's own Pages, with one copy in the deck."
@@ -565,5 +583,47 @@ export function NpcEditor({
         </section>
       )}
     </div>
+  );
+}
+
+/** Copy Pages from the game's Page library onto this character, or save the open Page there. */
+function PageLibraryPicker({ gameId, openPage, onPick }: { gameId: string; openPage?: Page; onPick: (page: Page) => void }) {
+  const library = useCollection<LibraryPage>(`games/${gameId}/pages`);
+  const [search, setSearch] = useState("");
+  const [note, setNote] = useState("");
+  const list = filterPages(Object.values(library ?? {}) as LibraryPage[], search);
+  const save = () => {
+    if (!openPage) return;
+    const lp = pageToLibrary(openPage);
+    setDoc(doc(db, "games", gameId, "pages", lp.id), lp)
+      .then(() => setNote(`Saved ${lp.name} to the Page library.`))
+      .catch((e) => setNote(friendlyError(e)));
+  };
+  return (
+    <section className="sheet-section gear-library">
+      <h2>Page library</h2>
+      <p className="muted small">
+        Tap a Page to copy it into this character's own Pages, with one copy in the deck. <Link to={`/games/${gameId}/pages`}>Open the Page library ↗</Link>
+      </p>
+      <div className="row wrap">
+        {Object.keys(library ?? {}).length > 6 && <input type="search" aria-label="Search the Page library" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />}
+        {openPage && (
+          <button type="button" onClick={save} title="Keep a copy of the open Page in the Page library, to give other characters">
+            Save “{openPage.name || "this Page"}” to the library
+          </button>
+        )}
+        {note && (
+          <span className="muted small" role="status">
+            {note}
+          </span>
+        )}
+      </div>
+      {library && list.length === 0 && <p className="muted small">{Object.keys(library).length ? "No Pages match." : "The Page library is empty."}</p>}
+      <div className="npc-own-pages">
+        {list.map((lp) => (
+          <PvCard key={lp.id} page={lp} size="thumb" onClick={() => onPick(pageFromLibrary(lp as LibraryPage))} />
+        ))}
+      </div>
+    </section>
   );
 }

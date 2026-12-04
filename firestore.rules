@@ -505,6 +505,23 @@ service cloud.firestore {
           && request.resource.data.get("credit", "") is string && request.resource.data.get("credit", "").size() <= 160;
       }
 
+      // The Page library (shared/pageLibrary.ts): Combat Pages the GM keeps to copy onto characters.
+      // Only the GM sees or edits it; each Page is small, named by its own id.
+      match /pages/{pageId} {
+        allow read, delete: if isGm(gameId);
+        allow create, update: if isGm(gameId)
+          && request.resource.data.keys().hasOnly(["id", "name", "kind", "cost", "type", "dice", "effect", "image", "updatedAt", "credit"])
+          && request.resource.data.id == pageId
+          && request.resource.data.name is string && request.resource.data.name.size() <= 120
+          && request.resource.data.kind in ["basic", "special"]
+          && request.resource.data.cost is number
+          && request.resource.data.type in ["melee", "ranged", "massSummation", "massIndividual", "instant"]
+          && request.resource.data.dice is list && request.resource.data.dice.size() <= 8
+          && request.resource.data.effect is string && request.resource.data.effect.size() <= 2000
+          && request.resource.data.get("image", "") is string && request.resource.data.get("image", "").size() <= 2000
+          && request.resource.data.get("credit", "") is string && request.resource.data.get("credit", "").size() <= 160;
+      }
+
       // Enemy templates: only the GM sees or edits them.
       match /enemies/{templateId} {
         allow read, write: if isGm(gameId);

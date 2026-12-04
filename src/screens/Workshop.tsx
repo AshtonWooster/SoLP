@@ -32,6 +32,7 @@ import { TopBar } from "../components/TopBar.tsx";
 import { addToGameFn, auth, commentOnListingFn, db, deleteCommentFn, friendlyError, moderateFn, rateListingFn, reportListingFn, updateListingFn } from "../firebase.ts";
 import { PageLoader, InlineLoader, Skeleton } from "../components/feedback/Loader.tsx";
 import { isGameGm } from "../../shared/gms.ts";
+import { AddToCollection, CollectionView, ForkLine, ForkPanel } from "../components/workshop/ForksAndCollections.tsx";
 
 type Row = Listing & { id: string };
 const rows = (snap: { docs: { id: string; data(): unknown }[] }): Row[] => snap.docs.map((d) => ({ ...(d.data() as Listing), id: d.id }));
@@ -294,6 +295,7 @@ export function WorkshopListing() {
                 {l.automated && <span className="chip static">Automated effects</span>}
                 {l.unlisted && <span className="chip static">Unlisted</span>}
               </span>
+              <ForkLine l={l} />
               <span className="row wrap small">
                 <Stars value={l.ratingAvg} count={l.ratingCount} />
                 <span className="muted">
@@ -319,7 +321,11 @@ export function WorkshopListing() {
               ))}
             </p>
           )}
-          {user && <AddToGame listing={l} uid={user.id} />}
+          {l.type === "collection" ? (
+            <CollectionView l={l} uid={user?.id ?? ""} mine={mine} onChange={load} />
+          ) : (
+            <>
+              {user && <AddToGame listing={l} uid={user.id} />}
           <section className="stack">
             <h3>What's inside</h3>
             <ul className="plain small">
@@ -333,6 +339,10 @@ export function WorkshopListing() {
               })}
             </ul>
           </section>
+              {user && <ForkPanel l={l} uid={user.id} />}
+              {user && <AddToCollection l={l} uid={user.id} />}
+            </>
+          )}
           <section className="stack">
             <h3>Versions</h3>
             <ul className="plain small workshop-versions">
@@ -526,7 +536,7 @@ function AddToGame({ listing, uid }: { listing: Row; uid: string }) {
 function CreatorControls({ l, onChange, onDeleted }: { l: Row; onChange: () => void; onDeleted: () => void }) {
   const [note, setNote] = useState("");
   const [sure, setSure] = useState(false);
-  const set = async (patch: { unlisted?: boolean; commentsOff?: boolean; delete?: boolean }) => {
+  const set = async (patch: { unlisted?: boolean; commentsOff?: boolean; allowForks?: boolean; delete?: boolean }) => {
     setNote("");
     try {
       await updateListingFn({ listingId: l.id, ...patch });
@@ -547,7 +557,17 @@ function CreatorControls({ l, onChange, onDeleted }: { l: Row; onChange: () => v
         <input type="checkbox" checked={l.commentsOff} onChange={(e) => set({ commentsOff: e.target.checked })} />
         Turn comments off
       </label>
-      <p className="muted small">To publish a new version, open Export and import in your game, tick what goes in, and pick "Update {l.title}".</p>
+      {l.type !== "collection" && (
+        <label className="row">
+          <input type="checkbox" checked={l.allowForks !== false} onChange={(e) => set({ allowForks: e.target.checked })} />
+          Allow forks: others can publish their own version, crediting you
+        </label>
+      )}
+      <p className="muted small">
+        {l.type === "collection"
+          ? "To add a listing, open it and use Add to a collection. Take one out from the list above."
+          : `To publish a new version, open Export and import in your game, tick what goes in, and pick "Update ${l.title}".`}
+      </p>
       <div className="row">
         {sure ? (
           <>

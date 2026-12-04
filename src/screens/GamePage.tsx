@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Flame, Library as LibraryIcon, Map as MapIcon, MonitorPlay, Package, Settings, Smartphone, Sparkles, Swords, UserPen, Users } from "lucide-react";
+import { ArrowLeftRight, Flame, Layers, Library as LibraryIcon, Map as MapIcon, MonitorPlay, Package, Settings, Smartphone, Sparkles, Swords, UserPen, Users } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import type { Character } from "../../shared/character.ts";
 import { characterChecks } from "../../shared/ruleset.ts";
@@ -113,6 +113,11 @@ export function GamePage() {
                   <Package className="tool-icon" aria-hidden="true" />
                   Item library
                   <small>Make the items players add to their inventories</small>
+                </Link>
+                <Link className="big-button secondary" data-kind="collection" to={`/games/${id}/pages`}>
+                  <Layers className="tool-icon" aria-hidden="true" />
+                  Page library
+                  <small>Keep Combat Pages to give any character, give them all art, or import a spreadsheet</small>
                 </Link>
                 <Link className="big-button secondary" data-kind="collection" to={`/games/${id}/effects`}>
                   <Sparkles className="tool-icon" aria-hidden="true" />

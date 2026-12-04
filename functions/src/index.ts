@@ -199,6 +199,7 @@ function confirmedCaller(req: CallableRequest): workshop.Caller {
 const PACKAGE_WORK = { memory: "512MiB" as const, timeoutSeconds: 120 };
 
 export const publishListing = onCall(PACKAGE_WORK, async (req) => workshop.publishListing(db, getStorage().bucket(), confirmedCaller(req), req.data));
+export const publishCollection = onCall(async (req) => workshop.publishCollection(db, confirmedCaller(req), req.data));
 export const addToGame = onCall(PACKAGE_WORK, async (req) => workshop.addToGame(db, getStorage().bucket(), caller(req), req.data));
 export const rateListing = onCall(async (req) => workshop.rateListing(db, confirmedCaller(req), req.data));
 export const commentOnListing = onCall(async (req) => workshop.commentOnListing(db, confirmedCaller(req), req.data));
