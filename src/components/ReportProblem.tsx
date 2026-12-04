@@ -3,7 +3,7 @@ import { Bug } from "lucide-react";
 import { reportBody, reportUrl, type ReportDetails } from "../../shared/bugReport.ts";
 import { recentErrors } from "../errorLog.ts";
 
-const details = (): ReportDetails => ({ version: __APP_VERSION__, page: location.pathname, browser: navigator.userAgent, errors: recentErrors() });
+const details = (): ReportDetails => ({ version: `${__APP_RELEASE__} (build ${__APP_VERSION__})`, page: location.pathname, browser: navigator.userAgent, errors: recentErrors() });
 
 /**
  * "Report a problem": opens a GitHub issue filled in with the build, page, browser and recent errors,

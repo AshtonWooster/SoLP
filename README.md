@@ -1,6 +1,10 @@
 ## SoLP: a digital table for the LoR PMTTRPG
 
+**Open beta (0.6.0-beta).** SoLP is free, open source, and still changing. Every update opens games saved by earlier ones. [What's new](CHANGELOG.md) · [Report a problem](https://github.com/AshtonWooster/SoLP/issues/new/choose) · [Contributing](CONTRIBUTING.md) · [Run your own copy](docs/self-hosting.md)
+
 Ruleset: https://github.com/AshtonWooster/LoR_PMTTRPG
+
+Run the board on a big screen, the game from your laptop, and play from your phone. SoLP covers character sheets and decks, combat with clashes and automated effects, maps with fog of war, a campaign library, scenes and music, sessions and recaps, and a Workshop for sharing what you make. Add it to a phone's home screen and it opens full screen like an app.
 
 Everyone has one kind of account. Creating a game makes you its GM; joining one with an invite code adds you to it as a player permanently, and it shows up on your front page whenever you log in.
 
@@ -49,7 +53,7 @@ Each player makes one character per game from the game page ("Create my characte
 
 A new character opens on the intro; coming back later opens the Summary. **Augment & Proficiencies**, **Equipment & Decks** and **Inventory** each have their own tab. Edits save automatically. Party members can view each other's sheets; only the owner and the GM can edit, only the GM can change Rank, and the GM can lock parts of every sheet in Game settings. At the table, a player's token takes its name and max Health, Stagger Resist, Sanity and Light from their character, and follows edits live.
 
-The ruleset's tables aren't written yet, so the numbers they'd provide (points per Rank, base Resources, max Passive Costs, base Movement) are **placeholders in `shared/ruleset.ts`**. Fill them in there and the whole app follows.
+The ruleset's tables aren't written yet, so the numbers they'd provide (points per Rank, base Resources, max Passive Costs, base Movement) are **placeholders in `shared/ruleset.ts`**. Fill them in there and the whole app follows. Stand-ins players meet at the table (Speed Dice, Weapon Range, the unnamed Secondary Stats, being Staggered) show a **House rule** chip and are listed in Help (`HOUSE_RULES`).
 
 ### Inventory and decks
 
@@ -220,11 +224,18 @@ Uploads need a confirmed email, in the emulators too: after signing up, open the
 
 Phones and iPads on the same Wi-Fi can open `http://<laptop-ip>:5173`. This doubles as the **offline fallback** at the venue: it needs no internet once installed, but accounts there are separate from the hosted site.
 
-Security rules tests: `npm run test:rules`.
+Tests (CI runs all of them on every pull request; see [CONTRIBUTING.md](CONTRIBUTING.md)):
+
+```sh
+npm run typecheck    # the site and the Cloud Functions
+npm run test:engine  # rules, combat, helpers, and a saved game from every release
+npm run test:rules   # Firestore and Storage security rules, in the emulators
+npm run test:e2e     # a GM, a phone and the board connect, in Chromium on the emulators
+```
 
 ### Deploy to Firebase
 
-One-time setup in the [Firebase console](https://console.firebase.google.com):
+The full walkthrough, with costs, backups and updating, is in [docs/self-hosting.md](docs/self-hosting.md). In short, one-time setup in the [Firebase console](https://console.firebase.google.com):
 
 1. Create a project and switch it to the **Blaze** plan (needed for Cloud Functions; your Google credits cover usage).
 2. **Authentication → Sign-in method:** enable **Email/Password**.

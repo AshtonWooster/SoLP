@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -10,6 +11,9 @@ function buildVersion(): string {
     return "unknown";
   }
 }
+
+/** The release (package.json's version), shown in the footer and on bug reports. */
+const release: string = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version;
 
 export default defineConfig({
   plugins: [react()],
@@ -34,5 +38,5 @@ export default defineConfig({
       },
     },
   },
-  define: { __APP_VERSION__: JSON.stringify(buildVersion()) },
+  define: { __APP_VERSION__: JSON.stringify(buildVersion()), __APP_RELEASE__: JSON.stringify(release) },
 });
