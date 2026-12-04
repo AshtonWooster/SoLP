@@ -9,9 +9,14 @@ import { useCollection, useStatFormulas } from "../../api.ts";
 import { ImageUpload, IMAGE_ACCEPT, useImageUpload } from "../ImageUpload.tsx";
 import { NumberField } from "../NumberField.tsx";
 import { PIN_COLORS, Pin } from "./MapLayers.tsx";
-import { FogDraw, FogLayer, FogTools, type FogMode } from "./Fog.tsx";
+import { AreaLayer, LightLayer, boxAction, drawHint, FogDraw, FogLayer, FogTools, ZoneLayer, type FogMode } from "./Fog.tsx";
 import { WallDraw, WallLayer, WallProps, WallTools, type WallMode } from "./Walls.tsx";
 import { ThingEditor } from "./ThingEditor.tsx";
+import { ItemVfxLayer } from "./MapLayers.tsx";
+import { ItemEffects } from "./ItemEffects.tsx";
+import { MAX_LIGHT_RADIUS } from "../../../shared/lighting.ts";
+import { ConfirmButton } from "../ConfirmButton.tsx";
+import { useStatusVfx } from "../vfx/useVfx.ts";
 import { DungeonDialog } from "./DungeonGenerator.tsx";
 import { fogMask, itemInView, tokenInView } from "../../../shared/fog.ts";
 import { assetName } from "../../../shared/mapAssets.ts";
@@ -141,6 +146,8 @@ export function MapEditor({
   useLayoutEffect(() => setZoom(fit()), [mapId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const map = scope?.map;
+  // The VFX library, only once an item on this map plays one.
+  const itemVfx = useStatusVfx(map?.items?.some((i) => i.vfx) ? gameId : "", undefined);
   const items = map?.items ?? [];
   const cell = BASE_CELL * zoom;
   const hist = (history.current[mapId] ??= { undo: [], redo: [] });
@@ -375,6 +382,8 @@ export function MapEditor({
                 if (m) (setTool("select"), setWallMode(null), setPainting(false));
               }}
               onAll={(hidden) => act({ type: "fogAll", mapId, hidden })}
+              map={map}
+              act={act}
             />
           )}
         </ToolbarMenu>
@@ -439,7 +448,7 @@ export function MapEditor({
           <MapName map={map} act={act} />
           {error && <span className="error small">{error}</span>}
           <span className="muted small me-hint">
-            {painting ? "Drag across the map to paint stamps. Esc to stop." : fogMode ? `Drag across the map to ${fogMode} an area.` : wallMode === "erase" ? "Click a wall or door to remove it. Esc to stop." : wallMode === "pick" ? "Click a wall or door to make it secret, locked or breakable. Esc to stop." : wallMode ? `Click to start a ${wallMode === "secret" ? "secret door" : wallMode}, click again to end it. Right-click or Esc ends the line.` : tool === "pin" ? "Click the map to drop a pin. Esc to stop." : "Drag to move; drag a corner to resize. Ctrl+scroll zooms."}
+            {painting ? "Drag across the map to paint stamps. Esc to stop." : fogMode ? drawHint(fogMode) : wallMode === "erase" ? "Click a wall or door to remove it. Esc to stop." : wallMode === "pick" ? "Click a wall or door to make it secret, locked or breakable. Esc to stop." : wallMode ? `Click to start a ${wallMode === "secret" ? "secret door" : wallMode}, click again to end it. Right-click or Esc ends the line.` : tool === "pin" ? "Click the map to drop a pin. Esc to stop." : "Drag to move; drag a corner to resize. Ctrl+scroll zooms."}
           </span>
         </div>
         <div className="me-canvas-box">
@@ -517,7 +526,11 @@ export function MapEditor({
                 </div>
               )}
               {!map.hideGrid && <div className="me-gridlines" style={{ backgroundSize: `${cell}px ${cell}px` }} />}
+              <ZoneLayer map={map} />
+              <ItemVfxLayer map={map} vfx={itemVfx} />
+              <LightLayer map={map} tokens={scope.tokens} gm={!asPlayers} />
               <FogLayer map={map} gm={!asPlayers} />
+              {!asPlayers && <AreaLayer map={map} />}
               <WallLayer map={map} gm={!asPlayers} picked={pickedWall?.id} />
               {layers.tokens.show && (
                 <div className={"me-layer" + (layers.tokens.lock ? " locked" : "")}>
@@ -577,7 +590,7 @@ export function MapEditor({
                   onPlace={(added) => change({ type: "setMapItems", mapId, items: [...items, ...(added as MapItem[])] })}
                 />
               )}
-              {fogMode && <FogDraw map={map} mode={fogMode} onDraw={(r) => act({ type: "drawFog", mapId, ...r })} />}
+              {fogMode && <FogDraw map={map} mode={fogMode} onDraw={(r) => act(boxAction({ ...map, id: mapId }, fogMode, r))} />}
               {wallMode && (
                 <WallDraw
                   map={map}
@@ -622,6 +635,7 @@ export function MapEditor({
           <PinInspector key={selectedItem.id} pin={selectedItem} onChange={(patch) => updateItem(selectedItem.id, patch)} onRemove={() => removeItem(selectedItem.id)} />
         )}
         {selectedItem && <ThingEditor key={`use-${selectedItem.id}`} gameId={gameId} map={map} item={selectedItem} onChange={(patch) => updateItem(selectedItem.id, patch)} />}
+        {selectedItem && <ItemEffects key={`fx-${selectedItem.id}`} gameId={gameId} item={selectedItem} onChange={(patch) => updateItem(selectedItem.id, patch)} />}
         {pickedWall && <WallProps wall={pickedWall} onChange={(patch) => act({ type: "updateWall", mapId, wallId: pickedWall.id, patch })} onClose={() => setPickedWallId(null)} />}
         {selectedToken && (
           <TokenInspector
@@ -629,6 +643,7 @@ export function MapEditor({
             onHide={(hidden) => act({ type: "setTokenHidden", mapId, tokenId: selectedToken.id, hidden })}
             onRemove={() => act({ type: "removeToken", tokenId: selectedToken.id, mapId }) && setSel(null)}
             onEdit={scope.current && onEditToken ? () => onEditToken(selectedToken.id) : undefined}
+            onLight={map?.dark ? (radius) => act({ type: "setTokenLight", mapId, tokenId: selectedToken.id, radius }) : undefined}
           />
         )}
         {!selectedItem && !selectedToken && !pickedWall && (
@@ -797,7 +812,7 @@ function PinInspector({ pin, onChange, onRemove }: { pin: MapItem; onChange: (pa
   );
 }
 
-function TokenInspector({ token, onHide, onRemove, onEdit }: { token: EditorToken; onHide: (h: boolean) => void; onRemove: () => void; onEdit?: () => void }) {
+function TokenInspector({ token, onHide, onRemove, onEdit, onLight }: { token: EditorToken; onHide: (h: boolean) => void; onRemove: () => void; onEdit?: () => void; onLight?: (radius: number) => void }) {
   if (token.ghost) {
     return (
       <section className="me-section">
@@ -819,6 +834,13 @@ function TokenInspector({ token, onHide, onRemove, onEdit }: { token: EditorToke
         title={player ? "Players' characters are always shown to them" : "Hidden tokens appear when they join combat"}
       />
       {!player && <p className="muted small">A hidden token is revealed when it joins combat.</p>}
+      {onLight && (
+        <label className="inline small" title="A torch or lantern it carries: on a dark map, players see what it lights (Lighting in Game settings)">
+          Carries a light
+          <input type="number" min={0} max={MAX_LIGHT_RADIUS} aria-label={`${token.name}'s light, tiles`} value={token.lightRadius ?? 0} onChange={(e) => onLight(Number(e.target.value) || 0)} />
+          tiles
+        </label>
+      )}
       <div className="row">
         {onEdit && <button onClick={onEdit}>Stats and notes</button>}
         {!player && (
@@ -869,6 +891,15 @@ function MapSettings({ gameId, map, act, table }: { gameId: string; map: MapInfo
       <label className="me-check">
         <input type="checkbox" checked={!map.hideGrid} onChange={(e) => act({ type: "updateMap", mapId: map.id, hideGrid: !e.target.checked })} /> Show grid lines
       </label>
+      <label className="me-check" title="With the Game setting Lighting on, players see only what a light reaches and the tiles around their characters">
+        <input type="checkbox" checked={!!map.dark} onChange={(e) => act({ type: "setMapLight", mapId: map.id, dark: e.target.checked })} /> Dark (needs Lighting in Game settings)
+      </label>
+      {map.dark && <p className="muted small">Give pins, assets and characters a light under Effects, or when you pick a character.</p>}
+      {map.explored && (
+        <ConfirmButton onConfirm={() => act({ type: "setMapLight", mapId: map.id, forget: true })} confirmLabel="Sure?" confirmHint="Players stop seeing the parts of this map they explored until they see them again" title="Forget what the party has explored on this map">
+          Forget explored areas
+        </ConfirmButton>
+      )}
     </section>
   );
 }

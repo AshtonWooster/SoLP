@@ -25,6 +25,7 @@ import { useClient } from "../net/hooks.ts";
 import { useStatusVfx } from "../components/vfx/useVfx.ts";
 import { TrackerStrip } from "../components/clocks/Clocks.tsx";
 import { SoundPlayer } from "../components/sound/SoundParts.tsx";
+import { MapSounds } from "../components/sound/MapSounds.tsx";
 import { TableRollCard } from "../components/library/RollTableParts.tsx";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 import { isGameGm } from "../../shared/gms.ts";
@@ -114,6 +115,7 @@ export function Board() {
       {replaying && snapshot.replay?.id === replaying && <ReplayPlayer replay={snapshot.replay.replay} onDone={stopReplay} />}
       <TrackerStrip table={table} offset={snapshot.hostOffset} className="board-trackers" />
       <SoundPlayer sound={snapshot.table?.sound} offset={snapshot.hostOffset} />
+      <MapSounds map={table.map} listeners={Object.values(table.tokens).filter((t) => t.side === "player")} />
       <div className={combat ? "board-layout" : ""}>
         <div className="board-map">
           <MapView key={table.map.id ?? ""}>

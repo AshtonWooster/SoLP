@@ -39,6 +39,7 @@ import { buzz } from "../prefs.ts";
 import { useWakeLock } from "../components/player/wakeLock.ts";
 import { Check, Dices, Flag, Footprints, RefreshCw, Scroll, ScrollText } from "lucide-react";
 import { MoveMap } from "../components/player/MoveMap.tsx";
+import { MapSounds } from "../components/sound/MapSounds.tsx";
 import { NearbyStrip } from "../components/player/NearbyStrip.tsx";
 import { phoneLog, phoneTurnOrder } from "../../shared/usability.ts";
 import { InlineLoader } from "../components/feedback/Loader.tsx";
@@ -406,6 +407,7 @@ export function Play() {
       {user && playersUseMapOn(gameDoc.data) && <NearbyStrip table={table} uid={user.id} act={act} />}
       <PhoneSoundControls sound={snapshot.table?.sound} local={localSound} />
       <SoundPlayer sound={snapshot.table?.sound} offset={snapshot.hostOffset} volume={localSound.volume} muted={localSound.muted} />
+      <MapSounds map={table.map} listeners={mine ? [mine] : []} volume={localSound.volume} muted={localSound.muted} />
       {speed && combat && <SpeedRollCard step={speed} tokenId={mine?.id} order={combat.order} />}
       {myStory && <StoryRollCard step={myStory} />}
       {mine?.status?.staggered && (

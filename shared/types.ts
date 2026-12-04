@@ -26,7 +26,9 @@ import type { Prefs } from "./prefs.ts";
 import type { ThemeId } from "./account.ts";
 import type { DeckEntry, Dice, InventoryItem, NpcSide, Page, ResistanceSet } from "./character.ts";
 import type { Calendar, Clock, Timer, TimerOp } from "./clocks.ts";
-import type { Fog } from "./fog.ts";
+import type { Fog, FogRect } from "./fog.ts";
+import type { MapLight } from "./lighting.ts";
+import type { MapArea, MapSound, MapZone } from "./mapZones.ts";
 import type { Wall, WallPatch } from "./walls.ts";
 import type { MapThing, ThingRoll } from "./mapThings.ts";
 import type { DungeonRecipe } from "./dungeonRecipe.ts";
@@ -168,6 +170,16 @@ export interface GameSettings {
    * turns it on: then only the GM sets things off.
    */
   playersUseMap?: boolean;
+  /**
+   * Maps the GM marks dark show players only what a light reaches and the tiles around their
+   * characters (shared/lighting.ts). Off unless the GM turns it on: then every map is lit.
+   */
+  lighting?: boolean;
+  /**
+   * With Line of sight on, tiles the party has seen stay drawn, dimmed, once no one can see them
+   * (shared/lighting.ts). Off unless the GM turns it on: then only what they see now is shown.
+   */
+  rememberExplored?: boolean;
   /**
    * People without an account can watch the board read-only, or as a stream overlay, from a watch
    * link the GM shares (shared/watch.ts). Off unless the GM turns it on: then no link works.
@@ -351,6 +363,14 @@ export function spectatorLinkOn(game: GameDoc | undefined): boolean {
 }
 
 /** The Game setting "Players use things on the map" (shared/mapThings.ts). */
+export function lightingOn(game: GameDoc | undefined): boolean {
+  return game?.settings?.lighting === true;
+}
+
+export function rememberExploredOn(game: GameDoc | undefined): boolean {
+  return game?.settings?.rememberExplored === true;
+}
+
 export function playersUseMapOn(game: GameDoc | undefined): boolean {
   return game?.settings?.playersUseMap === true;
 }
@@ -446,6 +466,8 @@ export interface Token {
   resources: Resources;
   /** User who controls this token, if any. */
   ownerId?: string;
+  /** A light the token carries, in tiles (shared/lighting.ts). */
+  lightRadius?: number;
   /** Added to Speed rolls and Movement Points. Players' comes from their character; the GM sets enemies'. */
   justice?: number;
   /** Damage multipliers. Players' come from their Armor; the GM sets enemies'. Missing = 1. */
@@ -795,6 +817,16 @@ export interface MapInfo {
   folder?: string;
   /** How the dungeon generator made it, so it can be made again (shared/dungeonStock.ts). GM only. */
   dungeon?: DungeonRecipe;
+  /** Named boxes the GM reveals from the fog in one click (shared/mapZones.ts). GM only. */
+  areas?: MapArea[];
+  /** Difficult terrain and hazards (shared/mapZones.ts). Everyone sees them. */
+  zones?: MapZone[];
+  /** Dark: with the Game setting "Lighting", players see only lit tiles (shared/lighting.ts). */
+  dark?: boolean;
+  /** Tiles the party has seen, a base64 bitset (shared/lighting.ts). GM side only. */
+  explored?: string;
+  /** Players' screens only: tiles they remember but can't see now, drawn dimmed (shared/lighting.ts). */
+  dim?: FogRect[];
 }
 
 /** A folder in the map editor's list of maps. */
@@ -834,6 +866,12 @@ export interface MapItem {
   hp?: number;
   /** Made by the dungeon generator: replaced when the dungeon is made again. */
   gen?: boolean;
+  /** A VFX from the game's VFX library (by id) looping on it (shared/mapZones.ts). */
+  vfx?: string;
+  /** A sound loop heard near it (shared/mapZones.ts). */
+  sound?: MapSound;
+  /** A light it gives off (shared/lighting.ts). */
+  light?: MapLight;
 }
 
 /** A map that isn't on the table right now: its enemies wait here, and where each player stood. */
@@ -1092,6 +1130,12 @@ export type TableAction =
   | { type: "drawFog"; mapId?: string; x: number; y: number; w: number; h: number; reveal?: boolean }
   /** Hide or reveal the whole map. */
   | { type: "fogAll"; mapId?: string; hidden: boolean }
+  /** Named areas and zones (shared/mapZones.ts): the GM sets a map's whole list. */
+  | { type: "setAreas"; mapId?: string; areas: MapArea[] }
+  | { type: "setZones"; mapId?: string; zones: MapZone[] }
+  /** Lighting (shared/lighting.ts): mark a map dark or lit, forget what the party explored, give a token a light. */
+  | { type: "setMapLight"; mapId?: string; dark?: boolean; forget?: boolean }
+  | { type: "setTokenLight"; mapId?: string; tokenId: string; radius: number }
   /** Walls and doors (shared/walls.ts): add some (drawn, or from a map import), remove some, or replace them all. */
   | { type: "addWalls"; mapId?: string; walls: Partial<Wall>[] }
   | { type: "removeWalls"; mapId?: string; wallIds: string[] }

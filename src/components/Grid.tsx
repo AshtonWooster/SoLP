@@ -11,7 +11,8 @@ import { StoryBubble } from "./StoryRollFx.tsx";
 import type { StoryStep } from "./storyRoll.ts";
 import type { SpeedStep } from "./speedRoll.ts";
 import { AssetLayer, PinLayer, type GrabItem } from "./maps/MapLayers.tsx";
-import { FogLayer } from "./maps/Fog.tsx";
+import { AreaLayer as MapAreaLayer, FogLayer, LightLayer, ZoneLayer } from "./maps/Fog.tsx";
+import { ItemVfxLayer } from "./maps/MapLayers.tsx";
 import { WallLayer } from "./maps/Walls.tsx";
 import { AreaLayer } from "./maps/Areas.tsx";
 import { massAttackArea } from "../../shared/areas.ts";
@@ -196,7 +197,11 @@ export function Grid({ state, selectedId, activeId, reachable, onTokenClick, onC
       <AssetLayer map={drawn} onGrab={editing && layer === "assets" ? grab : undefined} />
       {cells}
       <AreaLayer map={state.map} areas={state.areas} mass={massAttackArea(state)?.tiles} />
+      <ZoneLayer map={state.map} />
+      <ItemVfxLayer map={state.map} vfx={vfx} />
+      <LightLayer map={state.map} tokens={Object.values(state.tokens)} gm={fog === "gm"} />
       {fog && <FogLayer map={state.map} gm={fog === "gm"} />}
+      {fog === "gm" && <MapAreaLayer map={state.map} />}
       <WallLayer map={state.map} gm={fog === "gm"} onDoor={onDoor} />
       {Object.values(state.tokens).map((t) => {
         const st = t.status ?? {};

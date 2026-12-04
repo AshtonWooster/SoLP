@@ -36,6 +36,8 @@ import {
 import { ActionError, clamp, log, occupied, type Actor } from "./core.ts";
 import { parseDice, rollDice } from "./dice.ts";
 import { walkSteps } from "./sight.ts";
+import { hazardsOnMove, setAreasOn, setZonesOn, stepCost } from "./mapZones.ts";
+import { setMapLightOn, setTokenLightOn } from "./lighting.ts";
 import { placeArea, removeArea } from "./areas.ts";
 import { blocksMove } from "./walls.ts";
 import {
@@ -249,9 +251,11 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
    * walls and closed doors, and a move with no way through is refused; otherwise a straight line.
    */
   const walled = ctx?.wallsBlockMovement?.() === true && !!table.map.walls?.length;
+  // Difficult terrain (shared/mapZones.ts) makes a move count step by step, 2 for each tile of it.
+  const terrain = stepCost(table.map);
   const pathCost = (token: Token, to: { x: number; y: number }, most: number) => {
-    if (!walled) return moveCost(token, to);
-    const steps = walkSteps(table.map, token, most, blocksMove).get(`${to.x},${to.y}`);
+    if (!walled && !terrain) return moveCost(token, to);
+    const steps = walkSteps(table.map, token, most, walled ? blocksMove : () => false, terrain).get(`${to.x},${to.y}`);
     if (steps === undefined) throw new ActionError(moveCost(token, to) > most ? `${token.name} can't get there with the Movement left.` : "A wall is in the way.");
     return steps;
   };
@@ -273,6 +277,7 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
     token.x = to.x;
     token.y = to.y;
     springTraps(table, token);
+    hazardsOnMove(table, token);
     return true;
   };
 
@@ -295,6 +300,7 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       token.x = to.x;
       token.y = to.y;
       springTraps(table, token);
+      hazardsOnMove(table, token);
       return true;
     }
     case "addToken": {
@@ -498,6 +504,18 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
     case "fogAll":
       gmOnly();
       return fogAllOn(table, action);
+    case "setAreas":
+      gmOnly();
+      return setAreasOn(table, action);
+    case "setZones":
+      gmOnly();
+      return setZonesOn(table, action);
+    case "setMapLight":
+      gmOnly();
+      return setMapLightOn(table, action);
+    case "setTokenLight":
+      gmOnly();
+      return setTokenLightOn(table, action);
     case "addWalls":
       gmOnly();
       return addWallsOn(table, action);
@@ -933,9 +951,11 @@ function cleanDeckEntries(deck: unknown): DeckEntry[] {
 /** Free tiles the token can reach with the given Movement Points, as "x,y". */
 export function reachableTiles(table: TableState, token: Token, movement: number, opts: { walls?: boolean } = {}): Set<string> {
   const out = new Set<string>();
-  if (opts.walls && table.map.walls?.length) {
-    // With "Walls block movement" on: the steps around walls and closed doors.
-    for (const [key, steps] of walkSteps(table.map, token, movement, blocksMove)) {
+  const terrain = stepCost(table.map);
+  const walled = !!opts.walls && !!table.map.walls?.length;
+  if (walled || terrain) {
+    // With "Walls block movement" on: the steps around walls and closed doors; difficult terrain costs 2 a tile.
+    for (const [key, steps] of walkSteps(table.map, token, movement, walled ? blocksMove : () => false, terrain)) {
       const [x, y] = key.split(",").map(Number);
       if (steps > 0 && !occupied(table, x, y, token.id)) out.add(key);
     }

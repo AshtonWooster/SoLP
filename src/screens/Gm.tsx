@@ -35,7 +35,7 @@ import { LayerSwitch } from "../components/maps/LayerSwitch.tsx";
 import type { TableLayer } from "../../shared/maps.ts";
 import { MapList, MapPreview } from "../components/maps/MapsList.tsx";
 import { MapView } from "../components/maps/MapView.tsx";
-import { FogDraw, FogTools, type FogMode } from "../components/maps/Fog.tsx";
+import { boxAction, drawHint, FogDraw, FogTools, type FogMode } from "../components/maps/Fog.tsx";
 import { AreaDraw, AreaTools, RulerButton, RulerDraw, type AreaDraft } from "../components/maps/Areas.tsx";
 import { ConnectionBadge } from "../components/Status.tsx";
 import { TableError } from "../components/TableError.tsx";
@@ -424,7 +424,7 @@ export function Gm() {
               )}
             </ToolbarMenu>
             <ToolbarMenu icon={CloudFog} title="Fog of war" label="Fog" badge={fogMode ? <span className="count-badge" aria-label="Fog brush on">on</span> : null}>
-              {() => <FogTools mode={fogMode} setMode={(m) => (setFogMode(m), m && (setMeasuring(false), setDrawingArea(false)))} onAll={(hidden) => act({ type: "fogAll", mapId: table.map.id!, hidden })} />}
+              {() => <FogTools mode={fogMode} setMode={(m) => (setFogMode(m), m && (setMeasuring(false), setDrawingArea(false)))} onAll={(hidden) => act({ type: "fogAll", mapId: table.map.id!, hidden })} map={table.map} act={act} />}
             </ToolbarMenu>
             <ToolbarMenu icon={Shapes} title="Ruler and areas" label="Measure" badge={measuring || drawingArea ? <span className="count-badge" aria-label="Measuring on">on</span> : table.areas?.length ? <span className="count-badge">{table.areas.length}</span> : null}>
               {() => (
@@ -579,7 +579,7 @@ export function Gm() {
           </Rail>
           <span className="muted small gm-hint">
             {fogMode
-              ? `Drag across the map to ${fogMode} an area. Esc to stop.`
+              ? drawHint(fogMode)
               : layer === "assets"
                 ? "Drag an asset to move it. Hold Alt to flip snapping."
                 : layer === "pins"
@@ -643,7 +643,7 @@ export function Gm() {
                   fog="gm"
                   onDoor={(w) => act({ type: "setDoor", mapId: table.map.id!, wallId: w.id, open: !w.open })}
                 >
-                  {fogMode && <FogDraw map={table.map} mode={fogMode} onDraw={(r) => act({ type: "drawFog", mapId: table.map.id!, ...r })} />}
+                  {fogMode && <FogDraw map={table.map} mode={fogMode} onDraw={(r) => act(boxAction(table.map, fogMode, r))} />}
                   {measuring && !fogMode && <RulerDraw map={table.map} />}
                   {drawingArea && !fogMode && !measuring && <AreaDraw map={table.map} draft={areaDraft} onPlace={(area) => act({ type: "placeArea", area })} />}
                 </Grid>
