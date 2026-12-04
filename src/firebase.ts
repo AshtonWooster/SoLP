@@ -13,6 +13,7 @@ import { connectFunctionsEmulator, getFunctions, httpsCallable } from "firebase/
 import { connectStorageEmulator, getStorage } from "firebase/storage";
 import type { AddInput, AddResult, ModerationInput, PublishInput, VersionState } from "../shared/workshop.ts";
 import type { NewGameRequest } from "../shared/newGame.ts";
+import type { TurnReply } from "../shared/turn.ts";
 
 /** In `npm run dev` everything talks to the local Firebase emulators under a demo project. */
 const useEmulators = import.meta.env.DEV || import.meta.env.VITE_USE_EMULATORS === "true";
@@ -64,6 +65,8 @@ export const handOverFn = httpsCallable<{ gameId: string; uid: string }, { ok: b
 export const setRoleFn = httpsCallable<{ gameId: string; uid: string; role: "gm" | "player" }, { ok: boolean }>(functions, "setRole");
 export const removePlayerFn = httpsCallable<{ gameId: string; uid: string }, { ok: boolean; inviteCode?: string }>(functions, "removePlayer");
 export const deleteGameFn = httpsCallable<{ gameId: string; name: string }, { ok: boolean }>(functions, "deleteGame");
+/** Short-lived TURN relay credentials (shared/turn.ts, src/net/rtc.ts). */
+export const turnServersFn = httpsCallable<void, TurnReply>(functions, "turnServers");
 export const deleteAccountFn = httpsCallable<{ email: string }, { deletedGames: number }>(functions, "deleteAccount");
 
 // The Workshop (functions/src/workshop.ts): every write to it goes through these.

@@ -56,7 +56,7 @@ import type {
 import { db } from "../firebase.ts";
 import { rememberHosted } from "./takeover.ts";
 import { undoable, undoLabel, UndoStack } from "../../shared/usability.ts";
-import { gathered, newPeerConnection, SIGNAL_MAX_AGE_MS } from "./rtc.ts";
+import { gathered, newPeerConnection, prepareRelay, SIGNAL_MAX_AGE_MS } from "./rtc.ts";
 
 export interface HostSnapshot {
   /** closed: the GM closed this table from the Map editor (its session was removed); it saved first. */
@@ -158,6 +158,8 @@ export class Host {
       this.notes = (notesSnap.data() as GmNotes | undefined)?.tokens ?? {};
       if (notesSnap.exists()) this.lastSaved = loadedNotes(this.notes);
 
+      // Relay credentials, ready before the first device asks to connect (src/net/rtc.ts).
+      void prepareRelay();
       // The GM's item library: inventories take their items' details from it.
       this.unsubs.push(
         onSnapshot(
@@ -353,6 +355,8 @@ export class Host {
       deleteDoc(change.doc.ref).catch(() => {});
       return;
     }
+    await prepareRelay();
+    if (this.stopped) return;
     const peer: Peer = {
       pc: newPeerConnection(),
       actor: { uid: signal.uid, role: member.role, displayName: member.displayName },

@@ -4,7 +4,7 @@ import { NOT_MEMBER } from "../../shared/usability.ts";
 import { collection, deleteDoc, doc, onSnapshot, setDoc, type DocumentReference } from "firebase/firestore";
 import type { HostMessage, PeerMessage, PlayerPopup, SessionDoc, SignalDoc, TableAction, TableState, View } from "../../shared/types.ts";
 import { db } from "../firebase.ts";
-import { gathered, newPeerConnection, SIGNAL_TTL_MS } from "./rtc.ts";
+import { gathered, newPeerConnection, prepareRelay, SIGNAL_TTL_MS } from "./rtc.ts";
 import { retryDelayMs, retryMessage } from "../../shared/reconnect.ts";
 
 export interface ClientSnapshot {
@@ -134,6 +134,9 @@ export class Client {
     this.listeners.forEach((fn) => fn(this.snapshot));
   }
 
+  /** Counts connect() calls, so one that waited for relay credentials gives way to a newer one. */
+  private connectRun = 0;
+
   private async connect() {
     const session = this.session;
     if (!session || this.stopped) return;
@@ -142,6 +145,10 @@ export class Client {
     this.closeAttempt();
     this.update({ status: "connecting", message: undefined });
 
+    // Relay credentials first (usually already saved; a few seconds at most), then the connection.
+    const run = ++this.connectRun;
+    await prepareRelay();
+    if (run !== this.connectRun || this.session !== session || this.stopped) return;
     const pc = newPeerConnection();
     const channel = pc.createDataChannel("table", { ordered: true });
     const attempt: Attempt = { sessionId: session.sessionId, pc, channel, cleanup: [] };

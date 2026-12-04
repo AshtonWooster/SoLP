@@ -8,6 +8,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { HttpsError, onCall, type CallableRequest } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
+import { defineSecret } from "firebase-functions/params";
 import { deleteAccountData } from "./deleteAccount.ts";
 import { deleteGameAsGm } from "./deleteGame.ts";
 import { handOverGame, removePlayerAsGm, setGameRole } from "./removePlayer.ts";
@@ -15,6 +16,7 @@ import { isGameGm } from "../../shared/gms.ts";
 import { replaceInviteCode, unusedInviteCode } from "./inviteCodes.ts";
 import { sweepImages } from "./sweepImages.ts";
 import * as workshop from "./workshop.ts";
+import { turnServers as askCloudflare } from "./turn.ts";
 import { newTable } from "../../shared/engine.ts";
 import { afterWrongCode, type JoinAttempts, mayTryCode, minutesUntilRetry } from "../../shared/invites.ts";
 import { DEFAULT_STAT_FORMULAS } from "../../shared/formulas.ts";
@@ -189,3 +191,16 @@ export const deleteComment = onCall(async (req) => (await workshop.deleteComment
 export const reportListing = onCall(async (req) => (await workshop.reportListing(db, caller(req), req.data), { ok: true }));
 export const updateListing = onCall(async (req) => (await workshop.updateListing(db, getStorage().bucket(), caller(req), req.data), { ok: true }));
 export const moderate = onCall(async (req) => (await workshop.moderate(db, caller(req), req.data), { ok: true }));
+
+// ---- Connection relay (shared/turn.ts) ----
+
+// Cloudflare Realtime TURN: the key's id and API token, set with `firebase functions:secrets:set`
+// (README, "Players who can't connect"). Set both to "none" to deploy without a relay.
+const turnKeyId = defineSecret("CLOUDFLARE_TURN_KEY_ID");
+const turnKeyToken = defineSecret("CLOUDFLARE_TURN_KEY_TOKEN");
+
+/** Short-lived TURN credentials for a signed-in device, so players on strict networks can still connect. */
+export const turnServers = onCall({ secrets: [turnKeyId, turnKeyToken] }, async (req) => {
+  const uid = requireUid(req);
+  return askCloudflare(turnKeyId.value(), turnKeyToken.value(), () => workshop.useLimit(db, uid, "turn", Date.now()));
+});

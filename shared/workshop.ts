@@ -467,6 +467,8 @@ export const LIMITS = {
   report: { n: 20, ms: DAY },
   rate: { n: 60, ms: HOUR },
   add: { n: 60, ms: HOUR },
+  /** TURN relay credentials (shared/turn.ts): a device asks about once every six hours, so this is plenty. */
+  turn: { n: 40, ms: DAY },
 } as const;
 export type LimitKind = keyof typeof LIMITS;
 /** When the account last did each thing, within the limit's window (workshopLimits/{uid}). */
