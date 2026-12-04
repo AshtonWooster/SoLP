@@ -3299,3 +3299,29 @@ html.watch-overlay-page body::before, html.watch-overlay-page body::after { disp
 .ov-side .muted { color: #c9b8a0; font-size: 0.85em; }
 .ov-vs { font-weight: 800; letter-spacing: 0.1em; color: #e0b04f; text-transform: uppercase; font-size: 0.8em; }
 .ov-die { display: inline-grid; place-items: center; min-width: 40px; height: 40px; border-radius: 8px; background: #e0b04f; color: #0b0908; font-size: 1.1em; text-shadow: none; }
+
+/* Larger text (Account settings): the whole app is sized in rem, so the root size scales it. */
+html[data-text="large"] { font-size: 118.75%; }
+@media (max-width: 600px) { html[data-text="large"] { font-size: 125%; } }
+
+/* Colourblind-friendly bars (Account settings): a colourblind-safe palette (Okabe and Ito), and each
+   resource its own pattern, so they never rely on colour alone: Health solid, Stagger stripes,
+   Sanity dots, Light lines. */
+html[data-colorblind="on"] {
+  --hp: #d55e00 !important;
+  --stagger: #f0e442 !important;
+  --sanity: #0072b2 !important;
+  --light: #cc79a7 !important;
+  --p-stagger: #f0e442 !important;
+  --p-light: #cc79a7 !important;
+  --pat-stagger: repeating-linear-gradient(135deg, #0009 0 2px, transparent 2px 6px);
+  --pat-sanity: radial-gradient(circle, #fffb 0 1.2px, transparent 1.6px) 0 0 / 6px 6px;
+  --pat-light: repeating-linear-gradient(90deg, #0008 0 2px, transparent 2px 5px);
+}
+html[data-colorblind="on"] :is(.fill.stagger, .token .bar.stagger, .ov-bar.stagger > span, .hud-stagger .hud-bar i) { background-image: var(--pat-stagger); }
+html[data-colorblind="on"] :is(.fill.sanity, .mini-res .res-sanity, .hud-sanity .hud-bar i) { background-image: var(--pat-sanity); }
+html[data-colorblind="on"] :is(.fill.light, .hud-light .hud-bar i) { background-image: var(--pat-light); }
+/* Light pips: a ring as well as a fill. */
+html[data-colorblind="on"] .hud-pips i.on { outline: 2px solid #fff; outline-offset: -4px; }
+/* Health and Stagger on tokens: a 1px dark edge so they stand apart on any map. */
+html[data-colorblind="on"] .token .bar:not(.ghost) { box-shadow: 0 0 0 1px #000a; }

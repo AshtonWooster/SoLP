@@ -329,10 +329,11 @@ service cloud.firestore {
     // Account settings (shared/account.ts): display name and theme.
     // Motion and feedback preferences (shared/prefs.ts): only known switches, each on or off.
     function validPrefs(p) {
-      return p is map && p.keys().hasOnly(["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels"])
+      return p is map && p.keys().hasOnly(["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels", "largeText", "colorblind"])
         && p.get("reduceMotion", false) is bool && p.get("roundCard", true) is bool
         && p.get("ambient", true) is bool && p.get("vibrate", false) is bool
-        && p.get("railLabels", false) is bool;
+        && p.get("railLabels", false) is bool
+        && p.get("largeText", false) is bool && p.get("colorblind", false) is bool;
     }
 
     // Watch links (shared/watch.ts): a code names the game it watches. Opened one at a time by its

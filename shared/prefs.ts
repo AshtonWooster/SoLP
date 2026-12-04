@@ -12,12 +12,19 @@ export interface Prefs {
   vibrate: boolean;
   /** The GM screen's tool rail shows each tool's name under its icon, not only on hover. */
   railLabels: boolean;
+  /** Bigger text everywhere, for phones across the table and tired eyes. */
+  largeText: boolean;
+  /**
+   * Health, Stagger, Sanity and Light told apart by pattern as well as colour (solid, stripes, dots,
+   * lines), in a colourblind-safe palette.
+   */
+  colorblind: boolean;
 }
 
-export const PREF_KEYS = ["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels"] as const satisfies readonly (keyof Prefs)[];
+export const PREF_KEYS = ["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels", "largeText", "colorblind"] as const satisfies readonly (keyof Prefs)[];
 
 /** What an account that never changed them gets. */
-export const DEFAULT_PREFS: Prefs = { reduceMotion: false, roundCard: true, ambient: true, vibrate: false, railLabels: false };
+export const DEFAULT_PREFS: Prefs = { reduceMotion: false, roundCard: true, ambient: true, vibrate: false, railLabels: false, largeText: false, colorblind: false };
 
 /** Any stored value, made safe: missing or broken fields take their default. */
 export function prefsOf(value: unknown): Prefs {
