@@ -109,6 +109,8 @@ export interface EngineContext {
   rangedAmmo?(): boolean;
   /** The Game setting "Switch Ammo from the inventory": a Ranged Page fired with no Ammo picked uses the player's loaded Ammo. */
   ammoFromInventory?(): boolean;
+  /** A Page resolved (a Clash or One-Sided Attack), for the host to keep for Combat replay (shared/replay.ts). */
+  onClash?(fx: ClashFx): void;
   /** The Game setting "Walls block movement" (shared/sight.ts). */
   wallsBlockMovement?(): boolean;
   /** The Game setting "Knocked Out rules" (shared/types.ts), read when combat starts. */
@@ -907,7 +909,9 @@ export const MAX_PROCS = 16;
 function recordFx(c: CombatState, fx: Omit<ClashFx, "id">) {
   if (fx.rounds.length === 0) return;
   c.fxSeq = (c.fxSeq ?? 0) + 1;
-  c.fx = [...(c.fx ?? []), { ...fx, id: c.fxSeq }].slice(-8);
+  const full = { ...fx, id: c.fxSeq };
+  c.fx = [...(c.fx ?? []), full].slice(-8);
+  engineCtx?.onClash?.(full);
 }
 
 /** Remember a status Effect going off, for its VFX; only the latest few are kept. */

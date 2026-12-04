@@ -1,5 +1,5 @@
 import { NOT_MEMBER } from "../../shared/usability.ts";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { RoundCard } from "../motion/RoundCard.tsx";
 import type { Character } from "../../shared/character.ts";
@@ -13,6 +13,7 @@ import { PHASE_LABELS } from "../components/ActionPanel.tsx";
 import { aimTargets, Grid } from "../components/Grid.tsx";
 import { MapView } from "../components/maps/MapView.tsx";
 import { RulerButton, RulerDraw } from "../components/maps/Areas.tsx";
+import { ReplayPlayer } from "../components/ReplayPlayer.tsx";
 import { useClashPlayback } from "../components/ClashFx.tsx";
 import { useSpeedRollPlayback } from "../components/SpeedRollFx.tsx";
 import { useStoryRollPlayback } from "../components/StoryRollFx.tsx";
@@ -43,6 +44,12 @@ export function Board() {
   const [moving, setMoving] = useState(false);
   // The ruler (shared/areas.ts): this screen only.
   const [measuring, setMeasuring] = useState(false);
+  // The last combat, while it plays back (shared/replay.ts).
+  const [replaying, setReplaying] = useState<string | null>(null);
+  useEffect(() => {
+    if (snapshot.replay) setReplaying(snapshot.replay.id);
+  }, [snapshot.replay?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stopReplay = useCallback(() => setReplaying(null), []);
   // Outside combat: the token picked up to move anywhere (your own, or any on the GM's account).
   const [carrying, setCarrying] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -103,6 +110,7 @@ export function Board() {
         {!combat && <span className="muted small">{measuring ? "Press on a tile and drag to another to measure." : carrying ? "Tap a tile to move there." : "Tap your token, then a tile, to move."}</span>}
         <RulerButton className="board-ruler" on={measuring} onChange={setMeasuring} />
       </header>
+      {replaying && snapshot.replay?.id === replaying && <ReplayPlayer replay={snapshot.replay.replay} onDone={stopReplay} />}
       <TrackerStrip table={table} offset={snapshot.hostOffset} className="board-trackers" />
       <SoundPlayer sound={snapshot.table?.sound} offset={snapshot.hostOffset} />
       <div className={combat ? "board-layout" : ""}>

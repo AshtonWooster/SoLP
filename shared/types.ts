@@ -27,6 +27,7 @@ import type { Calendar, Clock, Timer, TimerOp } from "./clocks.ts";
 import type { Fog } from "./fog.ts";
 import type { Wall } from "./walls.ts";
 import type { AreaTemplate } from "./areas.ts";
+import type { CombatReplay } from "./replay.ts";
 import type { TableRoll } from "./randomTables.ts";
 import type { Scene, SceneLast } from "./scenes.ts";
 import type { NextSession } from "./sessions.ts";
@@ -1224,6 +1225,8 @@ export type HostMessage =
       now?: number;
       /** A GM screen that joined the table: what Undo would take back, if anything. */
       undo?: string;
+      /** The board: the GM asked it to play the last combat back (shared/replay.ts). Sent once. */
+      replay?: { id: string; replay: CombatReplay };
     }
   | { t: "ack"; id: number; error?: string }
   | { t: "bye"; reason: string };

@@ -88,6 +88,8 @@ export interface GmTable {
   undo?: string;
   /** Joined: the host's clock minus this one's. */
   hostOffset?: number;
+  /** Hosting only: the last combat this tab saw, ready to play on the board. */
+  replay?: { clashes: number; rounds: number };
   /** Hosting only: the Host itself (ending a session needs it). */
   host: Host | null;
   /** Applies a GM action. Hosting, throws if not allowed; joined, reports a refusal through onError. */
@@ -133,6 +135,7 @@ export function useGmTable(gameId: string, user: User | null | undefined, game: 
     notes: s.notes,
     online: s.online,
     undo: s.undo,
+    replay: s.replay,
     host,
     act: (action) => host?.act(action),
     doUndo: () => !!host?.undo(),

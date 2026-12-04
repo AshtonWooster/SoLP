@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, CalendarDays, Clapperboard, CloudFog, Shapes, Dices, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, PencilRuler, Play, ScrollText, Swords, Tent, Undo2, Users, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarDays, Clapperboard, CloudFog, History, Shapes, Dices, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, PencilRuler, Play, ScrollText, Swords, Tent, Undo2, Users, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTakeoverCheck } from "../net/takeover.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
@@ -414,6 +414,25 @@ export function Gm() {
               disabledTitle="End combat from the combat panel on the right"
             >
               {(close) => <CombatStart table={table} act={act} onStarted={close} />}
+            </ToolbarMenu>
+            <ToolbarMenu icon={History} title="Combat replay" label="Replay" disabled={!!table.combat} disabledTitle="Replay the combat once it ends">
+              {(close) => (
+                <div className="replay-menu">
+                  {snapshot.replay ? (
+                    <>
+                      <p className="small">
+                        The last combat: {snapshot.replay.clashes} {snapshot.replay.clashes === 1 ? "Clash" : "Clashes and attacks"} over {snapshot.replay.rounds} round{snapshot.replay.rounds === 1 ? "" : "s"}.
+                      </p>
+                      <button type="button" className="primary" onClick={() => (host?.playReplay(), close())}>
+                        Play it on the board
+                      </button>
+                      <p className="muted small">Every open board plays it back from the start, showing only what players saw. It's kept in this tab only, until the next combat or a reload.</p>
+                    </>
+                  ) : (
+                    <p className="muted small">{host ? "Once a combat ends, play its Clashes back on the board here, as a highlight reel. Nothing is saved: it's kept in this tab until the next combat or a reload." : "Play replays from the GM screen that's hosting the game."}</p>
+                  )}
+                </div>
+              )}
             </ToolbarMenu>
             <ToolbarMenu icon={Tent} title="Rest" label="Rest" disabled={!!table.combat} disabledTitle="Characters can't rest during combat">
               {(close) => <RestMenu table={table} characters={characters} act={act} onDone={close} />}

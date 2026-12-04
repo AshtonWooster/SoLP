@@ -33,6 +33,7 @@ import { popupsFor } from "../../shared/popups.ts";
 import { tableForGm, tableForPlayers } from "../../shared/secrets.ts";
 import { MAX_ROLL_DEPTH, rollLines, rollOn, type RollTable } from "../../shared/randomTables.ts";
 import { sharedWithPlayer, type LibraryEntry } from "../../shared/library.ts";
+import { ReplayRecorder, type CombatReplay } from "../../shared/replay.ts";
 import { playersCanRollTables, playersCanSeeCalendar, playersCanSeeDifficulty, playersCanHearMusic, effectsClearAfterCombat, endOfCombatRecoveryOn, knockOutRulesOn, playersCanStoryRoll, rangedPagesUseAmmo, weaponPropertiesOn, ammoSwitchedFromInventory, transfersNeedApproval, lineOfSightOn, wallsBlockMovementOn } from "../../shared/types.ts";
 import { gameStatFormulas } from "../../shared/formulas.ts";
 import { clearLog, logClearedAt, logClearRequested } from "../../shared/clearLog.ts";
@@ -71,6 +72,8 @@ export interface HostSnapshot {
   online: string[];
   /** What Undo would take back (the GM's last table action), if anything. */
   undo?: string;
+  /** The last combat this tab saw, ready to play on the board (shared/replay.ts): how long it was. */
+  replay?: { clashes: number; rounds: number };
 }
 
 interface Peer {
@@ -254,6 +257,24 @@ export class Host {
     } catch (err) {
       this.update({ status: "error", error: (err as Error).message });
     }
+  }
+
+  /**
+   * Combat replay (shared/replay.ts): every resolution of the combat running now, in this tab's memory
+   * only. Nothing is saved, so it's gone on reload.
+   */
+  private recorder = new ReplayRecorder();
+  /** The last finished combat's replay, and the one the board was last asked to play. */
+  private lastReplay?: CombatReplay;
+  private replayToSend?: { id: string; replay: CombatReplay };
+
+  /** Plays the last combat on every open board. False when there's none. */
+  playReplay(): boolean {
+    if (!this.lastReplay) return false;
+    this.replayToSend = { id: newId(), replay: this.lastReplay };
+    this.publish();
+    this.replayToSend = undefined;
+    return true;
   }
 
   /** Applies an action made on the GM screen itself. Throws ActionError if not allowed. */
@@ -532,6 +553,7 @@ export class Host {
     ammoFromInventory: () => ammoSwitchedFromInventory(this.game),
     knockOutRules: () => knockOutRulesOn(this.game),
     wallsBlockMovement: () => wallsBlockMovementOn(this.game),
+    onClash: (fx) => this.table && this.recorder.record(this.table, fx),
     endOfCombatRecovery: () => endOfCombatRecoveryOn(this.game),
     playersStoryRoll: () => playersCanStoryRoll(this.game),
     approveTransfers: () => transfersNeedApproval(this.game),
@@ -606,6 +628,7 @@ export class Host {
     const gmSide = actor.role === "gm";
     const before = gmSide && undoable(action?.type) ? { table: structuredClone(this.table), notes: this.notes } : undefined;
     let changed: boolean;
+    const hadCombat = !!this.table.combat;
     if (action?.type === "setNote") {
       applyAction(this.table, action, actor, this.ctx); // permission check only
       this.notes = { ...this.notes, [action.tokenId]: String(action.note ?? "").slice(0, 2000) };
@@ -614,6 +637,7 @@ export class Host {
       changed = applyAction(this.table, action, actor, this.ctx);
     }
     if (changed) {
+      this.afterCombatChange(hadCombat);
       if (before) {
         this.undos.push(undoLabel(action.type), before);
         this.update({ undo: this.undos.next });
@@ -626,6 +650,25 @@ export class Host {
       this.publish();
     }
     return changed;
+  }
+
+  /** A combat starting clears the recorder; one ending makes the replay the board can play. */
+  private afterCombatChange(hadCombat: boolean) {
+    const has = !!this.table?.combat;
+    if (!hadCombat && has) this.recorder.clear();
+    if (hadCombat && !has && this.recorder.size) {
+      const replay = this.recorder.build(this.table!, (t) => this.forPlayers(t, ""));
+      this.recorder.clear();
+      if (replay) {
+        this.lastReplay = replay;
+        this.update({ replay: { clashes: replay.clashes.length, rounds: replay.rounds } });
+      }
+    }
+  }
+
+  /** A table as players see it: the board's ("") or one player's phone. */
+  private forPlayers(table: TableState, viewerId: string): TableState {
+    return tableForPlayers(playerView(table, viewerId || undefined, { lineOfSight: lineOfSightOn(this.game) }), { calendar: playersCanSeeCalendar(this.game), difficulty: playersCanSeeDifficulty(this.game), sound: !viewerId || playersCanHearMusic(this.game) });
   }
 
   /** Marks the table unsaved and schedules an autosave. */
@@ -648,7 +691,7 @@ export class Host {
     const forPlayers = new Map<string, TableState>();
     const playersTable = (viewerId: string) => {
       let t = forPlayers.get(viewerId);
-      if (!t) forPlayers.set(viewerId, (t = tableForPlayers(playerView(this.table!, viewerId || undefined, { lineOfSight: lineOfSightOn(this.game) }), { calendar: playersCanSeeCalendar(this.game), difficulty: playersCanSeeDifficulty(this.game), sound: !viewerId || playersCanHearMusic(this.game) })));
+      if (!t) forPlayers.set(viewerId, (t = this.forPlayers(this.table!, viewerId)));
       return t;
     };
     let forGm: TableState | undefined;
@@ -666,6 +709,7 @@ export class Host {
         popups: peer.view === "play" && !gm ? popupsFor(this.table, peer.actor.uid) : undefined,
         now,
         undo: peer.view === "gm" ? this.undos.next : undefined,
+        replay: peer.view === "board" ? this.replayToSend : undefined,
       });
     }
     // Hand the GM screen a fresh copy so React sees the change.

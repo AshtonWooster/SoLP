@@ -3262,3 +3262,12 @@ body.driver-active .tour-pill { display: none; }
 .weapon-points ul { margin: 4px 0; display: grid; gap: 2px; }
 .weapon-points p { margin: 4px 0 0; }
 .workshop-older { align-self: flex-start; }
+
+/* Combat replay on the board (shared/replay.ts): over the whole board until it ends or is skipped. */
+.replay-player { position: fixed; inset: 0; z-index: var(--z-menu, 50); display: flex; flex-direction: column; gap: 10px; padding: 14px 20px; background: var(--bg, #0d0b0a); }
+.replay-player .map-view { flex: 1; min-height: 0; }
+.replay-head { display: flex; align-items: center; gap: 14px; }
+.replay-head strong { font-family: var(--f-display, inherit); font-size: 1.3rem; letter-spacing: 0.04em; color: var(--accent); }
+.replay-progress { flex: 1; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.replay-progress > span { display: block; height: 100%; background: var(--accent); transition: width var(--dur-fast, 0.2s) linear; }
+.replay-menu { display: flex; flex-direction: column; gap: 8px; max-width: 280px; }

@@ -4,6 +4,7 @@ import { NOT_MEMBER } from "../../shared/usability.ts";
 import { collection, deleteDoc, doc, onSnapshot, setDoc, type DocumentReference } from "firebase/firestore";
 import type { HostMessage, PeerMessage, PlayerPopup, SessionDoc, SignalDoc, TableAction, TableState, View } from "../../shared/types.ts";
 import { db } from "../firebase.ts";
+import type { CombatReplay } from "../../shared/replay.ts";
 import { gathered, newPeerConnection, prepareRelay, SIGNAL_TTL_MS } from "./rtc.ts";
 import { retryDelayMs, retryMessage } from "../../shared/reconnect.ts";
 import { PartJoiner } from "../../shared/chunks.ts";
@@ -24,6 +25,8 @@ export interface ClientSnapshot {
   hostOffset?: number;
   /** A GM screen that joined the table: what Undo would take back, if anything. */
   undo?: string;
+  /** The board: the last replay the GM asked for (shared/replay.ts), kept until another comes. */
+  replay?: { id: string; replay: CombatReplay };
 }
 
 const CONNECT_TIMEOUT_MS = 15_000;
@@ -225,6 +228,7 @@ export class Client {
         notes: msg.notes,
         popups: msg.popups,
         undo: msg.undo,
+        ...(msg.replay ? { replay: msg.replay } : {}),
         ...(typeof msg.now === "number" ? { hostOffset: msg.now - Date.now() } : {}),
       });
     } else if (msg.t === "ack") {
