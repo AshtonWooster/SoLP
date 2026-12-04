@@ -48,3 +48,34 @@ test("the Workshop functions that post check it", () => {
     assert.match(line!, /confirmedCaller\(req\)/, fn);
   }
 });
+
+test("the confirmation email waits between sends, and longer after a refusal", async () => {
+  const { RESEND_WAIT_MS, THROTTLED_WAIT_MS, resendWaitLeft, waitLabel } = await import("../shared/verify.ts");
+  const now = 1_000_000_000;
+  assert.equal(resendWaitLeft(undefined, now), 0);
+  assert.equal(resendWaitLeft(null, now), 0);
+  assert.equal(resendWaitLeft(now - 1, now), 0);
+  assert.equal(resendWaitLeft(now + RESEND_WAIT_MS, now), RESEND_WAIT_MS);
+  assert.equal(resendWaitLeft(now + THROTTLED_WAIT_MS, now), THROTTLED_WAIT_MS);
+  // A clock change or a bad stored value never locks the button for good.
+  assert.equal(resendWaitLeft(now + THROTTLED_WAIT_MS + 1, now), 0);
+  assert.equal(resendWaitLeft(Number.NaN, now), 0);
+  assert.ok(THROTTLED_WAIT_MS > RESEND_WAIT_MS);
+  assert.equal(waitLabel(45_000), "45s");
+  assert.equal(waitLabel(59_001), "1 min");
+  assert.equal(waitLabel(14 * 60_000 + 1), "15 min");
+});
+
+test("sign-up and Account settings send through the one helper that holds the button", () => {
+  const verify = readFileSync("src/verify.ts", "utf8");
+  // Held before the request goes, so Account settings opened right after sign-up already waits.
+  assert.ok(verify.indexOf("holdSends(u.uid, RESEND_WAIT_MS)") < verify.indexOf("await sendEmailVerification("));
+  assert.match(verify, /auth\/too-many-requests"\) holdSends\(u\.uid, THROTTLED_WAIT_MS\)/);
+  for (const f of ["src/screens/Auth.tsx", "src/screens/Account.tsx"]) {
+    const src = readFileSync(f, "utf8");
+    assert.ok(!/sendEmailVerification\(/.test(src), `${f} sends without the wait (use sendConfirmationEmail)`);
+  }
+  const account = readFileSync("src/screens/Account.tsx", "utf8");
+  assert.match(account, /disabled=\{busy \|\| wait > 0\}/);
+  assert.match(account, /TOO_MANY_CONFIRMATIONS/);
+});
