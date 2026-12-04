@@ -8,6 +8,7 @@ import { storyRoll, type EngineContext } from "./combat.ts";
 import { ActionError, type Actor } from "./core.ts";
 import { newId } from "./id.ts";
 import { playerLoot, takeLoot } from "./loot.ts";
+import { thingRolled } from "./mapThings.ts";
 import { buyDeal, cleanDeal, dealRecipients, settleDeal, settleOnSend } from "./rewards.ts";
 import { PRIMARY_STATS, SECONDARY_STATS } from "./ruleset.ts";
 import type { GmPopup, PlayerPopup, TableAction, TableState } from "./types.ts";
@@ -181,6 +182,7 @@ export function popupRoll(table: TableState, actor: Actor, popupId: unknown, cho
   const total = storyRoll(table, actor, token, stat, ctx);
   p.rolls = { ...p.rolls, [actor.uid]: total };
   if (p.deal?.when === "roll") settleDeal(p, actor.uid, total >= (p.deal.need ?? 0), ctx);
+  if (p.thing) thingRolled(table, p, actor.uid, total, ctx);
   return total;
 }
 

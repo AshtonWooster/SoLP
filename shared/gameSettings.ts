@@ -213,6 +213,14 @@ export const SWITCHES: SettingSwitch[] = [
     defaultOn: false,
   },
   {
+    key: "playersUseMap",
+    kind: "rules",
+    label: "Players use things on the map",
+    hint: "Players open doors, search, read and pull levers beside their character, from their phone.",
+    more: "On: a player whose character stands next to a door can open or close it (a locked one only with its key), and next to a searchable thing, handout, lever or portal you set up in the Map editor can use it from their phone. A trap they can see they can try to disarm. Secret doors stay walls until found. Off: only you set things off, from the GM screen's Secrets panel.",
+    defaultOn: false,
+  },
+  {
     key: "spectatorLink",
     kind: "players",
     label: "Spectator link",
@@ -295,7 +303,7 @@ export interface SettingsPreset {
  * Switches no preset sets, so adding one never turns a game's preset into "Custom": the presets
  * leave it as the GM set it.
  */
-export const PRESET_FREE: SwitchKey[] = ["approveTransfers", "lineOfSight", "wallsBlockMovement", "spectatorLink"];
+export const PRESET_FREE: SwitchKey[] = ["approveTransfers", "lineOfSight", "wallsBlockMovement", "playersUseMap", "spectatorLink"];
 
 const keysOf = (kind: "players" | "rules") => SWITCHES.filter((s) => s.kind === kind && !PRESET_FREE.includes(s.key)).map((s) => s.key);
 const all = (keys: SwitchKey[], on: (k: SwitchKey) => boolean) => Object.fromEntries(keys.map((k) => [k, on(k)])) as Partial<Record<SwitchKey, boolean>>;

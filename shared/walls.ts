@@ -28,6 +28,42 @@ export interface Wall {
   open?: true;
   /** Blocks movement but not sight: a window, railing or fence. */
   seeThrough?: true;
+  /**
+   * A secret door (doors only): players see a plain wall until it's found (a search, a noticed
+   * Insight roll, or the GM revealing it). Opening it reveals it too.
+   */
+  secret?: true;
+  /** A locked door (doors only): it won't open until unlocked by the GM or by someone holding `key`. */
+  locked?: true;
+  /** The name of the item that unlocks it (any item with that name, case ignored). */
+  key?: string;
+  /** Hidden things only (a secret door): the Insight Story Roll total that notices it when a character comes near. */
+  notice?: number;
+  /** A breakable wall or door: Health left. At 0 it's gone. */
+  hp?: number;
+}
+
+/** A change to one wall from the editor: false, "" and 0 clear a field (they survive being sent; undefined doesn't). */
+export interface WallPatch {
+  secret?: boolean;
+  open?: boolean;
+  locked?: boolean;
+  key?: string;
+  notice?: number;
+  hp?: number;
+}
+
+/** Most Health a breakable wall or object has. */
+export const MAX_THING_HP = 999;
+/** Longest key name. */
+export const KEY_NAME_MAX = 60;
+/** Highest Story Roll total a search, trap or notice can ask for. */
+export const MAX_NEED = 99;
+
+/** A whole number from min to max, or undefined when it isn't a positive number. */
+export function cleanCount(v: unknown, max: number): number | undefined {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n > 0 ? Math.min(max, n) : undefined;
 }
 
 const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
@@ -56,7 +92,16 @@ export function cleanWall(map: Pick<MapInfo, "width" | "height">, raw: unknown):
   if (r.door === true) {
     w.door = true;
     if (r.open === true) w.open = true;
+    // An open door has been found, so it's no secret any more.
+    else if (r.secret === true) w.secret = true;
+    if (r.locked === true && r.open !== true) w.locked = true;
+    const key = typeof r.key === "string" ? r.key.trim().slice(0, KEY_NAME_MAX) : "";
+    if (key) w.key = key;
   } else if (r.seeThrough === true) w.seeThrough = true;
+  const notice = w.secret ? cleanCount(r.notice, MAX_NEED) : undefined;
+  if (notice) w.notice = notice;
+  const hp = cleanCount(r.hp, MAX_THING_HP);
+  if (hp) w.hp = hp;
   return w;
 }
 
@@ -139,15 +184,31 @@ export function wallPoint(p: { x: number; y: number }, snap: boolean, map: Pick<
   return { x: at(p.x, map.width), y: at(p.y, map.height) };
 }
 
-export type WallKind = "wall" | "door" | "window";
+export type WallKind = "wall" | "door" | "secret" | "window";
 
 export const WALL_KINDS: { key: WallKind; label: string; hint: string }[] = [
   { key: "wall", label: "Wall", hint: "Blocks sight and movement" },
   { key: "door", label: "Door", hint: "Like a wall while closed; open it from the table" },
+  { key: "secret", label: "Secret door", hint: "Players see a wall until it's found" },
   { key: "window", label: "Window", hint: "Blocks movement, not sight" },
 ];
 
 /** The flags a new wall of this kind gets. */
-export function wallFlags(kind: WallKind): Partial<Pick<Wall, "door" | "seeThrough">> {
-  return kind === "door" ? { door: true } : kind === "window" ? { seeThrough: true } : {};
+export function wallFlags(kind: WallKind): Partial<Pick<Wall, "door" | "seeThrough" | "secret">> {
+  return kind === "door" ? { door: true } : kind === "secret" ? { door: true, secret: true } : kind === "window" ? { seeThrough: true } : {};
+}
+
+/**
+ * A wall as players get it: a secret door is a plain wall, and nothing about locks, keys, notice
+ * totals or Health leaves the GM's browser (a locked door just shows as a door).
+ */
+export function wallForPlayers(w: Wall): Wall {
+  if (w.secret) return { id: w.id, x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 };
+  const { key: _k, notice: _n, hp: _h, ...rest } = w;
+  return rest;
+}
+
+/** Whether a wall has anything players mustn't learn (so the copy players get needs changing). */
+export function wallHasSecrets(w: Wall): boolean {
+  return !!(w.secret || w.key || w.notice || w.hp);
 }

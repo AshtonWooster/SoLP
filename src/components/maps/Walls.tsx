@@ -1,28 +1,33 @@
 // Walls and doors on a map (shared/walls.ts): drawn over the map for everyone who gets them, and the
 // GM's tools to draw, erase and open them.
-import { BrickWall, DoorClosed, Eraser, PanelTop } from "lucide-react";
+import { BrickWall, DoorClosed, DoorClosedLocked, Eraser, MousePointerClick, PanelTop, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { MapInfo } from "../../../shared/types.ts";
-import { wallAt, wallFlags, wallPoint, WALL_KINDS, type Wall, type WallKind } from "../../../shared/walls.ts";
+import { KEY_NAME_MAX, MAX_NEED, MAX_THING_HP, wallAt, wallFlags, wallPoint, WALL_KINDS, type Wall, type WallKind, type WallPatch } from "../../../shared/walls.ts";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 
-/** Drawing walls of a kind, erasing them, or not drawing (null). */
-export type WallMode = WallKind | "erase" | null;
+/** Drawing walls of a kind, erasing them, picking one to change, or not drawing (null). */
+export type WallMode = WallKind | "erase" | "pick" | null;
 
-const KIND_ICON = { wall: BrickWall, door: DoorClosed, window: PanelTop } as const;
+const KIND_ICON = { wall: BrickWall, door: DoorClosed, secret: DoorClosedLocked, window: PanelTop } as const;
 
 /**
  * The walls and doors, as lines over the map. The GM (`gm`) sees every wall, doors marked open or
  * closed, and can click a door to open or close it with `onDoor`. Players see the walls they were
  * sent (the ones beside what they can see).
  */
-export function WallLayer({ map, gm, onDoor }: { map: MapInfo; gm?: boolean; onDoor?: (w: Wall) => void }) {
+export function WallLayer({ map, gm, onDoor, picked }: { map: MapInfo; gm?: boolean; onDoor?: (w: Wall) => void; picked?: string }) {
   const walls = map.walls ?? [];
   if (!walls.length) return null;
   return (
     <svg className={"map-layer walls" + (gm ? " walls-gm" : "") + (onDoor ? " doors-live" : "")} viewBox={`0 0 ${map.width} ${map.height}`} preserveAspectRatio="none" aria-hidden={onDoor ? undefined : "true"}>
       {walls.map((w) => {
-        const kind = w.door ? (w.open ? "door open" : "door") : w.seeThrough ? "window" : "wall";
+        const kind =
+          (w.door ? (w.open ? "door open" : "door") : w.seeThrough ? "window" : "wall") +
+          (w.secret ? " secret" : "") +
+          (w.locked ? " locked" : "") +
+          (w.hp ? " breakable" : "") +
+          (picked === w.id ? " picked" : "");
         const mid = { x: (w.x1 + w.x2) / 2, y: (w.y1 + w.y2) / 2 };
         return (
           <g key={w.id} className={"wall " + kind}>
@@ -35,12 +40,12 @@ export function WallLayer({ map, gm, onDoor }: { map: MapInfo; gm?: boolean; onD
                 r={0.2}
                 role="button"
                 tabIndex={0}
-                aria-label={w.open ? "Close door" : "Open door"}
+                aria-label={w.open ? "Close door" : w.secret ? "Open secret door" : w.locked ? "Open locked door" : "Open door"}
                 onClick={(e) => (e.stopPropagation(), onDoor(w))}
                 onPointerDown={(e) => e.stopPropagation()}
                 onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onDoor(w))}
               >
-                <title>{w.open ? "Open door: click to close it" : "Closed door: click to open it"}</title>
+                <title>{w.open ? "Open door: click to close it" : `${w.secret ? "Secret door (players see a wall)" : w.locked ? "Locked door" : "Closed door"}: click to open it`}</title>
               </circle>
             )}
           </g>
@@ -61,12 +66,15 @@ export function WallDraw({
   snap,
   onAdd,
   onRemove,
+  onPick,
 }: {
   map: MapInfo;
   mode: Exclude<WallMode, null>;
   snap: boolean;
   onAdd: (w: Omit<Wall, "id">) => void;
   onRemove: (w: Wall) => void;
+  /** Pick mode: a wall was clicked (or empty space: undefined). */
+  onPick?: (w: Wall | undefined) => void;
 }) {
   const [start, setStart] = useState<{ x: number; y: number } | null>(null);
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
@@ -86,13 +94,14 @@ export function WallDraw({
     const b = e.currentTarget.getBoundingClientRect();
     return { x: ((e.clientX - b.left) / b.width) * map.width, y: ((e.clientY - b.top) / b.height) * map.height };
   };
-  const target = mode === "erase" && hover ? wallAt(map.walls, hover, 0.35) : undefined;
-  const point = hover && mode !== "erase" ? wallPoint(hover, snap, map) : null;
+  const picking = mode === "erase" || mode === "pick";
+  const target = picking && hover ? wallAt(map.walls, hover, 0.35) : undefined;
+  const point = hover && !picking ? wallPoint(hover, snap, map) : null;
   return (
     <div
       className={"wall-draw " + mode}
       role="application"
-      aria-label={mode === "erase" ? "Click a wall to remove it" : `Click two points to draw a ${mode}`}
+      aria-label={mode === "erase" ? "Click a wall to remove it" : mode === "pick" ? "Click a wall or door to change it" : `Click two points to draw a ${mode === "secret" ? "secret door" : mode}`}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.preventDefault();
@@ -113,18 +122,19 @@ export function WallDraw({
           if (w) onRemove(w);
           return;
         }
+        if (mode === "pick") return onPick?.(wallAt(map.walls, p, 0.35));
         const q = wallPoint(p, snap, map);
         if (!start) return setStart(q);
         if (q.x === start.x && q.y === start.y) return setStart(null);
         onAdd({ x1: start.x, y1: start.y, x2: q.x, y2: q.y, ...wallFlags(mode) });
         // Walls and windows carry on from here; a door is one line.
-        setStart(mode === "door" ? null : q);
+        setStart(mode === "door" || mode === "secret" ? null : q);
       }}
     >
       <svg viewBox={`0 0 ${map.width} ${map.height}`} preserveAspectRatio="none" aria-hidden="true">
         {start && point && <line className={"wall-preview " + mode} x1={start.x} y1={start.y} x2={point.x} y2={point.y} vectorEffect="non-scaling-stroke" />}
         {point && <circle className="wall-cursor" cx={point.x} cy={point.y} r={0.12} />}
-        {target && <line className="wall-erase-target" x1={target.x1} y1={target.y1} x2={target.x2} y2={target.y2} vectorEffect="non-scaling-stroke" />}
+        {target && <line className={mode === "pick" ? "wall-pick-target" : "wall-erase-target"} x1={target.x1} y1={target.y1} x2={target.x2} y2={target.y2} vectorEffect="non-scaling-stroke" />}
       </svg>
     </div>
   );
@@ -150,6 +160,9 @@ export function WallTools({ mode, setMode, count, onClear }: { mode: WallMode; s
             </button>
           );
         })}
+        <button className={mode === "pick" ? "on" : ""} aria-pressed={mode === "pick"} onClick={() => pick("pick")} title="Click a wall or door to make it secret, locked or breakable">
+          <MousePointerClick aria-hidden="true" /> Change
+        </button>
         <button className={mode === "erase" ? "on" : ""} aria-pressed={mode === "erase"} onClick={() => pick("erase")} title="Click a wall or door to remove it">
           <Eraser aria-hidden="true" /> Erase
         </button>
@@ -163,5 +176,57 @@ export function WallTools({ mode, setMode, count, onClear }: { mode: WallMode; s
         </ConfirmButton>
       )}
     </span>
+  );
+}
+
+/** A number field that saves on blur or Enter; empty clears it. */
+function NumberField({ label, value, max, onSave, hint }: { label: string; value?: number; max: number; onSave: (n: number | undefined) => void; hint?: string }) {
+  const [text, setText] = useState(value ? String(value) : "");
+  useEffect(() => setText(value ? String(value) : ""), [value]);
+  const save = () => {
+    const n = Math.round(Number(text));
+    onSave(text.trim() && Number.isFinite(n) && n > 0 ? Math.min(max, n) : undefined);
+  };
+  return (
+    <label className="inline" title={hint}>
+      {label}
+      <input type="number" min={1} max={max} value={text} placeholder="None" aria-label={label} onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === "Enter" && save()} />
+    </label>
+  );
+}
+
+/**
+ * The picked wall or door's settings: secret (doors), locked and its key, the Insight total that
+ * notices a secret door, and Health for a breakable wall. Every change saves at once.
+ */
+export function WallProps({ wall, onChange, onClose }: { wall: Wall; onChange: (patch: WallPatch) => void; onClose: () => void }) {
+  const [key, setKey] = useState(wall.key ?? "");
+  useEffect(() => setKey(wall.key ?? ""), [wall.id, wall.key]);
+  const kind = wall.door ? (wall.secret ? "Secret door" : "Door") : wall.seeThrough ? "Window" : "Wall";
+  return (
+    <div className="wall-props" role="group" aria-label={`${kind} settings`}>
+      <strong>{kind}</strong>
+      {wall.door && (
+        <>
+          <label className="inline">
+            <input type="checkbox" checked={!!wall.secret} onChange={(e) => onChange({ secret: e.target.checked, open: false })} /> Secret
+          </label>
+          {wall.secret && <NumberField label="Noticed on Insight" value={wall.notice} max={MAX_NEED} hint="When a player's character comes within 2 tiles, the GM screen offers to roll Insight against this. Empty: only a search or you reveal it." onSave={(n) => onChange({ notice: n ?? 0 })} />}
+          <label className="inline">
+            <input type="checkbox" checked={!!wall.locked} onChange={(e) => onChange({ locked: e.target.checked, open: false })} /> Locked
+          </label>
+          {wall.locked && (
+            <label className="inline" title="Anyone holding an item with this name opens it">
+              Key
+              <input value={key} maxLength={KEY_NAME_MAX} placeholder="Item name, e.g. Iron key" aria-label="Key item" onChange={(e) => setKey(e.target.value)} onBlur={() => key !== (wall.key ?? "") && onChange({ key: key.trim() })} />
+            </label>
+          )}
+        </>
+      )}
+      <NumberField label="Breakable, Health" value={wall.hp} max={MAX_THING_HP} hint="Damage it from the GM screen's Secrets panel; at 0 it's gone. Empty: it can't be broken." onSave={(n) => onChange({ hp: n ?? 0 })} />
+      <button className="icon" aria-label="Done" onClick={onClose}>
+        <X aria-hidden="true" />
+      </button>
+    </div>
   );
 }

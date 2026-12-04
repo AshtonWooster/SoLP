@@ -35,7 +35,7 @@ import { MAX_ROLL_DEPTH, rollLines, rollOn, type RollTable } from "../../shared/
 import { sharedWithPlayer, type LibraryEntry } from "../../shared/library.ts";
 import { ReplayRecorder, type CombatReplay } from "../../shared/replay.ts";
 import { watcherAllowed } from "../../shared/watch.ts";
-import { playersCanRollTables, playersCanSeeCalendar, playersCanSeeDifficulty, playersCanHearMusic, effectsClearAfterCombat, endOfCombatRecoveryOn, knockOutRulesOn, playersCanStoryRoll, rangedPagesUseAmmo, weaponPropertiesOn, ammoSwitchedFromInventory, transfersNeedApproval, lineOfSightOn, wallsBlockMovementOn, spectatorLinkOn } from "../../shared/types.ts";
+import { playersCanRollTables, playersCanSeeCalendar, playersCanSeeDifficulty, playersCanHearMusic, effectsClearAfterCombat, endOfCombatRecoveryOn, knockOutRulesOn, playersCanStoryRoll, rangedPagesUseAmmo, weaponPropertiesOn, ammoSwitchedFromInventory, transfersNeedApproval, lineOfSightOn, wallsBlockMovementOn, playersUseMapOn, spectatorLinkOn } from "../../shared/types.ts";
 import { gameStatFormulas } from "../../shared/formulas.ts";
 import { clearLog, logClearedAt, logClearRequested } from "../../shared/clearLog.ts";
 import { sessionLog, startNewLog } from "../../shared/core.ts";
@@ -600,6 +600,7 @@ export class Host {
     ammoFromInventory: () => ammoSwitchedFromInventory(this.game),
     knockOutRules: () => knockOutRulesOn(this.game),
     wallsBlockMovement: () => wallsBlockMovementOn(this.game),
+    playersUseMap: () => playersUseMapOn(this.game),
     onClash: (fx) => this.table && this.recorder.record(this.table, fx),
     endOfCombatRecovery: () => endOfCombatRecoveryOn(this.game),
     playersStoryRoll: () => playersCanStoryRoll(this.game),

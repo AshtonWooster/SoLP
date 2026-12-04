@@ -27,7 +27,8 @@ import type { ThemeId } from "./account.ts";
 import type { DeckEntry, Dice, InventoryItem, NpcSide, Page, ResistanceSet } from "./character.ts";
 import type { Calendar, Clock, Timer, TimerOp } from "./clocks.ts";
 import type { Fog } from "./fog.ts";
-import type { Wall } from "./walls.ts";
+import type { Wall, WallPatch } from "./walls.ts";
+import type { MapThing, ThingRoll } from "./mapThings.ts";
 import type { AreaTemplate } from "./areas.ts";
 import type { CombatReplay } from "./replay.ts";
 import type { TableRoll } from "./randomTables.ts";
@@ -160,6 +161,12 @@ export interface GameSettings {
    * them (shared/sight.ts). Off unless the GM turns it on: then walls stop no one.
    */
   wallsBlockMovement?: boolean;
+  /**
+   * Players use things on the map beside their character from their phone: open doors, search,
+   * read, pull levers, step through portals and disarm traps (shared/mapThings.ts). Off unless the GM
+   * turns it on: then only the GM sets things off.
+   */
+  playersUseMap?: boolean;
   /**
    * People without an account can watch the board read-only, or as a stream overlay, from a watch
    * link the GM shares (shared/watch.ts). Off unless the GM turns it on: then no link works.
@@ -340,6 +347,11 @@ export function lineOfSightOn(game: GameDoc | undefined): boolean {
 /** The Game setting "Spectator link" (shared/watch.ts). */
 export function spectatorLinkOn(game: GameDoc | undefined): boolean {
   return game?.settings?.spectatorLink === true;
+}
+
+/** The Game setting "Players use things on the map" (shared/mapThings.ts). */
+export function playersUseMapOn(game: GameDoc | undefined): boolean {
+  return game?.settings?.playersUseMap === true;
 }
 
 /** The Game setting "Walls block movement" (shared/sight.ts). */
@@ -811,6 +823,12 @@ export interface MapItem {
   hidden?: boolean;
   /** Can't be dragged in the editor. */
   locked?: boolean;
+  /** Something players can search, read, set off, pull or step through (shared/mapThings.ts). */
+  thing?: MapThing;
+  /** Hidden things only: the Insight Story Roll total that notices it when a character comes near. */
+  notice?: number;
+  /** A breakable object: Health left. At 0 it's gone (and a search's contents are found). */
+  hp?: number;
 }
 
 /** A map that isn't on the table right now: its enemies wait here, and where each player stood. */
@@ -887,6 +905,8 @@ export interface GmPopup {
   image?: string;
   /** Asks for a Story Roll: the Stat to roll, or "any" to let the player pick. */
   roll?: { stat: string };
+  /** A search, trap or noticed secret on the map that the roll decides (shared/mapThings.ts). Never sent to players. */
+  thing?: ThingRoll;
   /** Players (user ids) it's for. Missing: every player, including ones who join later. */
   to?: string[];
   sentAt: number;
@@ -1074,6 +1094,14 @@ export type TableAction =
   | { type: "removeArea"; areaId?: string }
   /** Open or close a door. */
   | { type: "setDoor"; mapId?: string; wallId: string; open: boolean }
+  /** The GM changes one wall or door: secret, locked, its key, notice total, Health (shared/walls.ts). */
+  | { type: "updateWall"; mapId?: string; wallId: string; patch: WallPatch }
+  /** Secrets and things on the map the players are on (shared/mapThings.ts). */
+  | { type: "useThing"; itemId: string; tokenId?: string }
+  | { type: "revealThing"; itemId?: string; wallId?: string }
+  | { type: "setLocked"; itemId?: string; wallId?: string; locked: boolean }
+  | { type: "damageThing"; itemId?: string; wallId?: string; amount: number }
+  | { type: "noticeRoll"; tokenId: string; itemId?: string; wallId?: string }
   /** Move the players to another map. */
   | { type: "switchMap"; mapId: string }
   | { type: "deleteMap"; mapId: string }
