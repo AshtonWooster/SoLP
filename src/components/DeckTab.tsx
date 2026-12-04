@@ -89,11 +89,14 @@ export function DeckTab({
   uid,
   decksLocked,
   weaponProperties,
+  armorByRank,
 }: {
   /** With inventory details linked from the item library. */
   c: Character;
   /** Game setting "Weapon properties". */
   weaponProperties?: boolean;
+  /** Game setting "Armor follows its Rank". */
+  armorByRank?: boolean;
   update: (fn: (d: Character) => void) => void;
   gameId: string;
   uid: string;
@@ -230,6 +233,7 @@ export function DeckTab({
             onArmor={(a) => update((d) => void (d.armor = a))}
             deck={{ copies: copiesOf, max: maxFor, set: setCopies, locked: decksLocked }}
             weaponProperties={weaponProperties}
+            armorByRank={armorByRank}
           />
         </Section>
 

@@ -4,12 +4,14 @@
 // Lists load titles and counts only: a card is one listing document, never its package.
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { collection, doc, getDoc, getDocs, limit, orderBy, query, where, type QueryConstraint } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, limit, orderBy, query, startAfter, where, type QueryConstraint, type QueryDocumentSnapshot } from "firebase/firestore";
 import { PACKAGE_KINDS, type ClashChoice } from "../../shared/packages.ts";
 import type { GameDoc } from "../../shared/types.ts";
 import { playersCanAddWorkshopCharacters } from "../../shared/types.ts";
 import {
   badgeFor,
+  commentPage,
+  COMMENT_PAGE,
   REPORT_REASONS,
   searchWord,
   typeLabel,
@@ -206,6 +208,8 @@ export function WorkshopListing() {
   const navigate = useNavigate();
   const [l, setL] = useState<Row | null | undefined>(undefined);
   const [comments, setComments] = useState<(WorkshopComment & { id: string })[]>([]);
+  // Newest COMMENT_PAGE comments first; "Show older comments" reads the next page (hosting #5).
+  const [olderCursor, setOlderCursor] = useState<QueryDocumentSnapshot | null>(null);
   const [myStars, setMyStars] = useState(0);
   const [note, setNote] = useState("");
   const load = () => {
@@ -213,9 +217,21 @@ export function WorkshopListing() {
       (s) => setL(s.exists() ? { ...(s.data() as Listing), id: s.id } : null),
       () => setL(null),
     );
-    getDocs(query(collection(db, "workshop", listingId, "comments"), orderBy("at", "asc"), limit(200))).then(
-      (s) => setComments(s.docs.map((d) => ({ ...(d.data() as WorkshopComment), id: d.id }))),
-      () => setComments([]),
+    loadComments();
+  };
+  const loadComments = (after?: QueryDocumentSnapshot) => {
+    const parts: QueryConstraint[] = [orderBy("at", "desc"), ...(after ? [startAfter(after)] : []), limit(COMMENT_PAGE + 1)];
+    getDocs(query(collection(db, "workshop", listingId, "comments"), ...parts)).then(
+      (s) => {
+        const { page, older } = commentPage(s.docs);
+        const rows = page.map((d) => ({ ...(d.data() as WorkshopComment), id: d.id }));
+        setComments((prev) => (after ? [...rows, ...prev] : rows));
+        setOlderCursor(older ? page[0] : null);
+      },
+      () => {
+        if (!after) setComments([]);
+        setOlderCursor(null);
+      },
     );
   };
   useEffect(load, [listingId]);
@@ -344,7 +360,7 @@ export function WorkshopListing() {
           )}
           {mine && <CreatorControls l={l} onChange={load} onDeleted={() => navigate("/workshop/mine")} />}
           {admin && <AdminControls l={l} onChange={load} />}
-          <Comments l={l} uid={user?.id ?? ""} admin={admin} comments={comments} onChange={load} />
+          <Comments l={l} uid={user?.id ?? ""} admin={admin} comments={comments} onChange={load} onOlder={olderCursor ? () => loadComments(olderCursor) : undefined} />
           {!mine && <ReportButton listingId={l.id} />}
           {note && (
             <p className="muted" role="status">
@@ -630,7 +646,22 @@ function PendingVersions({ l, onChange }: { l: Row; onChange: () => void }) {
   );
 }
 
-function Comments({ l, uid, admin, comments, onChange }: { l: Row; uid: string; admin: boolean; comments: (WorkshopComment & { id: string })[]; onChange: () => void }) {
+function Comments({
+  l,
+  uid,
+  admin,
+  comments,
+  onChange,
+  onOlder,
+}: {
+  l: Row;
+  uid: string;
+  admin: boolean;
+  comments: (WorkshopComment & { id: string })[];
+  onChange: () => void;
+  /** Reads the next older page; missing when there are none. */
+  onOlder?: () => void;
+}) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -659,6 +690,11 @@ function Comments({ l, uid, admin, comments, onChange }: { l: Row; uid: string; 
     <section className="stack" aria-label="Comments">
       <h3>Comments{l.comments ? ` (${l.comments})` : ""}</h3>
       {l.commentsOff && <p className="muted">Comments are off for this listing.</p>}
+      {onOlder && (
+        <button type="button" className="link small workshop-older" onClick={onOlder}>
+          Show older comments
+        </button>
+      )}
       <ul className="plain workshop-comments">
         {comments.map((c) => (
           <li key={c.id} className={c.creator ? "by-creator" : ""}>

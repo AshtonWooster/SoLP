@@ -28,6 +28,8 @@ export interface GmControls {
   /** The character page (players) or the character editor (GM characters). */
   sheetHref?: string;
   onRemoved: () => void;
+  /** The other characters on the map, to call a Contest against. */
+  others?: Token[];
 }
 
 /**
@@ -194,6 +196,7 @@ export function TokenPopup({ token, gear, gm, onClose }: { token: Token; gear?: 
         )}
 
         {gm && <GmStoryRoll token={token} act={gm.act} />}
+        {gm && !!gm.others?.length && <GmContest token={token} others={gm.others} act={gm.act} />}
         {gm && <EffectsEditor token={token} act={gm.act} />}
 
         {gm && token.side !== "player" && <SecretsEditor token={token} act={gm.act} />}
@@ -367,6 +370,97 @@ function EffectsEditor({ token, act }: { token: Token; act: (action: TableAction
         </button>
       </div>
     </details>
+  );
+}
+
+const ALL_STATS = [...PRIMARY_STATS, ...SECONDARY_STATS];
+
+/**
+ * A Contested Roll (Act 7): this character against another, each rolling a Stat, with the Rank
+ * modifier (−1 per Rank against a stronger target, +1 per Rank against a weaker one). Players' Ranks
+ * come from their sheets and GM characters' from their template; the GM can pick one the app doesn't know.
+ */
+function GmContest({ token, others, act }: { token: Token; others: Token[]; act: (action: TableAction) => boolean }) {
+  const [open, setOpen] = useState(false);
+  const [stat, setStat] = useState("justice");
+  const [targetId, setTargetId] = useState(others[0]?.id ?? "");
+  const [targetStat, setTargetStat] = useState("justice");
+  const [rank, setRank] = useState("");
+  const [targetRank, setTargetRank] = useState("");
+  const target = others.find((t) => t.id === targetId) ?? others[0];
+  if (!open)
+    return (
+      <div className="tp-story row wrap">
+        <button type="button" className="small" onClick={() => setOpen(true)} title="Both roll 1d20 + a Stat, with the Rank modifier">
+          Contest…
+        </button>
+      </div>
+    );
+  const statSelect = (label: string, value: string, set: (v: string) => void) => (
+    <select aria-label={label} value={value} onChange={(e) => set(e.target.value)}>
+      {ALL_STATS.map((x) => (
+        <option key={x.key} value={x.key}>
+          {x.label}
+        </option>
+      ))}
+    </select>
+  );
+  const rankSelect = (label: string, value: string, set: (v: string) => void, known?: number) => (
+    <select aria-label={label} value={value} onChange={(e) => set(e.target.value)}>
+      <option value="">{known ? `Rank ${known}` : "Rank: from sheet"}</option>
+      {[9, 8, 7, 6, 5, 4, 3, 2, 1].map((r) => (
+        <option key={r} value={r}>
+          Rank {r}
+        </option>
+      ))}
+    </select>
+  );
+  return (
+    <fieldset className="tp-contest">
+      <legend className="small muted">Contest</legend>
+      <div className="row wrap">
+        <span className="small">{token.name}</span>
+        {statSelect("Contest Stat", stat, setStat)}
+        {rankSelect("Contest Rank", rank, setRank, token.side !== "player" ? token.rank : undefined)}
+      </div>
+      <div className="row wrap">
+        <span className="small">against</span>
+        <select aria-label="Contest against" value={target?.id ?? ""} onChange={(e) => setTargetId(e.target.value)}>
+          {others.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+        {statSelect("Opponent Stat", targetStat, setTargetStat)}
+        {rankSelect("Opponent Rank", targetRank, setTargetRank, target?.side !== "player" ? target?.rank : undefined)}
+      </div>
+      <p className="small muted">−1 per Rank against a stronger Rank, +1 per Rank against a weaker one. The higher total wins; a tie is your call.</p>
+      <div className="row">
+        <button
+          type="button"
+          className="small"
+          disabled={!target}
+          onClick={() =>
+            target &&
+            act({
+              type: "contest",
+              tokenId: token.id,
+              stat,
+              targetId: target.id,
+              targetStat,
+              ...(rank ? { rank: Number(rank) } : {}),
+              ...(targetRank ? { targetRank: Number(targetRank) } : {}),
+            })
+          }
+        >
+          Roll Contest
+        </button>
+        <button type="button" className="small" onClick={() => setOpen(false)}>
+          Close
+        </button>
+      </div>
+    </fieldset>
   );
 }
 

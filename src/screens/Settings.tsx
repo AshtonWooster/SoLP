@@ -16,7 +16,7 @@ import {
   type StatFormulas,
 } from "../../shared/formulas.ts";
 import { pendingCount } from "../../shared/permissions.ts";
-import { type GameDoc, type GmMeta, weaponPropertiesOn } from "../../shared/types.ts";
+import { type GameDoc, type GmMeta, sheetCheckOptions } from "../../shared/types.ts";
 import { presetPatch, SETTINGS_TABS, settingsTabOf, type SettingsPreset, type SettingsTab, type SwitchKey, switchPatch } from "../../shared/gameSettings.ts";
 import { Presets, SwitchList } from "../components/GameSwitches.tsx";
 import { useAuth, useCollection, useDoc } from "../api.ts";
@@ -31,9 +31,9 @@ import { StableLabel } from "../components/StableLabel.tsx";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 
 /** One player: their character at a glance, a link to the sheet, and Kick. */
-function PlayerCard({ gameId, uid, displayName, character, formulas, weaponProperties, onKick, owner }: { gameId: string; uid: string; displayName: string; character?: Character; formulas: StatFormulas; weaponProperties: boolean; onKick: () => void; owner?: { onCoGm: () => void; onHandOver: () => void } }) {
+function PlayerCard({ gameId, uid, displayName, character, formulas, checkOptions, onKick, owner }: { gameId: string; uid: string; displayName: string; character?: Character; formulas: StatFormulas; checkOptions: ReturnType<typeof sheetCheckOptions>; onKick: () => void; owner?: { onCoGm: () => void; onHandOver: () => void } }) {
   const c = character ? { ...blankCharacter(uid, displayName), ...character } : undefined;
-  const todo = c ? characterChecks(c, { weaponProperties }).filter((ch) => !ch.ok).length : 0;
+  const todo = c ? characterChecks(c, checkOptions).filter((ch) => !ch.ok).length : 0;
   const waiting = pendingCount(c);
   return (
     <li className="settings-player">
@@ -614,7 +614,7 @@ export function Settings() {
                     </li>
                   )}
                   {players.map(([uid, m]) => (
-                    <PlayerCard key={uid} gameId={id} uid={uid} displayName={m.displayName} character={characters?.[uid]} formulas={gameStatFormulas(g)} weaponProperties={weaponPropertiesOn(g)} onKick={() => kick(uid, m.displayName)} owner={isOwner ? { onCoGm: () => setRole(uid, m.displayName, "gm"), onHandOver: () => handOver(uid, m.displayName) } : undefined} />
+                    <PlayerCard key={uid} gameId={id} uid={uid} displayName={m.displayName} character={characters?.[uid]} formulas={gameStatFormulas(g)} checkOptions={sheetCheckOptions(g)} onKick={() => kick(uid, m.displayName)} owner={isOwner ? { onCoGm: () => setRole(uid, m.displayName, "gm"), onHandOver: () => handOver(uid, m.displayName) } : undefined} />
                   ))}
                 </ul>
                 {note("invite")}

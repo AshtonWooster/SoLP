@@ -1548,15 +1548,84 @@ const STORY_OUTCOME_TEXT = { success: "success", failure: "failure", mixed: "bet
 /** `extra` is added to the Stat (e.g. Panic recovery's bonus from failed attempts). */
 export function storyRoll(table: TableState, actor: Actor, token: Token, stat: string, ctx?: EngineContext, extra = 0) {
   if (actor.role !== "gm" && token.ownerId !== actor.uid) throw new ActionError("You can only roll for your own character.");
-  const stats = token.side !== "player" ? { justice: token.justice ?? 0 } : (ctx?.loadout(token.id)?.stats ?? {});
-  const key = String(stat).toLowerCase();
-  const value = Math.round(Number(stats[key] ?? 0)) + extra;
-  const roll = panicType(token) === 1 ? 1 : rollDie(STORY_DIE);
-  const label = key.charAt(0).toUpperCase() + key.slice(1);
+  const { key, label, value: base, roll } = statRoll(token, stat, ctx);
+  const value = base + extra;
   const outcome = STORY_OUTCOME_TEXT[storyOutcome(roll + value)];
   log(table, `${token.name} makes a ${label} Story Roll: ${roll}${secret(token, "justice", `${value >= 0 ? "+" : ""}${value} = ${roll + value}`)}${secret(token, "justice", ` (${outcome})`)}.`);
   table.storyRoll = { id: newId(), tokenId: token.id, stat: key, roll, bonus: value };
   return roll + value;
+}
+
+/** 1d20 and a character's Stat, as Story Rolls and Contests roll it (GM characters have only Justice). */
+function statRoll(token: Token, stat: string, ctx?: EngineContext) {
+  const stats = token.side !== "player" ? { justice: token.justice ?? 0 } : (ctx?.loadout(token.id)?.stats ?? {});
+  const key = String(stat).toLowerCase();
+  const value = Math.round(Number(stats[key] ?? 0));
+  const roll = panicType(token) === 1 ? 1 : rollDie(STORY_DIE);
+  const label = key.charAt(0).toUpperCase() + key.slice(1);
+  return { key, label, value, roll };
+}
+
+/** A character's Rank (9 weakest to 1 strongest): a player's from their sheet, a GM character's from its template. */
+export function tokenRank(token: Token, ctx?: EngineContext): number | undefined {
+  const r = token.side === "player" ? ctx?.loadout(token.id)?.rank : token.rank;
+  return validRank(r);
+}
+
+function validRank(r: unknown): number | undefined {
+  const n = Math.round(Number(r));
+  return r !== undefined && r !== null && n >= 1 && n <= 9 ? n : undefined;
+}
+
+/**
+ * The Contest modifier (Act 7, Contested Rolls): −1 per Rank against a stronger target, +1 per Rank
+ * against a weaker one. Rank 1 is the strongest, so a Rank 9 character gets −2 against a Rank 7 one.
+ */
+export function contestRankModifier(mine: number | undefined, theirs: number | undefined): number {
+  if (mine === undefined || theirs === undefined) return 0;
+  return theirs - mine;
+}
+
+export interface ContestResult {
+  totals: [number, number];
+  /** The winner's token id; undefined on a tie (the GM decides). */
+  winner?: string;
+}
+
+/**
+ * A Contested Roll (Act 7): both characters make a Story Roll, each with the Rank modifier; the higher
+ * total wins, and a tie is the GM's call. `ranks` overrides a Rank the app doesn't know (or the GM wants
+ * to change). GM only.
+ */
+export function contest(
+  table: TableState,
+  actor: Actor,
+  a: Token,
+  statA: string,
+  b: Token,
+  statB: string,
+  ctx?: EngineContext,
+  ranks: [number | undefined, number | undefined] = [undefined, undefined],
+): ContestResult {
+  if (actor.role !== "gm") throw new ActionError("Only the GM can call a Contest.");
+  if (a.id === b.id) throw new ActionError("A Contest needs two different characters.");
+  const rankA = validRank(ranks[0]) ?? tokenRank(a, ctx);
+  const rankB = validRank(ranks[1]) ?? tokenRank(b, ctx);
+  const side = (t: Token, stat: string, mine: number | undefined, theirs: number | undefined) => {
+    const r = statRoll(t, stat, ctx);
+    const mod = contestRankModifier(mine, theirs);
+    const total = r.roll + r.value + mod;
+    const sign = (n: number) => (n >= 0 ? `+${n}` : `−${-n}`);
+    const rankText = mod ? ` ${sign(mod)} Rank` : "";
+    const text = `${t.name} (${r.label}) ${r.roll}${secret(t, "justice", ` ${sign(r.value)}`)}${rankText}${secret(t, "justice", ` = ${total}`)}`;
+    return { total, text };
+  };
+  const x = side(a, statA, rankA, rankB);
+  const y = side(b, statB, rankB, rankA);
+  const winner = x.total === y.total ? undefined : x.total > y.total ? a : b;
+  const unknown = rankA === undefined || rankB === undefined ? " (a Rank isn't known, so no Rank modifier)" : "";
+  log(table, `Contest: ${x.text} against ${y.text}${unknown}. ${winner ? `${winner.name} wins.` : "A tie: the GM decides."}`);
+  return { totals: [x.total, y.total], winner: winner?.id };
 }
 
 /** The card being used from the hand, Auxiliary Deck or E.G.O. Pages. */

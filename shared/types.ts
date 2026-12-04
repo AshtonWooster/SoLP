@@ -167,6 +167,12 @@ export interface GameSettings {
    */
   weaponProperties?: boolean;
   /**
+   * Act 4's Armor table: each armor's resistances fit its Rank (Rank 9: 1 Fatal and 1 Weak for
+   * Health, 2 Fatal for Stagger, and so on). On, "Still to do" checks it and the editor offers to fit
+   * it (shared/armorRank.ts). Off unless the GM turns it on.
+   */
+  armorByRank?: boolean;
+  /**
    * How Rank and Stats set max Health, Stagger Resist, Sanity and Light (shared/formulas.ts). New
    * games start with the standard formulas; a game from before formulas has none saved and keeps
    * its old numbers until the GM changes them.
@@ -302,6 +308,15 @@ export function weaponPropertiesOn(game: GameDoc | undefined): boolean {
   return game?.settings?.weaponProperties === true;
 }
 
+export function armorByRankOn(game: GameDoc | undefined): boolean {
+  return game?.settings?.armorByRank === true;
+}
+
+/** The Game settings "Still to do" reads (characterChecks in shared/ruleset.ts). */
+export function sheetCheckOptions(game: GameDoc | undefined): { weaponProperties: boolean; armorByRank: boolean } {
+  return { weaponProperties: weaponPropertiesOn(game), armorByRank: armorByRankOn(game) };
+}
+
 export const PLAYER_EDIT_OPTIONS: { key: PlayerEditKey; label: string; hint: string; fields: string[] }[] = [
   { key: "stats", label: "Stats", hint: "Primary and Secondary Stats", fields: ["primary", "secondary"] },
   { key: "inventory", label: "Inventory & Ahn", hint: "Items, the Trinket Slot and Ahn", fields: ["inventory", "ahn"] },
@@ -378,6 +393,8 @@ export interface Token {
   deck?: DeckEntry[];
   /** The enemy template this token was copied from. */
   templateId?: string;
+  /** A GM character's Rank (9 to 1), copied from its template, for Contests. Players' come from their character. */
+  rank?: number;
   /** Portrait image URL (players' from their character, enemies' from their template). */
   portrait?: string;
   /** Effects on the character: set by the GM, or given by automated effects. */
@@ -912,6 +929,8 @@ export interface SpawnData {
   maxLight: number;
   maxSanity: number;
   justice: number;
+  /** Its Rank, for Contests. Missing on copies made before Contests. */
+  rank?: number;
   resistances: ResistanceSet;
   staggerResistances: ResistanceSet;
   pages: Page[];
@@ -1001,6 +1020,8 @@ export type TableAction =
   | { type: "turnMove"; x: number; y: number }
   /** Roll a Story Roll with one of the character's Stats; the result goes in the log. */
   | { type: "storyRoll"; tokenId: string; stat: string }
+  /** A Contested Roll (Act 7) between two characters, with the Rank modifier. GM only. A rank overrides the one the app knows. */
+  | { type: "contest"; tokenId: string; stat: string; targetId: string; targetStat: string; rank?: number; targetRank?: number }
   /** On your turn, help a Panicking ally: a Prudence Story Roll, and on PANIC_RECOVERY_ROLL or more they recover. */
   | { type: "panicRecovery"; tokenId: string }
   /** Knocked Out rules: on your turn, revive a Knocked Out ally with a Temperance Story Roll of KO_RECOVERY_ROLL or more. */

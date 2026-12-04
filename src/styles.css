@@ -2903,6 +2903,9 @@ svg.tool-icon { grid-row: 1 / span 2; width: 1.35rem; height: 1.35rem; margin-to
 .gm-dice-quick { gap: 6px; }
 .gm-dice-history { display: grid; gap: 4px; font-size: var(--fs-s); }
 .tp-story { gap: 6px; align-items: center; margin: 6px 0; }
+.tp-contest { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; margin: 6px 0; display: grid; gap: 6px; }
+.tp-contest .row { gap: 6px; align-items: center; }
+.tp-contest p { margin: 0; }
 
 /* The printed character sheet (usability 10b): hidden on screen; on paper it's all there is. */
 .print-sheet { display: none; }
@@ -3197,3 +3200,12 @@ body.driver-active .tour-pill { display: none; }
 .creator-badge.badge-admin { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
 .creator-badge.badge-trusted { color: var(--accent); border-color: var(--accent); }
 .beta-notice a { color: inherit; text-decoration: underline; }
+
+/* Armor editor: the Rank's resistance levels (Game setting "Armor follows its Rank"). */
+.armor-rank-hint { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-top: 6px; padding: 4px 8px; border-left: 2px solid var(--hp); color: var(--muted); }
+.armor-rank-hint.ok { border-left-color: var(--ok); }
+.weapon-points { margin: 6px 0; }
+.weapon-points summary { cursor: pointer; }
+.weapon-points ul { margin: 4px 0; display: grid; gap: 2px; }
+.weapon-points p { margin: 4px 0 0; }
+.workshop-older { align-self: flex-start; }

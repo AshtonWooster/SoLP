@@ -26,6 +26,7 @@ import {
   useItem,
   sortOrder,
   storyRoll,
+  contest,
   markSpeedRoll,
   speedText,
   startCombat,
@@ -379,6 +380,7 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       const maxSanity = n(t.maxSanity, 15);
       token.resources = { hp: maxHp, maxHp, stagger: maxStagger, maxStagger, light: maxLight, maxLight, sanity: 0, maxSanity };
       token.justice = clamp(t.justice, -20, 50);
+      if (t.rank !== undefined && Number(t.rank) >= 1 && Number(t.rank) <= 9) token.rank = Math.round(Number(t.rank));
       token.resistances = cleanResistances(t.resistances);
       token.staggerResistances = cleanResistances(t.staggerResistances);
       token.pages = (Array.isArray(t.pages) ? t.pages : []).slice(0, 60) as Page[];
@@ -552,6 +554,10 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       // A popup's roll (popupRoll) is the GM asking, so it works either way.
       if (actor.role !== "gm" && ctx?.playersStoryRoll?.() === false) throw new ActionError("Your GM has turned off Story Rolls from players.");
       storyRoll(table, actor, tokenOf(action.tokenId), action.stat, ctx);
+      return true;
+    case "contest":
+      gmOnly();
+      contest(table, actor, tokenOf(action.tokenId), action.stat, tokenOf(action.targetId), action.targetStat, ctx, [action.rank, action.targetRank]);
       return true;
     // Nothing in the log: the log is shared, and a popup may be meant for some players only.
     case "sendPopup":

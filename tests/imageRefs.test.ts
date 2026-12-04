@@ -1,7 +1,7 @@
 // Finding the images a game still uses, for the weekly image cleanup. Run with `npm run test:engine`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { collectStoragePaths, storagePaths, SWEEP_GRACE_MS, sweepPlan, unusedFiles } from "../shared/imageRefs.ts";
+import { collectStoragePaths, needsFullRead, passDue, storagePaths, SWEEP_GRACE_MS, SWEEP_PASS_EVERY_MS, sweepPlan, unusedFiles } from "../shared/imageRefs.ts";
 
 const url = (path: string) => `https://firebasestorage.googleapis.com/v0/b/solp.appspot.com/o/${encodeURIComponent(path)}?alt=media&token=abc`;
 
@@ -43,4 +43,16 @@ test("a run deletes what the last run logged and logs what's newly unused", () =
   assert.deepEqual(plan.remove.map((x) => x.name), ["old.png"]);
   assert.deepEqual(plan.flag.map((x) => x.name), ["new.png"]);
   assert.deepEqual(sweepPlan([f("a.png")], []).remove, []);
+});
+
+test("a weekly run reads a game in full only when it changed, or when a full pass hasn't read it yet (hosting #4)", () => {
+  assert.equal(needsFullRead(undefined, 0, undefined), true); // nothing saved yet
+  assert.equal(needsFullRead({ checkedAt: 100 }, 50, undefined), false); // unchanged since its read
+  assert.equal(needsFullRead({ checkedAt: 100 }, 150, undefined), true); // changed since
+  assert.equal(needsFullRead({ checkedAt: 100 }, 50, 120), true); // the running pass hasn't read it
+  assert.equal(needsFullRead({ checkedAt: 130 }, 50, 120), false); // it has
+  assert.equal(passDue({}, 0), true); // the very first run is a full pass
+  assert.equal(passDue({ lastPassAt: 0 }, SWEEP_PASS_EVERY_MS - 1), false);
+  assert.equal(passDue({ lastPassAt: 0 }, SWEEP_PASS_EVERY_MS), true);
+  assert.equal(passDue({ passStartedAt: 5, lastPassAt: 0 }, SWEEP_PASS_EVERY_MS * 2), false); // one is running
 });

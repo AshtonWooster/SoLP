@@ -122,6 +122,7 @@ const UNDO_LABELS: Record<string, string> = {
   setTokenHidden: "show or hide",
   setNote: "note",
   storyRoll: "Story Roll",
+  contest: "Contest",
   placeEncounter: "placed encounter",
   updateMapItem: "map change",
   removeMapItem: "map change",

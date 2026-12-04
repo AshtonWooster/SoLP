@@ -30,6 +30,8 @@ import {
   LIMITS,
   badgeFor,
   soundsLikeStaff,
+  commentPage,
+  COMMENT_PAGE,
 } from "../shared/workshop.ts";
 
 const pkg = (contents: SolpPackage["contents"]): SolpPackage => ({ format: "solp-package", version: 1, name: "P", createdAt: 1, contents });
@@ -208,4 +210,16 @@ test("badges: admins and trusted creators get one; staff-sounding names are spot
   assert.equal(badgeFor({}), undefined);
   for (const n of ["Admin", "SoLP Team", "the_moderator", "Official Ashton", "Seed of Light"]) assert.equal(soundsLikeStaff(n), true, n);
   for (const n of ["Ashton", "Madmin", "Solpiece", "Modest Mouse"]) assert.equal(soundsLikeStaff(n), false, n);
+});
+
+test("Workshop comments come a page at a time: newest 20, shown oldest first, with older ones offered", () => {
+  assert.equal(COMMENT_PAGE, 20);
+  const newestFirst = Array.from({ length: 21 }, (_, i) => 30 - i); // 30 … 10: one more than a page
+  const { page, older } = commentPage(newestFirst);
+  assert.equal(page.length, 20);
+  assert.equal(page[0], 11); // the oldest shown comes first
+  assert.equal(page.at(-1), 30);
+  assert.equal(older, true);
+  assert.deepEqual(commentPage([3, 2, 1]), { page: [1, 2, 3], older: false });
+  assert.deepEqual(commentPage([]), { page: [], older: false });
 });

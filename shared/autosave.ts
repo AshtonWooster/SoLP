@@ -31,3 +31,14 @@ export function autosaveWrites(table: TableState, notes: Record<string, string>,
 export function loadedNotes(notes: Record<string, string>): LastSaved {
   return { notes: JSON.stringify(notes) };
 }
+
+/** Autosave waits for a pause in play this long… */
+export const SAVE_PAUSE_MS = 3000;
+/** …and saves at most this often, so busy combat writes about half as much (hosting #7). Leaving or hiding the tab still saves at once. */
+export const SAVE_MIN_GAP_MS = 15000;
+
+/** How long to wait before the next autosave: a 3 s pause, and at least 15 s after the last save. */
+export function saveDelay(now: number, lastSaveAt: number | undefined): number {
+  if (lastSaveAt === undefined) return SAVE_PAUSE_MS;
+  return Math.max(SAVE_PAUSE_MS, lastSaveAt + SAVE_MIN_GAP_MS - now);
+}

@@ -38,7 +38,7 @@ import { gameStatFormulas } from "../../shared/formulas.ts";
 import { clearLog, logClearedAt, logClearRequested } from "../../shared/clearLog.ts";
 import { sessionLog, startNewLog } from "../../shared/core.ts";
 import type { TableParts } from "../../shared/packages.ts";
-import { autosaveWrites, loadedNotes, type LastSaved } from "../../shared/autosave.ts";
+import { autosaveWrites, loadedNotes, saveDelay, type LastSaved } from "../../shared/autosave.ts";
 import { upgradeTable } from "../../shared/mapEditor.ts";
 import { proficiencyPages } from "../../shared/proficiencies.ts";
 import { auxiliaryDeck, cleanDeck, equipmentPages, linkedEffects, linkInventory, maxResources, useItemIn, withWeaponRanges } from "../../shared/ruleset.ts";
@@ -80,8 +80,6 @@ interface Peer {
   view?: View;
 }
 
-const SAVE_DELAY_MS = 3000;
-
 export class Host {
   private sessionId = newId();
   private table?: TableState;
@@ -95,6 +93,8 @@ export class Host {
   private handled = new Set<string>();
   private unsubs: (() => void)[] = [];
   private saveTimer?: ReturnType<typeof setTimeout>;
+  /** When the last autosave was written (shared/autosave.ts saveDelay). */
+  private lastSaveAt?: number;
   private dirty = false;
   /** The combat flag and notes as last saved, so autosave skips them when unchanged. */
   private lastSaved: LastSaved = {};
@@ -316,6 +316,7 @@ export class Host {
     // One batch: the table, plus the combat flag and notes only if they changed (shared/autosave.ts).
     const writes = autosaveWrites(this.table, this.notes, this.lastSaved);
     const batch = writeBatch(db);
+    this.lastSaveAt = Date.now();
     batch.set(doc(db, "games", this.gameId, "table", "state"), this.table);
     // Players can't read the saved table (it holds what the GM hid), only whether combat is running.
     if (writes.status) batch.set(doc(db, "games", this.gameId, "table", "status"), writes.status);
@@ -630,7 +631,7 @@ export class Host {
   private changed() {
     this.dirty = true;
     clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => this.flush(), SAVE_DELAY_MS);
+    this.saveTimer = setTimeout(() => this.flush(), saveDelay(Date.now(), this.lastSaveAt));
   }
 
   /** Sends the current table to every device (GM-only notes go to GM devices only). */
