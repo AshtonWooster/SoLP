@@ -21,6 +21,7 @@ import "./themes.css";
 import "./themes-menus.css";
 import { PageLoader } from "./components/feedback/Loader.tsx";
 import { TourPill } from "./tours.tsx";
+import { startLanguage } from "./i18n/index.ts";
 
 applyTheme(savedTheme());
 applyPrefs(savedPrefs());
@@ -161,6 +162,9 @@ window.addEventListener("vite:preloadError", () => location.reload());
 
 // The last few errors, for "Report a problem" (src/errorLog.ts).
 watchErrors();
+
+// The language picked on this device, or the browser's (src/i18n). English needs no loading.
+void startLanguage();
 
 createRoot(document.getElementById("root")!).render(
   <ErrorBoundary>

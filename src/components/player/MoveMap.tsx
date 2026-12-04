@@ -5,6 +5,7 @@ import { Grid } from "../Grid.tsx";
 import { MapView } from "../maps/MapView.tsx";
 import { RulerButton, RulerDraw } from "../maps/Areas.tsx";
 import { Overlay } from "./Overlay.tsx";
+import { useT } from "../../i18n/index.ts";
 
 /**
  * Moving from the phone, for players without the board in front of them: the table's map as players
@@ -36,15 +37,12 @@ export function MoveMap({
   const [measuring, setMeasuring] = useState(false);
   const reachable = useMemo(() => (combat && myTurn ? reachableTiles(table, mine, combat.movementLeft, { walls }) : undefined), [table, mine, combat, myTurn, walls]);
   const canMove = !combat || myTurn;
-  const hint = !canMove
-    ? "You can move on your turn."
-    : combat
-      ? `${combat.movementLeft} Movement left. Tap a lit tile to move there.`
-      : "Tap a tile to move there.";
+  const t = useT();
+  const hint = !canMove ? t("move.onYourTurn") : combat ? t("move.left", { n: combat.movementLeft }) : t("move.tapTile");
   return (
-    <Overlay title="Move" onClose={onClose}>
+    <Overlay title={t("move.title")} onClose={onClose}>
       <p className="muted small move-hint row" role="status">
-        {measuring ? "Press on a tile and drag to another to measure." : hint}
+        {measuring ? t("ruler.hint") : hint}
         <RulerButton on={measuring} onChange={setMeasuring} />
       </p>
       <div className="move-map">

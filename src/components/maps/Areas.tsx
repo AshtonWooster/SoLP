@@ -1,5 +1,6 @@
 // The ruler, area templates, and a Mass Attack's reach (shared/areas.ts), drawn over the map.
 import { Circle, Minus, Ruler, Triangle, X } from "lucide-react";
+import { useT } from "../../i18n/index.ts";
 import { useEffect, useState } from "react";
 import { AREA_COLORS, AREA_SHAPES, areaTiles, MAX_AREA_SIZE, tilesBetween, type AreaShape, type AreaTemplate } from "../../../shared/areas.ts";
 import type { MapInfo } from "../../../shared/types.ts";
@@ -62,11 +63,12 @@ export function RulerDraw({ map }: { map: MapInfo }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   const n = line ? tilesBetween(line.from, line.to) : 0;
+  const t = useT();
   return (
     <div
       className="ruler-draw"
       role="application"
-      aria-label="Ruler: press on a tile and drag to another to measure"
+      aria-label={t("ruler.label")}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.preventDefault();
@@ -88,7 +90,7 @@ export function RulerDraw({ map }: { map: MapInfo }) {
       )}
       {line && (
         <span className="ruler-label" role="status" style={{ left: `${((line.to.x + 1) / map.width) * 100}%`, top: `${(line.to.y / map.height) * 100}%` }}>
-          {n} tile{n === 1 ? "" : "s"}
+          {t("ruler.tiles", { n })}
         </span>
       )}
     </div>
@@ -97,9 +99,10 @@ export function RulerDraw({ map }: { map: MapInfo }) {
 
 /** A button that turns the ruler on and off. */
 export function RulerButton({ on, onChange, className = "" }: { on: boolean; onChange: (on: boolean) => void; className?: string }) {
+  const t = useT();
   return (
-    <button type="button" className={className + (on ? " on" : "")} aria-pressed={on} onClick={() => onChange(!on)} title={on ? "Stop measuring (Esc clears the line)" : "Measure: press on a tile and drag to another"}>
-      <Ruler aria-hidden="true" /> Ruler
+    <button type="button" className={className + (on ? " on" : "")} aria-pressed={on} onClick={() => onChange(!on)} title={on ? t("ruler.on") : t("ruler.off")}>
+      <Ruler aria-hidden="true" /> {t("ruler.button")}
     </button>
   );
 }

@@ -1,3 +1,4 @@
+import { t } from "../../i18n/index.ts";
 import { ResourceIcon, type ResourceKey } from "../LorIcons.tsx";
 import { barFill, lightPips } from "./hud.ts";
 import { FloatNumbers, useResourceDeltas } from "../../motion/FloatNumbers.tsx";
@@ -17,7 +18,7 @@ export function ResourceTile({ res }: { res: HudResource }) {
   const deltas = useResourceDeltas([{ owner: "me", key: res.key, value: res.v }]);
   const last = deltas[deltas.length - 1];
   return (
-    <div className={`hud-res hud-${res.key}` + (negative ? " negative" : "")} aria-label={`${res.label} ${res.v ?? "?"} of ${res.max ?? "?"}`}>
+    <div className={`hud-res hud-${res.key}` + (negative ? " negative" : "")} aria-label={t("hud.label", { label: res.label, v: res.v ?? "?", max: res.max ?? "?" })}>
       <div className="hud-res-top">
         <ResourceIcon res={res.key} size={13} />
         <span className="hud-res-label">{res.label}</span>

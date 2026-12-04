@@ -10,6 +10,7 @@ import { Overlay } from "./Overlay.tsx";
 import { PageCard } from "./PageCard.tsx";
 import { ClashPreview } from "./SlotChoice.tsx";
 import { speedDiceOf } from "./speedDice.ts";
+import { useT } from "../../i18n/index.ts";
 
 const MAX = { hp: "maxHp", sanity: "maxSanity", stagger: "maxStagger", light: "maxLight" } as const;
 
@@ -50,31 +51,32 @@ export function CycleCharacters({
   const who = table.tokens[pickedId];
   const dice = c?.order.find((x) => x.tokenId === pickedId)?.dice ?? 0;
   const r = who?.resources;
+  const t = useT();
 
   return (
-    <Overlay title="Cycle Characters" onClose={onClose}>
+    <Overlay title={t("cycle.title")} onClose={onClose}>
       {others.length === 0 ? (
-        <p className="muted">No one else is here yet.</p>
+        <p className="muted">{t("cycle.noOne")}</p>
       ) : (
         <>
           <div className="char-dropdown">
             <button type="button" className="char-dropdown-btn" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-              <Portrait token={who} size={32} /> <span>{who?.name ?? "Pick a character"}</span> <ChevronDown aria-hidden="true" />
+              <Portrait token={who} size={32} /> <span>{who?.name ?? t("cycle.pick")}</span> <ChevronDown aria-hidden="true" />
             </button>
             {open && (
               <ul className="char-dropdown-list" role="listbox">
-                {others.map((t) => (
-                  <li key={t.id}>
+                {others.map((x) => (
+                  <li key={x.id}>
                     <button
                       type="button"
                       role="option"
-                      aria-selected={t.id === pickedId}
+                      aria-selected={x.id === pickedId}
                       onClick={() => {
-                        setPickedId(t.id);
+                        setPickedId(x.id);
                         setOpen(false);
                       }}
                     >
-                      <Portrait token={t} size={28} /> {t.name} <span className="muted small">({t.side})</span>
+                      <Portrait token={x} size={28} /> {x.name} <span className="muted small">({t(`play.side.${x.side}`)})</span>
                     </button>
                   </li>
                 ))}
@@ -100,34 +102,34 @@ export function CycleCharacters({
               {recovery?.shows(who) && (
                 <div className="panic-recovery">
                   <button type="button" className="big-button" disabled={!!recovery.blocked} onClick={() => recovery.onUse(who)}>
-                    Panic recovery
+                    {t("cycle.panicRecovery")}
                   </button>
                   <span className="muted small">{recovery.blocked ||
-                      `Use your action: a Prudence Story Roll${who.status?.panicRecoveryFails ? ` +${who.status.panicRecoveryFails} from failed attempts` : ""}. ${PANIC_RECOVERY_ROLL} or more and ${who.name} recovers from Panic.`}</span>
+                      t("cycle.panicRecoveryHint", { bonus: who.status?.panicRecoveryFails ? t("cycle.fromFails", { n: who.status.panicRecoveryFails }) : "", need: PANIC_RECOVERY_ROLL, name: who.name })}</span>
                 </div>
               )}
               {who.status?.dead ? (
-                <p className="ko-note">Dead.</p>
+                <p className="ko-note">{t("cycle.dead")}</p>
               ) : (
                 who.status?.knockedOut &&
                 c?.knockOutRules &&
                 who.side === "player" && (
                   <p className="ko-note">
-                    Knocked Out: Dead in {KO_UPKEEPS - (who.status.koUpkeeps ?? 0)} more Upkeep{KO_UPKEEPS - (who.status.koUpkeeps ?? 0) === 1 ? "" : "s"} unless revived.
+                    {t("cycle.knockedOut", { n: KO_UPKEEPS - (who.status.koUpkeeps ?? 0) })}
                   </p>
                 )
               )}
               {revive?.shows(who) && (
                 <div className="panic-recovery">
                   <button type="button" className="big-button" disabled={!!revive.blocked} onClick={() => revive.onUse(who)}>
-                    Revive
+                    {t("cycle.revive")}
                   </button>
                   <span className="muted small">{revive.blocked ||
-                      `Use your action: a Temperance Story Roll${who.status?.koRecoveryFails ? ` +${who.status.koRecoveryFails} from failed attempts` : ""}. ${KO_RECOVERY_ROLL} or more and ${who.name} is back up with a quarter of their Health.`}</span>
+                      t("cycle.reviveHint", { bonus: who.status?.koRecoveryFails ? t("cycle.fromFails", { n: who.status.koRecoveryFails }) : "", need: KO_RECOVERY_ROLL, name: who.name })}</span>
                 </div>
               )}
-              {!c && <p className="muted">Not in combat.</p>}
-              {c && dice === 0 && <p className="muted">Not in the turn order.</p>}
+              {!c && <p className="muted">{t("play.notInCombat")}</p>}
+              {c && dice === 0 && <p className="muted">{t("cycle.notInOrder")}</p>}
               {c && <SpeedDiceRows table={table} tokenId={who.id} onOpenPage={onOpenPage} />}
             </div>
           )}
@@ -152,38 +154,39 @@ export function SpeedDiceRows({
   onOpenPage: (p: Page) => void;
   preview?: boolean;
 }) {
+  const t = useT();
   return (
     <>
       {speedDiceOf(table, tokenId).map(({ die, slot, page, mass, targets }) => (
         <section className="speed-die-row" key={die}>
-          <h4>Speed Dice {die + 1}</h4>
+          <h4>{t("dice.speedDie", { n: die + 1 })}</h4>
           <div className="sd-body">
             <div className="sd-page">
-              <span className="sd-col">Page</span>
-              {page ? <PageCard page={page} size="small" onClick={() => onOpenPage(page)} /> : <span className="muted small">No Page</span>}
+              <span className="sd-col">{t("dice.page")}</span>
+              {page ? <PageCard page={page} size="small" onClick={() => onOpenPage(page)} /> : <span className="muted small">{t("dice.noPage")}</span>}
             </div>
             {/* Only a Mass Attack's many targets get a scrolling list; with previews, the whole panel scrolls instead. */}
             <div className={"sd-targets" + (mass && !preview ? " mass" : "")}>
-              <span className="sd-col">Targets</span>
-              <span className="sd-col">Response</span>
-              {targets.map((t) => {
-                const target = table.tokens[t.tokenId];
-                const rp = t.responsePage;
+              <span className="sd-col">{t("dice.targets")}</span>
+              <span className="sd-col">{t("dice.response")}</span>
+              {targets.map((x) => {
+                const target = table.tokens[x.tokenId];
+                const rp = x.responsePage;
                 return (
-                  <div className="sd-target" key={t.tokenId}>
+                  <div className="sd-target" key={x.tokenId}>
                     <span className="sd-who">
                       <Portrait token={target} size={44} />
                       <span className="small">{target?.name}</span>
                     </span>
-                    <span className="sd-resp">{rp ? <PageCard page={rp} size="small" onClick={() => onOpenPage(rp)} /> : <span className="muted small">One-Sided</span>}</span>
-                    {preview && page && rp && <ClashPreview mine={page} theirs={rp} theirName={target?.name ?? "Their"} />}
+                    <span className="sd-resp">{rp ? <PageCard page={rp} size="small" onClick={() => onOpenPage(rp)} /> : <span className="muted small">{t("dice.oneSided")}</span>}</span>
+                    {preview && page && rp && <ClashPreview mine={page} theirs={rp} theirName={target?.name ?? t("dice.them")} />}
                   </div>
                 );
               })}
               {!slot && <span className="muted small">—</span>}
             </div>
           </div>
-          {mass && !preview && targets.length > 2 && <p className="muted small sd-more">Scroll for all {targets.length} targets</p>}
+          {mass && !preview && targets.length > 2 && <p className="muted small sd-more">{t("dice.scrollAll", { n: targets.length })}</p>}
         </section>
       ))}
     </>

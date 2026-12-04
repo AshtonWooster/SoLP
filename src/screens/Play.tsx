@@ -10,7 +10,6 @@ import { ammoSwitchedFromInventory, playersCanOpenRules, playersCanSeeQuests, pl
 import { QuestLog, usePlayerQuests } from "../components/quests/QuestParts.tsx";
 import { RulesButton, RulesProvider } from "../components/rules/RulesRef.tsx";
 import { useAuth, useCollection, useDoc } from "../api.ts";
-import { PHASE_LABELS } from "../components/ActionPanel.tsx";
 import { ConnectionBadge } from "../components/Status.tsx";
 import { Waiting } from "../components/Waiting.tsx";
 import { useClashPlayback } from "../components/ClashFx.tsx";
@@ -19,7 +18,7 @@ import { StoryRollCard, useStoryRollPlayback } from "../components/StoryRollFx.t
 import { CycleCharacters, Portrait, SpeedDiceRows } from "../components/player/CombatViews.tsx";
 import { EffectsBar } from "../components/effects/StatusIcons.tsx";
 import { useEffectLibrary } from "../components/effects/library.tsx";
-import { InfoPanel, PANELS, type PanelKey } from "../components/player/InfoPanels.tsx";
+import { InfoPanel, type PanelKey } from "../components/player/InfoPanels.tsx";
 import { AnyStatIcon } from "../components/LorIcons.tsx";
 import { Overlay } from "../components/player/Overlay.tsx";
 import { PhoneMessages } from "../components/messages/Messages.tsx";
@@ -44,26 +43,20 @@ import { phoneLog, phoneTurnOrder } from "../../shared/usability.ts";
 import { InlineLoader } from "../components/feedback/Loader.tsx";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { TourStop } from "../tours.tsx";
+import { useT } from "../i18n/index.ts";
 
 type Category = "combat" | "ego" | "aux";
 /** Statuses that just ask for the next pick; the target popup asks for those itself. */
-const PICK_PROMPTS = ["Pick a Page", "Pick targets", "Pick a target"];
-const CATEGORIES: { key: Category; label: string; source: PageSource }[] = [
-  { key: "combat", label: "Combat", source: "hand" },
-  { key: "ego", label: "E.G.O.", source: "ego" },
-  { key: "aux", label: "Auxiliary", source: "aux" },
+const PICK_PROMPTS = ["play.problem.pickPage", "play.problem.pickTargets", "play.problem.pickTarget"] as const;
+const CATEGORIES: { key: Category; source: PageSource }[] = [
+  { key: "combat", source: "hand" },
+  { key: "ego", source: "ego" },
+  { key: "aux", source: "aux" },
 ];
 const sourceOf = (cat: Category) => CATEGORIES.find((x) => x.key === cat)!.source;
 
 /** The buttons in the Character information popup, in order. */
-const INFO_BUTTONS: { key: PanelKey; label: string }[] = [
-  { key: "I", label: "Inventory" },
-  { key: "S", label: "Stats" },
-  { key: "W", label: "Weapons" },
-  { key: "A", label: "Armor" },
-  { key: "AU", label: "Augments" },
-  { key: "P", label: "Proficiencies" },
-];
+const INFO_BUTTONS: PanelKey[] = ["I", "S", "W", "A", "AU", "P"];
 
 type OverlayKey = "cycle" | "info" | "story" | "targets" | "quests" | "tables" | "log" | "move";
 
@@ -85,6 +78,7 @@ interface PendingSlot {
 export function Play() {
   const { id = "" } = useParams();
   const { user } = useAuth();
+  const t = useT();
   const { snapshot, client } = useClient(id, user?.id, "play");
   const characterDoc = useDoc<Character>(user ? `games/${id}/characters/${user.id}` : null);
   // What the GM lets players change from their phone (game settings).
@@ -199,13 +193,13 @@ export function Play() {
     return (
       <main className="player-screen player-welcome">
         <div className="player-nochar panel">
-          <h2>Welcome to {gameDoc.data?.name ?? "the table"}</h2>
-          <p className="muted">Make your character first. Your Health, hand and actions show up here once you have one.</p>
+          <h2>{t("play.welcome", { game: gameDoc.data?.name ?? t("play.theTable") })}</h2>
+          <p className="muted">{t("play.makeCharacterFirst")}</p>
           <Link className="big-button" to={sheetUrl}>
-            Create my character
+            {t("play.createCharacter")}
           </Link>
           <Link className="small" to={`/games/${id}`}>
-            ← Back to the game
+            {t("play.backToGame")}
           </Link>
         </div>
       </main>
@@ -214,16 +208,16 @@ export function Play() {
 
   // Why the current selection can't be used yet; "" when it can.
   const problem = (() => {
-    if (!combat) return "Combat hasn't started";
-    if (!mine || !deck) return "You're not in this combat";
-    if (!canAct) return myTurn ? "Wait for Combat Actions" : `Waiting for ${active?.name ?? "the next turn"}`;
-    if (!page) return "Pick a Page";
-    if (category === "aux" && panic === 4) return "Panicking: no Auxiliary Pages";
-    if ((r?.light ?? 0) < page.cost) return `Needs ${page.cost} Light`;
-    if (page.type !== "instant" && freeDice.length === 0) return "No free Speed Die";
-    if (targets.length === 0) return mass ? "Pick targets" : "Pick a target";
-    const far = targets.find((t) => !inRange.has(t));
-    if (far) return `${table.tokens[far]?.name ?? "Target"} is out of range`;
+    if (!combat) return t("play.problem.noCombat");
+    if (!mine || !deck) return t("play.problem.notIn");
+    if (!canAct) return myTurn ? t("play.problem.waitActions") : t("play.problem.waitingFor", { name: active?.name ?? t("play.problem.theNextTurn") });
+    if (!page) return t("play.problem.pickPage");
+    if (category === "aux" && panic === 4) return t("play.problem.panicAux");
+    if ((r?.light ?? 0) < page.cost) return t("play.problem.needsLight", { n: page.cost });
+    if (page.type !== "instant" && freeDice.length === 0) return t("play.problem.noDie");
+    if (targets.length === 0) return mass ? t("play.problem.pickTargets") : t("play.problem.pickTarget");
+    const far = targets.find((x) => !inRange.has(x));
+    if (far) return t("play.problem.outOfRange", { name: table.tokens[far]?.name ?? t("play.problem.target") });
     return "";
   })();
 
@@ -283,7 +277,7 @@ export function Play() {
     const view = structuredClone(withProposals(saved));
     fn(view);
     updateDoc(ref, { pendingEdits: proposeEdits(view, saved, needApproval).pendingEdits ?? deleteField() })
-      .then(() => setNotice("Sent to your GM for approval."))
+      .then(() => setNotice(t("play.sentForApproval")))
       .catch((e) => setError(friendlyError(e)));
   };
   const useItem = (itemId: string) => {
@@ -291,7 +285,7 @@ export function Play() {
     // Automated effects run on the GM's screen, which also counts down the uses.
     const item = c.inventory.items.find((i) => i.id === itemId);
     if (item && usedAtTable(item)) {
-      void act({ type: "useItem", itemId }).then((ok) => ok && setNotice(`Used ${item.name || "the item"}.`));
+      void act({ type: "useItem", itemId }).then((ok) => ok && setNotice(t("play.usedItem", { name: item.name || t("play.theItem") })));
       return;
     }
     // Uses count down against the item's current details from the library.
@@ -309,10 +303,10 @@ export function Play() {
   };
 
   const resources: HudResource[] = [
-    { key: "hp", label: "Health", v: r?.hp, max: r?.maxHp },
-    { key: "stagger", label: "Stagger", v: r?.stagger, max: r?.maxStagger },
-    { key: "sanity", label: "Sanity", v: r?.sanity, max: r?.maxSanity },
-    { key: "light", label: "Light", v: r?.light, max: r?.maxLight },
+    { key: "hp", label: t("common.health"), v: r?.hp, max: r?.maxHp },
+    { key: "stagger", label: t("common.stagger"), v: r?.stagger, max: r?.maxStagger },
+    { key: "sanity", label: t("common.sanity"), v: r?.sanity, max: r?.maxSanity },
+    { key: "light", label: t("common.light"), v: r?.light, max: r?.maxLight },
   ];
   const others = Object.values(table.tokens).filter((t) => t.id !== mine?.id && (!t.status?.knockedOut || revivable(table, t)));
   const stats = [
@@ -334,7 +328,7 @@ export function Play() {
       <RoundCard round={combat?.round} />
       {/* ---- Top: who you are, resources, actions ---- */}
       <section className="player-top" data-tour="phone-you">
-        <button type="button" className="pt-who" aria-label="Character information" onClick={() => setOverlay("info")}>
+        <button type="button" className="pt-who" aria-label={t("play.characterInfo")} onClick={() => setOverlay("info")}>
           <Portrait token={mine} size={64} />
           <span className="pt-name">{mine?.name ?? c?.name ?? "…"}</span>
         </button>
@@ -346,30 +340,30 @@ export function Play() {
         {/* One row under the portrait and resources; Cycle characters takes it all when Story Rolls are off. */}
         <div className="pt-actions" data-tour="phone-actions">
           {canStoryRoll && (
-            <button type="button" className="act" disabled={!mine} aria-label="Story roll" onClick={() => setOverlay("story")}>
+            <button type="button" className="act" disabled={!mine} aria-label={t("play.storyRoll")} onClick={() => setOverlay("story")}>
               <Dices aria-hidden="true" />
-              Story roll
+              {t("play.storyRoll")}
             </button>
           )}
-          <button type="button" className="act" aria-label="Cycle characters" onClick={() => setOverlay("cycle")}>
+          <button type="button" className="act" aria-label={t("play.cycleCharacters")} onClick={() => setOverlay("cycle")}>
             <RefreshCw aria-hidden="true" />
-            Cycle
+            {t("play.cycle")}
           </button>
           {tablesOn && (
-            <button type="button" className="act" aria-label="Tables" onClick={() => setOverlay("tables")}>
+            <button type="button" className="act" aria-label={t("play.tables")} onClick={() => setOverlay("tables")}>
               <Scroll aria-hidden="true" />
-              Tables
+              {t("play.tables")}
             </button>
           )}
           {questsOn && (
-            <button type="button" className="act" aria-label="Quests" onClick={() => setOverlay("quests")}>
+            <button type="button" className="act" aria-label={t("play.quests")} onClick={() => setOverlay("quests")}>
               <Flag aria-hidden="true" />
-              Quests
+              {t("play.quests")}
             </button>
           )}
-          <button type="button" className="act" aria-label="Table log" onClick={() => setOverlay("log")}>
+          <button type="button" className="act" aria-label={t("play.tableLog")} onClick={() => setOverlay("log")}>
             <ScrollText aria-hidden="true" />
-            Log
+            {t("play.log")}
           </button>
           {user && gameDoc.data && <PhoneMessages gameId={id} game={gameDoc.data} uid={user.id} />}
           <RulesButton className="act" icon />
@@ -378,31 +372,31 @@ export function Play() {
       {/* ---- Middle: everything about this moment. It scrolls on its own, so the hand never leaves the screen. ---- */}
       <div className="player-mid">
       {/* Effects on you: tap an icon for what it does. Always one row tall, so nothing under it moves. */}
-      <EffectsBar className="player-effects" effects={mine?.effects ?? []} library={effectLibrary} size={44} empty="No effects on you." />
+      <EffectsBar className="player-effects" effects={mine?.effects ?? []} library={effectLibrary} size={44} empty={t("play.noEffects")} />
 
       {/* ---- Turn state ---- */}
       <div key={myTurn ? "mine" : "other"} className={"turn-strip" + (myTurn ? " mine" : "")} data-tour="phone-turn">
         {combat ? (
           <span>
-            <strong>{myTurn ? "Your turn" : active ? `${active.name}'s turn` : "Someone else's turn"}</strong> · Round {combat.round} · {PHASE_LABELS[combat.phase]}
-            {canAct && ` · ${combat.movementLeft} Movement`}
+            <strong>{myTurn ? t("play.yourTurn") : active ? t("play.theirTurn", { name: active.name }) : t("play.someoneElsesTurn")}</strong> · {t("common.round", { n: combat.round })} · {t(`phase.${combat.phase}`)}
+            {canAct && ` · ${t("play.movement", { n: combat.movementLeft })}`}
           </span>
         ) : (
-          <span>Not in combat.</span>
+          <span>{t("play.notInCombat")}</span>
         )}
         {mine && (!combat || canAct) && (
           <button type="button" className="chip move-chip" onClick={() => setOverlay("move")}>
-            <Footprints aria-hidden="true" /> Move
+            <Footprints aria-hidden="true" /> {t("play.move")}
           </button>
         )}
         <ConnectionBadge status={snapshot.status} />
       </div>
       {combat && turnChips.length > 1 && (
-        <ol className="phone-turn-order" aria-label="Turn order, from the current turn">
-          {turnChips.map((t) => (
-            <li key={t.tokenId} className={(t.current ? "current" : "") + (t.mine ? " mine" : "")} title={t.name}>
-              <Portrait token={table.tokens[t.tokenId]} size={30} />
-              <span className="pto-name">{t.mine ? "You" : t.name}</span>
+        <ol className="phone-turn-order" aria-label={t("play.turnOrderLabel")}>
+          {turnChips.map((x) => (
+            <li key={x.tokenId} className={(x.current ? "current" : "") + (x.mine ? " mine" : "")} title={x.name}>
+              <Portrait token={table.tokens[x.tokenId]} size={30} />
+              <span className="pto-name">{x.mine ? t("common.you") : x.name}</span>
             </li>
           ))}
         </ol>
@@ -414,14 +408,14 @@ export function Play() {
       {myStory && <StoryRollCard step={myStory} />}
       {mine?.status?.staggered && (
         <div className="player-msg staggered" role="status">
-          <strong>Staggered.</strong> You can't act and your Resistances are {STAGGERED_RESISTANCE}x.{" "}
-          {combat && (STAGGER_UPKEEPS - (mine.status.staggerUpkeeps ?? 0) <= 1 ? "You recover at your next Upkeep." : `You recover after ${STAGGER_UPKEEPS - (mine.status.staggerUpkeeps ?? 0)} more Upkeeps.`)}
+          <strong>{t("play.staggered")}</strong> {t("play.staggeredText", { n: STAGGERED_RESISTANCE })}{" "}
+          {combat && (STAGGER_UPKEEPS - (mine.status.staggerUpkeeps ?? 0) <= 1 ? t("play.recoverNext") : t("play.recoverAfter", { n: STAGGER_UPKEEPS - (mine.status.staggerUpkeeps ?? 0) }))}
         </div>
       )}
       {panic && (
         <div className="player-msg panic" role="status">
-          <strong>Panic: {PANIC_TYPES[panic].label}.</strong> {PANIC_TYPES[panic].effect[0].toUpperCase() + PANIC_TYPES[panic].effect.slice(1)}, and your Sanity is stuck at its minimum.{" "}
-          {PANIC_UPKEEPS - (mine?.status?.panicUpkeeps ?? 0) <= 1 ? "You recover at your next Upkeep." : `You recover after ${PANIC_UPKEEPS - (mine?.status?.panicUpkeeps ?? 0)} more Upkeeps.`}
+          <strong>{t("play.panic", { type: PANIC_TYPES[panic].label })}</strong> {t("play.panicText", { effect: PANIC_TYPES[panic].effect[0].toUpperCase() + PANIC_TYPES[panic].effect.slice(1) })}{" "}
+          {PANIC_UPKEEPS - (mine?.status?.panicUpkeeps ?? 0) <= 1 ? t("play.recoverNext") : t("play.recoverAfter", { n: PANIC_UPKEEPS - (mine?.status?.panicUpkeeps ?? 0) })}
         </div>
       )}
       {(error || notice) && (
@@ -433,7 +427,7 @@ export function Play() {
 
       {/* ---- Middle: your slotted Pages, with a clash preview for each clash (like Cycle characters) ---- */}
       {combat && mine && myDice > 0 && (
-        <section className="player-slots" aria-label="Your slotted Pages">
+        <section className="player-slots" aria-label={t("play.yourSlotted")}>
           <SpeedDiceRows table={table} tokenId={mine.id} onOpenPage={(p) => setViewing({ page: p })} preview />
         </section>
       )}
@@ -447,23 +441,23 @@ export function Play() {
           <div className="select-strip">
             {(page || target) && (
               <button type="button" className="chip" onClick={() => clearSelection()}>
-                Clear
+                {t("play.clear")}
               </button>
             )}
-            {problem && !PICK_PROMPTS.includes(problem) && (
+            {problem && !PICK_PROMPTS.some((k) => t(k) === problem) && (
               <span className="chip static warn" role="status">
                 {problem}
               </span>
             )}
             {page && selectedCard && !problem && (
               <button type="button" className="chip go" onClick={() => use(category, selectedCard, targets)}>
-                Use{mass ? ` on ${targets.length}` : ""}
+                {mass ? t("play.useOn", { n: targets.length }) : t("play.use")}
               </button>
             )}
           </div>
         )}
         <div className="pb-main">
-          <div className="hand-row" role="list" aria-label={`${CATEGORIES.find((x) => x.key === category)!.label} Pages`}>
+          <div className="hand-row" role="list" aria-label={t("play.handLabel", { category: t(`play.cat.${category}`) })}>
             {combat && deck ? (
               cards.length ? (
                 cards.map((card) => {
@@ -476,18 +470,18 @@ export function Play() {
                   );
                 })
               ) : (
-                <p className="muted small hand-empty">{category === "combat" ? "No Pages in hand." : "None available."}</p>
+                <p className="muted small hand-empty">{category === "combat" ? t("play.noPagesInHand") : t("play.noneAvailable")}</p>
               )
             ) : (
               <p className="muted small hand-empty">
                 {category === "combat" ? (
                   <>
-                    Your hand is drawn when combat starts. <Link to={`${sheetUrl}?tab=decks`}>Edit decks</Link>
+                    {t("play.handAtStart")} <Link to={`${sheetUrl}?tab=decks`}>{t("play.editDecks")}</Link>
                   </>
                 )
                   : category === "ego"
-                    ? `${c?.ego?.length ?? 0} E.G.O. Page${c?.ego?.length === 1 ? "" : "s"} ready for combat.`
-                    : "Your Tools' Pages are ready for combat."}
+                    ? t("play.egoReady", { n: c?.ego?.length ?? 0 })
+                    : t("play.toolsReady")}
               </p>
             )}
           </div>
@@ -500,21 +494,21 @@ export function Play() {
                 aria-pressed={category === x.key}
                 onClick={() => setCategory(x.key)}
               >
-                {x.label}
+                {t(`play.cat.${x.key}`)}
               </button>
             ))}
           </div>
         </div>
         {canAct &&
           (endTurnAsks ? (
-            <ConfirmButton className="big-button end-turn" confirmLabel="End anyway?" confirmHint="You still have a free Speed Die and a Page you can afford." ms={3000} onConfirm={endTurn}>
+            <ConfirmButton className="big-button end-turn" confirmLabel={t("play.endAnyway")} confirmHint={t("play.endAnywayHint")} ms={3000} onConfirm={endTurn}>
               <Check aria-hidden="true" />
-              End turn
+              {t("play.endTurn")}
             </ConfirmButton>
           ) : (
             <button type="button" className="big-button end-turn" onClick={endTurn}>
               <Check aria-hidden="true" />
-              End turn
+              {t("play.endTurn")}
             </button>
           ))}
       </section>
@@ -529,12 +523,12 @@ export function Play() {
           onOpenPage={(p) => setViewing({ page: p })}
           recovery={{
             shows: (t) => !!combat && canRecoverFromPanic(mine, t),
-            blocked: !canAct ? "You can use it on your turn, during Combat Actions." : combat?.panicRecoveryUsed ? "You already tried Panic recovery this turn." : "",
+            blocked: !canAct ? t("play.onYourTurn") : combat?.panicRecoveryUsed ? t("play.panicTried") : "",
             onUse: (t) => void act({ type: "panicRecovery", tokenId: t.id }).then((ok) => ok && setOverlay(null)),
           }}
           revive={{
             shows: (t) => !!combat && canRevive(table, mine, t),
-            blocked: !canAct ? "You can use it on your turn, during Combat Actions." : combat?.koRecoveryUsed ? "You already tried to revive someone this turn." : "",
+            blocked: !canAct ? t("play.onYourTurn") : combat?.koRecoveryUsed ? t("play.reviveTried") : "",
             onUse: (t) => void act({ type: "koRecovery", tokenId: t.id }).then((ok) => ok && setOverlay(null)),
           }}
         />
@@ -543,9 +537,9 @@ export function Play() {
         <MoveMap table={table} mine={mine} myTurn={canAct} activeId={active?.id} act={act} onClose={() => setOverlay(null)} walls={wallsBlockMovementOn(gameDoc.data)} />
       )}
       {overlay === "log" && (
-        <Overlay title="Table log" onClose={() => setOverlay(null)}>
+        <Overlay title={t("play.tableLog")} onClose={() => setOverlay(null)}>
           {logLines.length === 0 ? (
-            <p className="muted">Nothing yet. Rolls, clashes and what the GM announces show up here.</p>
+            <p className="muted">{t("play.logEmpty")}</p>
           ) : (
             <ol className="log phone-log">
               {logLines.map((l, i) => (
@@ -558,12 +552,12 @@ export function Play() {
         </Overlay>
       )}
       {overlay === "tables" && (
-        <Overlay title="Random tables" onClose={() => setOverlay(null)}>
+        <Overlay title={t("play.randomTables")} onClose={() => setOverlay(null)}>
           <PlayerTables gameId={id} uid={user?.id} table={table} act={act} />
         </Overlay>
       )}
       {overlay === "quests" && (
-        <Overlay title="Quests" onClose={() => setOverlay(null)}>
+        <Overlay title={t("play.quests")} onClose={() => setOverlay(null)}>
           {playerQuests.error ? (
             <p className="error">{playerQuests.error}</p>
           ) : playerQuests.quests ? (
@@ -574,33 +568,33 @@ export function Play() {
         </Overlay>
       )}
       {overlay === "info" && (
-        <Overlay title="Character information" onClose={() => setOverlay(null)}>
+        <Overlay title={t("play.characterInfo")} onClose={() => setOverlay(null)}>
           {c ? (
             <>
             <Link className="small" to={sheetUrl}>
-              Open my full character sheet ›
+              {t("play.openSheet")}
             </Link>
             <div className="info-grid">
-              {INFO_BUTTONS.map((b) => (
-                <button type="button" key={b.key} className="info-tile" onClick={() => (setPanel(b.key), setOverlay(null))}>
-                  <span className="car-letter">{b.key}</span>
-                  <span className="car-label">{b.label}</span>
+              {INFO_BUTTONS.map((key) => (
+                <button type="button" key={key} className="info-tile" onClick={() => (setPanel(key), setOverlay(null))}>
+                  <span className="car-letter">{key}</span>
+                  <span className="car-label">{t(`play.info.${key}`)}</span>
                 </button>
               ))}
             </div>
             </>
           ) : (
             <Link className="big-button" to={sheetUrl}>
-              Create my character
+              {t("play.createCharacter")}
             </Link>
           )}
         </Overlay>
       )}
       {panel && c && (
-        <Overlay title={PANELS.find((p) => p.key === panel)!.title} onClose={() => setPanel(null)}>
+        <Overlay title={t(`panel.${panel}`)} onClose={() => setPanel(null)}>
           <InfoPanel panel={panel} c={c} sheetUrl={sheetUrl} onOpenPage={(p) => setViewing({ page: p })} onUseItem={useItem} onRaiseStat={raiseStat} onPickAmmo={switchAmmo ? setSwitching : undefined} onGiveItem={client ? setGiving : undefined} />
           <button type="button" onClick={() => (setPanel(null), setOverlay("info"))}>
-            ‹ Character information
+            {t("play.backToInfo")}
           </button>
         </Overlay>
       )}
@@ -622,7 +616,7 @@ export function Play() {
           item={giving}
           players={Object.entries(gameDoc.data?.members ?? {})
             .filter(([uid, m]) => m.role === "player" && uid !== user?.id)
-            .map(([uid, m]) => ({ uid, name: Object.values(table?.tokens ?? {}).find((t) => t.ownerId === uid && t.side === "player")?.name || m.displayName || "A player" }))}
+            .map(([uid, m]) => ({ uid, name: Object.values(table?.tokens ?? {}).find((x) => x.ownerId === uid && x.side === "player")?.name || m.displayName || t("play.aPlayer") }))}
           needsApproval={transfersNeedApproval(gameDoc.data)}
           onGive={(to, count) => act({ type: "giveItem", itemId: giving.id, to, count })}
           onClose={() => setGiving(null)}
@@ -637,16 +631,13 @@ export function Play() {
         />
       )}
       {loading && combat && (
-        <Overlay title={ammo.length ? "Pick your Ammo" : "No Ammo"} onClose={() => setLoading(null)}>
+        <Overlay title={ammo.length ? t("play.pickAmmo") : t("play.noAmmo")} onClose={() => setLoading(null)}>
           {ammo.length === 0 ? (
             <>
-              <p className="small">
-                You have no Ammo, so {combat.pages[loading.card.pageId]?.name || "this Ranged Page"} is used as a <strong>Melee Page</strong> and every die rolls with{" "}
-                <strong>disadvantage</strong>.
-              </p>
+              <p className="small">{t("play.noAmmoText", { page: combat.pages[loading.card.pageId]?.name || t("play.thisRanged") })}</p>
               <div className="row">
                 <button type="button" onClick={() => setLoading(null)}>
-                  Cancel
+                  {t("common.cancel")}
                 </button>
                 <button
                   type="button"
@@ -657,13 +648,13 @@ export function Play() {
                     void place(l.cat, l.card, l.targets, { ...l.how, noAmmo: true });
                   }}
                 >
-                  Use it as a Melee Page
+                  {t("play.useAsMelee")}
                 </button>
               </div>
             </>
           ) : (
             <>
-              <p className="muted small">One is loaded now and spent when {combat.pages[loading.card.pageId]?.name || "this Ranged Page"} fires.</p>
+              <p className="muted small">{t("play.ammoLoaded", { page: combat.pages[loading.card.pageId]?.name || t("play.thisRanged") })}</p>
               <ul className="plain target-list">
                 {ammo.map((i) => (
                   <li key={i.id}>
@@ -676,10 +667,10 @@ export function Play() {
                         void place(l.cat, l.card, l.targets, { ...l.how, ammo: i.id });
                       }}
                     >
-                      <strong>{i.name || "Ammo"}</strong>
-                      <span className="muted small">{i.free === i.count ? `${i.count} left` : `${i.free} of ${i.count} free`}</span>
+                      <strong>{i.name || t("play.ammo")}</strong>
+                      <span className="muted small">{i.free === i.count ? t("play.ammoLeft", { n: i.count }) : t("play.ammoFree", { free: i.free, n: i.count })}</span>
                       {!!i.effectIds?.length && (
-                        <span className="small ammo-effects">On each shot: {i.effectIds.map((x) => effectLibrary[x]?.name).filter(Boolean).join(", ")}</span>
+                        <span className="small ammo-effects">{t("play.onEachShot", { effects: i.effectIds.map((x) => effectLibrary[x]?.name).filter(Boolean).join(", ") })}</span>
                       )}
                       {i.description && <span className="muted small ammo-desc">{i.description}</span>}
                     </button>
@@ -691,34 +682,34 @@ export function Play() {
         </Overlay>
       )}
       {coverAsk && combat && combat.pages[coverAsk.pageId] && (
-        <Overlay title="Full Cover" onClose={() => setLater((x) => [...x, coverAsk.id])}>
+        <Overlay title={t("play.fullCover")} onClose={() => setLater((x) => [...x, coverAsk.id])}>
           <FullCoverChoice
             slot={coverAsk}
             page={combat.pages[coverAsk.pageId]}
-            target={table.tokens[coverAsk.targets[0]?.tokenId]?.name ?? "Your target"}
-            owner={mine?.name ?? "You"}
+            target={table.tokens[coverAsk.targets[0]?.tokenId]?.name ?? t("play.yourTarget")}
+            owner={mine?.name ?? t("common.you")}
             decides
             act={(a) => void act(a)}
           />
-          <p className="muted small">If you don't answer, it holds fire when it would resolve.</p>
+          <p className="muted small">{t("play.coverLater")}</p>
         </Overlay>
       )}
       {overlay === "targets" && (
-        <Overlay title={mass ? "Pick targets" : "Pick a target"} onClose={() => setOverlay(null)}>
-          {page && <p className="muted small">For {page.name || "this Page"}: highlighted names are in range. You can also tap a lit token on the board.</p>}
+        <Overlay title={mass ? t("play.problem.pickTargets") : t("play.problem.pickTarget")} onClose={() => setOverlay(null)}>
+          {page && <p className="muted small">{t("play.targetsHint", { page: page.name || t("play.thisPage") })}</p>}
           <ul className="plain target-list">
-            {others.map((t) => (
-              <li key={t.id}>
+            {others.map((x) => (
+              <li key={x.id}>
                 <button
                   type="button"
-                  className={"target-pick" + (targets.includes(t.id) ? " active" : "") + (page ? (inRange.has(t.id) ? " near" : " far") : "")}
+                  className={"target-pick" + (targets.includes(x.id) ? " active" : "") + (page ? (inRange.has(x.id) ? " near" : " far") : "")}
                   disabled={mass && !canAct}
-                  onClick={() => pickTarget(t.id)}
+                  onClick={() => pickTarget(x.id)}
                 >
-                  <Portrait token={t} size={36} />
-                  <span>{t.name}</span>
+                  <Portrait token={x} size={36} />
+                  <span>{x.name}</span>
                   <span className="muted small">
-                    {page ? (!inRange.has(t.id) ? "out of range" : reach && mine && moveCost(mine, t) > pageRange(reach) ? "attacking an ally: Clash to guard" : "in range") : t.side}
+                    {page ? (!inRange.has(x.id) ? t("play.outOfRange") : reach && mine && moveCost(mine, x) > pageRange(reach) ? t("play.guardAlly") : t("play.inRange")) : t(`play.side.${x.side}`)}
                   </span>
                 </button>
               </li>
@@ -726,14 +717,14 @@ export function Play() {
           </ul>
           {mass && selectedCard && (
             <button type="button" className="big-button" disabled={!!problem} onClick={() => (setOverlay(null), void place(category, selectedCard, targets))}>
-              Use on {targets.length} target{targets.length === 1 ? "" : "s"}
+              {t("play.useOnTargets", { n: targets.length })}
             </button>
           )}
         </Overlay>
       )}
       {overlay === "story" && mine && canStoryRoll && (
-        <Overlay title="Story Roll" onClose={() => setOverlay(null)}>
-          <p className="muted small">Rolls 1d{STORY_DIE} + the Stat. Everyone sees the result in the table log.</p>
+        <Overlay title={t("play.storyRollTitle")} onClose={() => setOverlay(null)}>
+          <p className="muted small">{t("play.storyRollHint", { die: STORY_DIE })}</p>
           <div className="story-grid">
             {stats.map((s) => (
               <button
@@ -782,8 +773,8 @@ export function Play() {
           action={
             viewing.card && viewing.category
               ? selected[viewing.category] === viewing.card.id
-                ? { label: "Choose target", run: () => (setCategory(viewing.category!), setViewing(null), setOverlay("targets")) }
-                : { label: "Select this Page", run: () => selectCard(viewing.category!, viewing.card!) }
+                ? { label: t("play.chooseTarget"), run: () => (setCategory(viewing.category!), setViewing(null), setOverlay("targets")) }
+                : { label: t("play.selectPage"), run: () => selectCard(viewing.category!, viewing.card!) }
               : undefined
           }
         />

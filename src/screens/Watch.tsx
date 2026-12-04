@@ -17,6 +17,7 @@ import { useSpeedRollPlayback } from "../components/SpeedRollFx.tsx";
 import { auth } from "../firebase.ts";
 import { useClient } from "../net/hooks.ts";
 import { registerWatcher } from "../watch.ts";
+import { t, useT } from "../i18n/index.ts";
 
 type Joined = { status: "joining" } | { status: "off"; message: string } | { status: "ok"; uid: string; gameId: string };
 
@@ -25,18 +26,19 @@ export function Watch() {
   const [params] = useSearchParams();
   const overlay = params.get("overlay") === "1";
   const [joined, setJoined] = useState<Joined>({ status: "joining" });
+  useT();
 
   useEffect(() => {
     let live = true;
     (async () => {
-      if (!isWatchCode(code)) return setJoined({ status: "off", message: "That isn't a watch link. Ask the GM for it again." });
+      if (!isWatchCode(code)) return setJoined({ status: "off", message: t("watch.notALink") });
       try {
         const user = auth.currentUser ?? (await signInAnonymously(auth)).user;
         const gameId = await registerWatcher(user.uid, code);
         if (!live) return;
-        setJoined(gameId ? { status: "ok", uid: user.uid, gameId } : { status: "off", message: "This watch link was turned off. Ask the GM for the new one." });
+        setJoined(gameId ? { status: "ok", uid: user.uid, gameId } : { status: "off", message: t("watch.off") });
       } catch {
-        if (live) setJoined({ status: "off", message: "Couldn't open this watch link. It may have been turned off, or the GM made a new one." });
+        if (live) setJoined({ status: "off", message: t("watch.failed") });
       }
     })();
     return () => void (live = false);
@@ -49,7 +51,7 @@ export function Watch() {
     return () => document.documentElement.classList.remove("watch-overlay-page");
   }, [overlay]);
 
-  if (joined.status === "joining") return <p className={overlay ? "sr-only" : "center muted watch-msg"}>Opening the table…</p>;
+  if (joined.status === "joining") return <p className={overlay ? "sr-only" : "center muted watch-msg"}>{t("watch.opening")}</p>;
   if (joined.status === "off") return overlay ? null : <p className="center watch-msg">{joined.message}</p>;
   return <Watching gameId={joined.gameId} uid={joined.uid} overlay={overlay} />;
 }
@@ -58,11 +60,12 @@ function Watching({ gameId, uid, overlay }: { gameId: string; uid: string; overl
   const { snapshot } = useClient(gameId, uid, "board");
   const { step, table } = useClashPlayback(snapshot.table);
   const speed = useSpeedRollPlayback(snapshot.table);
+  useT();
   if (!table) {
     if (overlay) return null;
     return (
       <main className="center watch-msg">
-        <p className="muted">{snapshot.status === "closed" ? snapshot.message : "Waiting for the GM's screen to open…"}</p>
+        <p className="muted">{snapshot.status === "closed" ? snapshot.message : t("watch.waiting")}</p>
       </main>
     );
   }
@@ -72,9 +75,9 @@ function Watching({ gameId, uid, overlay }: { gameId: string; uid: string; overl
     <main className="board watch-board">
       <header className="board-header">
         <h2>{table.map.name}</h2>
-        <span className="chip static">Watching</span>
+        <span className="chip static">{t("watch.watching")}</span>
         <ConnectionBadge status={snapshot.status} />
-        {combat && <span className="muted">Round {combat.round}</span>}
+        {combat && <span className="muted">{t("common.round", { n: combat.round })}</span>}
       </header>
       <div className={combat ? "board-layout" : ""}>
         <div className="board-map">
@@ -95,19 +98,19 @@ function Watching({ gameId, uid, overlay }: { gameId: string; uid: string; overl
 const pct = (n: number, max: number) => (max > 0 ? Math.max(0, Math.min(100, (n / max) * 100)) : 0);
 
 /** Health and Stagger bars, unless the GM keeps them secret. */
-function Bars({ t }: { t: Token }) {
+function Bars({ token: tk }: { token: Token }) {
   return (
     <span className="ov-bars">
-      {!withheld(t, "hp") && (
-        <span className="ov-bar hp" title={`Health ${t.resources.hp}/${t.resources.maxHp}`}>
-          <span style={{ width: `${pct(t.resources.hp, t.resources.maxHp)}%` }} />
-          <em>{t.resources.hp}</em>
+      {!withheld(tk, "hp") && (
+        <span className="ov-bar hp" title={`${t("common.health")} ${tk.resources.hp}/${tk.resources.maxHp}`}>
+          <span style={{ width: `${pct(tk.resources.hp, tk.resources.maxHp)}%` }} />
+          <em>{tk.resources.hp}</em>
         </span>
       )}
-      {!withheld(t, "stagger") && (
-        <span className="ov-bar stagger" title={`Stagger ${t.resources.stagger}/${t.resources.maxStagger}`}>
-          <span style={{ width: `${pct(t.resources.stagger, t.resources.maxStagger)}%` }} />
-          <em>{t.resources.stagger}</em>
+      {!withheld(tk, "stagger") && (
+        <span className="ov-bar stagger" title={`${t("common.stagger")} ${tk.resources.stagger}/${tk.resources.maxStagger}`}>
+          <span style={{ width: `${pct(tk.resources.stagger, tk.resources.maxStagger)}%` }} />
+          <em>{tk.resources.stagger}</em>
         </span>
       )}
     </span>
@@ -117,21 +120,22 @@ function Bars({ t }: { t: Token }) {
 /** The stream overlay: turn order with bars down the left, the Clash playing along the bottom. */
 function StreamOverlay({ table, step }: { table: TableState; step: FxStep | null }) {
   const c = table.combat;
-  const order = (c?.order ?? []).map((e) => table.tokens[e.tokenId]).filter((t): t is Token => !!t);
-  const fighters = order.length ? order : Object.values(table.tokens).filter((t) => t.side === "player");
+  const order = (c?.order ?? []).map((e) => table.tokens[e.tokenId]).filter((x): x is Token => !!x);
+  const fighters = order.length ? order : Object.values(table.tokens).filter((x) => x.side === "player");
   const r = step ? step.fx.rounds[step.round] : undefined;
   const a = step ? table.tokens[step.fx.a] : undefined;
   const b = step ? table.tokens[step.fx.b] : undefined;
   const shown = step && step.stage !== "intro" && step.stage !== "roll";
+  useT();
   return (
     <div className="stream-overlay">
-      <ol className="ov-order" aria-label={c ? `Round ${c.round}` : "Party"}>
-        {c && <li className="ov-round">Round {c.round}</li>}
-        {fighters.map((t) => (
-          <li key={t.id} className={`ov-row ${t.side}` + (c && c.order[c.turn]?.tokenId === t.id ? " current" : "") + (t.status?.knockedOut ? " ko" : "")}>
-            <span className="ov-face" style={{ background: t.portrait ? `center / cover url("${t.portrait}"), ${t.color}` : t.color }} />
-            <span className="ov-name">{t.name}</span>
-            <Bars t={t} />
+      <ol className="ov-order" aria-label={c ? t("common.round", { n: c.round }) : t("watch.party")}>
+        {c && <li className="ov-round">{t("common.round", { n: c.round })}</li>}
+        {fighters.map((x) => (
+          <li key={x.id} className={`ov-row ${x.side}` + (c && c.order[c.turn]?.tokenId === x.id ? " current" : "") + (x.status?.knockedOut ? " ko" : "")}>
+            <span className="ov-face" style={{ background: x.portrait ? `center / cover url("${x.portrait}"), ${x.color}` : x.color }} />
+            <span className="ov-name">{x.name}</span>
+            <Bars token={x} />
           </li>
         ))}
       </ol>
@@ -141,10 +145,10 @@ function StreamOverlay({ table, step }: { table: TableState; step: FxStep | null
             <strong>{a.name}</strong> <span className="muted">{step.fx.pageA}</span>
             {shown && r?.a && <b className="ov-die">{r.a.power}</b>}
           </span>
-          <span className="ov-vs">{step.fx.pageB ? "Clash" : "vs"}</span>
+          <span className="ov-vs">{step.fx.pageB ? t("watch.clash") : t("watch.vs")}</span>
           <span className="ov-side b">
             {shown && r?.b && <b className="ov-die">{r.b.power}</b>}
-            <strong>{b?.name ?? (step.fx.targets ? `${step.fx.targets.length} targets` : "")}</strong> {step.fx.pageB && <span className="muted">{step.fx.pageB}</span>}
+            <strong>{b?.name ?? (step.fx.targets ? t("watch.targets", { n: step.fx.targets.length }) : "")}</strong> {step.fx.pageB && <span className="muted">{step.fx.pageB}</span>}
           </span>
         </div>
       )}

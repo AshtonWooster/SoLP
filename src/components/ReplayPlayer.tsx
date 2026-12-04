@@ -5,6 +5,7 @@ import { replayTable, type CombatReplay } from "../../shared/replay.ts";
 import { useClashPlayback } from "./ClashFx.tsx";
 import { Grid } from "./Grid.tsx";
 import { MapView } from "./maps/MapView.tsx";
+import { useT } from "../i18n/index.ts";
 
 /** Pause between resolutions, in ms. */
 const GAP_MS = 700;
@@ -13,6 +14,7 @@ export function ReplayPlayer({ replay, onDone }: { replay: CombatReplay; onDone:
   const [upTo, setUpTo] = useState(0);
   const { step, table } = useClashPlayback(replayTable(replay, upTo));
   const total = replay.clashes.length;
+  const tr = useT();
   useEffect(() => {
     if (step) return;
     const t = setTimeout(() => (upTo >= total ? onDone() : setUpTo(upTo + 1)), upTo === 0 ? 1200 : upTo >= total ? 2500 : GAP_MS);
@@ -24,17 +26,17 @@ export function ReplayPlayer({ replay, onDone }: { replay: CombatReplay; onDone:
     return () => window.removeEventListener("keydown", onKey);
   }, [onDone]);
   return (
-    <section className="replay-player" aria-label="Combat replay">
+    <section className="replay-player" aria-label={tr("replay.label")}>
       <header className="replay-head">
-        <strong>Replay</strong>
+        <strong>{tr("replay.title")}</strong>
         <span className="muted">
-          {replay.map.name} · {Math.min(Math.max(upTo, 1), total)} of {total} · {replay.rounds} round{replay.rounds === 1 ? "" : "s"}
+          {tr("replay.progress", { map: replay.map.name, at: Math.min(Math.max(upTo, 1), total), total, rounds: tr("replay.rounds", { n: replay.rounds }) })}
         </span>
         <span className="replay-progress" aria-hidden="true">
           <span style={{ width: `${(Math.min(upTo, total) / total) * 100}%` }} />
         </span>
         <button type="button" onClick={onDone}>
-          Skip
+          {tr("replay.skip")}
         </button>
       </header>
       <MapView key="replay">

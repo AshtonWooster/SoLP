@@ -7,6 +7,7 @@ import { IMAGE_ACCEPT, useImageUpload } from "../ImageUpload.tsx";
 import { DiceIcon, DIE_NAMES, dieClass } from "./DiceIcon.tsx";
 import { DieEffectSlots } from "../effects/library.tsx";
 import { ConfirmButton } from "../ConfirmButton.tsx";
+import { t, useT } from "../../i18n/index.ts";
 
 const TYPE_ICON_SHAPES: Record<PageType, LucideIcon> = {
   melee: Swords,
@@ -34,6 +35,9 @@ export const TYPE_LABELS: Record<PageType, string> = {
  * A Page as a Library of Ruina card: Light cost, type, name banner, 4:3 art and dice icons.
  * "full" is the left side of the enlarged view, "hand" the cards in a player's hand, "thumb" a small preview.
  */
+/** A Page type's name in the current language. */
+export const typeLabel = (type: PageType) => t(`pageType.${type}`, undefined);
+
 export function PvCard({
   page,
   size = "full",
@@ -49,17 +53,18 @@ export function PvCard({
   onClick?: () => void;
 }) {
   const className = `pv-card ${size} ${page.kind}${selected ? " selected" : ""}${dim ? " dim" : ""}`;
+  useT();
   const body = (
     <>
       <div className="pv-top">
-        <span className="pv-cost" aria-label={`${page.cost} Light`}>
+        <span className="pv-cost" aria-label={t("card.light", { n: page.cost })}>
           {page.cost}
         </span>
-        <span className="pv-type" title={TYPE_LABELS[page.type]}>
+        <span className="pv-type" title={typeLabel(page.type)}>
           <TypeIcon type={page.type} />
         </span>
       </div>
-      <div className="pv-name">{page.name || "Unnamed"}</div>
+      <div className="pv-name">{page.name || t("card.unnamed")}</div>
       <div className="pv-art">{page.image ? <img src={page.image} alt="" /> : <span className="pc-icon big"><TypeIcon type={page.type} /></span>}</div>
       <div className="pv-bottom">
         {page.dice.map((d) => (
@@ -68,13 +73,13 @@ export function PvCard({
       </div>
       {size === "full" && (
         <div className="pv-kind">
-          {page.kind === "special" ? "Special" : "Basic"} · {TYPE_LABELS[page.type]} · {page.cost} Light
+          {page.kind === "special" ? t("card.special") : t("card.basic")} · {typeLabel(page.type)} · {t("card.light", { n: page.cost })}
         </div>
       )}
     </>
   );
   return onClick ? (
-    <button type="button" className={className} onClick={onClick} aria-label={`${page.name || "Unnamed Page"}, ${page.cost} Light`} aria-pressed={selected}>
+    <button type="button" className={className} onClick={onClick} aria-label={`${page.name || t("card.unnamedPage")}, ${t("card.light", { n: page.cost })}`} aria-pressed={selected}>
       {body}
     </button>
   ) : (

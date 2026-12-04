@@ -3,6 +3,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useDrag } from "../drag.ts";
 import { useDialogFocus } from "../useDialogFocus.ts";
+import { t } from "../../i18n/index.ts";
 
 /** Popups currently open, oldest first. */
 const open: symbol[] = [];
@@ -34,7 +35,7 @@ export function Overlay({ title, onClose, children, className }: { title: string
       <div className={className ? `overlay-box ${className}` : "overlay-box"} ref={drag.ref} style={drag.style} tabIndex={-1}>
         <header className="overlay-head" {...drag.handle}>
           <h2>{title}</h2>
-          <button type="button" className="icon" aria-label="Close" onClick={onClose}>
+          <button type="button" className="icon" aria-label={t("common.close")} onClick={onClose}>
             <X aria-hidden="true" />
           </button>
         </header>
