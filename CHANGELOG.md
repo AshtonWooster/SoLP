@@ -1,0 +1,86 @@
+# Changelog
+
+What changed in each release of SoLP. Every release opens games saved by the ones before it.
+
+## 0.6.0-beta (open beta)
+
+SoLP opens to everyone. This release gets it ready for people the GM doesn't know, and brings everything made since 0.5.
+
+### Ready for the open beta
+- **Open source** under the AGPL-3.0. The footer links to the code.
+- **Confirm your email** to upload files or post in the Workshop. Playing and joining games never need it.
+- **A relay for strict networks.** Phones on carriers or school Wi-Fi that block direct connections now get through, using Cloudflare's TURN relay when the site has it set up.
+- **Test my connection** on the game page tells you whether your network can reach the table, and what to try if it can't.
+- **Report a problem** in the footer opens a bug report filled in with the version, the page and the last few errors. Nothing is sent until you submit it yourself.
+- **Hide library entries from players.** GMs can keep any item or effect to themselves.
+- **Keep a copy of your campaign.** The game page reminds GMs to export everything every month or so. **Export everything** ticks it all for you.
+- **House rule** chips mark the numbers the rulebook doesn't give yet, and Help lists them all.
+- **Install it.** Add SoLP to your home screen and it opens full screen like an app.
+- **Limits** on how much one game can store (500 MB) and on the size of what players write, so one game can't run up the bill for everyone.
+
+### The GM screen
+- **Game Mode and Edit Mode**, a standalone **Map editor**, and an icon rail that never scrolls.
+- **Co-GMs and more than one GM screen**, plus handing a game to someone else without losing its assets.
+- **Clash or Unopposed** is the GM's call, and attackers must be clashed when they can be.
+- GMs can use an enemy's **Auxiliary Deck and items**, with a player-style turn view.
+- **Rewards:** quest and encounter rewards, loot piles, objective rewards and item trades.
+
+### Items and rules
+- **Item effects** such as medkits and Ammo. Ammo is spent when the shot fires.
+- **Trinkets** never stack and can carry automated effects.
+
+### Getting around
+- **New Game** walks you through a description, image and settings before you invite players.
+- **Guided tours** for new players and GMs, and a **Help** page with tutorials and the full ruleset.
+- A **Library of Ruina front page**, the Library in the top bar, and a back button that goes where you expect.
+- **Game settings** in one tab with presets, and **Account settings** in one column.
+- **Project Moon menus** for every theme, self-hosted fonts, loaders, toasts and smoother motion.
+- **A new phone screen** with a fixed layout, a landscape mode, resource tiles and icon actions.
+
+### Fixes and costs
+- Password reset, phone Move, Log and turn order fixes, GM undo, dice, hand over and the print sheet.
+- Cheaper to host: reconnects back off, muted phones don't load music, and audio plays from links.
+- Closed gaps found in a security audit: hidden files, session logs and Workshop abuse.
+
+## 0.5.0-alpha (2 December 2026)
+
+Everything between sessions, and the Workshop.
+- **Sessions and recaps:** offer times and players answer Yes, No or Maybe. **End session** saves the log and a recap draft to the library.
+- **Private messages** between the GM and one player or a group, with images or handouts.
+- **Export and import** as one .solp file, with images and audio inside. Clashes on import ask Keep both, Replace or Skip.
+- **The Workshop:** browse, rate and comment on what other GMs share, and **Add to game**. Shared under CC BY-NC 4.0.
+- New settings, off by default: **Players can add Workshop characters** and **Players can publish their character**.
+
+## 0.4.0-alpha (2 December 2026)
+
+Running the table.
+- **Scenes** switch the map, fog, music, handouts, encounters and clocks in one click, with a preview and Undo.
+- **Music, ambience and a soundboard**, from the library or a YouTube or SoundCloud link.
+- **Prepared encounters** with reinforcements, spoils and a difficulty guide.
+- **Random tables** that chain and hand out items and Ahn.
+- **Progress clocks, countdown timers** and an **in-world calendar**.
+- Fixed: the game now saves after a Story Roll.
+
+## 0.3.0-alpha (1 December 2026)
+
+A home for the campaign.
+- **Campaign library** with nested folders, linked documents, images, PDFs and audio, and **Show to players**.
+- **Characters** sort into color-coded folders, and the GM ticks what players can see.
+- Dice effects on Usable items, a stronger VFX editor and a **Daylight** theme.
+
+## 0.2.0-alpha (15 October 2026)
+
+- **GM popups** with text, images, Story Rolls and shops.
+- **Status effect icons** and a **VFX editor**.
+- **Proficiency tree**, **Ranged Pages** with range and cover, **Mass Attacks**, Story Roll dice and **Panic**.
+
+## 0.1.1-alpha (13 October 2026)
+
+- **Map folders**, an **asset library** in the map editor, and editing maps mid-game.
+
+## 0.1.0-alpha (12 October 2026)
+
+The first alpha.
+- Themes, a **character creator**, **Equipment & Decks**, the **clash preview** and **automated effects**.
+- A layered **map editor** with **fog of war**, a cleaner GM table and Page previews on the board.
+- Player permissions, stat formulas, account deletion and the legal pages.

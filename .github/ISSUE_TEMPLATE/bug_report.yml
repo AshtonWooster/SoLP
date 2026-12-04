@@ -1,0 +1,38 @@
+name: Something's broken
+description: Report a bug in SoLP. The "Report a problem" link in the app fills most of this in for you.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting it. Please leave out passwords, invite codes and anything else private.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+      placeholder: |
+        1. Open the GM screen
+        2. Start combat
+        3. ...
+  - type: dropdown
+    id: screen
+    attributes:
+      label: Which screen?
+      options: [Front page, Game page, GM screen, Board, Player table view (phone), Character sheet, Map editor, Library, Workshop, Settings, Other]
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: iPhone 13, Safari / Windows laptop, Chrome
+  - type: textarea
+    id: details
+    attributes:
+      label: Details from the app
+      description: Paste what "Copy details" gave you, if you have it.
+      render: text

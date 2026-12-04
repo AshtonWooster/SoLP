@@ -5,6 +5,7 @@
 // the unused images it finds and deletes the ones the previous run logged that are still unused.
 // Kept apart from index.ts so tests can run it against the emulators.
 import type { Firestore } from "firebase-admin/firestore";
+import { recountGames } from "./storageUsage.ts";
 import { collectStoragePaths, type StoredFile, sweepPlan, unusedFiles } from "../../shared/imageRefs.ts";
 
 /** Just the part of a Cloud Storage bucket this needs. */
@@ -76,5 +77,8 @@ export async function sweepImages(db: Firestore, files: SweepFiles, opts: { now?
   // What couldn't be deleted is tried again next run.
   const flagged = [...failed, ...plan.flag];
   await stateRef.set({ flagged: flagged.map((f) => f.name), at: opts.now ?? Date.now() } satisfies SweepState);
+  // Each game's Storage total, counted again from what's left (shared/storageQuota.ts).
+  const gone = new Set(deleted.map((f) => f.name));
+  await recountGames(db, stored.filter((f) => !gone.has(f.name)), opts.now ?? Date.now());
   return { deleted: deleted.map((f) => f.name), deletedBytes: bytes(deleted), flagged: plan.flag.map((f) => f.name), flaggedBytes: bytes(plan.flag) };
 }

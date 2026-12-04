@@ -9,7 +9,7 @@ export function TopBar() {
   const theme = useThemeId();
   return (
     <header className="topbar">
-      <Link to="/" className="brand" title={`Build ${__APP_VERSION__}`}>SoLP</Link>
+      <Link to="/" className="brand" title={`SoLP ${__APP_RELEASE__} · build ${__APP_VERSION__}`}>SoLP</Link>
       {theme === "reception" && <ConsoleClock />}
       <nav className="topbar-links" aria-label="Main">
         {user && (

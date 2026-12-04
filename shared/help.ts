@@ -4,6 +4,8 @@
 // links to another topic by its title. The ruleset itself is the "rules" topic, drawn from the
 // rules index (shared/rulesRef.ts) instead of from text here.
 
+import { HOUSE_RULES } from "./ruleset.ts";
+
 export type HelpGroup = "start" | "players" | "gms" | "rules" | "faq";
 
 export const HELP_GROUPS: { id: HelpGroup; title: string; blurb: string }[] = [
@@ -26,6 +28,8 @@ export interface HelpTopic {
 
 /** The topic that shows the ruleset. */
 export const RULES_TOPIC = "rules";
+/** The stand-ins for numbers the rulebook doesn't give yet (HOUSE_RULES in shared/ruleset.ts). */
+export const HOUSE_RULES_TOPIC = "house-rules";
 
 export const HELP_TOPICS: HelpTopic[] = [
   // ---------------------------------------------------------------- New to tabletop RPGs
@@ -368,6 +372,15 @@ Next: [[Run combat]].`,
     title: "The ruleset",
     blurb: "Every Act of the LoR PMTTRPG rulebook, with search.",
     body: "",
+  },
+  {
+    id: HOUSE_RULES_TOPIC,
+    group: "rules",
+    title: "House rules",
+    blurb: "Numbers the rulebook doesn't give yet, and what SoLP uses until it does.",
+    body: `The rulebook is still being written, so a few things SoLP needs aren't in it yet. Until they are, SoLP uses the stand-ins below and marks them **House rule** where they show up. Your GM has the final word at the table.
+
+${HOUSE_RULES.map((r) => `- **${r.title}.** ${r.text}`).join("\n")}`,
   },
 
   // ---------------------------------------------------------------- Questions and fixes

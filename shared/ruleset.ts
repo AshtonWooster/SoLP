@@ -44,10 +44,10 @@ export const PRIMARY_STATS: { key: PrimaryStat; label: string; effect: string }[
 ];
 
 /** Act 2 lists Insight plus two unnamed placeholders. Rename them here when the ruleset does. */
-export const SECONDARY_STATS: { key: string; label: string; effect: string }[] = [
+export const SECONDARY_STATS: { key: string; label: string; effect: string; houseRule?: true }[] = [
   { key: "insight", label: "Insight", effect: "Added to Perception Story Rolls" },
-  { key: "other", label: "Other", effect: "Not yet defined in the ruleset" },
-  { key: "placeholder", label: "Placeholder", effect: "Not yet defined in the ruleset" },
+  { key: "other", label: "Other", effect: "Not yet defined in the ruleset", houseRule: true },
+  { key: "placeholder", label: "Placeholder", effect: "Not yet defined in the ruleset", houseRule: true },
 ];
 
 export interface RankTable {
@@ -99,9 +99,9 @@ export function movementPoints(justice: number): number {
 }
 
 /** Upkeep: "characters restore, by default, 1 Light." */
-/** A Staggered character recovers (full Stagger Resist) at the Upkeep that makes this many while Staggered. */
+/** PLACEHOLDER: a Staggered character recovers (full Stagger Resist) at the Upkeep that makes this many while Staggered. */
 export const STAGGER_UPKEEPS = 2;
-/** While Staggered, every Resistance (damage and Stagger) is this. */
+/** PLACEHOLDER: while Staggered, every Resistance (damage and Stagger) is this. */
 export const STAGGERED_RESISTANCE = 2;
 export const UPKEEP_LIGHT = 1;
 
@@ -967,3 +967,23 @@ export function characterChecks(c: Character, opts: { weaponProperties?: boolean
   ];
 }
 
+
+/**
+ * The numbers above marked PLACEHOLDER, in words: the app shows a "House rule" chip beside each
+ * and Help lists them, so players know the rulebook doesn't say this yet. Drop an entry when the
+ * ruleset fills it in.
+ */
+export const HOUSE_RULES: { id: string; title: string; text: string }[] = [
+  { id: "speed-dice", title: "Speed Dice", text: `Every character has ${SPEED_DICE} Speed Die, so plays one Page a round.` },
+  {
+    id: "weapon-range",
+    title: "Weapon Range",
+    text: `Melee Pages reach ${WEAPON_RANGE.melee} tile and Ranged Pages ${WEAPON_RANGE.ranged}, unless the weapon says otherwise. Mass Attacks reach ${WEAPON_RANGE.massSummation} tiles and Instant Pages ${WEAPON_RANGE.instant}.`,
+  },
+  { id: "secondary-stats", title: "Unnamed Secondary Stats", text: "The ruleset names Insight and two more Secondary Stats it hasn't defined yet. They show as Other and Placeholder, and do nothing on their own." },
+  {
+    id: "staggered",
+    title: "Being Staggered",
+    text: `A Staggered character's Resistances are all ${STAGGERED_RESISTANCE}x, and they recover full Stagger Resist at their ${STAGGER_UPKEEPS === 2 ? "second" : `${STAGGER_UPKEEPS}th`} Upkeep while Staggered.`,
+  },
+];

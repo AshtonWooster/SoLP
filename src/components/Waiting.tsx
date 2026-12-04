@@ -3,6 +3,7 @@ import { ArrowLeft, MonitorOff, RefreshCw } from "lucide-react";
 import type { ClientSnapshot } from "../net/client.ts";
 import { Loader } from "./feedback/Loader.tsx";
 import { JoinWithCode } from "./JoinWithCode.tsx";
+import { ConnectionCheck } from "./ConnectionCheck.tsx";
 import { NOT_MEMBER } from "../../shared/usability.ts";
 
 /** Shown on a board or phone until it has the table from the GM's screen. */
@@ -46,6 +47,7 @@ export function Waiting({ snapshot, gameId, onRetry }: { snapshot: ClientSnapsho
           </Link>
         </div>
         )}
+        {(status === "unreachable" || status === "closed") && snapshot.message !== NOT_MEMBER && <ConnectionCheck compact />}
       </div>
     </main>
   );

@@ -7,6 +7,8 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { collection, doc, getDoc, getDocs, orderBy, query, setDoc, where, writeBatch } from "firebase/firestore";
 import { getDownloadURL, ref } from "firebase/storage";
 import { uploadFile } from "../verify.ts";
+import { noteFullExport } from "../exportReminder.ts";
+import { coversEverything, everyPick } from "../../shared/exportReminder.ts";
 import { newId } from "../../shared/id.ts";
 import {
   assetName,
@@ -145,7 +147,8 @@ function ExportPanel({ gameId, uid, game, assets }: { gameId: string; uid: strin
     );
   }, [uid]);
   const [publishAs, setPublishAs] = useState(params.get("update") ?? "");
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  // "?all=1" comes from the game page's backup reminder: start with everything ticked.
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(params.get("all") ? everyPick(assets).map((p) => `${p.kind}:${p.id}`) : []));
   const [open, setOpen] = useState<Set<PackageKind>>(new Set(["maps", "npcs"]));
   const [name, setName] = useState(game.name);
   const [withFiles, setWithFiles] = useState(true);
@@ -166,6 +169,7 @@ function ExportPanel({ gameId, uid, game, assets }: { gameId: string; uid: strin
       const { got, missing } = await fetchPackageFiles(files, (i, n) => setBusy(`Packing files (${i} of ${n})…`));
       setBusy("Zipping…");
       download(pkg.name, packZip(pkg, got));
+      if (coversEverything(assets, picks)) noteFullExport(gameId);
       setNote(`Exported ${packageSummary(pkg)}${missing ? `. ${missing} file${missing === 1 ? "" : "s"} couldn't be read and stay as links` : ""}.`);
     } catch (err) {
       setNote(friendlyError(err));

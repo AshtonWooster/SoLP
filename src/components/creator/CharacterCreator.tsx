@@ -7,6 +7,7 @@ import { Stepper } from "../Fields.tsx";
 import { IMAGE_ACCEPT, useImageUpload } from "../ImageUpload.tsx";
 import { SecondaryStatIcon, StatIcon } from "../LorIcons.tsx";
 import { StableLabel } from "../StableLabel.tsx";
+import { HouseRule } from "../HouseRule.tsx";
 
 export type CreatorStep = "intro" | "license" | "stats" | "story" | "summary";
 export type SheetTab = "sheet" | "augment" | "proficiencies" | "inventory" | "decks";
@@ -207,6 +208,7 @@ function StatsStep({ c, update, note, gameId }: Pick<Props, "c" | "update" | "ga
               <div>
                 <strong>
                   <SecondaryStatIcon stat={s.key} /> {s.label}
+                  {s.houseRule && <HouseRule />}
                 </strong>
                 <div className="muted small">{s.effect}</div>
               </div>
@@ -288,6 +290,7 @@ function SummaryStep({ c, update, isGm, canEdit, gameId, uid, checks, setStep, g
                 <div key={s.key}>
                   <span className="muted small">
                     <SecondaryStatIcon stat={s.key} size={14} /> {s.label}
+                    {s.houseRule && <HouseRule />}
                   </span>
                   <strong>{c.secondary[s.key] ?? 0}</strong>
                 </div>
