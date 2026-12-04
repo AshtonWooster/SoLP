@@ -3248,3 +3248,6 @@ body.driver-active .tour-pill { display: none; }
 .token-maker-frames > button.on { border-color: var(--accent); color: var(--accent); }
 .token-maker-frames .swatch { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
 @media (max-width: 560px) { .token-maker-body { grid-template-columns: 1fr; } }
+.npc-template { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.npc-template summary { cursor: pointer; }
+.npc-template-body { display: grid; gap: 8px; padding-top: 8px; }
