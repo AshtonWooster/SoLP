@@ -908,10 +908,46 @@ export const MAX_PROCS = 16;
 /** Remember a resolution for the clash animation; only the latest few are kept. */
 function recordFx(c: CombatState, fx: Omit<ClashFx, "id">) {
   if (fx.rounds.length === 0) return;
+  tallyFx(c, fx);
   c.fxSeq = (c.fxSeq ?? 0) + 1;
   const full = { ...fx, id: c.fxSeq };
   c.fx = [...(c.fx ?? []), full].slice(-8);
   engineCtx?.onClash?.(full);
+}
+
+/**
+ * Add a resolution to each character's tally for the combat summary (shared/discord.ts): Clashes
+ * won, the best die they rolled, and the Health their opponents lost, step by step.
+ */
+export function tallyFx(c: CombatState, fx: Pick<ClashFx, "a" | "b" | "rounds" | "before" | "targets">) {
+  const tally = (c.tally ??= {});
+  const t = (id: string) => (tally[id] ??= { won: 0, dealt: 0, best: 0 });
+  const best = (id: string, ...dice: (FxDie | undefined)[]) => {
+    for (const d of dice) if (d && d.power > t(id).best) t(id).best = d.power;
+  };
+  const mass = !!fx.targets?.length;
+  let prev = fx.before;
+  for (const r of fx.rounds) {
+    best(fx.a, r.a, ...(r.aDice ?? []));
+    if (!mass) best(fx.b, r.b);
+    if (!mass && r.result === "a") t(fx.a).won++;
+    if (!mass && r.result === "b") t(fx.b).won++;
+    for (const [id, side] of Object.entries(r.vs ?? {})) {
+      best(id, side.die, ...(side.dice ?? []));
+      if (side.result === "a") t(fx.a).won++;
+      if (side.result === "b") t(id).won++;
+    }
+    if (prev && r.after) {
+      for (const [id, now] of Object.entries(r.after)) {
+        const lost = (prev[id]?.resources.hp ?? now.resources.hp) - now.resources.hp;
+        if (lost <= 0) continue;
+        // Whoever lost Health took it from the other side: the attacker, or (in a Clash) the defender.
+        if (id !== fx.a) t(fx.a).dealt += lost;
+        else if (!mass) t(fx.b).dealt += lost;
+      }
+    }
+    if (r.after) prev = r.after;
+  }
 }
 
 /** Remember a status Effect going off, for its VFX; only the latest few are kept. */

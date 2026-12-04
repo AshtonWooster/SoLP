@@ -77,6 +77,12 @@ export function Privacy() {
       <ul>
         <li>Other members of a game see your display name and what you add to that game. The GM of a game can see and edit everything in it.</li>
         <li>Your email address is visible only to you (and to us, to run the service).</li>
+        <li>
+          If a GM connects a game to a Discord channel, the events they pick (such as session recaps or combat summaries)
+          are posted there, where anyone in that channel can read them under Discord's own terms. Those posts stay in
+          Discord even if you leave the game or delete your account. Players can keep their character out of them on
+          their character sheet.
+        </li>
       </ul>
 
       <p>

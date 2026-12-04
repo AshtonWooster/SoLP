@@ -1,3 +1,6 @@
+import { discordOn } from "../../shared/discord.ts";
+import { postToDiscord } from "../discord.ts";
+import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { ArrowLeft, BookOpen, Landmark, Library as LibraryIcon, ScrollText } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -324,6 +327,14 @@ function GmLibrary({ gameId, game }: { gameId: string; game: GameDoc }) {
                   nameOf={{ ...memberNames(game), ...names }}
                   onOpen={(i) => reveal(i)}
                   onDeleted={() => select(undefined)}
+                  extraActions={
+                    // Session recaps (shared/discord.ts): the GM posts a finished one to the game's Discord channel.
+                    entry.recap && discordOn(game, "recap") ? (
+                      <ConfirmButton className="small" confirmLabel="Post it?" confirmHint="Everyone in your Discord channel can read it." ms={4000} onConfirm={() => void postToDiscord(gameId, game, { event: "recap", title: entry.name, body: entry.body ?? "" }, { confirm: true })}>
+                        Post to Discord
+                      </ConfirmButton>
+                    ) : undefined
+                  }
                 />
                 {links.length > 0 && (
                   <aside className="lib-backlinks">

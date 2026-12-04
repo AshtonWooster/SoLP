@@ -367,7 +367,8 @@ Next: [[Run combat]].`,
 - **End the session** from the GM screen to write a recap. Recaps go in the Campaign library and can be shared with players.
 - **Level characters up** by changing their Rank on their sheet (only the GM can).
 - **Check pending changes.** When players edit locked parts of their sheet, the game page shows *Changes to approve*.
-- **Tidy the library:** move entries into folders, share handouts, and add new People and Factions the party met.`,
+- **Tidy the library:** move entries into folders, share handouts, and add new People and Factions the party met.
+- **Post to Discord** (Game settings, off until you connect it). In Discord, open the channel's settings, then Integrations, Webhooks, and copy a webhook's URL. Paste it under **Discord** in Game settings and pick what posts: game starting, availability polls, session recaps, combat summaries, and quest and clue reveals. Any GM of the game can connect or disconnect it. Nobody can read the URL back, so a leaked one can be replaced by deleting it in Discord and pasting a new one. Whatever posts can be read by anyone in that channel. Private messages, your notes and hidden things never post, and players can keep their character out.`,
   },
 
   // ---------------------------------------------------------------- Rules

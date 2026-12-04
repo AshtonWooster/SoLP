@@ -220,6 +220,8 @@ test("on sheet parts needing approval, players only propose changes; the GM appl
   await assertSucceeds(updateDoc(ref("p1"), { name: "Roland the Black Silence" }));
   // Switching Ammo from the inventory never waits for approval, even with the inventory locked.
   await assertSucceeds(updateDoc(ref("p1"), { loadedAmmo: "bullets" }));
+  // Keeping their character out of Discord posts never waits for approval either.
+  await assertSucceeds(updateDoc(ref("p1"), { discordQuiet: true }));
   // The GM approves: the change takes effect and the proposal goes.
   await assertSucceeds(updateDoc(ref("gm"), { "primary.justice": 3, pendingEdits: deleteField() }));
   // On (the default), players change those parts directly.
@@ -1524,6 +1526,17 @@ test("after a handover, the new owner reads and edits everything the old GM made
   await assertFails(getDoc(doc(as("gm"), "games", GAME, "table", "state")));
   await assertFails(getDoc(doc(as("gm"), "games", GAME, "libraryGm", "e1")));
   await assertFails(setDoc(doc(as("gm"), "games", GAME, "enemies", "boss"), { name: "Mine" }));
+});
+
+test("Discord: nobody reads or writes the webhook secret from a browser, a GM included; GMs turn events on", async () => {
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "games", GAME, "secret", "discord"), { url: "https://discord.com/api/webhooks/1/x", by: "gm", at: 1 }));
+  for (const uid of ["gm", "p1", "stranger"]) {
+    await assertFails(getDoc(doc(as(uid), "games", GAME, "secret", "discord")));
+    await assertFails(setDoc(doc(as(uid), "games", GAME, "secret", "discord"), { url: "https://evil.example/hook" }));
+    await assertFails(deleteDoc(doc(as(uid), "games", GAME, "secret", "discord")));
+  }
+  await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { "settings.discord.events.combat": true }));
+  await assertFails(updateDoc(doc(as("p1"), "games", GAME), { "settings.discord.events.combat": false }));
 });
 
 // ---- Spectators and the watch link (shared/watch.ts) ----

@@ -1,3 +1,4 @@
+import { discordEventLabels, discordEventsOn } from "../../shared/discord.ts";
 import { ArrowLeftRight, Flame, Layers, Library as LibraryIcon, Map as MapIcon, MonitorPlay, Package, Settings, Smartphone, Sparkles, Swords, UserPen, Users } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import type { Character } from "../../shared/character.ts";
@@ -188,6 +189,13 @@ export function GamePage() {
               </Link>
             </div>
             </>
+          )}
+          {discordEventsOn(game.data).length > 0 && (
+            // Everyone sees what this game sends to Discord (shared/discord.ts), since it leaves Seed of Light.
+            <p className="notice small discord-notice" role="note">
+              <strong>Posts to Discord:</strong> {discordEventLabels(game.data)}.
+              {!isGm && " Anyone in that channel can read them. You can keep your character out of them on your character sheet."}
+            </p>
           )}
           {user && <div data-tour="sessions"><SessionsPanel gameId={id} game={game.data} uid={user.id} isGm={isGm} /></div>}
         </div>

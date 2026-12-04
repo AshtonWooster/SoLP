@@ -1,3 +1,4 @@
+import type { DiscordPost } from "../shared/discord.ts";
 import { cleanErrorMessage } from "../shared/usability.ts";
 import { initializeApp, type FirebaseOptions } from "firebase/app";
 import { connectAuthEmulator, getAuth, signOut } from "firebase/auth";
@@ -67,6 +68,9 @@ export const removePlayerFn = httpsCallable<{ gameId: string; uid: string }, { o
 export const deleteGameFn = httpsCallable<{ gameId: string; name: string }, { ok: boolean }>(functions, "deleteGame");
 /** Short-lived TURN relay credentials (shared/turn.ts, src/net/rtc.ts). */
 export const turnServersFn = httpsCallable<void, TurnReply>(functions, "turnServers");
+/** Discord (shared/discord.ts, functions/src/discord.ts): a GM connects a webhook, and a GM's screen posts. */
+export const discordConnectFn = httpsCallable<{ gameId: string; url: string | null }, { webhook?: string }>(functions, "discordConnect");
+export const discordPostFn = httpsCallable<{ gameId: string; post: DiscordPost; link?: string }, { posted: boolean }>(functions, "discordPost");
 export const deleteAccountFn = httpsCallable<{ email: string }, { deletedGames: number }>(functions, "deleteAccount");
 
 // The Workshop (functions/src/workshop.ts): every write to it goes through these.

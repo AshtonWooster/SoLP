@@ -1,6 +1,7 @@
 // Only the rare, trust-sensitive steps run here: creating a game, joining one, the GM changing its invite code,
 // the GM deleting the game or removing a player, and someone deleting their account; everything that writes
-// to the public Workshop (functions/src/workshop.ts); plus a weekly cleanup of unused images.
+// to the public Workshop (functions/src/workshop.ts); posting to a GM's Discord channel (functions/src/discord.ts);
+// plus a weekly cleanup of unused images.
 // Live play never calls a function; the GM's browser hosts the table (see src/net).
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
@@ -17,6 +18,7 @@ import { handOverGame, removePlayerAsGm, setGameRole } from "./removePlayer.ts";
 import { isGameGm } from "../../shared/gms.ts";
 import { replaceInviteCode, unusedInviteCode } from "./inviteCodes.ts";
 import { sweepImages } from "./sweepImages.ts";
+import { connectDiscord, postDiscord, type Fetch } from "./discord.ts";
 import * as workshop from "./workshop.ts";
 import { turnServers as askCloudflare } from "./turn.ts";
 import { emailConfirmed, VERIFY_FOR_WORKSHOP } from "../../shared/verify.ts";
@@ -232,3 +234,8 @@ export const turnServers = onCall({ secrets: [turnKeyId, turnKeyToken] }, async 
 
 export const countUpload = onObjectFinalized(async (e) => countFile(db, e.data.name, Number(e.data.size)));
 export const countDelete = onObjectDeleted(async (e) => countFile(db, e.data.name, -Number(e.data.size)));
+
+// Discord (shared/discord.ts): a GM connects a webhook, and a GM's screen posts the events the GM
+// turned on. The webhook URL never leaves the server.
+export const discordConnect = onCall(async (req) => connectDiscord(db, fetch as unknown as Fetch, requireUid(req), req.data));
+export const discordPost = onCall(async (req) => postDiscord(db, fetch as unknown as Fetch, requireUid(req), req.data));
