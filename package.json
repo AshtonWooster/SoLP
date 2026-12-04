@@ -23,16 +23,16 @@
     "test:large": "node scripts/test-e2e.mjs tests/e2e/largeTable.mjs"
   },
   "dependencies": {
-    "driver.js": "1.10.2",
+    "driver.js": "1.14.0",
     "fflate": "0.8.3",
-    "firebase": "^12.19.0",
-    "lucide-react": "1.70.0",
+    "firebase": "^13.4.0",
+    "lucide-react": "1.85.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-router-dom": "^7.18.4"
   },
   "devDependencies": {
-    "@firebase/rules-unit-testing": "^5.0.2",
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@types/node": "^26.6.4",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
@@ -40,7 +40,7 @@
     "axe-core": "4.14.1",
     "concurrently": "^10.0.5",
     "firebase-tools": "^15.32.1",
-    "playwright": "1.63.0",
+    "playwright": "1.65.2",
     "typescript": "^7.0.2",
     "vite": "^8.3.2"
   },
