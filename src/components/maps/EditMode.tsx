@@ -4,6 +4,8 @@ import type { TableAction, TableState } from "../../../shared/types.ts";
 import { ToolbarMenu } from "../RailMenu.tsx";
 import { MapEditor } from "./MapEditor.tsx";
 import { MapList, MapPreview, NewMapForm } from "./MapsList.tsx";
+import { UvttImport } from "./UvttImport.tsx";
+import { DungeonButton, DungeonDialog } from "./DungeonGenerator.tsx";
 
 /** The map being edited: the one asked for if it still exists, else the map the players are on. */
 export function editingMapId(table: TableState, wanted: string | null | undefined): string {
@@ -36,6 +38,7 @@ export function MapWorkspace({
   standalone?: boolean;
 }) {
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const [dungeon, setDungeon] = useState(false);
   const editing = editingMapId(table, mapId);
   const onTable = editing === table.map.id;
   const banner = (
@@ -89,6 +92,15 @@ export function MapWorkspace({
               close();
             }}
           />
+          <UvttImport
+            gameId={gameId}
+            act={act}
+            onCreated={(id) => {
+              onMapId(id);
+              close();
+            }}
+          />
+          <DungeonButton onOpen={() => (setDungeon(true), close())} />
         </div>
       )}
     </ToolbarMenu>
@@ -96,6 +108,18 @@ export function MapWorkspace({
   return (
     <>
       <MapEditor gameId={gameId} table={table} mapId={editing} act={act} onEditToken={onEditToken} railStart={mapsMenu} banner={banner} />
+      {dungeon && (
+        <DungeonDialog
+          gameId={gameId}
+          maps={[table.map, ...Object.values(table.maps ?? {})]}
+          act={act}
+          onClose={() => setDungeon(false)}
+          onCreated={(id) => {
+            setDungeon(false);
+            onMapId(id);
+          }}
+        />
+      )}
       {previewId && (
         <MapPreview
           table={table}
