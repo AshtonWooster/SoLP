@@ -6,6 +6,7 @@ import type { HostMessage, PeerMessage, PlayerPopup, SessionDoc, SignalDoc, Tabl
 import { db } from "../firebase.ts";
 import { gathered, newPeerConnection, prepareRelay, SIGNAL_TTL_MS } from "./rtc.ts";
 import { retryDelayMs, retryMessage } from "../../shared/reconnect.ts";
+import { PartJoiner } from "../../shared/chunks.ts";
 
 export interface ClientSnapshot {
   /**
@@ -177,7 +178,12 @@ export class Client {
     };
     channel.onclose = fail;
     // Ignore anything still arriving from an older connection, e.g. the previous host's goodbye.
-    channel.onmessage = (e) => current() && this.onMessage(JSON.parse(String(e.data)) as HostMessage);
+    const parts = new PartJoiner();
+    channel.onmessage = (e) => {
+      if (!current()) return;
+      const text = parts.take(String(e.data));
+      if (text !== undefined) this.onMessage(JSON.parse(text) as HostMessage);
+    };
     pc.onconnectionstatechange = () => pc.connectionState === "failed" && fail();
 
     try {
