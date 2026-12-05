@@ -228,13 +228,13 @@ function ArtForEveryPage({ gameId, pages }: { gameId: string; pages: Record<stri
         {error && <span className="error small">{error}</span>}
       </div>
       <p className="muted small">Tap a card's art to pick a picture. You frame it to the card's shape before it uploads, so what you see is what the card shows.</p>
-      <h2>Page library</h2>
+      <h2>Saved Pages</h2>
       {pages && libraryPages.length === 0 && (
         <p className="muted small">
-          <ImageOff aria-hidden="true" className="inline-icon" /> {all ? "No Pages in the library yet." : "Every library Page has art."}
+          <ImageOff aria-hidden="true" className="inline-icon" /> {all ? "No saved Pages yet." : "Every saved Page has art."}
         </p>
       )}
-      <ul className="plain art-batch-grid">{libraryPages.map((p) => card(p.id, p, "Page library", (image) => setLibraryArt(p, image)))}</ul>
+      <ul className="plain art-batch-grid">{libraryPages.map((p) => card(p.id, p, "Saved Page", (image) => setLibraryArt(p, image)))}</ul>
       <h2>Your characters' Pages</h2>
       {npcs && characterPages.length === 0 && <p className="muted small">{all ? "Your characters have no Pages yet." : "Every character's Page has art."}</p>}
       <ul className="plain art-batch-grid">
