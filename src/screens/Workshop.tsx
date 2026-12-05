@@ -32,6 +32,7 @@ import { TopBar } from "../components/TopBar.tsx";
 import { addToGameFn, auth, commentOnListingFn, db, deleteCommentFn, friendlyError, moderateFn, rateListingFn, reportListingFn, updateListingFn } from "../firebase.ts";
 import { PageLoader, InlineLoader, Skeleton } from "../components/feedback/Loader.tsx";
 import { isGameGm } from "../../shared/gms.ts";
+import { ListingPreview } from "../components/workshop/ListingPreview.tsx";
 import { AddToCollection, CollectionView, ForkLine, ForkPanel } from "../components/workshop/ForksAndCollections.tsx";
 
 type Row = Listing & { id: string };
@@ -90,7 +91,7 @@ function ListingCard({ l }: { l: Row }) {
   return (
     <li>
       <Link to={`/workshop/${l.id}`} className="workshop-card">
-        <span className="workshop-thumb">{l.thumb ? <img src={l.thumb} alt="" loading="lazy" /> : <span aria-hidden="true">{typeLabel(l.type).slice(0, 1)}</span>}</span>
+        <ListingPreview l={l} />
         <span className="workshop-card-body">
           <strong>{l.title}</strong>
           <span className="muted small">
@@ -283,7 +284,7 @@ export function WorkshopListing() {
         )}
         <article className="workshop-listing">
           <div className="workshop-hero">
-            <span className="workshop-thumb big">{l.thumb ? <img src={l.thumb} alt="" /> : <span aria-hidden="true">{typeLabel(l.type).slice(0, 1)}</span>}</span>
+            <ListingPreview l={l} big />
             <div className="stack">
               <h2>{l.title}</h2>
               <span>
@@ -650,6 +651,11 @@ function PendingVersions({ l, onChange }: { l: Row; onChange: () => void }) {
           <span className="muted small">{v.contents.map((c) => c.name).join(", ")}</span>
           {v.changelog && <span className="small">Changes: {v.changelog}</span>}
           {v.thumb && <img className="pending-thumb" src={v.thumb} alt="Thumbnail" />}
+          {v.preview && (
+            <span className="pending-thumb">
+              <ListingPreview l={{ preview: v.preview, type: l.type, contents: v.contents }} />
+            </span>
+          )}
           <div className="row wrap">
             <button type="button" className="go" onClick={() => run({ action: "approve", listingId: l.id, n: v.n })}>
               Approve

@@ -11,6 +11,7 @@ import type { EffectDef } from "./effects.ts";
 import type { LibraryEntry } from "./library.ts";
 import { assetName, PACKAGE_KINDS, type ClashChoice, type PackageKind, type SolpPackage } from "./packages.ts";
 import { proposeEdits } from "./permissions.ts";
+import type { ListingPreview } from "./workshopPreview.ts";
 import type { PlayerEditKey } from "./types.ts";
 
 /** Every listing is published under this one license; creators can't pick another. */
@@ -111,6 +112,8 @@ export interface ListingVersion {
   automated: boolean;
   /** Its thumbnail's download URL. */
   thumb?: string;
+  /** What its card draws (shared/workshopPreview.ts). Kept only on the versions whose package is kept. */
+  preview?: ListingPreview;
   /** A collection's listings in this version. */
   collection?: CollectionEntry[];
 }
@@ -150,6 +153,8 @@ export interface Listing {
   automated: boolean;
   /** Thumbnail download URL. */
   thumb?: string;
+  /** What the card draws when there's no thumbnail (shared/workshopPreview.ts). Missing on older listings. */
+  preview?: ListingPreview;
   /** Lowercase words of the title and tags, for search. */
   words: string[];
   adds: number;

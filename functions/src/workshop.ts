@@ -10,6 +10,7 @@ import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import { strFromU8, unzipSync, zipSync } from "fflate";
 import { newId } from "../../shared/id.ts";
+import { listingPreview } from "../../shared/workshopPreview.ts";
 import { FILE_REF, findClashes, packageSummary, planImport, swapStrings, upgradePackage, type ClashChoice, type GameAssets, type SolpPackage } from "../../shared/packages.ts";
 import type { Character } from "../../shared/character.ts";
 import { partsNeedingApproval } from "../../shared/permissions.ts";
@@ -253,6 +254,8 @@ export async function publishListing(db: Firestore, files: WorkshopFiles, caller
       ...(thumbUrl ? { thumb: thumbUrl } : {}),
     };
     version.summary = packageSummary(kept);
+    const preview = listingPreview(kept, type);
+    if (preview) version.preview = preview;
 
     const freed = await db.runTransaction(async (tx) => {
       const cur = (await tx.get(listingRef)).data() as Listing | undefined;
@@ -296,7 +299,8 @@ export async function publishListing(db: Firestore, files: WorkshopFiles, caller
       const keep = new Set([next.version, ...next.versions.filter((v) => v.state === "pending").map((v) => v.n).slice(-1)]);
       const drop = next.versions.filter((v) => !keep.has(v.n) && v.size > 0);
       const freed = drop.reduce((sum, v) => sum + v.size, 0);
-      next = { ...next, versions: next.versions.map((v) => (drop.includes(v) ? { ...v, size: 0 } : v)) };
+      // A version whose package is gone keeps no preview either, so old versions don't fill the document.
+      next = { ...next, versions: next.versions.map((v) => (drop.includes(v) ? { ...withoutPreview(v), size: 0 } : keep.has(v.n) ? v : withoutPreview(v))) };
       const badge = badgeFor({ admin: caller.admin, trusted: profile?.trusted });
       if (badge) next = { ...next, creatorBadge: badge };
       else delete next.creatorBadge;
@@ -332,8 +336,15 @@ function withPublicVersion(l: Listing, v: ListingVersion): Listing {
     delete out.rankMax;
   }
   if (v.thumb) out.thumb = v.thumb;
+  if (v.preview) out.preview = v.preview;
+  else delete out.preview;
   if (v.collection) out.collection = v.collection;
   return out;
+}
+
+function withoutPreview(v: ListingVersion): ListingVersion {
+  const { preview: _preview, ...rest } = v;
+  return rest;
 }
 
 // ---- Collections ----

@@ -6,7 +6,8 @@ import { before, beforeEach, test } from "node:test";
 import { zipSync } from "fflate";
 import { addToGame, commentOnListing, moderate, publishCollection, publishListing, rateListing, readUpload, reportListing, updateListing, type Caller, type PublishInput } from "../functions/src/workshop.ts";
 import { cleanEffect } from "../shared/effects.ts";
-import { blankCharacter, blankNpc, normalizeNpc } from "../shared/ruleset.ts";
+import { blankCharacter, blankDice, blankNpc, blankTemplate, normalizeNpc } from "../shared/ruleset.ts";
+import { VFX_TEMPLATES } from "../shared/vfx.ts";
 import type { SolpPackage } from "../shared/packages.ts";
 import { LIMITS, uploadPath, WORKSHOP_MAX_BYTES, type Listing } from "../shared/workshop.ts";
 
@@ -332,4 +333,44 @@ test("collections bundle other people's listings with credit, go through approva
   await assert.rejects(publishCollection(db, bea, { ...form, entries: [b] }), /isn't available/);
   await assert.rejects(addToGame(db, bucket, gm, { listingId: made.listingId, gameId: "g1" }), /add the listings in it/);
   await assert.rejects(publish(bea, pkg({ npcs: { a: thug() } }), { publicName: "Bea", type: "collection" }), /doesn't hold a collection/);
+});
+
+test("publishing stores a small preview for the card: on the version, on the listing once it's public, and not on versions whose package is gone", async () => {
+  await db.doc("publicProfiles/ada").set({ trusted: false }, { merge: true });
+  const first = await publish(ada, pkg({ npcs: { a: thug() }, effects: { eCharge: charge } }));
+  let l = await listing(first.listingId);
+  assert.equal(l.versions[0].preview?.kind, "characters");
+  // Not shown until approved.
+  assert.equal(l.preview, undefined);
+  await moderate(db, boss, { action: "approve", listingId: first.listingId, n: 1 });
+  l = await listing(first.listingId);
+  assert.equal(l.preview?.kind, "characters");
+  if (l.preview?.kind === "characters") assert.equal(l.preview.characters[0].name, "Thumb Soldato");
+  // The package's own pictures stay out of the listing document.
+  assert.equal(JSON.stringify(l.preview).includes("solp-file"), false);
+
+  // Trusted: each new version replaces the preview; the old versions drop theirs with their package.
+  await moderate(db, boss, { action: "trust", uid: "ada" });
+  await publish(ada, pkg({ npcs: { a: thug("Capo") } }), { listingId: first.listingId });
+  await publish(ada, pkg({ npcs: { a: thug("Boss") } }), { listingId: first.listingId });
+  l = await listing(first.listingId);
+  assert.equal(l.version, 3);
+  if (l.preview?.kind === "characters") assert.equal(l.preview.characters[0].name, "Boss");
+  assert.deepEqual(
+    l.versions.map((v) => !!v.preview),
+    [false, false, true],
+  );
+
+  // Every kind of preview is something Firestore keeps (a map's walls, a VFX's layers, an item's Page).
+  const map = { id: "m", name: "Warehouse", width: 10, height: 8, tokens: {}, positions: {}, walls: [{ id: "w", x1: 0, y1: 0, x2: 10, y2: 0 }] };
+  const tool = { ...blankTemplate("tool"), name: "Flashbang", page: { id: "p", name: "Flash", kind: "basic" as const, cost: 1, type: "melee" as const, effect: "", dice: [blankDice()] } };
+  for (const [type, contents] of [
+    ["map", { maps: { m: map } }],
+    ["vfx", { vfx: { v: VFX_TEMPLATES[0].make() } }],
+    ["item", { items: { i: tool } }],
+    ["effect", { effects: { eCharge: charge } }],
+  ] as const) {
+    const { listingId } = await publish(ada, pkg(contents as SolpPackage["contents"]), { type, title: `A ${type}` });
+    assert.equal((await listing(listingId)).preview?.kind, { map: "map", vfx: "vfx", item: "items", effect: "effects" }[type]);
+  }
 });
