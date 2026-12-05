@@ -484,7 +484,8 @@ test("curve frames cover the whole pass, hit every key, and leave other properti
   assert.match(before.transform, /rotate\(0deg\)/);
   assert.match(at.transform, /rotate\(90deg\)/);
   assert.match(at.transform, /translate\(0%, 0%\).*scale\(1\)/);
-  assert.equal(at.filter, "brightness(1)");
+  // No brightness curve: no filter, so a particle keeps its own blur or glow.
+  assert.equal(at.filter, undefined);
   // "Up" is up on screen: a positive y moves the layer up.
   assert.match(curveFrames({ y: [{ t: 0, v: 50 }] })[0].transform, /translate\(0%, -50%\)/);
 });
@@ -511,4 +512,50 @@ test("adding and dragging keys keeps them in order and in range", () => {
   assert.deepEqual(moved[1], { t: 0.99, v: 1 });
   assert.deepEqual(moveKey(keys, 0, 0.7, -3, "opacity")[0], { t: 0.49, v: 0 });
   assert.equal(moveKey(newCurve("rotate"), 0, 0, 33, "rotate")[0].v, 35);
+});
+
+// ---- Particle curves: each particle over its own life ----
+import { particleJitter, particleLife } from "../shared/vfx.ts";
+
+test("particle curves keep a spread per point and no length (each particle's life sets it)", () => {
+  const def = cleanVfx({
+    ...blankVfx(),
+    layers: [{ ...newLayer("particles"), curves: { seconds: 4, scale: [{ t: 0, v: 1, spread: 0.5 }, { t: 1, v: 0, spread: -2 }], rotate: [{ t: 0, v: 0, spread: 99999 }] } }],
+  });
+  assert.deepEqual(def.layers[0].curves, {
+    scale: [{ t: 0, v: 1, spread: 0.5 }, { t: 1, v: 0 }],
+    rotate: [{ t: 0, v: 0, spread: 1440 }],
+  });
+  // A one-time VFX doesn't wait on a particle layer's (ignored) length.
+  const once = cleanVfx({ ...blankVfx(), play: "gain", layers: [{ ...newLayer("particles"), curves: { seconds: 9, opacity: newCurve("opacity") } }] });
+  assert.equal(onceMs(once), GAIN_MS);
+});
+
+test("a particle's life matches how it's drawn, so its curves start at its birth", () => {
+  const layer = { ...newLayer("particles"), speed: 2 };
+  const dur = loopSeconds(layer);
+  const spot = { delay: 0.5, scale: 1 };
+  assert.deepEqual(particleLife(layer, spot, false), { seconds: Math.round(dur * 1.1 * 1000) / 1000, delay: -0.5 * dur });
+  assert.deepEqual(particleLife(layer, spot, true), { seconds: Math.round(dur * 1.1 * 1000) / 1000, delay: 0.5 * dur * 0.25 });
+});
+
+test("each particle strays within the spread by its own, steady amount", () => {
+  const layer = newLayer("particles");
+  const a = particleJitter(layer, 0);
+  assert.deepEqual(particleJitter(layer, 0), a, "the same every time it's drawn");
+  assert.notDeepEqual(particleJitter(layer, 1), a, "particles differ");
+  for (const v of Object.values(a)) assert.ok(v >= -1 && v <= 1);
+  const curves = { scale: [{ t: 0, v: 1, spread: 0.5 }, { t: 1, v: 1, spread: 0.5 }] };
+  assert.match(curveFrames(curves, { jitter: { scale: 1 } })[0].transform, /scale\(1\.5\)/);
+  assert.match(curveFrames(curves, { jitter: { scale: -1 } })[0].transform, /scale\(0\.5\)/);
+  assert.match(curveFrames(curves)[0].transform, /scale\(1\)/);
+  // Spread never pushes a value out of range.
+  assert.equal(curveFrames({ opacity: [{ t: 0, v: 0.9, spread: 0.5 }] }, { jitter: { opacity: 1 } })[0].opacity, 1);
+});
+
+test("particle frames move in shares of the token and keep the particle's own filter", () => {
+  const f = curveFrames({ x: [{ t: 0, v: 30 }], brightness: [{ t: 0, v: 2 }] }, { move: "cqmin", baseFilter: "blur(2px)" })[0];
+  assert.match(f.transform, /translate\(30cqmin, 0cqmin\)/);
+  assert.equal(f.filter, "brightness(2) blur(2px)");
+  assert.equal(curveFrames({ brightness: [{ t: 0, v: 2 }] }, { baseFilter: "none" })[0].filter, "brightness(2)");
 });

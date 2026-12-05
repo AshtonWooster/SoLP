@@ -1,6 +1,6 @@
 // Draws VFX (shared/vfx.ts) on a token: auras, particles, tints and icons as plain elements animated
 // with CSS (vfx.css), and motion as a style for the token itself. Nothing here is saved or sent.
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import {
   gainedStatuses,
   lostStatuses,
@@ -17,6 +17,8 @@ import {
   motionRepeats,
   onceMs,
   particleCount,
+  particleJitter,
+  particleLife,
   particleSpots,
   stackStrength,
   type TokenVfx,
@@ -29,6 +31,78 @@ import "./vfx.css";
 export type VfxByStatus = Map<string, { id: string; def: VfxDef }[]>;
 
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
+
+const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/**
+ * Particle curves: each particle's shape (its ::before) follows the layer's curves over that
+ * particle's own life, in step with the particle's movement, and strays within each key's spread by
+ * its own amount. Held still (speed 0) or for people who ask for less motion, it holds where the
+ * particle's movement holds. Browsers that can't animate a ::before show the particles without curves.
+ */
+function useParticleCurves(ref: RefObject<HTMLSpanElement | null>, layer: VfxLayer, n: number, once: boolean) {
+  const sig = JSON.stringify(layer.curves) + layer.id + layer.speed + layer.shape + layer.size;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !layer.curves || !hasCurves(layer)) return;
+    const spots = particleSpots(layer, n);
+    const still = heldStill(layer) || reducedMotion();
+    const anims: Animation[] = [];
+    el.querySelectorAll(":scope > i").forEach((p, i) => {
+      const spot = spots[i];
+      if (!spot || typeof (p as HTMLElement).animate !== "function") return;
+      const life = particleLife(layer, spot, once);
+      try {
+        const baseFilter = getComputedStyle(p, "::before").filter;
+        const anim = (p as HTMLElement).animate(curveFrames(layer.curves!, { move: "cqmin", jitter: particleJitter(layer, i), baseFilter }) as unknown as Keyframe[], {
+          duration: life.seconds * 1000,
+          delay: life.delay * 1000,
+          iterations: once ? 1 : Infinity,
+          fill: "both",
+          pseudoElement: "::before",
+        });
+        if (still) {
+          anim.pause();
+          // Where the particle's own (paused) movement sits.
+          anim.currentTime = Math.max(0, -life.delay * 1000);
+        }
+        anims.push(anim);
+      } catch {
+        // No ::before animations here: the particles still show, without curves.
+      }
+    });
+    return () => anims.forEach((a) => a.cancel());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig, n, once]);
+}
+
+function Particles({ layer, strength, once, base }: { layer: VfxLayer; strength: number; once: boolean; base: CSSProperties }) {
+  const n = particleCount(layer, strength);
+  const ref = useRef<HTMLSpanElement>(null);
+  useParticleCurves(ref, layer, n, once);
+  return (
+    <span ref={ref} className={`vfx-layer vfx-particles ${layer.flow ?? "rise"} ${layer.shape ?? "dot"}`} style={base}>
+      {particleSpots(layer, n).map((p, i) => {
+        const life = particleLife(layer, p, once);
+        return (
+          <i
+            key={i}
+            data-g={layer.shape === "glyph" ? layer.glyph : undefined}
+            style={vars({
+              "--x": `${p.x * 100}%`,
+              "--s": p.scale,
+              "--drift": p.drift,
+              "--a": `${p.angle}deg`,
+              // Looping particles start part-way through, so the effect is already full when it appears.
+              animationDelay: `${life.delay}s`,
+              ...(p.alt ? { "--c": layer.color2! } : {}),
+            })}
+          />
+        );
+      })}
+    </span>
+  );
+}
 
 function Layer({ layer, strength, once }: { layer: VfxLayer; strength: number; once: boolean }) {
   const dur = loopSeconds(layer);
@@ -61,34 +135,13 @@ function Layer({ layer, strength, once }: { layer: VfxLayer; strength: number; o
           {layer.glyph}
         </span>
       );
-    case "particles": {
-      const n = particleCount(layer, strength);
-      return (
-        <span className={`vfx-layer vfx-particles ${layer.flow ?? "rise"} ${layer.shape ?? "dot"}`} style={base}>
-          {particleSpots(layer, n).map((p, i) => (
-            <i
-              key={i}
-              data-g={layer.shape === "glyph" ? layer.glyph : undefined}
-              style={vars({
-                "--x": `${p.x * 100}%`,
-                "--s": p.scale,
-                "--drift": p.drift,
-                "--a": `${p.angle}deg`,
-                // Looping particles start part-way through, so the effect is already full when it appears.
-                animationDelay: once ? `${p.delay * dur * 0.25}s` : `${-p.delay * dur}s`,
-                ...(p.alt ? { "--c": layer.color2! } : {}),
-              })}
-            />
-          ))}
-        </span>
-      );
-    }
+    case "particles":
+      return <Particles layer={layer} strength={strength} once={once} base={base} />;
     case "motion":
       return null;
   }
 }
 
-const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
  * A layer with keyframe curves (the editor's Advanced mode): a wrapper the curves fade, grow, spin,
@@ -127,7 +180,8 @@ export function VfxView({ def, stacks, once = false }: { def: VfxDef; stacks: nu
   return (
     <span className={"vfx" + (once ? " once" : "")} aria-hidden="true">
       {def.layers.map((l) =>
-        l.type !== "motion" && hasCurves(l) ? (
+        // Particle curves play on each particle (useParticleCurves); other layers' curves move the whole layer.
+        l.type !== "motion" && l.type !== "particles" && hasCurves(l) ? (
           <CurveTrack key={l.id} layer={l} once={once} playMs={playMs}>
             <Layer layer={l} strength={strength} once={once} />
           </CurveTrack>
