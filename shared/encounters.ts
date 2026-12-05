@@ -298,7 +298,8 @@ export function encounterDifficulty(enemies: Combatant[], party: Combatant[], re
 
 /** A player's character (or a GM character) as the estimate reads it: Rank, max Health, its Equipment's and E.G.O.'s dice, and its Passive Cost. */
 export function characterCombatant(c: { rank: number; weapons?: { pages?: { dice?: { sides?: number; basePower?: number }[] }[]; passives?: { cost?: number }[] }[]; armor?: { pages?: { dice?: { sides?: number; basePower?: number }[] }[]; passives?: { cost?: number }[] } | null; augment?: { passives?: { cost?: number }[] }; ego?: { dice?: { sides?: number; basePower?: number }[] }[] }, maxHp?: number): Combatant {
-  const pages = [...(c.weapons ?? []).flatMap((w) => w.pages ?? []), ...(c.armor?.pages ?? []), ...(c.ego ?? [])];
+  // Armor has no Pages (any saved on it before aren't used).
+  const pages = [...(c.weapons ?? []).flatMap((w) => w.pages ?? []), ...(c.ego ?? [])];
   const dice = pages.flatMap((p) => (Array.isArray(p?.dice) ? p.dice : [])).map((d) => ({ sides: Number(d?.sides) || 0, basePower: Number(d?.basePower) || 0 }));
   const passives = [...(c.augment?.passives ?? []), ...(c.weapons ?? []).flatMap((w) => w.passives ?? []), ...(c.armor?.passives ?? [])];
   const passiveCost = passives.reduce((n, p) => n + (Number(p?.cost) || 0), 0);

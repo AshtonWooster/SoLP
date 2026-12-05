@@ -117,7 +117,7 @@ function EntryCard({ entry, selected, onPick }: { entry: EquipmentEntry; selecte
       </span>
       <strong className="gear-name">{entry.item.name || (entry.kind === "weapon" ? "Unnamed weapon" : "Unnamed armor")}</strong>
       <span className="muted small">{equipmentSummary(entry.item)}</span>
-      {entry.item.pages.some((p) => p.name.trim()) && (
+      {entry.kind === "weapon" && entry.item.pages.some((p) => p.name.trim()) && (
         <span className="small equipment-pages">
           {entry.item.pages
             .map((p) => p.name.trim())

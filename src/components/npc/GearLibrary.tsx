@@ -35,7 +35,7 @@ export function gearLibrary(sources: { from: string; c: Character & { pages?: Pa
     if (c.augment?.name?.trim()) add({ kind: "augment", key: `${from}-aug`, name: c.augment.name, from, augment: c.augment }, c.augment);
     for (const w of c.weapons ?? []) if (w.name.trim()) add({ kind: "weapon", key: `${from}-${w.id}`, name: w.name, from, item: w }, w);
     if (c.armor?.name.trim()) add({ kind: "armor", key: `${from}-${c.armor.id}`, name: c.armor.name, from, item: c.armor }, c.armor);
-    const pages = [...equipmentPages({ ...c, weapons: c.weapons ?? [], armor: c.armor ?? null }).map((s) => s.page), ...(c.pages ?? []), ...(c.ego ?? [])];
+    const pages = [...equipmentPages({ weapons: c.weapons ?? [] }).map((s) => s.page), ...(c.pages ?? []), ...(c.ego ?? [])];
     for (const p of pages) if (p.name.trim()) add({ kind: "page", key: `${from}-${p.id}`, name: p.name, from, page: p }, p);
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));

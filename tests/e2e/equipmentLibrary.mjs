@@ -50,6 +50,12 @@ await setDoc(doc(db, "games", gameId, "equipment", "lib1"), {
   pages: [page("pg4", "Hold the Line", "special", 2, [die("d5", "block", 8, 3)])], resistances: { slash: 0.5, pierce: 0.5, blunt: 1 }, staggerResistances: { slash: 1, pierce: 1, blunt: 1 }, updatedAt: 1,
 });
 
+// Passives say what they're for; Steady is from before they had to (it fits anywhere).
+const passive = (name, slot, note) => ({ name, kind: "passive", cost: 1, note, decay: "none", rules: [], ...(slot ? { slot } : {}), updatedAt: 1 });
+await setDoc(doc(db, "games", gameId, "effects", "keen"), passive("Keen Edge", "weapon", "+1 Power on Slash dice"));
+await setDoc(doc(db, "games", gameId, "effects", "hide"), passive("Thick Hide", "armor", "Take 1 less damage from Blunt"));
+await setDoc(doc(db, "games", gameId, "effects", "steady"), passive("Steady", undefined, "Gain 1 Poise at the start of the Scene"));
+
 const file = join(tmpdir(), `equipment-${run}.json`);
 writeFileSync(file, JSON.stringify({ format: "solp-equipment", version: 1, game: "Workshop pack", equipment: [
   { id: "x1", kind: "weapon", name: "Moonlit Rapier", hands: 1, rank: 7, description: "", passives: [], pages: [page("pg5", "Lunge", "basic", 1, [die("d6", "pierce", 6, 3)])], updatedAt: 1 },
@@ -133,6 +139,41 @@ try {
     assert.deepEqual(given.weapons.map((w) => w.name), ["Rusted Greatcleaver", "Moonlit Rapier"]);
   });
   console.log("Gave a library weapon to a character");
+
+  // Armor has no Pages: its old one is flagged and can be cleared, and only Armor Passives can be slotted.
+  await gm.click(".equipment-card >> text=Gilded Plate");
+  await gm.waitForSelector("text=1 old Page on this armor isn't used");
+  assert.equal(await gm.locator('[aria-label="Add a Page to Gilded Plate"]').count(), 0);
+  const pick = gm.locator('select[aria-label="+ Slot an Armor Passive…"]');
+  await pick.waitFor();
+  const options = await pick.locator("option").allTextContents();
+  assert.ok(options.some((o) => o.startsWith("Thick Hide")), "an Armor Passive is offered");
+  assert.ok(options.some((o) => o.startsWith("Steady") && o.includes("any gear")), "an older Passive is offered, marked");
+  assert.ok(!options.some((o) => o.startsWith("Keen Edge")), "a Weapon Passive isn't offered on Armor");
+  await pick.selectOption({ label: "Thick Hide (cost 1)" });
+  await gm.waitForSelector(".slot-row >> text=Thick Hide");
+  if (SHOTS) await gm.screenshot({ path: join(SHOTS, "7-armor-passives.png") });
+  await gm.click("text=Clear it");
+  await gm.click("text=Clear them?");
+  await gm.waitForSelector("text=Armor has no Pages: it slots Passives and resistances.");
+  await eventually(async () => {
+    const plate = (await getDoc(doc(db, "games", gameId, "equipment", "lib1"))).data();
+    assert.deepEqual(plate.pages, []);
+    assert.deepEqual(plate.passives.map((p) => p.name), ["Bulwark", "Thick Hide"]);
+  });
+  console.log("Armor: no Pages, Armor Passives only");
+
+  // A new Passive says what it's for.
+  await gm.goto(`${SITE}/games/${gameId}/effects?kind=passive`);
+  await gm.click("text=+ New Weapon Passive");
+  await gm.waitForSelector('select[aria-label="What this Passive is for"]');
+  assert.equal(await gm.inputValue('select[aria-label="What this Passive is for"]'), "weapon");
+  await eventually(async () => {
+    const all = (await getDocs(collection(db, "games", gameId, "effects"))).docs.map((d) => d.data());
+    assert.ok(all.some((d) => d.name === "New Weapon Passive" && d.slot === "weapon"));
+  });
+  if (SHOTS) await gm.screenshot({ path: join(SHOTS, "8-new-passive.png") });
+  console.log("Made a Weapon Passive");
 
   // Old links to the Page library land on its Pages tab.
   await gm.goto(`${SITE}/games/${gameId}/pages`);

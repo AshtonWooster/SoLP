@@ -154,7 +154,7 @@ Next: [[Make your character]].`,
 The other tabs finish the build:
 
 - **Augment & Proficiencies:** your Augment (a body modification with Passives) and your Proficiencies.
-- **Equipment & Decks:** your Weapons and Armor, and the Pages they give you. Build your **Combat Deck** here. See [[Build your deck]].
+- **Equipment & Decks:** your Weapons and Armor, and the Pages your Weapons give you (Armor slots Passives and resistances, no Pages). Build your **Combat Deck** here. See [[Build your deck]].
 - **Inventory:** your Ahn (money) and items. Items come from your GM's item library.
 
 Your GM can lock parts of the sheet (for example Stats once the campaign starts) and can see and edit everything on it.`,

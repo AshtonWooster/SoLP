@@ -14,7 +14,20 @@ import {
   unmetRequirements,
   type StatFilter,
 } from "../../../shared/proficiencies.ts";
-import { blankEffect, cleanEffect, effectLibrary, EFFECT_KINDS, isLive, slotPassive, slotProficiency, type EffectDef, type EffectKind } from "../../../shared/effects.ts";
+import {
+  blankEffect,
+  cleanEffect,
+  effectLibrary,
+  EFFECT_KINDS,
+  isLive,
+  PASSIVE_SLOTS,
+  passiveFits,
+  slotPassive,
+  slotProficiency,
+  type EffectDef,
+  type EffectKind,
+  type PassiveSlot,
+} from "../../../shared/effects.ts";
 import { useCollection } from "../../api.ts";
 import { db, friendlyError } from "../../firebase.ts";
 import { Overlay } from "../player/Overlay.tsx";
@@ -87,9 +100,20 @@ export function entriesOf(library: Record<string, EffectDef>, kind: EffectKind) 
 const NEW = "__new__";
 
 /** Makes a new library entry in a popup, right where it's being slotted, then slots it. */
-function NewEffectPopup({ kind, onCreated, onClose }: { kind: EffectKind; onCreated: (id: string, library: Record<string, EffectDef>) => void; onClose: () => void }) {
+function NewEffectPopup({
+  kind,
+  slot,
+  onCreated,
+  onClose,
+}: {
+  kind: EffectKind;
+  /** A new Passive made where it's being slotted is for that gear. */
+  slot?: PassiveSlot;
+  onCreated: (id: string, library: Record<string, EffectDef>) => void;
+  onClose: () => void;
+}) {
   const lib = useLibrary()!;
-  const [def, setDef] = useState<EffectDef>(() => blankEffect(kind));
+  const [def, setDef] = useState<EffectDef>(() => blankEffect(kind, slot));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const info = kindInfo(kind);
@@ -98,7 +122,8 @@ function NewEffectPopup({ kind, onCreated, onClose }: { kind: EffectKind; onCrea
       <EffectBuilder
         def={def}
         library={lib.library}
-        onChange={(d) => setDef({ ...d, kind })}
+        onChange={(d) => setDef({ ...d, kind, ...(slot ? { slot } : {}) })}
+        lockSlot={!!slot}
         footer={
           <>
             {error && <span className="error small">{error}</span>}
@@ -108,7 +133,7 @@ function NewEffectPopup({ kind, onCreated, onClose }: { kind: EffectKind; onCrea
             <button
               type="button"
               className="chip go"
-              disabled={busy || !def.name.trim()}
+              disabled={busy || !def.name.trim() || (kind === "passive" && !def.slot)}
               onClick={async () => {
                 setBusy(true);
                 try {
@@ -142,9 +167,12 @@ function LibrarySelect({
   disabled,
   exclude = [],
   selectRef,
+  slot,
 }: {
   kind: EffectKind;
   label: string;
+  /** Passives: only those made for this gear (or older ones made for nothing in particular). */
+  slot?: PassiveSlot;
   selectRef?: React.Ref<HTMLSelectElement>;
   /** With the library as it is now, including an entry just made here. */
   onPick: (id: string, library: Record<string, EffectDef>) => void;
@@ -153,7 +181,7 @@ function LibrarySelect({
 }) {
   const lib = useLibrary()!;
   const [making, setMaking] = useState(false);
-  const list = entriesOf(lib.library, kind).filter(([id, d]) => !exclude.includes(id) && !d.pending);
+  const list = entriesOf(lib.library, kind).filter(([id, d]) => !exclude.includes(id) && !d.pending && (!slot || passiveFits(d, slot)));
   return (
     <div className="library-pick row wrap">
       <select
@@ -171,13 +199,13 @@ function LibrarySelect({
         {list.map(([id, d]) => (
           <option key={id} value={id}>
             {d.name || "Unnamed"}
-            {kind === "passive" ? ` (cost ${d.cost ?? 0})` : ""}
+            {kind === "passive" ? ` (cost ${d.cost ?? 0}${d.slot ? "" : ", any gear"})` : ""}
             {automated(d) ? (isLive(d) ? " · automated" : " · waiting for approval") : ""}
           </option>
         ))}
         <option value={NEW}>+ New {kindInfo(kind).label}…</option>
       </select>
-      {making && <NewEffectPopup kind={kind} onCreated={onPick} onClose={() => setMaking(false)} />}
+      {making && <NewEffectPopup kind={kind} slot={slot} onCreated={onPick} onClose={() => setMaking(false)} />}
     </div>
   );
 }
@@ -198,7 +226,7 @@ function SlotRow({
   cost?: number;
   text: string;
   def?: EffectDef;
-  /** Proficiencies: requirements this character doesn't meet. */
+  /** Proficiencies: requirements this character doesn't meet. Passives: it's made for other gear. */
   unmet?: string[];
   onRemove: () => void;
   /** Removing it breaks something (e.g. a Proficiency others need): it asks first, with this note. */
@@ -238,8 +266,27 @@ function SlotRow({
   );
 }
 
+/** A Passive made for other gear than where it sits: why it does nothing there. */
+function wrongSlot(def: EffectDef | undefined, slot: PassiveSlot): string[] | undefined {
+  if (!def || passiveFits(def, slot)) return undefined;
+  return [`Made for ${PASSIVE_SLOTS.find((s) => s.value === def.slot)!.plural}: it does nothing on ${slot === "augment" ? "an Augment" : slot === "armor" ? "Armor" : "a Weapon"}. Remove it.`];
+}
+
 /** Passives on an Augment, Weapon or Armor: picked from the shared library, up to the max Passive Cost. */
-export function PassiveSlots({ passives, max, onChange, disabled }: { passives: Passive[]; max: number; onChange: (p: Passive[]) => void; disabled?: boolean }) {
+export function PassiveSlots({
+  passives,
+  max,
+  onChange,
+  disabled,
+  slot,
+}: {
+  passives: Passive[];
+  max: number;
+  onChange: (p: Passive[]) => void;
+  disabled?: boolean;
+  /** What these Passives sit on: only Passives made for it can be slotted, and others do nothing here. */
+  slot: PassiveSlot;
+}) {
   const lib = useLibrary();
   const net = passives.reduce((a, p) => a + p.cost, 0);
   const negative = -passives.filter((p) => p.cost < 0).reduce((a, p) => a + p.cost, 0);
@@ -259,12 +306,13 @@ export function PassiveSlots({ passives, max, onChange, disabled }: { passives: 
           cost={p.cost}
           text={p.description}
           def={p.effectId ? lib?.library[p.effectId] : undefined}
+          unmet={wrongSlot(p.effectId ? lib?.library[p.effectId] : undefined, slot)}
           disabled={disabled}
           onRemove={() => onChange(passives.filter((_, j) => j !== i))}
           onSave={
             lib && (!p.effectId || !lib.library[p.effectId])
               ? async () => {
-                  const id = await addToLibrary(lib, { name: p.name, kind: "passive", cost: p.cost, note: p.description, decay: "none", rules: [] });
+                  const id = await addToLibrary(lib, { name: p.name, kind: "passive", slot, cost: p.cost, note: p.description, decay: "none", rules: [] });
                   onChange(passives.map((x, j) => (j === i ? { ...x, effectId: id } : x)));
                 }
               : undefined
@@ -272,9 +320,15 @@ export function PassiveSlots({ passives, max, onChange, disabled }: { passives: 
         />
       ))}
       {lib ? (
-        <LibrarySelect kind="passive" label="+ Slot a Passive…" disabled={disabled} onPick={(id, library) => onChange([...passives, slotPassive(id, library)])} />
+        <LibrarySelect
+          kind="passive"
+          slot={slot}
+          label={`+ Slot ${slot === "armor" ? "an Armor" : slot === "augment" ? "an Augment" : "a Weapon"} Passive…`}
+          disabled={disabled}
+          onPick={(id, library) => onChange([...passives, slotPassive(id, library)])}
+        />
       ) : null}
-      <p className="muted small">Passives are shared by everyone in the game. A negative cost makes a Negative Passive.</p>
+      <p className="muted small">Passives are shared by everyone in the game. Only Passives made for {PASSIVE_SLOTS.find((s) => s.value === slot)!.plural} can go here. A negative cost makes a Negative Passive.</p>
     </div>
   );
 }

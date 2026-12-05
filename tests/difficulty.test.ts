@@ -51,7 +51,7 @@ test("the reason names both sides and the biggest difference", () => {
   assert.match(many.reason, /^Likely \w+: 1 Rank 6, 1 Rank 7 and 2 more enemies against/);
 });
 
-test("a character sheet becomes a combatant: Equipment and E.G.O. dice, max Health, Passive Cost", () => {
+test("a character sheet becomes a combatant: Weapon and E.G.O. dice, max Health, Passive Cost", () => {
   const c = {
     rank: 8,
     primary: { fortitude: 2, prudence: 0, justice: 0, temperance: 0 },
@@ -61,7 +61,8 @@ test("a character sheet becomes a combatant: Equipment and E.G.O. dice, max Heal
     ego: [{ dice: [{ sides: 10, basePower: 2 }] }],
   } as unknown as Character;
   const got = characterCombatant(c, 116);
-  assert.deepEqual(got, { rank: 8, dice: [{ sides: 6, basePower: 1 }, { sides: 4, basePower: 0 }, { sides: 10, basePower: 2 }], hp: 116, passiveCost: 4 });
+  // Armor has no Pages: dice saved on old Armor Pages don't count.
+  assert.deepEqual(got, { rank: 8, dice: [{ sides: 6, basePower: 1 }, { sides: 10, basePower: 2 }], hp: 116, passiveCost: 4 });
   assert.deepEqual(characterCombatant({ rank: 9 }), { rank: 9 });
   // With the standard formula: 64 + 2×16 + 2×10.
   assert.equal(partyCombatants({ a: c }, DEFAULT_STAT_FORMULAS)[0].hp, 116);

@@ -592,7 +592,7 @@ export class Host {
         ],
         resistances: c.armor?.resistances,
         staggerResistances: c.armor?.staggerResistances,
-        passiveEffects: linkedEffects(c),
+        passiveEffects: linkedEffects(c, this.effects),
       };
     },
     effectDef: (id: string) => this.effects[id],

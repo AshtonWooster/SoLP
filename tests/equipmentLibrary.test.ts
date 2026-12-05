@@ -22,7 +22,7 @@ import {
 } from "../shared/equipmentLibrary.ts";
 import { FILE_REF, PACKAGE_FORMAT, swapStrings, type SolpPackage } from "../shared/packages.ts";
 import { unpackZip } from "../shared/packageZip.ts";
-import { blankArmor, blankNpc, blankWeapon } from "../shared/ruleset.ts";
+import { blankArmor, blankNpc, blankPage, blankWeapon } from "../shared/ruleset.ts";
 
 const sword = (): Weapon => ({
   ...blankWeapon(),
@@ -172,5 +172,7 @@ test("importing: fresh ids, and links to effects this game doesn't have are drop
 test("summary line for the list", () => {
   assert.equal(equipmentSummary(sword()), "Medium · Rank 7 · 1 Page · 1 Passive");
   assert.equal(equipmentSummary({ ...blankWeapon(), pages: [] }), "1-handed · 0 Pages");
-  assert.equal(equipmentSummary(coat()), "Resist S0.5 P1 B1.5 · 2 Pages");
+  assert.equal(equipmentSummary(coat()), "Resist S0.5 P1 B1.5");
+  // Armor has no Pages: old ones saved on it aren't counted.
+  assert.equal(equipmentSummary({ ...coat(), pages: [blankPage("basic")] }), "Resist S0.5 P1 B1.5");
 });
