@@ -2051,6 +2051,29 @@ select.piece.add { color: #6fb4ff; }
 .vfx-row { flex-direction: row; align-items: center; gap: 10px; }
 .vfx-row-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .vfx-picker { align-items: center; gap: 6px; width: 100%; }
+/* Advanced mode: keyframe curves (src/components/vfx/CurveEditor.tsx). */
+.vfx-advanced { gap: 8px; align-items: center; cursor: pointer; }
+.vfx-timeline { border-top: 1px dashed var(--line); padding-top: 8px; }
+.vfx-timeline-title { font-weight: 600; font-size: var(--fs-sm); color: var(--accent); }
+.vfx-curves { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.vfx-curve-props { display: flex; flex-wrap: wrap; gap: 6px; }
+.vfx-curve-props .chip { position: relative; }
+.vfx-curve-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: 6px; vertical-align: middle; }
+.vfx-curve-props .chip.active .vfx-curve-dot { background: currentColor; }
+.vfx-curve-graph { width: 100%; max-width: 560px; height: auto; aspect-ratio: 320 / 130; touch-action: none; user-select: none; cursor: crosshair; }
+.vfx-curve-bg { fill: color-mix(in srgb, var(--bg) 70%, transparent); stroke: var(--line); }
+.vfx-curve-grid { stroke: var(--line); stroke-width: 0.6; opacity: 0.6; }
+.vfx-curve-rest { stroke: var(--muted); stroke-dasharray: 4 4; stroke-width: 1; opacity: 0.7; }
+.vfx-curve-line { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linejoin: round; }
+.vfx-curve-key { fill: var(--panel); stroke: var(--accent); stroke-width: 2; cursor: grab; outline: none; }
+.vfx-curve-key.picked { fill: var(--accent); }
+.vfx-curve-key:focus-visible { stroke: var(--text); stroke-width: 3; }
+.vfx-curve-key-fields .field { flex: 1 1 90px; }
+.vfx-curve-key-fields input[type="number"] { width: 100%; }
+.vfx-curve-key-fields .icon { align-self: flex-end; }
+.vfx-curve-empty { align-items: center; gap: 10px; }
+.vfx-curve-hint { margin: 0; }
+.vfx-curve-length { max-width: 560px; }
 .vfx-picker .chip-x { border: none; background: none; padding: 0 0 0 6px; color: var(--muted); cursor: pointer; }
 
 /* ---- Status effect icons (src/components/effects/StatusIcons.tsx) ---- */

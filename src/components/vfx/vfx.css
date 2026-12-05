@@ -11,6 +11,8 @@
 }
 .vfx.once { --vfx-iter: 1; }
 .vfx-layer { position: absolute; inset: 0; border-radius: inherit; }
+/* A layer with keyframe curves sits in a track the curves animate (CurveTrack in VfxView.tsx). */
+.vfx-track { position: absolute; inset: 0; border-radius: inherit; transform-origin: 50% 50%; }
 .vfx-layer, .vfx-layer i { animation-iteration-count: var(--vfx-iter); }
 
 /* Auras */

@@ -386,3 +386,129 @@ test("'When a clash starts' VFX play on everyone in the clash who has the status
   assert.deepEqual(vfxPlaying(stacks.keys(), byStatus, "clash", stacks).map((v) => [v.id, v.stacks]), [["flash", 4]]);
   assert.deepEqual(vfxPlaying([], byStatus, "clash"), []);
 });
+
+// ---- Keyframe curves (the editor's Advanced mode) ----
+import {
+  addKey,
+  cleanCurves,
+  CURVE_PROPS,
+  curveFrames,
+  curveSeconds,
+  DEFAULT_CURVE_SECONDS,
+  hasCurves,
+  MAX_CURVE_KEYS,
+  MAX_CURVE_SECONDS,
+  moveKey,
+  newCurve,
+  sampleCurve,
+} from "../shared/vfx.ts";
+
+test("a VFX saved before curves existed cleans to exactly what it was", () => {
+  for (const t of VFX_TEMPLATES) {
+    const def = cleanVfx(t.make());
+    for (const l of def.layers) assert.equal("curves" in l, false);
+    assert.deepEqual(cleanVfx(JSON.parse(JSON.stringify(def))), def);
+  }
+});
+
+test("curves are kept in order, in range, without repeats, and never on Motion layers", () => {
+  const def = cleanVfx({
+    ...blankVfx(),
+    layers: [
+      { ...newLayer("aura"), curves: { seconds: 99, opacity: [{ t: 1, v: 5 }, { t: 0, v: -1, ease: "hold" }, { t: 0, v: 0.5 }], rotate: [{ t: 0.5, v: 9999, ease: "nope" }], junk: [{ t: 0, v: 1 }] } },
+      { ...newLayer("motion"), curves: { opacity: [{ t: 0, v: 0 }] } },
+    ],
+  });
+  const [aura, motion] = def.layers;
+  assert.deepEqual(aura.curves, {
+    seconds: MAX_CURVE_SECONDS,
+    opacity: [
+      { t: 0, v: 0, ease: "hold" },
+      { t: 1, v: 1 },
+    ],
+    rotate: [{ t: 0.5, v: 720 }],
+  });
+  assert.equal(motion.curves, undefined);
+});
+
+test("empty or broken curves are dropped, and a curve keeps at most MAX_CURVE_KEYS keys", () => {
+  assert.equal(cleanCurves(undefined), undefined);
+  assert.equal(cleanCurves({ seconds: 3 }), undefined);
+  assert.equal(cleanCurves({ opacity: [] }), undefined);
+  assert.equal(cleanCurves("x"), undefined);
+  const many = Array.from({ length: 20 }, (_, i) => ({ t: i / 19, v: 1 }));
+  assert.equal(cleanCurves({ scale: many })!.scale!.length, MAX_CURVE_KEYS);
+  // Auto length (0) is left out, so it's worked out when played.
+  assert.equal(cleanCurves({ scale: many, seconds: 0 })!.seconds, undefined);
+  assert.equal(hasCurves({}), false);
+  assert.equal(hasCurves({ curves: { x: newCurve("x") } }), true);
+});
+
+test("a new curve sits at the property's resting value", () => {
+  for (const p of CURVE_PROPS) {
+    const c = newCurve(p.value);
+    assert.deepEqual(c.map((k) => k.v), [p.rest, p.rest]);
+    assert.deepEqual(c.map((k) => k.t), [0, 1]);
+  }
+});
+
+test("sampling a curve: flat outside its keys, eased between them, and held for 'hold'", () => {
+  const lin = [{ t: 0.2, v: 0, ease: "linear" as const }, { t: 0.6, v: 10, ease: "linear" as const }, { t: 0.8, v: 20 }];
+  const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ≈ ${b}`);
+  assert.equal(sampleCurve(lin, 0), 0);
+  near(sampleCurve(lin, 0.4), 5);
+  near(sampleCurve(lin, 0.7), 15);
+  assert.equal(sampleCurve(lin, 1), 20);
+  const smooth = [{ t: 0, v: 0 }, { t: 1, v: 1 }];
+  near(sampleCurve(smooth, 0.5), 0.5);
+  assert.ok(sampleCurve(smooth, 0.1) < 0.1, "smooth starts slow");
+  assert.ok(sampleCurve([{ t: 0, v: 0, ease: "in" as const }, { t: 1, v: 1 }], 0.5) < 0.5);
+  assert.ok(sampleCurve([{ t: 0, v: 0, ease: "out" as const }, { t: 1, v: 1 }], 0.5) > 0.5);
+  const hold = [{ t: 0, v: 0, ease: "hold" as const }, { t: 0.5, v: 1 }];
+  assert.equal(sampleCurve(hold, 0.49), 0);
+  assert.equal(sampleCurve(hold, 0.5), 1);
+  assert.equal(sampleCurve([{ t: 0.3, v: 7 }], 0.9), 7);
+});
+
+test("curve frames cover the whole pass, hit every key, and leave other properties at rest", () => {
+  const frames = curveFrames({ opacity: [{ t: 0, v: 0, ease: "linear" }, { t: 0.333, v: 1 }], rotate: [{ t: 0, v: 0, ease: "hold" }, { t: 0.5, v: 90 }] });
+  assert.equal(frames[0].offset, 0);
+  assert.equal(frames.at(-1)!.offset, 1);
+  for (let i = 1; i < frames.length; i++) assert.ok(frames[i].offset > frames[i - 1].offset);
+  assert.ok(frames.some((f) => f.offset === 0.333));
+  assert.equal(frames[0].opacity, 0);
+  assert.equal(frames.at(-1)!.opacity, 1);
+  // The hold: still 0° just before the key, 90° at it.
+  const before = frames.find((f) => f.offset === 0.499)!;
+  const at = frames.find((f) => f.offset === 0.5)!;
+  assert.match(before.transform, /rotate\(0deg\)/);
+  assert.match(at.transform, /rotate\(90deg\)/);
+  assert.match(at.transform, /translate\(0%, 0%\).*scale\(1\)/);
+  assert.equal(at.filter, "brightness(1)");
+  // "Up" is up on screen: a positive y moves the layer up.
+  assert.match(curveFrames({ y: [{ t: 0, v: 50 }] })[0].transform, /translate\(0%, -50%\)/);
+});
+
+test("how long a pass of curves takes", () => {
+  assert.equal(curveSeconds({ curves: { seconds: 4, x: newCurve("x") } }, false, 1600), 4);
+  assert.equal(curveSeconds({ curves: { x: newCurve("x") } }, false, 1600), DEFAULT_CURVE_SECONDS);
+  assert.equal(curveSeconds({ curves: { x: newCurve("x") } }, true, 1600), 1.6);
+  // A one-time VFX plays until its longest timed curves finish.
+  const def = cleanVfx({ ...blankVfx(), play: "gain", layers: [{ ...newLayer("aura"), curves: { seconds: 5, opacity: newCurve("opacity") } }] });
+  assert.equal(onceMs(def), 5000);
+});
+
+test("adding and dragging keys keeps them in order and in range", () => {
+  let keys = newCurve("opacity");
+  keys = addKey(keys, { t: 0.5, v: 0.2 });
+  assert.deepEqual(keys.map((k) => k.t), [0, 0.5, 1]);
+  assert.equal(addKey(keys, { t: 0.5, v: 1 }), keys, "no two keys at one time");
+  let full = keys;
+  for (let i = 1; i < 20; i++) full = addKey(full, { t: i / 20, v: 0 });
+  assert.equal(full.length, MAX_CURVE_KEYS);
+  // Dragged past a neighbour, a key stops just short of it; values stay in range.
+  const moved = moveKey(keys, 1, 2, 5, "opacity");
+  assert.deepEqual(moved[1], { t: 0.99, v: 1 });
+  assert.deepEqual(moveKey(keys, 0, 0.7, -3, "opacity")[0], { t: 0.49, v: 0 });
+  assert.equal(moveKey(newCurve("rotate"), 0, 0, 33, "rotate")[0].v, 35);
+});
