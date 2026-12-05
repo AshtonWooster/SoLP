@@ -55,6 +55,11 @@ export interface Page {
    * the Page is used (after paying its Light) with no die needed, like a usable item's effects.
    */
   effectIds?: string[];
+  /**
+   * VFX from the game's VFX library (by id) that play once when the Page is used, each on its user or
+   * on the Page's target as the VFX says. Missing: none.
+   */
+  vfxIds?: string[];
   /** Optional artwork (an uploaded image's URL). */
   image?: string;
   /**

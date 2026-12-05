@@ -337,6 +337,8 @@ export const itemEffectsWork = (i: Pick<InventoryItem, "kind" | "usable" | "ammo
 export const MAX_DIE_EFFECTS = 3;
 /** Most On Use effects one Page can carry (Page.effectIds). */
 export const MAX_PAGE_EFFECTS = 3;
+/** Most VFX one Page can play when it's used (Page.vfxIds); a token plays at most this many at once anyway. */
+export const MAX_PAGE_VFX = 4;
 
 /** A list of effect library ids as it may be saved: strings only, no repeats, at most `max`. Empty: undefined. */
 export function cleanEffectIds(raw: unknown, max: number): string[] | undefined {
@@ -388,6 +390,9 @@ export function cleanTemplate(raw: unknown): ItemTemplate | null {
     const pageEffects = cleanEffectIds(p.effectIds, MAX_PAGE_EFFECTS);
     if (pageEffects) t.page.effectIds = pageEffects;
     else delete t.page.effectIds;
+    const pageVfx = cleanEffectIds(p.vfxIds, MAX_PAGE_VFX);
+    if (pageVfx) t.page.vfxIds = pageVfx;
+    else delete t.page.vfxIds;
     if (t.image) t.page.image = t.image;
     else delete t.page.image;
   }

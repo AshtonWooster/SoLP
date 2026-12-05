@@ -21,6 +21,7 @@ import {
   type When,
 } from "./effects.ts";
 import { newId, rollDie } from "./id.ts";
+import { directVfxKey } from "./vfx.ts";
 import {
   enemyDeck,
   isMassAttack,
@@ -1927,6 +1928,8 @@ export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?
   const usedOn = table.tokens[ids[0]];
   trigger(table, "use", token, { other: usedOn, page, nth });
   if (page.effectIds?.length) trigger(table, "use", token, { other: usedOn, only: "die", itemEffects: page.effectIds, page, nth });
+  // The Page's own VFX play once as it's used, like a Dice effect's: on its user, or on its target.
+  for (const vfxId of page.vfxIds ?? []) recordProc(c, token.id, directVfxKey(vfxId), { die: true, otherId: usedOn?.id });
   for (const d of page.dice) trigger(table, "use", token, { other: usedOn, die: d, only: "die", page, nth });
   const entry: SlottedPage = {
     id: newId(),

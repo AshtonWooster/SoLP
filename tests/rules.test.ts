@@ -498,6 +498,9 @@ test("Page library is GM-only, one small Page per document under its own id", as
   await assertSucceeds(setDoc(ref("gm"), { ...page, effectIds: ["focus", "mark"] }));
   await assertFails(setDoc(ref("gm"), { ...page, effectIds: ["a", "b", "c", "d"] }));
   await assertFails(setDoc(ref("gm"), { ...page, effectIds: "focus" }));
+  // Several VFX that play when the Page is used: up to four.
+  await assertSucceeds(setDoc(ref("gm"), { ...page, vfxIds: ["glow", "slash"] }));
+  await assertFails(setDoc(ref("gm"), { ...page, vfxIds: ["a", "b", "c", "d", "e"] }));
   await assertFails(deleteDoc(ref("p1")));
   await assertSucceeds(deleteDoc(ref("gm")));
 });

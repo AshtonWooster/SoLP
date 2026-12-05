@@ -438,6 +438,12 @@ export function vfxPlaying(statusIds: Iterable<string>, byStatus: Map<string, { 
   return [...out.values()].slice(0, MAX_VFX_PER_TOKEN);
 }
 
+/**
+ * A VFX played by itself rather than for an Effect (a Page's own VFX, a map item's loop): filed under
+ * this key in the lookup (vfxByStatus plus these), and recorded under it when a Page plays it.
+ */
+export const directVfxKey = (id: string) => `map:${id}`;
+
 export const TARGET_OPTIONS: { value: "me" | "them"; label: string }[] = [
   { value: "me", label: "On the one whose die it is" },
   { value: "them", label: "On the one it goes off against" },

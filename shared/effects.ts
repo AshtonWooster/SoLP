@@ -935,6 +935,7 @@ export function cleanPage(raw: unknown): Page | undefined {
     effect: String(r.effect ?? "").slice(0, 1000),
   };
   if (Array.isArray(r.effectIds) && r.effectIds.length) page.effectIds = [...new Set(r.effectIds.slice(0, 3).map((x: unknown) => id80(x)))];
+  if (Array.isArray(r.vfxIds) && r.vfxIds.length) page.vfxIds = [...new Set(r.vfxIds.slice(0, 4).map((x: unknown) => id80(x)))];
   if (typeof r.image === "string" && r.image.startsWith("https://")) page.image = r.image.slice(0, 2048);
   return page;
 }

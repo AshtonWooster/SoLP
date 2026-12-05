@@ -8,9 +8,9 @@ import { cleanPage, type EffectDef, type Rule } from "../shared/effects.ts";
 import { cleanLibraryEquipment, prepareImport } from "../shared/equipmentLibrary.ts";
 import { playerView } from "../shared/maps.ts";
 import { cleanLibraryPage, moveDieTextToPage, pageFromLibrary, pageToLibrary } from "../shared/pageLibrary.ts";
-import { blankWeapon, cleanEffectIds, cleanTemplate, MAX_PAGE_EFFECTS } from "../shared/ruleset.ts";
+import { blankWeapon, cleanEffectIds, cleanTemplate, MAX_PAGE_EFFECTS, MAX_PAGE_VFX } from "../shared/ruleset.ts";
 import { tableForPlayers } from "../shared/secrets.ts";
-import { cleanVfx, dieProcVfx, newProcs, vfxByStatus, type VfxDef } from "../shared/vfx.ts";
+import { cleanVfx, dieProcVfx, directVfxKey, newProcs, vfxByStatus, type VfxDef } from "../shared/vfx.ts";
 import type { EffectProc, TableAction, TableState, Token } from "../shared/types.ts";
 
 const gm: Actor = { uid: "gm", role: "gm", displayName: "GM" };
@@ -206,4 +206,29 @@ test("status 'When it goes off' VFX don't play for Dice effects, and Dice effect
   ];
   assert.deepEqual([...newProcs(procs, 0).keys()], ["rat"]);
   assert.equal(dieProcVfx(procs, 0, vfxByStatus({ a: vfx({ statuses: ["preset:burn"] }) })).size, 0);
+});
+
+// ---- Several VFX on a Page ----
+
+test("a Page keeps a list of up to four VFX, wherever it's saved", () => {
+  assert.equal(MAX_PAGE_VFX, 4);
+  assert.deepEqual(cleanLibraryPage(strike({ vfxIds: ["a", "a", "b", "c", "d", "e"] })).vfxIds, ["a", "b", "c", "d"]);
+  assert.deepEqual(pageFromLibrary(pageToLibrary(strike({ vfxIds: ["a", "b"] }))).vfxIds, ["a", "b"]);
+  assert.deepEqual(cleanPage(strike({ vfxIds: ["a"] }))!.vfxIds, ["a"]);
+  assert.deepEqual(cleanTemplate({ name: "Flare", kind: "tool", page: { cost: 1, dice: [], effect: "", vfxIds: ["a", 3] } })!.page!.vfxIds, ["a"]);
+  assert.equal("vfxIds" in cleanLibraryPage(strike()), false, "an older Page has none");
+});
+
+test("using a Page plays each of its VFX once, on its user or on its target as each VFX says", () => {
+  const s = setup(strike({ type: "instant", dice: [], vfxIds: ["glow", "slash"] }));
+  s.use();
+  const procs = s.table.combat!.procs!;
+  assert.deepEqual(procs.map((p) => p.defId), [directVfxKey("glow"), directVfxKey("slash")]);
+  assert.ok(procs.every((p) => p.die && p.otherId === "rat" && p.tokenId === "roland"));
+  const lookup = vfxByStatus({});
+  lookup.set(directVfxKey("glow"), [{ id: "glow", def: vfx({ statuses: [] }) }]);
+  lookup.set(directVfxKey("slash"), [{ id: "slash", def: vfx({ statuses: [], target: "them" }) }]);
+  const played = dieProcVfx(procs, 0, lookup);
+  assert.deepEqual(played.get("roland")!.map((v) => v.id), ["glow"]);
+  assert.deepEqual(played.get("rat")!.map((v) => v.id), ["slash"]);
 });

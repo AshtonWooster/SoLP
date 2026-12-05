@@ -7,7 +7,7 @@
 import type { Dice, DiceKind, Page, PageType } from "./character.ts";
 import { keepCredit } from "./credit.ts";
 import { newId } from "./id.ts";
-import { cleanEffectIds, MAX_DIE_EFFECTS, MAX_PAGE_EFFECTS } from "./ruleset.ts";
+import { cleanEffectIds, MAX_DIE_EFFECTS, MAX_PAGE_EFFECTS, MAX_PAGE_VFX } from "./ruleset.ts";
 
 export interface LibraryPage extends Page {
   updatedAt: number;
@@ -59,6 +59,8 @@ export function cleanLibraryPage(raw: unknown, now = Date.now()): LibraryPage {
   };
   const effectIds = cleanEffectIds(r.effectIds, MAX_PAGE_EFFECTS);
   if (effectIds) p.effectIds = effectIds;
+  const vfxIds = cleanEffectIds(r.vfxIds, MAX_PAGE_VFX);
+  if (vfxIds) p.vfxIds = vfxIds;
   const image = str(r.image, 2000);
   if (/^https?:\/\//.test(image)) p.image = image;
   return keepCredit(p, r);
