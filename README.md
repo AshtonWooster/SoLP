@@ -1,6 +1,6 @@
 ## SoLP: a digital table for the LoR PMTTRPG
 
-**Open beta (0.6.0-beta).** SoLP is free, open source, and still changing. Every update opens games saved by earlier ones. [What's new](CHANGELOG.md) · [Report a problem](https://github.com/AshtonWooster/SoLP/issues/new/choose) · [Contributing](CONTRIBUTING.md) · [Run your own copy](docs/self-hosting.md)
+**Open beta (0.7.0-beta).** SoLP is free, open source, and still changing. Every update opens games saved by earlier ones. [What's new](CHANGELOG.md) · [Report a problem](https://github.com/AshtonWooster/SoLP/issues/new/choose) · [Contributing](CONTRIBUTING.md) · [Run your own copy](docs/self-hosting.md)
 
 Ruleset: https://github.com/AshtonWooster/LoR_PMTTRPG
 
