@@ -25,6 +25,7 @@ import {
   newLayer,
   PARTICLE_FLOWS,
   PLAY_OPTIONS,
+  TARGET_OPTIONS,
   playLabel,
   PARTICLE_SHAPES,
   TINT_STYLES,
@@ -269,8 +270,49 @@ function StatusLinks({ def, effects, onChange }: { def: VfxDef; effects: [string
   );
 }
 
+/**
+ * Which Dice effects the VFX plays on (once, each time one goes off: on a die, or slotted on a Page as an
+ * On Use effect), and whether it plays on the die's owner or on the one it goes off against.
+ */
+function DiceLinks({ def, effects, onChange }: { def: VfxDef; effects: [string, EffectDef][]; onChange: (d: VfxDef) => void }) {
+  const linked = effects.some(([id]) => def.statuses.includes(id));
+  return (
+    <section className="vfx-section" aria-label="Plays on Dice effects">
+      <h3>Plays on these Dice effects</h3>
+      <p className="muted small">Plays once each time one of these goes off, on a die or as a Page's On Use effect, whatever "Plays" is set to above.</p>
+      <div className="row wrap">
+        {effects.map(([id, e]) => {
+          const on = def.statuses.includes(id);
+          return (
+            <button key={id} type="button" className={"chip" + (on ? " active" : "")} aria-pressed={on} onClick={() => onChange(linkStatus(def, id, !on))}>
+              {on ? <><Check aria-hidden="true" /> </> : ""}
+              {e.name || "Unnamed"}
+            </button>
+          );
+        })}
+        {effects.length === 0 && <span className="muted">No Dice effects yet. Make them in the Effect library.</span>}
+      </div>
+      {linked && (
+        <div className="row wrap vfx-play">
+          <span className="muted small">Plays</span>
+          <div className="segmented" role="radiogroup" aria-label="Plays on whom">
+            {TARGET_OPTIONS.map(({ value, label }) => {
+              const active = (def.target ?? "me") === value;
+              return (
+                <button key={value} type="button" role="radio" aria-checked={active} className={"chip" + (active ? " active" : "")} onClick={() => onChange({ ...def, target: value === "them" ? "them" : undefined })}>
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 /** Edits one VFX, saving shortly after each change. */
-function VfxEditor({ gameId, id, def, effects, footer }: { gameId: string; id: string; def: VfxDef; effects: [string, EffectDef][]; footer: ReactNode }) {
+function VfxEditor({ gameId, id, def, effects, diceEffects, footer }: { gameId: string; id: string; def: VfxDef; effects: [string, EffectDef][]; diceEffects: [string, EffectDef][]; footer: ReactNode }) {
   const [d, setD] = useState(def);
   const [status, setStatus] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -352,6 +394,7 @@ function VfxEditor({ gameId, id, def, effects, footer }: { gameId: string; id: s
       </section>
 
       <StatusLinks def={d} effects={effects} onChange={update} />
+      <DiceLinks def={d} effects={diceEffects} onChange={update} />
       <div className="row wrap">{footer}</div>
     </div>
   );
@@ -369,6 +412,7 @@ export function Vfx() {
   const own = useVfxLibrary(isGm ? id : null);
   const effectLibrary = useEffectLibrary(isGm ? id : null, true);
   const statuses = useMemo(() => entriesOf(effectLibrary, "status"), [effectLibrary]);
+  const diceEffects = useMemo(() => entriesOf(effectLibrary, "die"), [effectLibrary]);
   // ?open=<id> (from the Campaign library) opens that one straight away.
   const [selected, setSelected] = useState<string | null>(() => new URLSearchParams(location.search).get("open"));
   const [search, setSearch] = useState("");
@@ -416,7 +460,7 @@ export function Vfx() {
             ← {game.data!.name}
           </Link>
           <h1>VFX editor</h1>
-          <p className="muted">Build looks for status effects from layers: glows, particles, tints, icons and motion. Make one once, then play it on as many status effects as you like.</p>
+          <p className="muted">Build looks for status effects and Dice effects from layers: glows, particles, tints, icons and motion. Make one once, then play it on as many effects as you like.</p>
           {message && (
             <p className="muted" role="status">
               {message}
@@ -433,6 +477,7 @@ export function Vfx() {
                 id={current}
                 def={def}
                 effects={statuses}
+                diceEffects={diceEffects}
                 footer={
                   <>
                     <button type="button" onClick={() => create(copyVfx(def))}>
@@ -505,7 +550,7 @@ export function Vfx() {
                       <span className="vfx-row-text">
                         <strong>{d.name || "Unnamed"}</strong>
                         <span className="muted small">
-                          {playLabel(d.play)} · {names.length ? `Plays on ${names.join(", ")}` : "Not on any status effect yet"}
+                          {playLabel(d.play)} · {names.length ? `Plays on ${names.join(", ")}` : "Not on any effect yet"}
                         </span>
                       </span>
                     </button>

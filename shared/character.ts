@@ -26,7 +26,11 @@ export interface Dice {
   counter: boolean;
   sides: number;
   basePower: number;
-  /** What this die does besides its Power, e.g. "On Hit: Inflict 1 Fragile next Scene". */
+  /**
+   * What this die does besides its Power, e.g. "On Hit: Inflict 1 Fragile next Scene". Older Pages kept
+   * a description on each die; new ones use the Page's own description (Page.effect) instead, and the
+   * editor only shows this field on a die that already has text.
+   */
   effect?: string;
   /** Dice effects from the game's effect library slotted on this die. */
   effectIds?: string[];
@@ -44,7 +48,18 @@ export interface Page {
   cost: number;
   type: PageType;
   dice: Dice[];
+  /** The Page's description, shown at the bottom of the card. */
   effect: string;
+  /**
+   * On Use effects: Dice effects from the game's effect library slotted on the Page itself, run when
+   * the Page is used (after paying its Light) with no die needed, like a usable item's effects.
+   */
+  effectIds?: string[];
+  /**
+   * VFX from the game's VFX library (by id) that play once when the Page is used, each on its user or
+   * on the Page's target as the VFX says. Missing: none.
+   */
+  vfxIds?: string[];
   /** Optional artwork (an uploaded image's URL). */
   image?: string;
   /**

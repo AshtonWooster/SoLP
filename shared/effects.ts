@@ -934,6 +934,8 @@ export function cleanPage(raw: unknown): Page | undefined {
     }),
     effect: String(r.effect ?? "").slice(0, 1000),
   };
+  if (Array.isArray(r.effectIds) && r.effectIds.length) page.effectIds = [...new Set(r.effectIds.slice(0, 3).map((x: unknown) => id80(x)))];
+  if (Array.isArray(r.vfxIds) && r.vfxIds.length) page.vfxIds = [...new Set(r.vfxIds.slice(0, 4).map((x: unknown) => id80(x)))];
   if (typeof r.image === "string" && r.image.startsWith("https://")) page.image = r.image.slice(0, 2048);
   return page;
 }
@@ -1420,8 +1422,11 @@ export interface EffectOps<T extends EffectHolder> {
   /** Moves t straight away from `from` (negative: toward it), stopping at the map's edge or another character. */
   push(from: T, t: T, n: number): void;
   log(line: string): void;
-  /** A status Effect on t just went off (its rules fired), so screens can play its VFX. */
-  proc?(t: T, defId: string): void;
+  /**
+   * An Effect of t's just went off (its rules fired), so screens can play its VFX: a status Effect, or a
+   * Dice effect (with `die`, naming who it went off against, if anyone).
+   */
+  proc?(t: T, defId: string, die?: { other?: T }): void;
   /** Speed this round (0 out of combat). */
   speed(t: T): number;
   resource(t: T, key: "light" | "hp" | "maxHp" | "maxStagger"): number;
@@ -1650,6 +1655,8 @@ function fire<T extends EffectHolder>(ops: EffectOps<T>, holder: T, src: Source,
     for (const action of rule.actions) act(action, scope, result);
     if (rule.stop) break;
   }
+  // A Dice effect has no stacks to lose: it only tells screens, for any VFX that plays on it.
+  if (firedWith && def.kind === "die") ops.proc?.(holder, src.defId, { other: opts.other });
   if (!firedWith || !entry) return;
   ops.proc?.(holder, src.defId);
   if (!held(ops, holder, src.defId)) {

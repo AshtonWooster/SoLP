@@ -1,8 +1,8 @@
 import { useMemo } from "react";
-import { cleanVfx, statusVfxOn, vfxByStatus, type VfxDef } from "../../../shared/vfx.ts";
+import { cleanVfx, directVfxKey, statusVfxOn, vfxByStatus, type VfxDef } from "../../../shared/vfx.ts";
 
-/** Where a map item's VFX is filed in the map's VFX lookup. */
-export const mapVfxKey = (id: string) => `map:${id}`;
+/** Where a map item's VFX (or a Page's own) is filed in the map's VFX lookup. */
+export const mapVfxKey = directVfxKey;
 import type { GameDoc } from "../../../shared/types.ts";
 import { useCollection } from "../../api.ts";
 import type { VfxByStatus } from "./VfxView.tsx";

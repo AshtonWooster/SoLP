@@ -336,7 +336,7 @@ export function Effects() {
                 approveProficiencies={approveProficiencies}
                 footer={
                 <>
-                  {isGm && def.kind === "status" && <StatusVfxPicker gameId={id} statusId={current} library={vfx} />}
+                  {isGm && (def.kind === "status" || def.kind === "die") && <StatusVfxPicker gameId={id} statusId={current} library={vfx} dice={def.kind === "die"} />}
                   {isGm && def.pending && (
                     <button
                       type="button"
@@ -397,7 +397,7 @@ export function Effects() {
                 <button type="button" onClick={() => create(def)}>
                   Make a variant
                 </button>
-                {isGm && def.kind === "status" && <StatusVfxPicker gameId={id} statusId={current} library={vfx} />}
+                {isGm && (def.kind === "status" || def.kind === "die") && <StatusVfxPicker gameId={id} statusId={current} library={vfx} dice={def.kind === "die"} />}
               </div>
             ) : (
               <p className="muted equip-empty">

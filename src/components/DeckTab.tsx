@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import { useState } from "react";
-import { DieEffectNames, useLibrary } from "./effects/library.tsx";
+import { DieEffectNames, PageEffectNames, useLibrary } from "./effects/library.tsx";
 import { proficiencyPages } from "../../shared/proficiencies.ts";
 import { createPortal } from "react-dom";
 import type { Character, Page } from "../../shared/character.ts";
@@ -20,9 +20,10 @@ export function PageHoverCard({ page }: { page: Page }) {
   return (
     <div className="page-hover">
       <PvCard page={page} />
-      {(page.effect || page.dice.some((d) => d.effect || d.counter)) && (
+      {(page.effect || page.effectIds?.length || page.dice.some((d) => d.effect || d.counter)) && (
         <div className="page-hover-detail">
           {page.effect && <p className="pv-page-effect">{page.effect}</p>}
+          <PageEffectNames page={page} />
           <ul className="pv-dice-list compact">
             {page.dice.map((d) => (
               <li key={d.id} className={dieClass(d.kind)}>

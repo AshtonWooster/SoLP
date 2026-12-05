@@ -997,7 +997,8 @@ button.link .stable-label > span { text-decoration: underline; }
 .die-counter { font-size: var(--fs-xs); padding: 0.2rem 0.45rem; justify-self: start; color: var(--muted); }
 .die-counter.on { color: #1a1408; background: #ffd166; border-color: #ffd166; font-weight: 700; }
 .die-remove { justify-self: end; }
-.die-effect-in { grid-column: 1 / -1; font-size: var(--fs-s); background: #0b0f18; color: #f3dcc0; }
+.die-effect-old { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.die-effect-in { flex: 1 1 160px; min-width: 0; font-size: var(--fs-s); background: #0b0f18; color: #f3dcc0; }
 .pv-add-die { align-self: flex-start; font-size: var(--fs-s); }
 .pv-effect-in { min-height: 2.6rem; background: #0b0f18; color: #ffe08a; }
 .pv-edit-foot { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
@@ -1535,6 +1536,10 @@ select.piece.add { color: #6fb4ff; }
 .effect-tabs { margin-bottom: 12px; }
 .tab-badge { margin-left: 6px; padding: 0 6px; border-radius: var(--r-pill); font-size: var(--fs-xs); background: color-mix(in srgb, var(--accent) 25%, transparent); color: var(--accent); }
 .pv-edit-die .die-effects { grid-column: 1 / -1; min-width: 0; }
+.page-effects { margin-top: 0; }
+.page-effects-label { font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.page-effects .library-pick select { flex: 1 1 160px; font-size: var(--fs-s); }
+.page-effect-names .label { font-weight: 700; }
 .pv-edit-die .library-pick select { flex: 1 1 140px; font-size: var(--fs-s); }
 .pending-edits { margin-top: 12px; border-color: var(--p-light); }
 .pending-edits h2 { font-size: var(--fs-base); margin: 0 0 8px; }

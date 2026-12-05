@@ -5,7 +5,8 @@ import { blankDice } from "../../../shared/ruleset.ts";
 import { NumberInput } from "../Fields.tsx";
 import { IMAGE_ACCEPT, useImageUpload } from "../ImageUpload.tsx";
 import { DiceIcon, DIE_NAMES, dieClass } from "./DiceIcon.tsx";
-import { DieEffectSlots } from "../effects/library.tsx";
+import { DieEffectSlots, PageEffectSlots } from "../effects/library.tsx";
+import { moveDieTextToPage } from "../../../shared/pageLibrary.ts";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 import { t, useT } from "../../i18n/index.ts";
 
@@ -89,8 +90,14 @@ export function PvCard({
 
 const KINDS: DiceKind[] = ["slash", "pierce", "blunt", "block", "evade"];
 
-/** One die on the card being edited: type (tap the icon), Power range, Counter, and its effect. */
-export function DieEditor({ dice, onChange, onRemove }: { dice: Dice; onChange: (d: Dice) => void; onRemove: () => void }) {
+/**
+ * One die on the card being edited: type (tap the icon), Power range, Counter, and its Dice effects.
+ * What the Page does in words goes in the Page's description; a die from an older Page that has its own
+ * text still shows it here, to edit or (with `onMoveText`) move into the Page's description.
+ */
+export function DieEditor({ dice, onChange, onRemove, onMoveText }: { dice: Dice; onChange: (d: Dice) => void; onRemove: () => void; onMoveText?: () => void }) {
+  // Kept while it's being edited, so clearing the text doesn't make the box vanish mid-word.
+  const [hadText] = useState(() => !!dice.effect?.trim());
   const lo = 1 + dice.basePower;
   const hi = dice.sides + dice.basePower;
   // Typing a range sets the die: the low end fixes Base Power, the spread fixes the die size.
@@ -128,13 +135,23 @@ export function DieEditor({ dice, onChange, onRemove }: { dice: Dice; onChange: 
       <ConfirmButton className="icon die-remove" aria-label="Remove dice" confirmLabel={<X aria-hidden="true" />} confirmHint="Tap again to remove this die" onConfirm={onRemove}>
         <X aria-hidden="true" />
       </ConfirmButton>
-      <input
-        className="die-effect-in"
-        aria-label="Dice effect text"
-        placeholder="Effect, e.g. On Hit: Inflict 1 Fragile"
-        value={dice.effect ?? ""}
-        onChange={(e) => onChange({ ...dice, effect: e.target.value || undefined })}
-      />
+      {(hadText || !!dice.effect) && (
+        <span className="die-effect-old">
+          <input
+            className="die-effect-in"
+            aria-label="This die's own text"
+            title="Older Pages kept text on each die. New text goes in the Page description."
+            placeholder="This die's own text (clear it to remove)"
+            value={dice.effect ?? ""}
+            onChange={(e) => onChange({ ...dice, effect: e.target.value || undefined })}
+          />
+          {onMoveText && dice.effect?.trim() && (
+            <button type="button" className="link small" onClick={onMoveText} title="Add it to the bottom of the Page description and take it off this die">
+              Move to Page description
+            </button>
+          )}
+        </span>
+      )}
       <DieEffectSlots dice={dice} onChange={onChange} />
     </li>
   );
@@ -213,13 +230,21 @@ export function PageCardEditor({
             dice={d}
             onChange={(nd) => set({ dice: page.dice.map((x, j) => (j === i ? nd : x)) })}
             onRemove={() => set({ dice: page.dice.filter((_, j) => j !== i) })}
+            onMoveText={() => onChange(moveDieTextToPage(page, i))}
           />
         ))}
       </ul>
       <button type="button" className="pv-add-die" onClick={() => set({ dice: [...page.dice, blankDice()] })}>
         + Add dice
       </button>
-      <textarea className="pv-effect-in" aria-label="Page effect" placeholder="Page effect (On Use, On Play…)" value={page.effect} onChange={(e) => set({ effect: e.target.value })} />
+      <textarea
+        className="pv-effect-in"
+        aria-label="Page description"
+        placeholder="Page description: what this Page and its dice do (On Use, On Hit…)"
+        value={page.effect}
+        onChange={(e) => set({ effect: e.target.value })}
+      />
+      <PageEffectSlots page={page} onChange={onChange} />
       <div className="pv-edit-foot">
         <select aria-label="Basic or Special" value={page.kind} onChange={(e) => set({ kind: e.target.value as Page["kind"] })}>
           <option value="basic">Basic Page</option>
