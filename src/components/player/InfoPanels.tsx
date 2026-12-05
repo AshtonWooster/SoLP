@@ -194,7 +194,18 @@ export function InfoPanel({ panel, c, sheetUrl, onOpenPage, onUseItem, onRaiseSt
     case "A":
       return (
         <>
-          {c.armor ? <PageRow name={c.armor.name || t("info.unnamedArmor")} pages={c.armor.pages} onOpenPage={onOpenPage} /> : <p className="muted">{t("info.noArmor")}</p>}
+          {/* Armor slots Passives and resistances only: no Pages. */}
+          {c.armor ? (
+            <NameDescription
+              rows={[
+                { id: c.armor.id, name: c.armor.name || t("info.unnamedArmor"), description: c.armor.description },
+                ...c.armor.passives.map((p) => ({ id: p.id, name: p.name, description: p.description, extra: <span className="muted small"> · {t("info.passiveCost", { n: p.cost })}</span> })),
+              ]}
+              empty={t("info.noArmor")}
+            />
+          ) : (
+            <p className="muted">{t("info.noArmor")}</p>
+          )}
           {c.armor && (
             <p className="muted small">
               {t("info.resistances", { slash: c.armor.resistances.slash, pierce: c.armor.resistances.pierce, blunt: c.armor.resistances.blunt })}

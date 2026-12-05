@@ -80,7 +80,7 @@ export function DeckRow({
 /**
  * The Equipment & Decks tab, laid out like the Inventory: the Combat Deck as a slim list on the
  * left (hover a row for its card), with the Auxiliary Deck and Trinket below; on the right, Weapons
- * and Armor (add copies of their Pages to the deck right there) and E.G.O. Pages.
+ * and Armor (add copies of the Weapons' Pages to the deck right there) and E.G.O. Pages.
  */
 export function DeckTab({
   c,
@@ -218,7 +218,7 @@ export function DeckTab({
         <Section
           id="equipment"
           title="Weapons and Armor"
-          intro="Up to two hands of Weapons and one Armor, each with Passives up to its max cost and one Basic and one Special Page made with your GM. Use − and + under a Page to put copies in your Combat Deck: Basic Pages any number of times, Special Pages once."
+          intro="Up to two hands of Weapons and one Armor, each with Passives up to its max cost. Each Weapon has one Basic and one Special Page made with your GM; Armor has no Pages. Use − and + under a Page to put copies in your Combat Deck: Basic Pages any number of times, Special Pages once."
         >
           <p className={hands > 2 ? "error" : "muted"}>
             Weapons use {hands} of 2 hands{c.armor ? "" : " · no armor yet"}.

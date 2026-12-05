@@ -276,7 +276,8 @@ export function equipmentSummary(e: Weapon | Armor): string {
   return [
     isWeapon(e) ? (e.property ? WEAPON_PROPERTIES[e.property].label : `${e.hands}-handed`) : `Resist S${e.resistances.slash} P${e.resistances.pierce} B${e.resistances.blunt}`,
     e.rank ? `Rank ${e.rank}` : "",
-    n(e.pages.length, "Page"),
+    // Armor has no Pages (any saved on it before aren't used).
+    isWeapon(e) ? n(e.pages.length, "Page") : "",
     e.passives.length ? n(e.passives.length, "Passive") : "",
   ]
     .filter(Boolean)

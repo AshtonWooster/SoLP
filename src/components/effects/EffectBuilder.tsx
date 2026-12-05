@@ -33,6 +33,8 @@ import {
   type CheckKind,
   type EffectDef,
   type EffectKind,
+  PASSIVE_SLOTS,
+  type PassiveSlot,
   type Rule,
   type Whose,
 } from "../../../shared/effects.ts";
@@ -700,10 +702,13 @@ export function EffectBuilder({
   onChange,
   footer,
   selfId,
+  lockSlot,
 }: {
   def: EffectDef;
   library: Record<string, EffectDef>;
   onChange: (d: EffectDef) => void;
+  /** A Passive made right where it's being slotted: what it's for is set by that gear. */
+  lockSlot?: boolean;
   /** Its library id, if it has one yet, so a Proficiency can't need itself. */
   selfId?: string;
   /** Buttons for the bottom of the card, like Make a variant and Delete. */
@@ -715,7 +720,10 @@ export function EffectBuilder({
   const setKind = (kind: EffectKind) => {
     const next: EffectDef = { ...def, kind, decay: kind === "status" ? def.decay : "none" };
     if (kind === "passive") next.cost = def.cost ?? 1;
-    else delete next.cost;
+    else {
+      delete next.cost;
+      delete next.slot;
+    }
     if (kind === "die") next.rules = def.rules.map((r) => (whenOptions("die").some((o) => o.value === r.when) ? r : { ...r, when: "hit" }));
     onChange(next);
   };
@@ -735,6 +743,26 @@ export function EffectBuilder({
               </span>
             </label>
           )}
+          {def.kind === "passive" && (
+            <label className={"inline passive-slot" + (def.slot ? "" : " needs-pick")}>
+              · For{" "}
+              <select
+                aria-label="What this Passive is for"
+                value={def.slot ?? ""}
+                disabled={lockSlot}
+                onChange={(e) => e.target.value && onChange({ ...def, slot: e.target.value as PassiveSlot })}
+              >
+                <option value="" disabled>
+                  Pick: Augment, Weapon or Armor
+                </option>
+                {PASSIVE_SLOTS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {optionalRules ? (def.rules.length ? " · Automated" : def.page ? " · Adds a Page" : " · The GM handles it") : ""}
         </span>
         {ruleText && <p>{ruleText}</p>}
@@ -748,6 +776,7 @@ export function EffectBuilder({
         {footer && <div className="effect-card-foot">{footer}</div>}
       </div>
       <p className="muted small">{info.hint}.</p>
+      {def.kind === "passive" && !def.slot && <p className="warn-text small">Pick what it's for: an Augment, a Weapon or Armor. Until then it can be slotted anywhere.</p>}
       {warnings.length > 0 && (
         <ul className="effect-warnings">
           {warnings.map((w) => (

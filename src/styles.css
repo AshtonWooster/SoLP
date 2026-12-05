@@ -1076,6 +1076,9 @@ button.link .stable-label > span { text-decoration: underline; }
 .library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 10px; align-items: start; }
 .library-grid .pv-card.thumb { width: 100%; }
 .library-new { width: 100%; min-height: 150px; font-size: var(--fs-base); }
+/* Passives: one New button per kind of gear they can be made for, side by side. */
+.new-passive { gap: 0.5rem; flex-wrap: nowrap; }
+.new-passive .library-new { flex: 1; width: auto; min-height: 72px; }
 .items-page { max-width: 1200px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
 .items-actions { gap: 8px; align-items: center; margin-top: 8px; }
 .items-studio { grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); }

@@ -17,6 +17,7 @@ import {
   effectLibrary,
   effectWarnings,
   linkLibrary,
+  passiveFits,
   PRESET_EFFECTS,
   slotPassive,
   slotProficiency,
@@ -356,7 +357,7 @@ test("cleanEffect knows the four kinds: cost for Passives, stacks for Status eff
   assert.equal(blankEffect("passive").rules.length, 0);
   assert.equal(blankEffect("proficiency").rules.length, 0);
   assert.equal(blankEffect("die").rules[0].when, "hit");
-  assert.deepEqual(effectWarnings({ ...blankEffect("passive"), name: "Calm", note: "Stay calm" }), []);
+  assert.deepEqual(effectWarnings({ ...blankEffect("passive", "augment"), name: "Calm", note: "Stay calm" }), []);
   assert.ok(effectWarnings({ ...blankEffect("passive"), name: "Calm" }).length > 0, "a Passive needs words or rules");
   assert.match(describeEffect(die, {}), /die/i);
 });
@@ -407,4 +408,23 @@ test("effect builder menus list their options alphabetically, placeholders first
   assert.deepEqual(labels(alphabetical([{ label: "Choose…" }, { label: "burn" }, { label: "Ash" }], 1)), ["Choose…", "Ash", "burn"]);
   // The constants themselves keep their order (blank picks and saved effects read them).
   assert.equal(WHEN_OPTIONS[0].value, "turnEnd");
+});
+
+test("a Passive says what it's for: Augment, Weapon or Armor, and only fits there", () => {
+  assert.equal(blankEffect("passive", "armor").slot, "armor");
+  assert.equal(blankEffect("passive").slot, undefined);
+  assert.equal(blankEffect("status", "armor").slot, undefined, "only Passives have a slot");
+  assert.equal(cleanEffect({ name: "Thick Hide", kind: "passive", slot: "armor", decay: "none", rules: [] }).slot, "armor");
+  assert.equal(cleanEffect({ name: "Odd", kind: "passive", slot: "boots", decay: "none", rules: [] }).slot, undefined, "an unknown slot is dropped");
+  assert.equal(cleanEffect({ name: "Burn", kind: "status", slot: "weapon", decay: "none", rules: [] }).slot, undefined);
+  // A copy ("Make a variant") keeps it.
+  assert.equal(copyEffect(cleanEffect({ name: "Edge", kind: "passive", slot: "weapon", decay: "none", rules: [] })).slot, "weapon");
+  const weapon = { kind: "passive" as const, slot: "weapon" as const };
+  assert.ok(passiveFits(weapon, "weapon"));
+  assert.ok(!passiveFits(weapon, "armor"));
+  assert.ok(!passiveFits(weapon, "augment"));
+  // Passives saved before they had to say what they're for fit anywhere (no migration).
+  for (const slot of ["augment", "weapon", "armor"] as const) assert.ok(passiveFits({ kind: "passive" }, slot));
+  // A library entry that's gone or isn't a Passive isn't refused.
+  assert.ok(passiveFits(undefined, "armor"));
 });

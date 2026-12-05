@@ -19,7 +19,7 @@ const roland: Character = {
   augment: { name: "Black Silence", description: "", passives: [{ id: "x", name: "Furioso", cost: 1, description: "" }] },
   deck: [
     { pageId: sword.pages[0].id, copies: 3 },
-    { pageId: coat.pages[1].id, copies: 1 },
+    { pageId: sword.pages[1].id, copies: 1 },
     { pageId: "gone", copies: 2 },
   ],
 };
@@ -37,7 +37,7 @@ test("a player's deck comes from their sheet, dropping Pages no longer on their 
     g.deck.map((e) => [e.page.id, e.copies]),
     [
       [sword.pages[0].id, 3],
-      [coat.pages[1].id, 1],
+      [sword.pages[1].id, 1],
     ],
   );
 });
@@ -83,5 +83,11 @@ test("a GM character's deck is the token's own, or one of each Page if none was 
 test("a GM character's gear comes from the character it was placed from", () => {
   const g = tokenGear(token({ side: "enemy", pages: [] }), roland);
   assert.equal(g.weapons[0].name, "Sword");
+  assert.deepEqual(g.deck, []);
+});
+
+test("Pages saved on Armor before Armor lost its Pages leave the deck preview", () => {
+  const old = { ...coat, pages: [blankPage("basic")] };
+  const g = tokenGear(token({ ownerId: "p1" }), { ...roland, armor: old, deck: [{ pageId: old.pages[0].id, copies: 4 }] });
   assert.deepEqual(g.deck, []);
 });

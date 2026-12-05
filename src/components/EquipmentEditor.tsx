@@ -143,10 +143,12 @@ function EquipmentCardEditor<T extends Weapon | Armor>({
         </div>
       )}
       <textarea className="pv-effect-in" aria-label={`${label} description`} placeholder="Description" value={item.description} onChange={(e) => set({ description: e.target.value })} />
-      <PassiveList passives={item.passives} max={max} onChange={(passives) => set({ passives })} />
+      <PassiveList passives={item.passives} max={max} slot={isWeapon ? "weapon" : "armor"} onChange={(passives) => set({ passives })} />
       <div className="pv-edit-foot">
         <span className="muted small">
-          {item.pages.length} Page{item.pages.length === 1 ? "" : "s"}: tap one on the right to edit it
+          {isWeapon
+            ? `${item.pages.length} Page${item.pages.length === 1 ? "" : "s"}: tap one on the right to edit it`
+            : "Armor slots Passives and resistances only: no Pages."}
         </span>
         <ConfirmButton className="danger" confirmLabel="Remove?" ms={3000} onConfirm={onRemove}>
           Remove {label.toLowerCase()}
@@ -277,7 +279,8 @@ function EquipmentBox<T extends Weapon | Armor>({
   const max = equipmentMaxCost(item, characterRank);
   const passiveCost = item.passives.reduce((a, p) => a + p.cost, 0);
   const [dropping, setDropping] = useState(false);
-  const accepts = (e: React.DragEvent) => e.dataTransfer.types.includes(PAGE_DRAG) && !e.dataTransfer.types.includes(`${PAGE_DRAG}-from-${item.id}`.toLowerCase());
+  // Armor has no Pages, so nothing can be dropped on it.
+  const accepts = (e: React.DragEvent) => isWeapon && e.dataTransfer.types.includes(PAGE_DRAG) && !e.dataTransfer.types.includes(`${PAGE_DRAG}-from-${item.id}`.toLowerCase());
   return (
     <section
       className={`equip-box ${isWeapon ? "weapon" : "armor"}${selected ? " selected" : ""}${dropping ? " drop-target" : ""}`}
@@ -312,13 +315,16 @@ function EquipmentBox<T extends Weapon | Armor>({
           {isWeapon ? ` · ${(item as Weapon).hands === 2 ? "two" : "one"}-handed · range ${weaponRange(item as Weapon, "melee")} melee, ${weaponRange(item as Weapon, "ranged")} ranged` : ""}
         </span>
       </button>
+      {!isWeapon ? (
+        <OldArmorPages armor={item as Armor} onClear={() => onChange({ ...item, pages: [] })} />
+      ) : (
       <div className="equip-pages">
         {item.pages.map((p) => (
           <div
             key={p.id}
             className={"thumb-wrap" + (deck?.copies(p.id) ? " in-deck" : "")}
             draggable
-            title="Drag onto another weapon or armor to copy it there"
+            title="Drag onto another weapon to copy it there"
             onDragStart={(e) => {
               e.dataTransfer.setData(PAGE_DRAG, JSON.stringify({ from: item.id, pageId: p.id }));
               // Lets other boxes tell, while dragging, that the Page came from here.
@@ -347,7 +353,25 @@ function EquipmentBox<T extends Weapon | Armor>({
           +
         </button>
       </div>
+      )}
     </section>
+  );
+}
+
+/**
+ * Armor slots Passives and resistances only. Pages saved on Armor before that rule stay in the data
+ * but aren't in the Combat Deck or combat; this says so and clears them.
+ */
+function OldArmorPages({ armor, onClear }: { armor: Armor; onClear: () => void }) {
+  const n = armor.pages.length;
+  if (!n) return <p className="muted small equip-no-pages">Armor has no Pages: it slots Passives and resistances.</p>;
+  return (
+    <p className="warn-text small equip-no-pages" role="status">
+      {n} old Page{n === 1 ? "" : "s"} on this armor {n === 1 ? "isn't" : "aren't"} used: armor has no Pages now.{" "}
+      <ConfirmButton className="link" confirmLabel="Clear them?" ms={3000} onConfirm={onClear}>
+        Clear {n === 1 ? "it" : "them"}
+      </ConfirmButton>
+    </p>
   );
 }
 
@@ -406,7 +430,8 @@ export function EquipmentStudio({
   /** Copies a Page onto another piece of equipment and opens the copy. */
   const copyPage = (fromEquipId: string, pageId: string, toEquipId: string) => {
     const src = all.find((e) => e.id === fromEquipId)?.pages.find((p) => p.id === pageId);
-    const target = all.find((e) => e.id === toEquipId);
+    // Only Weapons take Pages: Armor slots Passives and resistances.
+    const target = weapons.find((e) => e.id === toEquipId);
     if (!src || !target || fromEquipId === toEquipId) return;
     const copy = clonePage(src);
     change({ ...target, pages: [...target.pages, copy] });
@@ -429,16 +454,16 @@ export function EquipmentStudio({
               onChange={(np) => change({ ...owner, pages: owner.pages.map((p) => (p.id === np.id ? np : p)) })}
               onRemove={() => change({ ...owner, pages: owner.pages.filter((p) => p.id !== page.id) })}
             />
-            {all.length > 1 && (
+            {weapons.some((w) => w.id !== owner.id) && (
               <label className="editor-copy">
                 <span>Copy this Page to</span>
                 <select aria-label="Copy this Page to" value="" onChange={(e) => copyPage(owner.id, page.id, e.target.value)}>
-                  <option value="">Pick a weapon or armor…</option>
-                  {all
+                  <option value="">Pick a weapon…</option>
+                  {weapons
                     .filter((e) => e.id !== owner.id)
                     .map((e) => (
                       <option key={e.id} value={e.id}>
-                        {e.name || ("hands" in e ? "Unnamed weapon" : "Unnamed armor")}
+                        {e.name || "Unnamed weapon"}
                       </option>
                     ))}
                 </select>

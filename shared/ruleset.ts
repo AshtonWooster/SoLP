@@ -28,6 +28,7 @@ import type {
   WeaponProperty,
   WeaponStyle,
 } from "./character.ts";
+import { passiveFits, type EffectDef, type PassiveSlot } from "./effects.ts";
 import { cleanSecrets } from "./secrets.ts";
 import type { PanicType, Resources, SpawnData, TokenGearInfo } from "./types.ts";
 import { computeMaxResources, type StatFormulas } from "./formulas.ts";
@@ -278,10 +279,12 @@ export interface DeckSource {
   from: string;
 }
 
-/** Combat Pages from current Equipment: every equipped Weapon and the Armor. */
-export function equipmentPages(c: Character): DeckSource[] {
-  const gear: Equipment[] = [...c.weapons, ...(c.armor ? [c.armor] : [])];
-  return gear.flatMap((e) => e.pages.map((page) => ({ page, from: e.name.trim() || "Unnamed equipment" })));
+/**
+ * Combat Pages from current Equipment: every equipped Weapon's. Armor has no Pages: it slots Passives
+ * and resistances only. Pages saved on Armor before that rule stay in the data but aren't used.
+ */
+export function equipmentPages(c: Pick<Character, "weapons">): DeckSource[] {
+  return (c.weapons ?? []).flatMap((e) => e.pages.map((page) => ({ page, from: e.name.trim() || "Unnamed equipment" })));
 }
 
 /** Basic Pages can be copied any number of times; Special Pages are unique. */
@@ -786,7 +789,8 @@ export function npcSpawnData(t: NpcTemplate, formulas: StatFormulas, library?: R
     resistances: s.resistances,
     staggerResistances: s.staggerResistances,
     pages: withWeaponRanges(t, npcPages(t).map((x) => x.page)),
-    deck: t.deck,
+    // Deck entries for Pages it no longer has (Pages saved on Armor) are left out.
+    deck: t.deck.filter((e) => npcPages(t).some((x) => x.page.id === e.pageId)),
   };
   if (t.portrait) data.portrait = t.portrait;
   const passiveEffects = linkedEffects(t);
@@ -818,8 +822,13 @@ export function gearNames(c: Pick<Character, "weapons" | "armor" | "augment">): 
  * Proficiencies link to, plus those on the Trinket in their Trinket Slot (pass the inventory
  * linked to the item library, so the GM's edits to the Trinket count).
  */
-export function linkedEffects(c: Pick<Character, "augment" | "weapons" | "armor" | "proficiencies"> & { inventory?: Pick<Inventory, "trinket"> }): string[] {
-  const passives = [...(c.augment?.passives ?? []), ...(c.weapons ?? []).flatMap((w) => w.passives ?? []), ...(c.armor?.passives ?? [])];
+export function linkedEffects(
+  c: Pick<Character, "augment" | "weapons" | "armor" | "proficiencies"> & { inventory?: Pick<Inventory, "trinket"> },
+  /** With the effect library: a Passive made for other gear (a Weapon Passive on Armor…) does nothing. */
+  library?: Record<string, Pick<EffectDef, "kind" | "slot">>,
+): string[] {
+  const on = (list: Passive[] | undefined, slot: PassiveSlot) => (list ?? []).filter((p) => !library || !p.effectId || passiveFits(library[p.effectId], slot));
+  const passives = [...on(c.augment?.passives, "augment"), ...(c.weapons ?? []).flatMap((w) => on(w.passives, "weapon")), ...on(c.armor?.passives, "armor")];
   const trinket = c.inventory?.trinket;
   const fromTrinket = trinket?.kind === "trinket" ? (trinket.effectIds ?? []) : [];
   return [...[...passives, ...(c.proficiencies ?? [])].map((p) => p.effectId), ...fromTrinket].filter((id): id is string => !!id);
@@ -884,12 +893,14 @@ export const blankPage = (kind: Page["kind"]): Page => ({
   effect: "",
 });
 function blankEquipment(): Equipment {
-  // Step 5: one Basic Page and one Special Page for each piece of Equipment.
+  // Step 5: one Basic Page and one Special Page for each Weapon.
   return { id: newId(), name: "", description: "", passives: [], pages: [blankPage("basic"), blankPage("special")] };
 }
 export const blankWeapon = (): Weapon => ({ ...blankEquipment(), hands: 1 });
+/** Armor slots Passives and resistances only: no Pages. */
 export const blankArmor = (): Armor => ({
   ...blankEquipment(),
+  pages: [],
   resistances: { slash: 1, pierce: 1, blunt: 1 },
   staggerResistances: { slash: 1, pierce: 1, blunt: 1 },
 });
@@ -931,9 +942,11 @@ export function weaponPropertyChecks(w: Weapon, label: string): Check[] {
   ];
 }
 
-function equipmentChecks(step: string, label: string, e: Equipment, rank: number): Check[] {
+function equipmentChecks(step: string, label: string, e: Equipment, rank: number, slot: PassiveSlot = "weapon"): Check[] {
   const name = e.name.trim() || label;
   const pagesOk = e.pages.some((p) => p.kind === "basic") && e.pages.some((p) => p.kind === "special");
+  // Armor slots Passives and resistances only: its Pages (if any were saved before) aren't checked or used.
+  if (slot === "armor") return [{ step, ok: !!e.name.trim(), text: `${label} has a name` }, ...passiveChecks(step, name, e.passives, equipmentMaxCost(e, rank))];
   return [
     { step, ok: !!e.name.trim(), text: `${label} has a name` },
     ...passiveChecks(step, name, e.passives, equipmentMaxCost(e, rank)),
@@ -976,7 +989,7 @@ export function characterChecks(c: Character, opts: { weaponProperties?: boolean
     { step: "Equipment", ok: hands <= 2, text: `Weapons use ${hands} of 2 hands` },
     { step: "Equipment", ok: !!c.armor, text: "One Armor" },
     ...c.weapons.flatMap((w, i) => [...equipmentChecks("Equipment", `Weapon ${i + 1}`, w, c.rank), ...(opts.weaponProperties ? weaponPropertyChecks(w, `Weapon ${i + 1}`) : [])]),
-    ...(c.armor ? equipmentChecks("Equipment", "Armor", c.armor, c.rank) : []),
+    ...(c.armor ? equipmentChecks("Equipment", "Armor", c.armor, c.rank, "armor") : []),
     ...(c.armor && opts.armorByRank ? armorRankChecks(c.armor, c.armor.rank ?? c.rank) : []),
     { step: "Finishing Touches", ok: !!c.name.trim(), text: "Character has a name" },
     ...inventoryChecks(c),

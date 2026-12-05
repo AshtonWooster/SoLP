@@ -21,6 +21,7 @@ import {
   deckChecks,
   equipmentPages,
   inventoryChecks,
+  linkedEffects,
   maxCopies,
   proficiencyCount,
   RANKS,
@@ -35,9 +36,11 @@ function armed() {
   sword.name = "Durandal";
   const suit = blankArmor();
   suit.name = "Black Suit";
-  c.weapons = [sword];
+  const knife = blankWeapon();
+  knife.name = "Knife";
+  c.weapons = [sword, knife];
   c.armor = suit;
-  return { c, basic: sword.pages[0], special: sword.pages[1], armorBasic: suit.pages[0] };
+  return { c, basic: sword.pages[0], special: sword.pages[1], knifeBasic: knife.pages[0], suit };
 }
 
 test("proficiencies: 4 at Rank 9, +2 per Rank Up", () => {
@@ -60,9 +63,66 @@ test("Story Rolls: 9 or below fails, 12 or higher succeeds, between is the GM's 
   assert.deepEqual([1, 9, 10, 11, 12, 30].map(storyOutcome), ["failure", "failure", "mixed", "mixed", "success", "success"]);
 });
 
-test("the Combat Deck draws from every equipped Weapon and the Armor", () => {
+test("the Combat Deck draws from every equipped Weapon; Armor has no Pages", () => {
+  const { c, suit } = armed();
+  assert.deepEqual(suit.pages, [], "new Armor starts with no Pages");
+  assert.deepEqual(equipmentPages(c).map((s) => s.from), ["Durandal", "Durandal", "Knife", "Knife"]);
+});
+
+test("Pages saved on Armor before the rule stay in the data but leave the deck, combat and the checks", () => {
+  const { c, basic, special, suit } = armed();
+  const old = blankPage("basic");
+  c.armor = { ...suit, pages: [old] };
+  c.deck = [
+    { pageId: basic.id, copies: 7 },
+    { pageId: old.id, copies: 4 },
+    { pageId: special.id, copies: 1 },
+  ];
+  assert.ok(!equipmentPages(c).some((s) => s.page.id === old.id));
+  assert.deepEqual(cleanDeck(c), [
+    { pageId: basic.id, copies: 7 },
+    { pageId: special.id, copies: 1 },
+  ]);
+  assert.ok(deckChecks(c).some((ch) => !ch.ok && /no longer on your Equipment/.test(ch.text)));
+  assert.equal(c.armor!.pages.length, 1, "nothing is deleted from the saved sheet");
+});
+
+test("Armor isn't asked for a Basic and a Special Page; Weapons still are", () => {
+  const { c, suit } = armed();
+  const texts = characterChecks(c).map((ch) => ch.text);
+  assert.ok(!texts.some((t) => t.startsWith(`${suit.name} has a Basic Page`)));
+  assert.ok(texts.includes("Durandal has a Basic Page and a Special Page"));
+});
+
+test("an NPC's deck drops Pages saved on its Armor when it's placed", () => {
+  const t = normalizeNpc({ ...blankNpc(), name: "Guard" });
+  const sword = blankWeapon();
+  const old = blankPage("basic");
+  t.weapons = [sword];
+  t.armor = { ...blankArmor(), pages: [old] };
+  t.deck = [
+    { pageId: sword.pages[0].id, copies: 3 },
+    { pageId: old.id, copies: 2 },
+  ];
+  const spawn = npcSpawnData(t, DEFAULT_STAT_FORMULAS);
+  assert.deepEqual(spawn.deck, [{ pageId: sword.pages[0].id, copies: 3 }]);
+  assert.ok(!spawn.pages!.some((p) => p.id === old.id));
+});
+
+test("a Passive made for other gear does nothing there; older Passives with no slot work anywhere", () => {
   const { c } = armed();
-  assert.deepEqual(equipmentPages(c).map((s) => s.from), ["Durandal", "Durandal", "Black Suit", "Black Suit"]);
+  const library = {
+    w: { kind: "passive" as const, slot: "weapon" as const },
+    a: { kind: "passive" as const, slot: "armor" as const },
+    old: { kind: "passive" as const },
+  };
+  const p = (effectId: string) => ({ id: effectId + Math.random(), name: effectId, cost: 1, description: "", effectId });
+  c.weapons[0].passives = [p("w"), p("a"), p("old")];
+  c.armor!.passives = [p("a"), p("w"), p("old")];
+  c.augment.passives = [p("old"), p("w")];
+  assert.deepEqual(linkedEffects(c, library), ["old", "w", "old", "a", "old"]);
+  // Without the library (an NPC placed from its template), nothing is filtered.
+  assert.equal(linkedEffects(c).length, 8);
 });
 
 test("Basic Pages: any number of copies; Special Pages: one", () => {
@@ -72,10 +132,10 @@ test("Basic Pages: any number of copies; Special Pages: one", () => {
 });
 
 test("a legal 12-page deck passes; wrong sizes and extra Special copies fail", () => {
-  const { c, basic, special, armorBasic } = armed();
+  const { c, basic, special, knifeBasic } = armed();
   c.deck = [
     { pageId: basic.id, copies: 7 },
-    { pageId: armorBasic.id, copies: 4 },
+    { pageId: knifeBasic.id, copies: 4 },
     { pageId: special.id, copies: 1 },
   ];
   assert.ok(deckChecks(c).every((ch) => ch.ok));
@@ -87,12 +147,12 @@ test("a legal 12-page deck passes; wrong sizes and extra Special copies fail", (
 });
 
 test("removing Equipment flags its Pages, and cleanDeck drops them", () => {
-  const { c, basic, armorBasic } = armed();
+  const { c, basic, knifeBasic } = armed();
   c.deck = [
     { pageId: basic.id, copies: 6 },
-    { pageId: armorBasic.id, copies: 6 },
+    { pageId: knifeBasic.id, copies: 6 },
   ];
-  c.armor = null;
+  c.weapons = c.weapons.slice(0, 1);
   assert.ok(deckChecks(c).some((ch) => !ch.ok && /no longer on your Equipment/.test(ch.text)));
   assert.deepEqual(cleanDeck(c), [{ pageId: basic.id, copies: 6 }]);
 });

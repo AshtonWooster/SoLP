@@ -518,6 +518,23 @@ export interface Rule {
  */
 export type EffectKind = "status" | "passive" | "proficiency" | "die";
 
+/** What a Passive is made for: it can be slotted only there. */
+export type PassiveSlot = "augment" | "weapon" | "armor";
+
+export const PASSIVE_SLOTS: { value: PassiveSlot; label: string; plural: string }[] = [
+  { value: "augment", label: "Augment", plural: "Augments" },
+  { value: "weapon", label: "Weapon", plural: "Weapons" },
+  { value: "armor", label: "Armor", plural: "Armor" },
+];
+
+export const passiveSlotLabel = (slot: PassiveSlot | undefined) => PASSIVE_SLOTS.find((s) => s.value === slot)?.label;
+
+/**
+ * Whether a library Passive can be slotted on (and works on) this kind of gear. A Passive saved before
+ * Passives had to say what they're for has no slot: it fits anywhere until someone picks one.
+ */
+export const passiveFits = (def: Pick<EffectDef, "kind" | "slot"> | undefined, slot: PassiveSlot) => !def || def.kind !== "passive" || !def.slot || def.slot === slot;
+
 export const EFFECT_KINDS: { value: EffectKind; label: string; plural: string; hint: string }[] = [
   { value: "status", label: "Status effect", plural: "Status effects", hint: "Sits on a character with stacks, like Burn or Poise" },
   { value: "passive", label: "Passive", plural: "Passives", hint: "Slotted on an Augment, Weapon or Armor, with a Passive Cost" },
@@ -536,6 +553,8 @@ export interface EffectDef {
   kind: EffectKind;
   /** Passives: the Passive Cost (negative for a Negative Passive). */
   cost?: number;
+  /** Passives: what it's made for, and the only place it can be slotted. Missing: an older Passive, usable anywhere. */
+  slot?: PassiveSlot;
   /** What it does in words: the description of a Passive or Proficiency the GM handles by hand, or extra card text. */
   note?: string;
   decay: Decay;
@@ -724,11 +743,12 @@ export const blankActionFor = (when: When): Action => blankAction(when === "hit"
 export const blankRule = (when: When = "turnEnd"): Rule => ({ id: newId(), when, checks: [], actions: [blankActionFor(when)] });
 
 /** A new library entry. Passives and Proficiencies start as plain text; add rules to automate them. */
-export function blankEffect(kind: EffectKind = "status"): EffectDef {
+export function blankEffect(kind: EffectKind = "status", slot?: PassiveSlot): EffectDef {
   const def: EffectDef = { name: "", kind, decay: kind === "status" ? "halfAtTurnEnd" : "none", rules: [] };
   if (kind === "status") def.rules = [blankRule()];
   if (kind === "die") def.rules = [blankRule("hit")];
   if (kind === "passive") def.cost = 1;
+  if (kind === "passive" && slot) def.slot = slot;
   return def;
 }
 
@@ -940,6 +960,7 @@ export function cleanEffect(raw: unknown): EffectDef {
     }),
   };
   if (kind === "passive") def.cost = int(r.cost, -20, 20, 1);
+  if (kind === "passive" && PASSIVE_SLOTS.some((x) => x.value === r.slot)) def.slot = r.slot;
   if (r.note) def.note = String(r.note).slice(0, 1000);
   if (kind === "status" && r.maxStacks != null && r.maxStacks !== ("" as unknown)) def.maxStacks = int(r.maxStacks, 1, MAX_STACKS, MAX_STACKS);
   if (kind === "status" && r.holds) def.holds = id80(r.holds);

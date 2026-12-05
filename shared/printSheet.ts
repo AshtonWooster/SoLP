@@ -19,7 +19,8 @@ export function diceText(page: Page): string {
 /** The Combat Deck as printed rows: each Page once, with its copies; Pages no longer in the gear are left out. */
 export function printDeck(c: Pick<Character, "deck" | "weapons" | "armor">): PrintDeckRow[] {
   const pages = new Map<string, Page>();
-  for (const eq of [...c.weapons, ...(c.armor ? [c.armor] : [])]) for (const p of eq.pages) pages.set(p.id, p);
+  // Only Weapons bring Pages: Armor slots Passives and resistances only.
+  for (const eq of c.weapons) for (const p of eq.pages) pages.set(p.id, p);
   return c.deck
     .filter((e) => e.copies > 0 && pages.has(e.pageId))
     .map((e) => {

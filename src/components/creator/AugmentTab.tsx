@@ -29,7 +29,7 @@ export function AugmentTab({ c, update, npc }: { c: Character; update: (fn: (d: 
           value={c.augment.description}
           onChange={(e) => update((d) => void (d.augment.description = e.target.value))}
         />
-        <PassiveList passives={c.augment.passives} max={t.augmentMaxCost} onChange={(p) => update((d) => void (d.augment.passives = p))} />
+        <PassiveList slot="augment" passives={c.augment.passives} max={t.augmentMaxCost} onChange={(p) => update((d) => void (d.augment.passives = p))} />
       </section>
     </div>
   );

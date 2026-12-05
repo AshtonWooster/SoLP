@@ -1,7 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { collection, deleteDoc, doc, setDoc, updateDoc, writeBatch } from "firebase/firestore";
-import { blankEffect, cleanEffect, copyEffect, EFFECT_KINDS, effectLibrary, isLive, isPreset, type EffectDef, type EffectKind } from "../../shared/effects.ts";
+import {
+  blankEffect,
+  cleanEffect,
+  copyEffect,
+  EFFECT_KINDS,
+  effectLibrary,
+  isLive,
+  isPreset,
+  PASSIVE_SLOTS,
+  passiveSlotLabel,
+  type EffectDef,
+  type EffectKind,
+  type PassiveSlot,
+} from "../../shared/effects.ts";
 import { type GameDoc, playersCanCreateEffects, proficienciesNeedApproval } from "../../shared/types.ts";
 import { emptyStatFilter, matchesStatFilter, placeholderTree, type StatFilter } from "../../shared/proficiencies.ts";
 import { ProficiencyTree, StatFilterBar, TreeLegend } from "../components/effects/ProficiencyTree.tsx";
@@ -180,9 +193,9 @@ export function Effects() {
     );
   }
   /** A new entry, or a variant of one. A variant of a hidden entry stays hidden. */
-  const create = async (from?: EffectDef, hidden = false) => {
+  const create = async (from?: EffectDef, hidden = false, slot?: PassiveSlot) => {
     const ref = doc(collection(db, "games", id, libraryCollection("effects", isGm && hidden)));
-    const def = from ? copyEffect(from, `${from.name} (variant)`) : { ...blankEffect(kind), name: `New ${info.label}` };
+    const def = from ? copyEffect(from, `${from.name} (variant)`) : { ...blankEffect(kind, slot), name: `New ${slot ? `${passiveSlotLabel(slot)} ` : ""}${info.label}` };
     const pending = !isGm && approveProficiencies && def.kind === "proficiency";
     try {
       await setDoc(ref, cleanEffect({ ...def, updatedAt: Date.now(), ...(isGm ? {} : { createdBy: user!.id, approved: autoApprove && !pending, pending }) }));
@@ -374,7 +387,7 @@ export function Effects() {
                   <strong>{def.name}</strong>
                   <span className="muted small">
                     {info.label}
-                    {def.kind === "passive" ? ` · Cost ${def.cost ?? 0}` : ""}
+                    {def.kind === "passive" ? ` · Cost ${def.cost ?? 0} · For ${passiveSlotLabel(def.slot) ?? "any gear"}` : ""}
                   </span>
                   <p>{effectText(def, library)}</p>
                   {def.kind === "proficiency" && <RequirementList def={def} library={library} />}
@@ -404,11 +417,22 @@ export function Effects() {
               )}
             </div>
             <ul className="plain effect-list">
-              <li>
-                <button type="button" className="equip-add-page library-new" onClick={() => create()}>
-                  + New {info.label}
-                </button>
-              </li>
+              {kind === "passive" ? (
+                // A Passive says what it's for when it's made: it can only be slotted there.
+                <li className="row wrap new-passive" role="group" aria-label="New Passive for">
+                  {PASSIVE_SLOTS.map((o) => (
+                    <button key={o.value} type="button" className="equip-add-page library-new" onClick={() => create(undefined, false, o.value)}>
+                      + New {o.label} Passive
+                    </button>
+                  ))}
+                </li>
+              ) : (
+                <li>
+                  <button type="button" className="equip-add-page library-new" onClick={() => create()}>
+                    + New {info.label}
+                  </button>
+                </li>
+              )}
               {list.map(([key, d]) => (
                 <li key={key}>
                   <button type="button" className={"effect-row" + (key === current ? " selected" : "")} onClick={() => setSelected(key)}>
@@ -422,6 +446,7 @@ export function Effects() {
                         {hiddenIds.has(key) && <span className="chip static">Hidden from players</span>}
                         {hasVfx.has(key) && <span className="chip static">VFX</span>}
                         {waiting(d) && <span className="chip static warn">Waiting for approval</span>}
+                        {d.kind === "passive" && <span className={"chip static" + (d.slot ? "" : " warn")}>{passiveSlotLabel(d.slot) ?? "Any gear"}</span>}
                         {d.kind === "passive" && <span className="chip static">Cost {d.cost ?? 0}</span>}
                         {d.kind !== "status" && <span className="chip static">{d.rules.length ? "Automated" : "Words only"}</span>}
                       </span>
