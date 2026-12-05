@@ -660,6 +660,10 @@ test("VFX library: members read it; only the GM makes, changes and deletes VFX, 
   const image = { id: "l2", type: "particles", color: "#ffffff", size: 6, speed: 0, opacity: 0, count: 40, shape: "image", flow: "rise", image: "https://firebasestorage.googleapis.com/v0/b/demo-solp.appspot.com/o/games%2Fgame1%2Fassets%2Fvfx%2Fa.webp?alt=media" };
   const motion = { id: "l3", type: "motion", color: "#ff8a3d", size: 4, speed: 8, opacity: 0.8, motion: "shake", duration: 2.5 };
   await assertSucceeds(updateDoc(v("gm", "flames"), { layers: [image, motion] }));
+  // Keyframe curves (the editor's Advanced mode) are layer fields too: a few numbers per layer.
+  const curved = { ...layer, curves: { seconds: 1.5, opacity: [{ t: 0, v: 0, ease: "out" }, { t: 1, v: 1 }], scale: [{ t: 0, v: 0.5 }, { t: 1, v: 2 }] } };
+  await assertSucceeds(updateDoc(v("gm", "flames"), { layers: [curved, motion] }));
+  await assertFails(updateDoc(v("p1", "flames"), { layers: [curved] }));
   await assertSucceeds(deleteDoc(v("gm", "flames")));
 });
 

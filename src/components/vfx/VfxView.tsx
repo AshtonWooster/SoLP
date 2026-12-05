@@ -1,6 +1,6 @@
 // Draws VFX (shared/vfx.ts) on a token: auras, particles, tints and icons as plain elements animated
 // with CSS (vfx.css), and motion as a style for the token itself. Nothing here is saved or sent.
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   gainedStatuses,
   lostStatuses,
@@ -8,6 +8,9 @@ import {
   stacksByStatus,
   vfxPlaying,
   clashTokens,
+  curveFrames,
+  curveSeconds,
+  hasCurves,
   heldStill,
   loopSeconds,
   motionRepeats,
@@ -84,14 +87,53 @@ function Layer({ layer, strength, once }: { layer: VfxLayer; strength: number; o
   }
 }
 
+const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/**
+ * A layer with keyframe curves (the editor's Advanced mode): a wrapper the curves fade, grow, spin,
+ * move and brighten with the Web Animations API, looping while the VFX is on or once for a one-time
+ * VFX. People who ask for less motion see it held part-way through, like the rest of a VFX.
+ */
+function CurveTrack({ layer, once, playMs, children }: { layer: VfxLayer; once: boolean; playMs: number; children: ReactNode }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const sig = JSON.stringify(layer.curves);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !layer.curves || typeof el.animate !== "function") return;
+    const anim = el.animate(curveFrames(layer.curves) as unknown as Keyframe[], {
+      duration: curveSeconds(layer, once, playMs) * 1000,
+      iterations: once ? 1 : Infinity,
+      fill: "both",
+    });
+    if (reducedMotion()) {
+      anim.pause();
+      anim.currentTime = (curveSeconds(layer, once, playMs) * 1000) / 2;
+    }
+    return () => anim.cancel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig, once, playMs]);
+  return (
+    <span ref={ref} className="vfx-track">
+      {children}
+    </span>
+  );
+}
+
 /** One VFX's look on a token (motion aside: see motionStyle). Fills the element it's in, which must be positioned. */
 export function VfxView({ def, stacks, once = false }: { def: VfxDef; stacks: number; once?: boolean }) {
   const strength = stackStrength(def, stacks);
+  const playMs = onceMs(def);
   return (
     <span className={"vfx" + (once ? " once" : "")} aria-hidden="true">
-      {def.layers.map((l) => (
-        <Layer key={l.id} layer={l} strength={strength} once={once} />
-      ))}
+      {def.layers.map((l) =>
+        l.type !== "motion" && hasCurves(l) ? (
+          <CurveTrack key={l.id} layer={l} once={once} playMs={playMs}>
+            <Layer layer={l} strength={strength} once={once} />
+          </CurveTrack>
+        ) : (
+          <Layer key={l.id} layer={l} strength={strength} once={once} />
+        ),
+      )}
     </span>
   );
 }

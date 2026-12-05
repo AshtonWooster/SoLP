@@ -55,6 +55,188 @@ export interface VfxLayer {
    * time (while the Effect is on, or as long as a one-time VFX plays).
    */
   duration?: number;
+  /**
+   * Advanced: keyframe curves that change the whole layer over time (fade, grow, spin, move, brighten).
+   * Missing: the layer looks as it always has. Never on Motion layers (they move the token itself).
+   */
+  curves?: LayerCurves;
+}
+
+// ---- Keyframe curves (the editor's Advanced mode) ----
+
+/** What a curve changes on its layer. Values multiply or add to the layer's own look. */
+export type CurveProp = "opacity" | "scale" | "rotate" | "x" | "y" | "brightness";
+/** How a curve gets from one key to the next. "hold" keeps the value, then jumps at the next key. */
+export type CurveEase = "linear" | "in" | "out" | "inOut" | "hold";
+export interface CurveKey {
+  /** When, as a share of the curve's length: 0 (start) to 1 (end). */
+  t: number;
+  v: number;
+  /** Easing from this key to the next. Missing: "inOut". */
+  ease?: CurveEase;
+}
+export interface LayerCurves {
+  /**
+   * Seconds one pass of the curves takes. Missing: as long as a one-time VFX plays, or
+   * DEFAULT_CURVE_SECONDS for one that plays the whole time (curves then loop).
+   */
+  seconds?: number;
+  opacity?: CurveKey[];
+  scale?: CurveKey[];
+  rotate?: CurveKey[];
+  x?: CurveKey[];
+  y?: CurveKey[];
+  brightness?: CurveKey[];
+}
+
+export const MAX_CURVE_KEYS = 8;
+export const MAX_CURVE_SECONDS = 30;
+export const DEFAULT_CURVE_SECONDS = 2;
+
+export const CURVE_PROPS: { value: CurveProp; label: string; min: number; max: number; step: number; rest: number; unit: string }[] = [
+  { value: "opacity", label: "Opacity", min: 0, max: 1, step: 0.01, rest: 1, unit: "%" },
+  { value: "scale", label: "Size", min: 0, max: 4, step: 0.05, rest: 1, unit: "×" },
+  { value: "rotate", label: "Rotation", min: -720, max: 720, step: 5, rest: 0, unit: "°" },
+  { value: "x", label: "Move sideways", min: -200, max: 200, step: 1, rest: 0, unit: "%" },
+  { value: "y", label: "Move up/down", min: -200, max: 200, step: 1, rest: 0, unit: "%" },
+  { value: "brightness", label: "Brightness", min: 0, max: 4, step: 0.05, rest: 1, unit: "×" },
+];
+export const CURVE_EASES: { value: CurveEase; label: string }[] = [
+  { value: "inOut", label: "Smooth" },
+  { value: "linear", label: "Straight" },
+  { value: "in", label: "Speed up" },
+  { value: "out", label: "Slow down" },
+  { value: "hold", label: "Hold, then jump" },
+];
+export const curveProp = (p: CurveProp) => CURVE_PROPS.find((x) => x.value === p)!;
+
+/** A curve that starts and ends at the property's resting value: a starting point to drag keys from. */
+export function newCurve(prop: CurveProp): CurveKey[] {
+  const { rest } = curveProp(prop);
+  return [
+    { t: 0, v: rest },
+    { t: 1, v: rest },
+  ];
+}
+
+/** Puts a key in, keeping keys in time order; never more than MAX_CURVE_KEYS. */
+export function addKey(keys: CurveKey[], key: CurveKey): CurveKey[] {
+  if (keys.length >= MAX_CURVE_KEYS || keys.some((k) => k.t === key.t)) return keys;
+  return [...keys, key].sort((a, b) => a.t - b.t);
+}
+
+/** Moves a key, keeping it between its neighbours so the order never changes. */
+export function moveKey(keys: CurveKey[], i: number, t: number, v: number, prop: CurveProp): CurveKey[] {
+  const { min, max, step } = curveProp(prop);
+  const snap = (n: number) => Math.round(Math.round(n / step) * step * 1000) / 1000;
+  const lo = i > 0 ? keys[i - 1].t + 0.01 : 0;
+  const hi = i < keys.length - 1 ? keys[i + 1].t - 0.01 : 1;
+  const next = [...keys];
+  next[i] = { ...keys[i], t: Math.round(Math.min(hi, Math.max(lo, t)) * 100) / 100, v: Math.min(max, Math.max(min, snap(v))) };
+  return next;
+}
+
+const easeFns: Record<CurveEase, (u: number) => number> = {
+  linear: (u) => u,
+  in: (u) => u * u * u,
+  out: (u) => 1 - (1 - u) ** 3,
+  inOut: (u) => (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2),
+  hold: () => 0,
+};
+
+/** A curve's value at time t (0 to 1): held flat before its first key and after its last. */
+export function sampleCurve(keys: CurveKey[], t: number): number {
+  if (keys.length === 0) return 0;
+  if (t <= keys[0].t) return keys[0].v;
+  for (let i = 0; i < keys.length - 1; i++) {
+    const a = keys[i];
+    const b = keys[i + 1];
+    if (t < b.t) {
+      const u = b.t > a.t ? (t - a.t) / (b.t - a.t) : 1;
+      return a.v + (b.v - a.v) * easeFns[a.ease ?? "inOut"](u);
+    }
+  }
+  return keys[keys.length - 1].v;
+}
+
+const CURVE_KEYS = CURVE_PROPS.map((p) => p.value);
+export const hasCurves = (l: Pick<VfxLayer, "curves">) => !!l.curves && CURVE_KEYS.some((k) => l.curves![k]?.length);
+
+function cleanCurve(raw: unknown, prop: CurveProp): CurveKey[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const { min, max, rest } = curveProp(prop);
+  const keys: CurveKey[] = [];
+  for (const k of raw.slice(0, MAX_CURVE_KEYS * 2)) {
+    const r = (k && typeof k === "object" ? k : {}) as Partial<CurveKey>;
+    const t = Math.round(num(r.t, 0, 1, 0) * 1000) / 1000;
+    if (keys.some((x) => x.t === t)) continue;
+    const key: CurveKey = { t, v: num(r.v, min, max, rest) };
+    const ease = CURVE_EASES.find((e) => e.value === r.ease)?.value;
+    if (ease && ease !== "inOut") key.ease = ease;
+    keys.push(key);
+  }
+  keys.sort((a, b) => a.t - b.t);
+  return keys.length ? keys.slice(0, MAX_CURVE_KEYS) : undefined;
+}
+
+/** Curves as they may be saved: known properties only, keys in order, values in range. Undefined when there are none. */
+export function cleanCurves(raw: unknown): LayerCurves | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>;
+  const out: LayerCurves = {};
+  for (const p of CURVE_KEYS) {
+    const c = cleanCurve(r[p], p);
+    if (c) out[p] = c;
+  }
+  if (!hasCurves({ curves: out })) return undefined;
+  const s = num(r.seconds, 0, MAX_CURVE_SECONDS, 0);
+  if (s > 0) out.seconds = Math.max(0.1, s);
+  return out;
+}
+
+/** One frame for the Web Animations API: where the layer is at that moment. */
+export interface CurveFrame {
+  offset: number;
+  opacity: number;
+  transform: string;
+  filter: string;
+}
+
+/** How many even steps a pass of the curves is sampled at, on top of every key. */
+const CURVE_SAMPLES = 40;
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/**
+ * The curves as frames to animate the layer with: sampled evenly and at every key (just before a
+ * "hold" key's jump too), so the eased shape plays the same in every browser. Curves left out sit at
+ * their resting value.
+ */
+export function curveFrames(curves: LayerCurves): CurveFrame[] {
+  const times = new Set<number>();
+  for (let i = 0; i <= CURVE_SAMPLES; i++) times.add(r3(i / CURVE_SAMPLES));
+  for (const p of CURVE_KEYS) {
+    const keys = curves[p] ?? [];
+    keys.forEach((k, i) => {
+      times.add(k.t);
+      // A hold jumps right at the next key: one frame just before it keeps the old value.
+      if (k.ease === "hold" && keys[i + 1]) times.add(Math.max(0, r3(keys[i + 1].t - 0.001)));
+    });
+  }
+  const at = (p: CurveProp, t: number) => (curves[p]?.length ? sampleCurve(curves[p]!, t) : curveProp(p).rest);
+  return [...times]
+    .sort((a, b) => a - b)
+    .map((t) => ({
+      offset: t,
+      opacity: r3(Math.min(1, Math.max(0, at("opacity", t)))),
+      transform: `translate(${r3(at("x", t))}%, ${r3(-at("y", t))}%) rotate(${r3(at("rotate", t))}deg) scale(${r3(Math.max(0, at("scale", t)))})`,
+      filter: `brightness(${r3(Math.max(0, at("brightness", t)))})`,
+    }));
+}
+
+/** Seconds one pass of a layer's curves takes: its own length, else the one-time VFX's play time, else DEFAULT_CURVE_SECONDS. */
+export function curveSeconds(layer: Pick<VfxLayer, "curves">, once: boolean, playMs: number): number {
+  if (layer.curves?.seconds) return layer.curves.seconds;
+  return once ? playMs / 1000 : DEFAULT_CURVE_SECONDS;
 }
 
 export interface VfxDef {
@@ -231,6 +413,9 @@ function cleanLayer(raw: unknown): VfxLayer {
     l.motion = oneOf(r.motion, MOTIONS, "shake");
     const d = num(r.duration, 0, MAX_MOTION_SECONDS, 0);
     if (d > 0) l.duration = Math.max(0.1, d);
+  } else {
+    const curves = cleanCurves(r.curves);
+    if (curves) l.curves = curves;
   }
   return l;
 }
@@ -530,7 +715,9 @@ export function motionRepeats(layer: Pick<VfxLayer, "speed" | "type" | "duration
 export function onceMs(def: Pick<VfxDef, "layers">): number {
   const slowest = Math.max(0.5, Math.min(1, ...def.layers.filter((l) => !heldStill(l)).map((l) => l.speed)));
   const motion = def.layers.find((l) => l.type === "motion")?.duration ?? 0;
-  return Math.max(Math.round(GAIN_MS / slowest), Math.round(motion * 1000));
+  // A layer with timed curves plays them through to the end.
+  const curves = Math.max(0, ...def.layers.map((l) => l.curves?.seconds ?? 0));
+  return Math.max(Math.round(GAIN_MS / slowest), Math.round(motion * 1000), Math.round(curves * 1000));
 }
 
 /** The characters in a clash (or any Page resolving): the attacker and every target. "When a clash starts" VFX play on these. */

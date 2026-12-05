@@ -12,6 +12,7 @@ import {
   cleanVfx,
   copyVfx,
   FULL_STACKS,
+  hasCurves,
   ICON_SPOTS,
   LAYER_TYPES,
   linkStatus,
@@ -40,6 +41,7 @@ import { TopBar } from "../components/TopBar.tsx";
 import { RangeInput } from "../components/RangeInput.tsx";
 import { useVfxLibrary } from "../components/vfx/useVfx.ts";
 import { gainMs, motionStyle, VfxView } from "../components/vfx/VfxView.tsx";
+import { CurveEditor } from "../components/vfx/CurveEditor.tsx";
 import { db, friendlyError } from "../firebase.ts";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 import { isGameGm } from "../../shared/gms.ts";
@@ -135,8 +137,31 @@ const percent = (n: number) => `${Math.round(n * 100)}%`;
 const speedLabel = (n: number) => (n <= 0 ? "Still" : times(n));
 const seconds = (n: number) => (n <= 0 ? "Whole time" : `${n}s`);
 
+/** The editor's Advanced mode (keyframe curves) is remembered on this device only, so it never touches the database. */
+const ADVANCED_KEY = "solp.vfxAdvanced";
+function useAdvanced(): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(() => {
+    try {
+      return localStorage.getItem(ADVANCED_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  return [
+    on,
+    (next) => {
+      setOn(next);
+      try {
+        localStorage.setItem(ADVANCED_KEY, next ? "1" : "0");
+      } catch {
+        // Private browsing: it just isn't remembered.
+      }
+    },
+  ];
+}
+
 /** The settings for one layer: only the ones that matter for its type. */
-function LayerCard({ gameId, layer, index, count, onChange, onMove, onRemove }: { gameId: string; layer: VfxLayer; index: number; count: number; onChange: (l: VfxLayer) => void; onMove: (dir: -1 | 1) => void; onRemove: () => void }) {
+function LayerCard({ gameId, layer, index, count, advanced, once, onChange, onMove, onRemove }: { gameId: string; layer: VfxLayer; index: number; count: number; advanced: boolean; once: boolean; onChange: (l: VfxLayer) => void; onMove: (dir: -1 | 1) => void; onRemove: () => void }) {
   const set = (patch: Partial<VfxLayer>) => onChange({ ...layer, ...patch });
   const isImage = layer.type === "particles" && layer.shape === "image";
   return (
@@ -195,6 +220,15 @@ function LayerCard({ gameId, layer, index, count, onChange, onMove, onRemove }: 
         )}
         {layer.type !== "motion" && <Slider label="Strength" value={layer.opacity} min={0} max={1} step={0.01} show={percent} onChange={(opacity) => set({ opacity })} />}
       </div>
+      {layer.type !== "motion" &&
+        (advanced ? (
+          <div className="vfx-timeline" role="group" aria-label={`${layerLabel(layer.type)} timeline curves`}>
+            <span className="vfx-timeline-title">Timeline curves</span>
+            <CurveEditor curves={layer.curves} once={once} onChange={(curves) => onChange({ ...layer, curves })} />
+          </div>
+        ) : (
+          hasCurves(layer) && <p className="muted small">This layer has timeline curves. Turn on Advanced to change them.</p>
+        ))}
     </li>
   );
 }
@@ -297,6 +331,7 @@ function VfxEditor({ gameId, id, def, effects, footer }: { gameId: string; id: s
   };
   const setLayer = (l: VfxLayer) => update({ ...d, layers: d.layers.map((x) => (x.id === l.id ? l : x)) });
   const hasMotion = d.layers.some((l) => l.type === "motion");
+  const [advanced, setAdvanced] = useAdvanced();
   return (
     <div className="item-editor vfx-editor">
       <span className={"save-state " + (status === "Saved" ? "saved" : "")}>{status}</span>
@@ -321,7 +356,13 @@ function VfxEditor({ gameId, id, def, effects, footer }: { gameId: string; id: s
       </div>
 
       <section className="vfx-section" aria-label="Layers">
-        <h3>Layers</h3>
+        <div className="row-between">
+          <h3>Layers</h3>
+          <label className="row small vfx-advanced" title="Keyframe curves: fade, grow, spin, move and brighten each layer over time">
+            Advanced
+            <input type="checkbox" role="switch" className="switch" aria-label="Advanced" checked={advanced} onChange={(e) => setAdvanced(e.target.checked)} />
+          </label>
+        </div>
         <ol className="plain vfx-layers">
           {d.layers.map((l, i) => (
             <LayerCard
@@ -330,6 +371,8 @@ function VfxEditor({ gameId, id, def, effects, footer }: { gameId: string; id: s
               layer={l}
               index={i}
               count={d.layers.length}
+              advanced={advanced}
+              once={d.play !== "loop"}
               onChange={setLayer}
               onMove={(dir) => update(moveLayer(d, l.id, dir))}
               onRemove={() => update({ ...d, layers: d.layers.filter((x) => x.id !== l.id) })}
