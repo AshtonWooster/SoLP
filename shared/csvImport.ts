@@ -250,7 +250,7 @@ function enemyRow(get: Get, pages: PagesByName): NpcTemplate {
     for (const n of names) {
       const m = /^(.*?)(?:\s*[x×]\s*(\d+))?$/i.exec(n)!;
       const lp = pages.get(m[1].trim().toLowerCase());
-      if (!lp) throw new Error(`There's no Page called "${m[1].trim()}" in the Page library.`);
+      if (!lp) throw new Error(`There's no Page called "${m[1].trim()}" in the Equipment library's saved Pages.`);
       const page = pageFromLibrary(lp);
       own.push(page);
       deck.push({ pageId: page.id, copies: page.kind === "special" ? 1 : Math.max(1, Number(m[2] ?? 1)) });

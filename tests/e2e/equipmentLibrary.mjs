@@ -137,6 +137,11 @@ try {
   // Old links to the Page library land on its Pages tab.
   await gm.goto(`${SITE}/games/${gameId}/pages`);
   await gm.waitForSelector('[role=tab][aria-selected=true] >> text=Pages');
+  // The art tab names the saved Pages, never the old Page library.
+  await gm.click("text=Art for every Page");
+  await gm.waitForSelector("h2 >> text=Saved Pages");
+  assert.equal(await gm.locator("text=Page library").count(), 0);
+  if (SHOTS) await gm.screenshot({ path: join(SHOTS, "6-art-tab.png") });
   if (SHOTS) {
     await gm.goto(`${SITE}/games/${gameId}/equipment`);
     await gm.click(".equipment-card >> text=Gilded Plate");

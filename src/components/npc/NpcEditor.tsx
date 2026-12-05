@@ -596,20 +596,20 @@ function PageLibraryPicker({ gameId, openPage, onPick }: { gameId: string; openP
     if (!openPage) return;
     const lp = pageToLibrary(openPage);
     setDoc(doc(db, "games", gameId, "pages", lp.id), lp)
-      .then(() => setNote(`Saved ${lp.name} to the Page library.`))
+      .then(() => setNote(`Saved ${lp.name} to the Equipment library.`))
       .catch((e) => setNote(friendlyError(e)));
   };
   return (
     <section className="sheet-section gear-library">
-      <h2>Page library</h2>
+      <h2>Saved Pages</h2>
       <p className="muted small">
-        Tap a Page to copy it into this character's own Pages, with one copy in the deck. <Link to={`/games/${gameId}/equipment?tab=library`}>Open the Page library ↗</Link>
+        Tap a Page to copy it into this character's own Pages, with one copy in the deck. <Link to={`/games/${gameId}/equipment?tab=library`}>Open the saved Pages ↗</Link>
       </p>
       <div className="row wrap">
-        {Object.keys(library ?? {}).length > 6 && <input type="search" aria-label="Search the Page library" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />}
+        {Object.keys(library ?? {}).length > 6 && <input type="search" aria-label="Search saved Pages" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />}
         {openPage && (
-          <button type="button" onClick={save} title="Keep a copy of the open Page in the Page library, to give other characters">
-            Save “{openPage.name || "this Page"}” to the library
+          <button type="button" onClick={save} title="Keep a copy of the open Page in the Equipment library, to give other characters">
+            Save “{openPage.name || "this Page"}” to the Equipment library
           </button>
         )}
         {note && (
@@ -618,7 +618,7 @@ function PageLibraryPicker({ gameId, openPage, onPick }: { gameId: string; openP
           </span>
         )}
       </div>
-      {library && list.length === 0 && <p className="muted small">{Object.keys(library).length ? "No Pages match." : "The Page library is empty."}</p>}
+      {library && list.length === 0 && <p className="muted small">{Object.keys(library).length ? "No Pages match." : "No saved Pages yet."}</p>}
       <div className="npc-own-pages">
         {list.map((lp) => (
           <PvCard key={lp.id} page={lp} size="thumb" onClick={() => onPick(pageFromLibrary(lp as LibraryPage))} />
