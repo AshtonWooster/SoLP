@@ -7,7 +7,7 @@
 import type { Dice, DiceKind, Page, PageType } from "./character.ts";
 import { keepCredit } from "./credit.ts";
 import { newId } from "./id.ts";
-import { MAX_DIE_EFFECTS } from "./ruleset.ts";
+import { cleanEffectIds, MAX_DIE_EFFECTS, MAX_PAGE_EFFECTS } from "./ruleset.ts";
 
 export interface LibraryPage extends Page {
   updatedAt: number;
@@ -57,9 +57,26 @@ export function cleanLibraryPage(raw: unknown, now = Date.now()): LibraryPage {
     effect: str(r.effect, PAGE_EFFECT_MAX),
     updatedAt: now,
   };
+  const effectIds = cleanEffectIds(r.effectIds, MAX_PAGE_EFFECTS);
+  if (effectIds) p.effectIds = effectIds;
   const image = str(r.image, 2000);
   if (/^https?:\/\//.test(image)) p.image = image;
   return keepCredit(p, r);
+}
+
+/**
+ * Moves the description an older Page kept on one of its dice into the Page's own description, at the
+ * bottom of the card ("Die 2: On Hit: …"), and takes it off the die. Nothing changes until someone asks
+ * for it in the editor: saved Pages keep showing their dice's text as they always did.
+ */
+export function moveDieTextToPage(page: Page, dieIndex: number): Page {
+  const die = page.dice[dieIndex];
+  const text = die?.effect?.trim();
+  if (!die || !text) return page;
+  const { effect: _e, ...bare } = die;
+  const line = page.dice.length > 1 ? `Die ${dieIndex + 1}: ${text}` : text;
+  const effect = page.effect.trim() ? `${page.effect.trimEnd()}\n${line}` : line;
+  return { ...page, effect, dice: page.dice.map((d, i) => (i === dieIndex ? bare : d)) };
 }
 
 /** A copy of a library Page to put on a character: new ids, without the library's own fields. */

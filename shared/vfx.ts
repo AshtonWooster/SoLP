@@ -63,8 +63,13 @@ export interface VfxDef {
   credit?: string;
   /** Drawn in order: later layers on top. */
   layers: VfxLayer[];
-  /** The status Effects (library ids) it plays on. */
+  /**
+   * The Effects (library ids) it plays on: status Effects, and Dice effects (on a die or slotted on a
+   * Page as an On Use effect), which play it once each time they go off, whatever `play` says.
+   */
   statuses: string[];
+  /** Dice effects: play it on the one the die went off against ("them"). Missing: on the die's owner. */
+  target?: "them";
   /** When it plays (PLAY_OPTIONS): the whole time, or once when something happens to the Effect. */
   play: VfxPlay;
   /** More stacks: more particles and a stronger look, up to FULL_STACKS. */
@@ -248,6 +253,7 @@ export function cleanVfx(raw: unknown): VfxDef {
     play: oneOf(r.play, PLAY_OPTIONS, "loop"),
   };
   if (r.scaleWithStacks === true) def.scaleWithStacks = true;
+  if (r.target === "them") def.target = "them";
   if (r.updatedAt) def.updatedAt = Number(r.updatedAt) || 0;
   return keepCredit(def, r);
 }
@@ -432,14 +438,39 @@ export function vfxPlaying(statusIds: Iterable<string>, byStatus: Map<string, { 
   return [...out.values()].slice(0, MAX_VFX_PER_TOKEN);
 }
 
-/** Effects that went off since the last one a screen saw (procs come from shared/combat.ts), by token id. */
+export const TARGET_OPTIONS: { value: "me" | "them"; label: string }[] = [
+  { value: "me", label: "On the one whose die it is" },
+  { value: "them", label: "On the one it goes off against" },
+];
+
+/** Status Effects that went off since the last one a screen saw (procs come from shared/combat.ts), by token id. */
 export function newProcs(procs: EffectProc[] | undefined, seenUpTo: number): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>();
   for (const p of procs ?? []) {
-    if (p.id <= seenUpTo) continue;
+    if (p.id <= seenUpTo || p.die) continue;
     const set = out.get(p.tokenId) ?? new Set<string>();
     set.add(p.defId);
     out.set(p.tokenId, set);
+  }
+  return out;
+}
+
+/**
+ * The VFX to play once for Dice effects that went off since the last one a screen saw, by the token it
+ * plays on: the die's owner, or (a VFX set to play on "them") the one it went off against. A VFX set
+ * to play on them, for a Dice effect that went off against no one (or someone hidden), doesn't play.
+ */
+export function dieProcVfx(procs: EffectProc[] | undefined, seenUpTo: number, byStatus: Map<string, { id: string; def: VfxDef }[]>): Map<string, TokenVfx[]> {
+  const out = new Map<string, TokenVfx[]>();
+  for (const p of procs ?? []) {
+    if (p.id <= seenUpTo || !p.die) continue;
+    for (const v of byStatus.get(p.defId) ?? []) {
+      const on = v.def.target === "them" ? p.otherId : p.tokenId;
+      if (!on) continue;
+      const list = out.get(on) ?? [];
+      if (list.length < MAX_VFX_PER_TOKEN && !list.some((x) => x.id === v.id)) list.push({ id: v.id, def: v.def, stacks: 1 });
+      out.set(on, list);
+    }
   }
   return out;
 }

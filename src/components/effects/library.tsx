@@ -3,7 +3,8 @@
 import { X } from "lucide-react";
 import { createContext, useContext, useMemo, useRef, useState } from "react";
 import { collection, doc, setDoc } from "firebase/firestore";
-import type { Character, Dice, Passive, Proficiency } from "../../../shared/character.ts";
+import type { Character, Dice, Page, Passive, Proficiency } from "../../../shared/character.ts";
+import { MAX_PAGE_EFFECTS } from "../../../shared/ruleset.ts";
 import {
   canPick,
   emptyStatFilter,
@@ -558,6 +559,53 @@ export function DieEffectSlots({ dice, onChange }: { dice: Dice; onChange: (d: D
       {ids.length < 3 && <LibrarySelect kind="die" label="+ Slot a Dice effect…" exclude={ids} onPick={(id) => set([...ids, id])} />}
     </div>
   );
+}
+
+/**
+ * On Use effects slotted on the Page itself: Dice effects that run when the Page is used, with no die
+ * needed. Only their "When this die's Page is used" rules run here, so one without any says so.
+ */
+export function PageEffectSlots({ page, onChange }: { page: Page; onChange: (p: Page) => void }) {
+  const lib = useLibrary();
+  if (!lib) return null;
+  const ids = page.effectIds ?? [];
+  const set = (next: string[]) => {
+    const { effectIds: _old, ...rest } = page;
+    onChange(next.length ? { ...rest, effectIds: next } : rest);
+  };
+  return (
+    <div className="die-effects page-effects" aria-label="On Use effects">
+      <span className="muted small page-effects-label">On Use</span>
+      {ids.map((id) => {
+        const def = lib.library[id];
+        const idle = def && !def.rules.some((r) => r.when === "use");
+        return (
+          <span
+            key={id}
+            className={"chip static die-effect-chip" + (idle ? " warn" : "")}
+            title={!def ? "Deleted from the effect library" : idle ? "It has no \"When this die's Page is used\" rule, so it does nothing here. Slot it on a die instead." : effectText(def, lib.library) || undefined}
+          >
+            {def?.name ?? "(deleted)"}
+            <button type="button" className="link" aria-label={`Remove ${def?.name ?? "effect"} from this Page`} onClick={() => set(ids.filter((x) => x !== id))}>
+              <X aria-hidden="true" />
+            </button>
+          </span>
+        );
+      })}
+      {ids.length < MAX_PAGE_EFFECTS && <LibrarySelect kind="die" label="+ Slot an On Use effect…" exclude={ids} onPick={(id) => set([...ids, id])} />}
+    </div>
+  );
+}
+
+/** The names of a Page's On Use effects, for showing on its card. */
+export function PageEffectNames({ page }: { page: Page }) {
+  const lib = useLibrary();
+  const names = (page.effectIds ?? []).map((id) => lib?.library[id]?.name).filter((n): n is string => !!n);
+  return names.length ? (
+    <p className="pv-page-effect page-effect-names">
+      <span className="label">On Use:</span> {names.join(", ")}.
+    </p>
+  ) : null;
 }
 
 /**

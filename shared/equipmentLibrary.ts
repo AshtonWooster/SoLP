@@ -258,8 +258,9 @@ export function prepareImport(found: LibraryEquipment, effectIds: ReadonlySet<st
     const { effectId: _e, ...rest } = p;
     return rest;
   });
-  fresh.pages = fresh.pages.map((p) => ({
+  fresh.pages = fresh.pages.map(({ effectIds: pageIds, ...p }) => ({
     ...p,
+    ...(pageIds?.some((x) => effectIds.has(x)) ? { effectIds: pageIds.filter((x) => effectIds.has(x)) } : {}),
     dice: p.dice.map((d: Dice) => {
       if (!d.effectIds) return d;
       const ids = d.effectIds.filter((x) => effectIds.has(x));

@@ -1,5 +1,5 @@
 import type { Page } from "../../../shared/character.ts";
-import { DieEffectNames } from "../effects/library.tsx";
+import { DieEffectNames, PageEffectNames } from "../effects/library.tsx";
 import { DiceIcon, dieClass, dieName, dieRange } from "./DiceIcon.tsx";
 import { useT } from "../../i18n/index.ts";
 import { PvCard } from "./LorCard.tsx";
@@ -52,6 +52,7 @@ export function PageDetail({ page }: { page: Page }) {
             <RulesText text={page.effect} />
           </p>
         )}
+        <PageEffectNames page={page} />
         <ul className="pv-dice-list">
           {page.dice.map((d) => (
             <li key={d.id} className={dieClass(d.kind)}>

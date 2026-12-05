@@ -80,7 +80,8 @@ export function EquipmentLibrary({ initialTab }: { initialTab?: Tab }) {
   });
   // Pages are read only on the tabs that show them.
   const pages = useCollection<LibraryPage>(isGm && tab !== "equipment" ? `games/${id}/pages` : null);
-  const effects = useLibraryValue(isGm && tab === "equipment" ? id : "", user?.id, isGm);
+  // Dice effects and On Use effects are slotted from the effect library on both tabs that edit Pages.
+  const effects = useLibraryValue(isGm && (tab === "equipment" || tab === "library") ? id : "", user?.id, isGm);
   const [selected, setSelected] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [missingArt, setMissingArt] = useState(false);
@@ -154,7 +155,13 @@ export function EquipmentLibrary({ initialTab }: { initialTab?: Tab }) {
         {tab === "library" && (
           <div className="equip-studio items-studio">
             <div className="equip-editor">
-              {current ? <LibraryPageEditor key={current.id} gameId={id} page={current} onDeleted={() => setSelected(null)} /> : <p className="muted equip-empty">Pick a Page to edit it, or make a new one.</p>}
+              {current ? (
+                <EffectLibraryContext.Provider value={effects}>
+                  <LibraryPageEditor key={current.id} gameId={id} page={current} onDeleted={() => setSelected(null)} />
+                </EffectLibraryContext.Provider>
+              ) : (
+                <p className="muted equip-empty">Pick a Page to edit it, or make a new one.</p>
+              )}
             </div>
             <div className="equip-list">
               <div className="row wrap library-filters">

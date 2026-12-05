@@ -185,8 +185,9 @@ function concealCombat(c: CombatState, tokens: Record<string, Token>): CombatSta
   const { tally: _tally, ...rest } = c;
   const out: CombatState = { ...rest, decks, pages, order };
   if (fx) out.fx = fx;
-  // An Effect going off on a character whose Effects are secret isn't shown either.
-  if (c.procs) out.procs = c.procs.filter((p) => !isSecret(tokens[p.tokenId], "effects"));
+  // An Effect going off on a character whose Effects are secret isn't shown either. Dice effects are
+  // on the Pages they play, which everyone sees resolve, so their VFX still play.
+  if (c.procs) out.procs = c.procs.filter((p) => p.die || !isSecret(tokens[p.tokenId], "effects"));
   return out;
 }
 

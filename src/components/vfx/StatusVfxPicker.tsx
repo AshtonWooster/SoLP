@@ -6,10 +6,10 @@ import { cleanVfx, linkStatus, playLabel, type VfxDef } from "../../../shared/vf
 import { db, friendlyError } from "../../firebase.ts";
 
 /**
- * In the Effect library, on a status effect (GM only): the VFX that play on it, to add or take off,
+ * In the Effect library, on a status effect or Dice effect (GM only): the VFX that play on it, to add or take off,
  * and a way into the VFX editor to make a new one.
  */
-export function StatusVfxPicker({ gameId, statusId, library }: { gameId: string; statusId: string; library: Record<string, VfxDef> | undefined }) {
+export function StatusVfxPicker({ gameId, statusId, library, dice }: { gameId: string; statusId: string; library: Record<string, VfxDef> | undefined; dice?: boolean }) {
   const [error, setError] = useState("");
   const all = Object.entries(library ?? {})
     .map(([id, d]) => [id, cleanVfx(d)] as const)
@@ -27,7 +27,11 @@ export function StatusVfxPicker({ gameId, statusId, library }: { gameId: string;
       {linked.map(([id, d]) => (
         <span key={id} className="chip static">
           {d.name || "Unnamed"}
-          {d.play !== "loop" && <span className="muted">&nbsp;· {playLabel(d.play)}</span>}
+          {dice ? (
+            <span className="muted">&nbsp;· {d.target === "them" ? "on them" : "on its owner"}</span>
+          ) : (
+            d.play !== "loop" && <span className="muted">&nbsp;· {playLabel(d.play)}</span>
+          )}
           <button type="button" className="chip-x" aria-label={`Take ${d.name} off`} onClick={() => set(id, d, false)}>
             <X aria-hidden="true" />
           </button>

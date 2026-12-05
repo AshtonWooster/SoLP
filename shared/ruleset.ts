@@ -335,6 +335,15 @@ export const itemEffectsWork = (i: Pick<InventoryItem, "kind" | "usable" | "ammo
 
 /** Most Dice effects one die can carry, on an item's die as on any Page's. */
 export const MAX_DIE_EFFECTS = 3;
+/** Most On Use effects one Page can carry (Page.effectIds). */
+export const MAX_PAGE_EFFECTS = 3;
+
+/** A list of effect library ids as it may be saved: strings only, no repeats, at most `max`. Empty: undefined. */
+export function cleanEffectIds(raw: unknown, max: number): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const ids = [...new Set(raw.filter((x): x is string => typeof x === "string" && !!x).map((x) => x.slice(0, 80)))].slice(0, max);
+  return ids.length ? ids : undefined;
+}
 
 /** A die on a Usable item's Page: its slotted Dice effects are kept (up to three ids), like a Combat Page's. */
 function cleanItemDie(raw: unknown): Dice {
@@ -376,6 +385,9 @@ export function cleanTemplate(raw: unknown): ItemTemplate | null {
       dice: Array.isArray(p.dice) ? p.dice.slice(0, 12).map(cleanItemDie) : [],
       effect: str(p.effect),
     };
+    const pageEffects = cleanEffectIds(p.effectIds, MAX_PAGE_EFFECTS);
+    if (pageEffects) t.page.effectIds = pageEffects;
+    else delete t.page.effectIds;
     if (t.image) t.page.image = t.image;
     else delete t.page.image;
   }

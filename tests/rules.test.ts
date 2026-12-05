@@ -494,6 +494,10 @@ test("Page library is GM-only, one small Page per document under its own id", as
   await assertFails(setDoc(ref("gm"), { ...page, dice: Array(9).fill(page.dice[0]) }));
   await assertFails(setDoc(ref("gm"), { ...page, type: "laser" }));
   await assertSucceeds(setDoc(ref("gm"), { ...page, image: "https://x/a.png", credit: "From the Workshop, by Ada" }));
+  // On Use effects slotted on the Page: a short list of effect ids.
+  await assertSucceeds(setDoc(ref("gm"), { ...page, effectIds: ["focus", "mark"] }));
+  await assertFails(setDoc(ref("gm"), { ...page, effectIds: ["a", "b", "c", "d"] }));
+  await assertFails(setDoc(ref("gm"), { ...page, effectIds: "focus" }));
   await assertFails(deleteDoc(ref("p1")));
   await assertSucceeds(deleteDoc(ref("gm")));
 });
@@ -656,6 +660,9 @@ test("VFX library: members read it; only the GM makes, changes and deletes VFX, 
   await assertSucceeds(updateDoc(v("gm", "flames"), { play: "proc" }));
   await assertSucceeds(updateDoc(v("gm", "flames"), { play: "end" }));
   await assertSucceeds(updateDoc(v("gm", "flames"), { play: "clash" }));
+  // On Dice effects it can play on the one the die goes off against; nothing else goes there.
+  await assertSucceeds(updateDoc(v("gm", "flames"), { target: "them", statuses: ["preset:burn", "slashFx"] }));
+  await assertFails(updateDoc(v("gm", "flames"), { target: "everyone" }));
   // Image particles and timed motion are layer fields, saved like the rest.
   const image = { id: "l2", type: "particles", color: "#ffffff", size: 6, speed: 0, opacity: 0, count: 40, shape: "image", flow: "rise", image: "https://firebasestorage.googleapis.com/v0/b/demo-solp.appspot.com/o/games%2Fgame1%2Fassets%2Fvfx%2Fa.webp?alt=media" };
   const motion = { id: "l3", type: "motion", color: "#ff8a3d", size: 4, speed: 8, opacity: 0.8, motion: "shake", duration: 2.5 };

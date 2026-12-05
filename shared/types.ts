@@ -723,12 +723,16 @@ export interface CombatTally {
   best: number;
 }
 
-/** A status Effect going off on a character: its rules fired. */
+/** An Effect going off on a character: its rules fired. */
 export interface EffectProc {
   id: number;
   tokenId: string;
   /** The Effect's library id. */
   defId: string;
+  /** A Dice effect (on a die, a Page's On Use effects or an item) rather than a status Effect. */
+  die?: true;
+  /** Dice effects: who it went off against (the one the die hit or clashed with, the Page's target). */
+  otherId?: string;
 }
 
 /** Who just rolled Speed. A new id each roll, so screens play each roll once. */

@@ -62,6 +62,7 @@ import type {
   Cover,
   Combatant,
   CombatState,
+  EffectProc,
   DeckState,
   FxDie,
   FxMassSide,
@@ -691,7 +692,7 @@ function effectOps(table: TableState): EffectOps<Token> {
       if (moved) log(table, `  ${t.name} is ${n > 0 ? "pushed" : "pulled"} ${moved} ${moved === 1 ? "tile" : "tiles"}.`);
     },
     log: (line) => log(table, line),
-    proc: (t, defId) => table.combat && recordProc(table.combat, t.id, defId),
+    proc: (t, defId, die) => table.combat && recordProc(table.combat, t.id, defId, die && { die: true, otherId: die.other?.id }),
     speed: (t) => table.combat?.order.find((x) => x.tokenId === t.id)?.speed ?? 0,
     resource: (t, key) => t.resources[key],
     hand: (t) => table.combat?.decks[t.id]?.hand.length ?? 0,
@@ -952,10 +953,18 @@ export function tallyFx(c: CombatState, fx: Pick<ClashFx, "a" | "b" | "rounds" |
   }
 }
 
-/** Remember a status Effect going off, for its VFX; only the latest few are kept. */
-export function recordProc(c: CombatState, tokenId: string, defId: string) {
+/**
+ * Remember an Effect going off, for its VFX; only the latest few are kept. A Dice effect (or a Page's
+ * On Use effect) says so with `die`, and names who it went off against, if anyone.
+ */
+export function recordProc(c: CombatState, tokenId: string, defId: string, dieFx?: { die: true; otherId?: string }) {
   c.procSeq = (c.procSeq ?? 0) + 1;
-  c.procs = [...(c.procs ?? []), { id: c.procSeq, tokenId, defId }].slice(-MAX_PROCS);
+  const proc: EffectProc = { id: c.procSeq, tokenId, defId };
+  if (dieFx) {
+    proc.die = true;
+    if (dieFx.otherId && dieFx.otherId !== tokenId) proc.otherId = dieFx.otherId;
+  }
+  c.procs = [...(c.procs ?? []), proc].slice(-MAX_PROCS);
 }
 
 /** Unused Defensive Dice become Counter Dice on their owner. */
@@ -1914,9 +1923,10 @@ export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?
   // Count it, for "the first Page I use this round" and "if I haven't used a Page".
   const nth = ((c.used ??= {})[token.id] ?? 0) + 1;
   c.used[token.id] = nth;
-  // "On Use": the character's effects, then each of the Page's dice's Dice effects.
+  // "On Use": the character's effects, then the Page's own On Use effects, then each of its dice's Dice effects.
   const usedOn = table.tokens[ids[0]];
   trigger(table, "use", token, { other: usedOn, page, nth });
+  if (page.effectIds?.length) trigger(table, "use", token, { other: usedOn, only: "die", itemEffects: page.effectIds, page, nth });
   for (const d of page.dice) trigger(table, "use", token, { other: usedOn, die: d, only: "die", page, nth });
   const entry: SlottedPage = {
     id: newId(),

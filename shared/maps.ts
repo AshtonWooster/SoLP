@@ -568,7 +568,8 @@ export function combatShowing(c: CombatState, shown: Set<string>): CombatState {
   if (c.aim && !shown.has(c.aim.tokenId)) delete out.aim;
   else if (c.aim) out.aim = { ...c.aim, targets: c.aim.targets.filter((id) => shown.has(id)) };
   if (c.speedRoll) out.speedRoll = { ...c.speedRoll, tokenIds: c.speedRoll.tokenIds.filter((id) => shown.has(id)) };
-  if (c.procs) out.procs = c.procs.filter((p) => shown.has(p.tokenId));
+  // A Dice effect going off against a hidden character still plays on its owner, without naming them.
+  if (c.procs) out.procs = c.procs.filter((p) => shown.has(p.tokenId)).map(({ otherId, ...p }) => (otherId && shown.has(otherId) ? { ...p, otherId } : p));
   if (c.used) out.used = keep(c.used);
   return out;
 }

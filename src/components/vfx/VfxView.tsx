@@ -5,6 +5,7 @@ import {
   gainedStatuses,
   lostStatuses,
   newProcs,
+  dieProcVfx,
   stacksByStatus,
   vfxPlaying,
   clashTokens,
@@ -179,6 +180,7 @@ export function useVfxBursts(tokens: Record<string, Token>, byStatus: VfxByStatu
     seenProc.current = Math.max(lastProc ?? 0, ...(procs ?? []).map((p) => p.id));
     if (!before || !byStatus?.size) return;
     const fired = lastProc === null ? new Map<string, Set<string>>() : newProcs(procs, lastProc);
+    const dice = lastProc === null ? new Map<string, TokenVfx[]>() : dieProcVfx(procs, lastProc, byStatus);
     const started: Record<string, Burst[]> = {};
     for (const t of Object.values(tokens)) {
       if (!before.has(t.id)) continue;
@@ -188,6 +190,7 @@ export function useVfxBursts(tokens: Record<string, Token>, byStatus: VfxByStatu
       const list = [
         ...(changed ? vfxPlaying(gainedStatuses(was, t.effects), byStatus, "gain", stacks) : []),
         ...vfxPlaying(fired.get(t.id) ?? [], byStatus, "proc", stacks),
+        ...(dice.get(t.id) ?? []),
         ...(changed ? vfxPlaying(lostStatuses(was, t.effects), byStatus, "end", stacks) : []),
       ];
       if (list.length) started[t.id] = list.map((v) => ({ ...v, key: Date.now() + Math.random() }));
