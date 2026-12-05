@@ -20,7 +20,7 @@ The biggest update yet: redesigned editors, Pages that do things when they're us
 - **Rulers** on every screen, plus burst, line and cone **area templates**.
 - **Combat replay** and a **spectator link** with a stream overlay.
 - **Larger text** and **colourblind-friendly bars** in Account settings, and the app can now be **translated**.
-- A **Help page**, guided tours, and **Report a problem** and **Test my connection** for when something goes wrong.
+- A **Help page** for the whole app.
 
 ## 0.6.0-beta (open beta)
 
