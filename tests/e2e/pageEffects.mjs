@@ -79,7 +79,7 @@ try {
   await dieText.waitFor();
   assert.equal(await dieText.count(), 1, "only the die that has text shows a box");
   assert.equal(await dieText.inputValue(), "On Hit: Inflict 2 Bleed");
-  if (SHOTS) await gm.locator(".pv-card.edit").screenshot({ path: join(SHOTS, "1-before-move.png") });
+  if (SHOTS) await gm.locator(".page-bench").screenshot({ path: join(SHOTS, "1-before-move.png") });
   await gm.click("text=Move to Page description");
   assert.equal(await dieText.count(), 1, "the box stays while editing");
   assert.equal(await gm.inputValue('textarea[aria-label="Page description"]'), "On Use: Gain 1 Light\nDie 1: On Hit: Inflict 2 Bleed");
@@ -100,7 +100,7 @@ try {
     await gm.click('button[aria-label^="Rending Arc"]', { timeout: 20_000 });
     await gm.waitForSelector(".page-effects >> text=Focus");
     assert.equal(await dieText.count(), 0, "once moved, the die has no text box");
-    await gm.locator(".pv-card.edit").screenshot({ path: join(SHOTS, "2-page-editor.png") });
+    await gm.locator(".page-bench").screenshot({ path: join(SHOTS, "2-page-editor.png") });
     await gm.screenshot({ path: join(SHOTS, "3-page-library.png") });
   }
 

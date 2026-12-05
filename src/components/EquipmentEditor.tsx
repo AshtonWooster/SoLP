@@ -44,8 +44,9 @@ export function PageEditor(props: { page: Page; onChange: (p: Page) => void; onR
 }
 
 /**
- * A weapon or armor on the left of the studio, edited like a Page card: name, its own Rank (which
- * sets the max Passive Cost), hands or resistances, description, and Passives one by one.
+ * A weapon or armor on the left of the studio: a name plate (kind, name, its own Rank, which sets the
+ * max Passive Cost, and a one-line summary), the weapon's stats as tiles (property, type, hands and
+ * ranges) or the armor's resistances, its Passive sockets, and its description.
  */
 function EquipmentCardEditor<T extends Weapon | Armor>({
   item,
@@ -69,70 +70,105 @@ function EquipmentCardEditor<T extends Weapon | Armor>({
   const label = isWeapon ? "Weapon" : "Armor";
   const rank = item.rank ?? characterRank;
   const max = equipmentMaxCost(item, characterRank);
+  const weapon = item as Weapon;
+  const setByProperty = isWeapon && weaponProperties && !!weapon.property;
+  const melee = isWeapon && weapon.property ? WEAPON_PROPERTIES[weapon.property].category === "melee" : false;
+  const rankIndex = RANKS.indexOf(rank);
+  const summary = isWeapon
+    ? [
+        weapon.hands === 2 ? "Two-handed" : "One-handed",
+        `Range ${weaponRange(weapon, "melee")} melee, ${weaponRange(weapon, "ranged")} ranged`,
+        `${item.pages.length} Page${item.pages.length === 1 ? "" : "s"}`,
+      ]
+    : [`Resists ${resistSummary(item as Armor)}`, "No Pages"];
   return (
-    <div className={`pv-card edit full equip-card ${isWeapon ? "weapon" : "armor"}`}>
-      <div className="pv-top">
-        <span className="equip-kind">{label}</span>
-        <label className="equip-rank">
-          Rank
-          <select aria-label={`${label} rank`} value={rank} onChange={(e) => set({ rank: Number(e.target.value) })}>
-            {RANKS.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <input className="pv-name pv-name-input" aria-label={`${label} name`} placeholder={`${label} name`} value={item.name} onChange={(e) => set({ name: e.target.value })} />
-      <p className="muted small equip-rank-note">
-        Rank {rank}: Passives up to {max} Passive Cost, plus Negative Passives up to {max}.
-      </p>
-      {isWeapon && weaponProperties && <WeaponPropertyFields weapon={item as Weapon} onChange={(w) => onChange(w as T)} />}
-      {isWeapon && weaponProperties && (item as Weapon).property && <WeaponPointsGuide weapon={item as Weapon} characterRank={characterRank} />}
+    <div className={`equip-bench ${isWeapon ? "weapon" : "armor"}`}>
+      <section className="bench-sec equip-plate" aria-label={`${label} name and Rank`}>
+        <div className="equip-plate-top">
+          <span className="equip-kind">{label}</span>
+          <span className="rank-stepper">
+            <span className="bench-label">Rank</span>
+            <button type="button" className="icon" aria-label="Lower Rank (stronger)" disabled={rankIndex >= RANKS.length - 1} onClick={() => set({ rank: RANKS[Math.min(RANKS.length - 1, rankIndex + 1)] })}>
+              −
+            </button>
+            <select aria-label={`${label} rank`} value={rank} onChange={(e) => set({ rank: Number(e.target.value) })}>
+              {RANKS.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+            <button type="button" className="icon" aria-label="Higher Rank (weaker)" disabled={rankIndex <= 0} onClick={() => set({ rank: RANKS[Math.max(0, rankIndex - 1)] })}>
+              +
+            </button>
+          </span>
+        </div>
+        <input className="bench-name" aria-label={`${label} name`} placeholder={`${label} name`} value={item.name} onChange={(e) => set({ name: e.target.value })} />
+        <div className="equip-summary">
+          {summary.map((s) => (
+            <span key={s} className="chip static">
+              {s}
+            </span>
+          ))}
+          <span className="muted small">
+            Rank {rank}: Passives up to {max} Passive Cost, plus Negative Passives up to {max}.
+          </span>
+        </div>
+      </section>
+
       {isWeapon && (
-        <label className="inline">
-          Hands
-          <select
-            aria-label="Hands"
-            value={(item as Weapon).hands}
-            disabled={weaponProperties && !!(item as Weapon).property}
-            title={weaponProperties && (item as Weapon).property ? "Set by the property" : undefined}
-            onChange={(e) => onChange({ ...item, hands: Number(e.target.value) as 1 | 2 })}
-          >
-            <option value={1}>One-handed</option>
-            <option value={2}>Two-handed</option>
-          </select>
-        </label>
-      )}
-      {isWeapon && (
-        <div className="equip-ranges" role="group" aria-label="Weapon Range">
-          <label className="inline" title="How many tiles this weapon's Melee Pages reach">
-            Melee range
+        <section className="equip-tiles" aria-label="Weapon stats">
+          {weaponProperties && <WeaponPropertyFields weapon={weapon} onChange={(w) => onChange(w as T)} />}
+          <div className="bench-sec equip-tile">
+            <span className="bench-label">Hands</span>
+            <span className="seg-tiles flat" role="radiogroup" aria-label="Hands">
+              {([1, 2] as const).map((h) => (
+                <button
+                  key={h}
+                  type="button"
+                  role="radio"
+                  aria-checked={weapon.hands === h}
+                  className={weapon.hands === h ? "on" : ""}
+                  disabled={setByProperty}
+                  onClick={() => onChange({ ...item, hands: h })}
+                >
+                  {h === 1 ? "One" : "Two"}
+                </button>
+              ))}
+            </span>
+            {setByProperty && <span className="muted small">Set by its property</span>}
+          </div>
+          <div className="bench-sec equip-tile" title="How many tiles this weapon's Melee Pages reach">
+            <span className="bench-label">Melee range</span>
             <NumberInput
               label="Melee range"
-              value={weaponRange(item as Weapon, "melee")}
+              value={weaponRange(weapon, "melee")}
               min={0}
               max={MAX_WEAPON_RANGE}
               onChange={(v) => onChange({ ...item, meleeRange: Math.max(0, Math.min(MAX_WEAPON_RANGE, Math.round(v))) })}
             />
-          </label>
-          <label className="inline" title="How many tiles this weapon's Ranged Pages reach">
-            Ranged range
+            <span className="muted small">Tiles</span>
+          </div>
+          <div className="bench-sec equip-tile" title="How many tiles this weapon's Ranged Pages reach">
+            <span className="bench-label">Ranged range</span>
             <NumberInput
               label="Ranged range"
-              value={weaponRange(item as Weapon, "ranged")}
+              value={weaponRange(weapon, "ranged")}
               min={0}
               max={MAX_WEAPON_RANGE}
               onChange={(v) => onChange({ ...item, rangedRange: Math.max(0, Math.min(MAX_WEAPON_RANGE, Math.round(v))) })}
             />
-          </label>
-          <span className="muted small">Tiles. A ranged weapon can have Melee Pages too: each Page uses the range for its type.</span>
-        </div>
+            <span className="muted small">{melee ? "Melee weapons can't carry Ranged Pages" : "Each Page uses the range for its type"}</span>
+          </div>
+        </section>
       )}
+      {isWeapon && weaponProperties && weapon.property && <WeaponPointsGuide weapon={weapon} characterRank={characterRank} />}
+
       {"resistances" in item && (
-        <div className="equip-res">
-          <h4 title="Damage (red) and Stagger damage (yellow) taken are multiplied by these. Lower is tougher.">Resistances</h4>
+        <section className="bench-sec equip-res" aria-label="Resistances">
+          <h4 className="bench-head" title="Damage (red) and Stagger damage (yellow) taken are multiplied by these. Lower is tougher.">
+            Resistances <span className="muted small">Lower is tougher</span>
+          </h4>
           <ResistanceGrid
             resistances={item.resistances ?? { slash: 1, pierce: 1, blunt: 1 }}
             staggerResistances={item.staggerResistances ?? { slash: 1, pierce: 1, blunt: 1 }}
@@ -140,14 +176,22 @@ function EquipmentCardEditor<T extends Weapon | Armor>({
             onChange={(field, r) => onChange({ ...item, [field]: r })}
           />
           {armorByRank && <ArmorRankHint armor={item as Armor} rank={rank} onFit={(a) => onChange(a as T)} />}
-        </div>
+        </section>
       )}
-      <textarea className="pv-effect-in" aria-label={`${label} description`} placeholder="Description" value={item.description} onChange={(e) => set({ description: e.target.value })} />
-      <PassiveList passives={item.passives} max={max} slot={isWeapon ? "weapon" : "armor"} onChange={(passives) => set({ passives })} />
+
+      <section className="bench-sec equip-sockets" aria-label="Passives">
+        <PassiveList passives={item.passives} max={max} slot={isWeapon ? "weapon" : "armor"} onChange={(passives) => set({ passives })} />
+      </section>
+
+      <section className="bench-sec" aria-label="Description">
+        <h4 className="bench-head">Description</h4>
+        <textarea className="pv-effect-in" aria-label={`${label} description`} placeholder="Description" value={item.description} onChange={(e) => set({ description: e.target.value })} />
+      </section>
+
       <div className="pv-edit-foot">
         <span className="muted small">
           {isWeapon
-            ? `${item.pages.length} Page${item.pages.length === 1 ? "" : "s"}: tap one on the right to edit it`
+            ? `${item.pages.length} Page${item.pages.length === 1 ? "" : "s"}: tap one under the weapon to edit it`
             : "Armor slots Passives and resistances only: no Pages."}
         </span>
         <ConfirmButton className="danger" confirmLabel="Remove?" ms={3000} onConfirm={onRemove}>
@@ -158,50 +202,49 @@ function EquipmentCardEditor<T extends Weapon | Armor>({
   );
 }
 
-/** Act 4, "Creating a Weapon": Melee or Ranged property (which sets hands and range) and Offensive or Defensive type. */
+/** "Slash 0.5 · Pierce 1 · Blunt 2": an armor's Health resistances in one line. */
+function resistSummary(a: Armor): string {
+  const r = a.resistances ?? { slash: 1, pierce: 1, blunt: 1 };
+  return `Slash ${r.slash} · Pierce ${r.pierce} · Blunt ${r.blunt}`;
+}
+
+/** Act 4, "Creating a Weapon": Melee or Ranged property (which sets hands and range) and Offensive or Defensive type, as tiles. */
 function WeaponPropertyFields({ weapon, onChange }: { weapon: Weapon; onChange: (w: Weapon) => void }) {
   const prop = weapon.property ? WEAPON_PROPERTIES[weapon.property] : undefined;
   const group = (category: "melee" | "ranged") =>
     (Object.keys(WEAPON_PROPERTIES) as WeaponProperty[])
       .filter((k) => WEAPON_PROPERTIES[k].category === category)
       .map((k) => (
-        <option key={k} value={k}>
+        <button key={k} type="button" role="radio" aria-checked={weapon.property === k} className={weapon.property === k ? "on" : ""} onClick={() => onChange(withWeaponProperty(weapon, k))}>
           {WEAPON_PROPERTIES[k].label}
-        </option>
+        </button>
       ));
   return (
-    <div className="equip-props" role="group" aria-label="Weapon property and type">
-      <label className="inline">
-        Property
-        <select aria-label="Weapon property" value={weapon.property ?? ""} onChange={(e) => e.target.value && onChange(withWeaponProperty(weapon, e.target.value as WeaponProperty))}>
-          <option value="" disabled>
-            Pick one
-          </option>
-          <optgroup label="Melee">{group("melee")}</optgroup>
-          <optgroup label="Ranged">{group("ranged")}</optgroup>
-        </select>
-      </label>
-      <label className="inline">
-        Type
-        <select aria-label="Weapon type" value={weapon.style ?? ""} onChange={(e) => e.target.value && onChange({ ...weapon, style: e.target.value as WeaponStyle })}>
-          <option value="" disabled>
-            Pick one
-          </option>
-          {(Object.keys(WEAPON_STYLES) as WeaponStyle[]).map((k) => (
-            <option key={k} value={k}>
-              {WEAPON_STYLES[k].label}
-            </option>
-          ))}
-        </select>
-      </label>
-      {(prop || weapon.style) && (
-        <span className="muted small">
-          {prop && `${prop.category === "melee" ? "Melee" : "Ranged"}: ${prop.note}${prop.category === "melee" ? " Can't carry Ranged Pages." : ""}`}
-          {prop && weapon.style && " "}
-          {weapon.style && `${WEAPON_STYLES[weapon.style].label}: ${WEAPON_STYLES[weapon.style].note}`}
+    <>
+      <div className="bench-sec equip-tile wide" role="group" aria-label="Weapon property">
+        <span className="bench-label">Property</span>
+        <span className="row wrap">
+          <span className="seg-tiles flat" role="radiogroup" aria-label="Melee properties">
+            {group("melee")}
+          </span>
+          <span className="seg-tiles flat" role="radiogroup" aria-label="Ranged properties">
+            {group("ranged")}
+          </span>
         </span>
-      )}
-    </div>
+        <span className="muted small">{prop ? `${prop.note}${prop.category === "melee" ? " Can't carry Ranged Pages." : ""}` : "Pick one: it sets hands and range."}</span>
+      </div>
+      <div className="bench-sec equip-tile">
+        <span className="bench-label">Type</span>
+        <span className="seg-tiles flat" role="radiogroup" aria-label="Weapon type">
+          {(Object.keys(WEAPON_STYLES) as WeaponStyle[]).map((k) => (
+            <button key={k} type="button" role="radio" aria-checked={weapon.style === k} className={weapon.style === k ? "on" : ""} onClick={() => onChange({ ...weapon, style: k })}>
+              {WEAPON_STYLES[k].label}
+            </button>
+          ))}
+        </span>
+        <span className="muted small">{weapon.style ? WEAPON_STYLES[weapon.style].note : "Offensive or Defensive."}</span>
+      </div>
+    </>
   );
 }
 
@@ -443,7 +486,7 @@ export function EquipmentStudio({
   };
 
   return (
-    <div className="equip-studio">
+    <div className={"equip-studio" + (page ? " page-open" : "")}>
       <div className="equip-editor">
         {page && owner ? (
           <>
