@@ -1,11 +1,13 @@
-import { Crosshair, Sparkle, Sparkles, Swords, X, Zap, type LucideIcon } from "lucide-react";
+import { ChevronDown, ChevronUp, Crosshair, Sparkle, Sparkles, Swords, X, Zap, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import type { Dice, DiceKind, Page, PageType } from "../../../shared/character.ts";
 import { blankDice } from "../../../shared/ruleset.ts";
 import { NumberInput } from "../Fields.tsx";
 import { IMAGE_ACCEPT, useImageUpload } from "../ImageUpload.tsx";
 import { DiceIcon, DIE_NAMES, dieClass } from "./DiceIcon.tsx";
-import { DieEffectSlots, PageEffectSlots } from "../effects/library.tsx";
+import { DieEffectSlots, PageEffectNames, PageEffectSlots, useDieEffectNames } from "../effects/library.tsx";
+import { PageVfxSlots } from "../vfx/PageVfxSlots.tsx";
+import { blankDieOf, dieBounds, moveItem, rangeBar, withRange } from "../../../shared/pageEditor.ts";
 import { moveDieTextToPage } from "../../../shared/pageLibrary.ts";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 import { t, useT } from "../../i18n/index.ts";
@@ -91,45 +93,72 @@ export function PvCard({
 const KINDS: DiceKind[] = ["slash", "pierce", "blunt", "block", "evade"];
 
 /**
- * One die on the card being edited: type (tap the icon), Power range, Counter, and its Dice effects.
- * What the Page does in words goes in the Page's description; a die from an older Page that has its own
- * text still shows it here, to edit or (with `onMoveText`) move into the Page's description.
+ * One die on the card being edited, on one row: its type (tap one of the five icons), Power range (type
+ * the two ends; the bar shows where it sits), Counter, and its Dice effects. What the Page does in words
+ * goes in the Page's description; a die from an older Page that has its own text still shows it here, to
+ * edit or (with `onMoveText`) move into the Page's description.
  */
-export function DieEditor({ dice, onChange, onRemove, onMoveText }: { dice: Dice; onChange: (d: Dice) => void; onRemove: () => void; onMoveText?: () => void }) {
+export function DieEditor({
+  dice,
+  onChange,
+  onRemove,
+  onMoveText,
+  onMove,
+}: {
+  dice: Dice;
+  onChange: (d: Dice) => void;
+  onRemove: () => void;
+  onMoveText?: () => void;
+  /** Reordering: move this die up (-1) or down (1). Missing at that end of the list. */
+  onMove?: { up?: () => void; down?: () => void };
+}) {
   // Kept while it's being edited, so clearing the text doesn't make the box vanish mid-word.
   const [hadText] = useState(() => !!dice.effect?.trim());
-  const lo = 1 + dice.basePower;
-  const hi = dice.sides + dice.basePower;
-  // Typing a range sets the die: the low end fixes Base Power, the spread fixes the die size.
-  const setRange = (min: number, max: number) => {
-    const a = Math.round(min);
-    const b = Math.max(a, Math.round(max));
-    onChange({ ...dice, basePower: a - 1, sides: b - a + 1 });
-  };
+  const { lo, hi } = dieBounds(dice);
+  const bar = rangeBar(lo, hi);
   return (
-    <li className={`pv-edit-die ${dieClass(dice.kind)}`}>
-      <span className="die-kind-pick">
-        <DiceIcon dice={dice} size={30} />
-        <select aria-label="Dice type" value={dice.kind} onChange={(e) => onChange({ ...dice, kind: e.target.value as DiceKind })}>
-          {KINDS.map((k) => (
-            <option key={k} value={k}>
-              {DIE_NAMES[k]}
-            </option>
-          ))}
-        </select>
+    <li className={`pv-edit-die die-row ${dieClass(dice.kind)}`}>
+      {onMove && (
+        <span className="die-move">
+          <button type="button" className="icon" aria-label="Move this die up" disabled={!onMove.up} onClick={onMove.up}>
+            <ChevronUp aria-hidden="true" />
+          </button>
+          <button type="button" className="icon" aria-label="Move this die down" disabled={!onMove.down} onClick={onMove.down}>
+            <ChevronDown aria-hidden="true" />
+          </button>
+        </span>
+      )}
+      <span className="die-kinds" role="radiogroup" aria-label="Dice type">
+        {KINDS.map((k) => (
+          <button
+            key={k}
+            type="button"
+            role="radio"
+            aria-checked={dice.kind === k}
+            aria-label={DIE_NAMES[k]}
+            title={DIE_NAMES[k]}
+            className={"die-kind" + (dice.kind === k ? " on" : "")}
+            onClick={() => onChange({ ...dice, kind: k })}
+          >
+            <DiceIcon dice={{ ...dice, kind: k }} size={26} />
+          </button>
+        ))}
       </span>
       <span className="pv-range-edit" title={`1d${dice.sides}${dice.basePower >= 0 ? "+" : ""}${dice.basePower}`}>
-        <NumberInput label="Lowest roll" value={lo} onChange={(n) => setRange(n, hi)} />
-        <span>-</span>
-        <NumberInput label="Highest roll" value={hi} onChange={(n) => setRange(lo, n)} />
+        <NumberInput label="Lowest roll" value={lo} onChange={(n) => onChange(withRange(dice, n, hi))} />
+        <span className="die-bar" aria-hidden="true">
+          <i style={{ left: `${bar.left}%`, width: `${bar.width}%` }} />
+        </span>
+        <NumberInput label="Highest roll" value={hi} onChange={(n) => onChange(withRange(dice, lo, n))} />
       </span>
       <button
         type="button"
-        className={"die-counter" + (dice.counter ? " on" : "")}
+        className={"die-counter switch" + (dice.counter ? " on" : "")}
         aria-pressed={dice.counter}
         title="Counter Die: stored and used against One-Sided attacks"
         onClick={() => onChange({ ...dice, counter: !dice.counter })}
       >
+        <span className="switch-track" aria-hidden="true" />
         Counter
       </button>
       <ConfirmButton className="icon die-remove" aria-label="Remove dice" confirmLabel={<X aria-hidden="true" />} confirmHint="Tap again to remove this die" onConfirm={onRemove}>
@@ -154,6 +183,21 @@ export function DieEditor({ dice, onChange, onRemove, onMoveText }: { dice: Dice
       )}
       <DieEffectSlots dice={dice} onChange={onChange} />
     </li>
+  );
+}
+
+/** Buttons that add a die of each type to the end of a Page (or item). */
+export function AddDieButtons({ onAdd, disabled }: { onAdd: (d: Dice) => void; disabled?: boolean }) {
+  return (
+    <div className="add-dice" role="group" aria-label="Add a die">
+      <span className="muted small">Add a die:</span>
+      {KINDS.map((k) => (
+        <button key={k} type="button" className="add-die" disabled={disabled} aria-label={`Add a ${DIE_NAMES[k]} die`} onClick={() => onAdd(blankDieOf(k))}>
+          <DiceIcon dice={{ id: k, kind: k, counter: false, sides: 4, basePower: 2 }} size={20} />
+          {DIE_NAMES[k]}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -190,9 +234,25 @@ export function ArtPicker({ folder, image, fallback, onChange }: { folder?: stri
   );
 }
 
+/** One line of a die's Dice effects on the preview card. */
+function PreviewDieLine({ dice }: { dice: Dice }) {
+  const names = useDieEffectNames(dice);
+  if (!names.length) return null;
+  return (
+    <p className="bench-line">
+      <DiceIcon dice={dice} size={15} /> {names.join(", ")}
+    </p>
+  );
+}
+
+const TYPES = Object.keys(TYPE_LABELS) as PageType[];
+const SHORT_TYPE: Record<PageType, string> = { melee: "Melee", ranged: "Ranged", massSummation: "Mass · Sum", massIndividual: "Mass · Each", instant: "Instant" };
+
 /**
- * Edit a Page right on the card: type the cost and name where they show, tap the art to upload
- * an image, tap a die's icon to change its type, and type its range and effect.
+ * The Page editor: the card as players will see it on one side (tap its art to change it), and the
+ * Page's parts on the other, each in its own section: name, Light cost, type and Basic or Special; its
+ * dice, one row each; On Use effects and VFX that play when it's used; and one description for the
+ * whole Page. Side by side when there's room, one above the other when there isn't.
  */
 export function PageCardEditor({
   page,
@@ -207,54 +267,141 @@ export function PageCardEditor({
   artFolder?: string;
 }) {
   const set = (patch: Partial<Page>) => onChange({ ...page, ...patch });
+  const setDice = (dice: Dice[]) => set({ dice });
   return (
-    <div className={`pv-card edit full ${page.kind}`}>
-      <div className="pv-top">
-        <span className="pv-cost edit">
-          <NumberInput label="Light cost" value={page.cost} min={0} onChange={(cost) => set({ cost: Math.max(0, Math.round(cost)) })} />
-        </span>
-        <select className="pv-type-select" aria-label="Page type" value={page.type} onChange={(e) => set({ type: e.target.value as PageType })}>
-          {(Object.keys(TYPE_LABELS) as PageType[]).map((t) => (
-            <option key={t} value={t}>
-              {TYPE_LABELS[t]}
-            </option>
-          ))}
-        </select>
+    <div className={`page-bench ${page.kind}`}>
+      <div className="bench-grid">
+      <div className="bench-preview" aria-label="Preview">
+        <div className={`pv-card full bench-card ${page.kind}`}>
+          <div className="pv-top">
+            <span className="pv-cost">{page.cost}</span>
+            <span className="pv-type" title={TYPE_LABELS[page.type]}>
+              <TypeIcon type={page.type} />
+            </span>
+          </div>
+          <div className="pv-name">{page.name || "Unnamed Page"}</div>
+          <ArtPicker folder={artFolder} image={page.image} fallback={<TypeIcon type={page.type} />} onChange={(image) => set({ image })} />
+          <div className="pv-bottom">
+            {page.dice.map((d) => (
+              <DiceIcon key={d.id} dice={d} size={24} />
+            ))}
+          </div>
+          <div className="bench-text">
+            <PageEffectNames page={page} />
+            {page.dice.map((d) => (
+              <PreviewDieLine key={d.id} dice={d} />
+            ))}
+            {page.effect.trim() && <p className="bench-desc">{page.effect}</p>}
+          </div>
+          <div className="pv-kind">
+            {page.kind === "special" ? "Special" : "Basic"} · {TYPE_LABELS[page.type]} · {page.cost} Light
+          </div>
+        </div>
       </div>
-      <input className="pv-name pv-name-input" aria-label="Page name" placeholder="Page name" value={page.name} onChange={(e) => set({ name: e.target.value })} />
-      <ArtPicker folder={artFolder} image={page.image} fallback=<TypeIcon type={page.type} /> onChange={(image) => set({ image })} />
-      <ul className="pv-edit-dice">
-        {page.dice.map((d, i) => (
-          <DieEditor
-            key={d.id}
-            dice={d}
-            onChange={(nd) => set({ dice: page.dice.map((x, j) => (j === i ? nd : x)) })}
-            onRemove={() => set({ dice: page.dice.filter((_, j) => j !== i) })}
-            onMoveText={() => onChange(moveDieTextToPage(page, i))}
+
+      <div className="bench-form">
+        <section className="bench-sec" aria-label="Basics">
+          <div className="bench-row">
+            <label className="bench-field grow">
+              <span className="bench-label">Name</span>
+              <input className="bench-name" aria-label="Page name" placeholder="Page name" value={page.name} onChange={(e) => set({ name: e.target.value })} />
+            </label>
+            <div className="bench-field">
+              <span className="bench-label">Light cost</span>
+              <span className="gem-stepper">
+                <button type="button" className="icon" aria-label="Less Light" disabled={page.cost <= 0} onClick={() => set({ cost: Math.max(0, page.cost - 1) })}>
+                  −
+                </button>
+                <span className="pv-cost edit">
+                  <NumberInput label="Light cost" value={page.cost} min={0} onChange={(cost) => set({ cost: Math.max(0, Math.round(cost)) })} />
+                </span>
+                <button type="button" className="icon" aria-label="More Light" onClick={() => set({ cost: page.cost + 1 })}>
+                  +
+                </button>
+              </span>
+            </div>
+          </div>
+          <div className="bench-row">
+            <div className="bench-field">
+              <span className="bench-label">Type</span>
+              <span className="seg-tiles" role="radiogroup" aria-label="Page type">
+                {TYPES.map((t) => (
+                  <button key={t} type="button" role="radio" aria-checked={page.type === t} title={TYPE_LABELS[t]} className={page.type === t ? "on" : ""} onClick={() => set({ type: t })}>
+                    <TypeIcon type={t} />
+                    {SHORT_TYPE[t]}
+                  </button>
+                ))}
+              </span>
+            </div>
+            <div className="bench-field">
+              <span className="bench-label">Rarity</span>
+              <span className="seg-tiles flat" role="radiogroup" aria-label="Basic or Special">
+                {(["basic", "special"] as const).map((k) => (
+                  <button key={k} type="button" role="radio" aria-checked={page.kind === k} className={(page.kind === k ? "on " : "") + k} onClick={() => set({ kind: k })}>
+                    {k === "basic" ? "Basic" : "Special"}
+                  </button>
+                ))}
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <section className="bench-sec" aria-label="Dice">
+          <h4 className="bench-head">
+            Dice <span className="muted small">Final Power = roll + Base Power</span>
+          </h4>
+          <ul className="pv-edit-dice">
+            {page.dice.map((d, i) => (
+              <DieEditor
+                key={d.id}
+                dice={d}
+                onChange={(nd) => setDice(page.dice.map((x, j) => (j === i ? nd : x)))}
+                onRemove={() => setDice(page.dice.filter((_, j) => j !== i))}
+                onMoveText={() => onChange(moveDieTextToPage(page, i))}
+                onMove={
+                  page.dice.length > 1
+                    ? {
+                        up: i > 0 ? () => setDice(moveItem(page.dice, i, i - 1)) : undefined,
+                        down: i < page.dice.length - 1 ? () => setDice(moveItem(page.dice, i, i + 1)) : undefined,
+                      }
+                    : undefined
+                }
+              />
+            ))}
+          </ul>
+          {page.dice.length === 0 && <p className="muted small">No dice yet.</p>}
+          <AddDieButtons onAdd={(d) => setDice([...page.dice, d])} />
+        </section>
+
+        <section className="bench-sec" aria-label="On Use">
+          <h4 className="bench-head">
+            On Use <span className="muted small">Effects and VFX when the Page is used, no die needed</span>
+          </h4>
+          <PageEffectSlots page={page} onChange={onChange} />
+          <PageVfxSlots page={page} onChange={onChange} />
+        </section>
+
+        <section className="bench-sec" aria-label="Description">
+          <h4 className="bench-head">
+            Description <span className="muted small">One for the whole Page, at the bottom of the card</span>
+          </h4>
+          <textarea
+            className="pv-effect-in"
+            aria-label="Page description"
+            placeholder="What this Page and its dice do (On Use, On Hit…)"
+            value={page.effect}
+            onChange={(e) => set({ effect: e.target.value })}
           />
-        ))}
-      </ul>
-      <button type="button" className="pv-add-die" onClick={() => set({ dice: [...page.dice, blankDice()] })}>
-        + Add dice
-      </button>
-      <textarea
-        className="pv-effect-in"
-        aria-label="Page description"
-        placeholder="Page description: what this Page and its dice do (On Use, On Hit…)"
-        value={page.effect}
-        onChange={(e) => set({ effect: e.target.value })}
-      />
-      <PageEffectSlots page={page} onChange={onChange} />
-      <div className="pv-edit-foot">
-        <select aria-label="Basic or Special" value={page.kind} onChange={(e) => set({ kind: e.target.value as Page["kind"] })}>
-          <option value="basic">Basic Page</option>
-          <option value="special">Special Page</option>
-        </select>
+        </section>
+
         {onRemove && (
-          <ConfirmButton className="danger" aria-label="Remove page" confirmLabel="Remove?" ms={3000} onConfirm={onRemove}>
-            Remove Page
-          </ConfirmButton>
+          <div className="pv-edit-foot">
+            <ConfirmButton className="danger" aria-label="Remove page" confirmLabel="Remove?" ms={3000} onConfirm={onRemove}>
+              Remove Page
+            </ConfirmButton>
+          </div>
         )}
+      </div>
       </div>
     </div>
   );

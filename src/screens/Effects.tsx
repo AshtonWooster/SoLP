@@ -336,7 +336,6 @@ export function Effects() {
                 approveProficiencies={approveProficiencies}
                 footer={
                 <>
-                  {isGm && (def.kind === "status" || def.kind === "die") && <StatusVfxPicker gameId={id} statusId={current} library={vfx} dice={def.kind === "die"} />}
                   {isGm && def.pending && (
                     <button
                       type="button"
@@ -381,7 +380,16 @@ export function Effects() {
                 </>
                 }
               />
-            ) : current && def ? (
+            ) : null}
+            {current && def && mayEdit(current, def) && isGm && (def.kind === "status" || def.kind === "die") && (
+              <section className="bench-sec vfx-panel" aria-label="Visual effects">
+                <h4 className="bench-head">
+                  Visual effects <span className="muted small">Add as many as you like; each plays {def.kind === "die" ? "where its VFX says (on its owner or on them)" : "as its VFX says"}</span>
+                </h4>
+                <StatusVfxPicker gameId={id} statusId={current} library={vfx} dice={def.kind === "die"} />
+              </section>
+            )}
+            {current && def && mayEdit(current, def) ? null : current && def ? (
               <div className="item-editor">
                 <div className="effect-card">
                   <strong>{def.name}</strong>

@@ -166,8 +166,8 @@ try {
   // A new Passive says what it's for.
   await gm.goto(`${SITE}/games/${gameId}/effects?kind=passive`);
   await gm.click("text=+ New Weapon Passive");
-  await gm.waitForSelector('select[aria-label="What this Passive is for"]');
-  assert.equal(await gm.inputValue('select[aria-label="What this Passive is for"]'), "weapon");
+  await gm.waitForSelector('[role=radiogroup][aria-label="What this Passive is for"]');
+  assert.equal(await gm.locator('[aria-label="What this Passive is for"] [role=radio][aria-checked=true]').innerText(), "Weapon");
   await eventually(async () => {
     const all = (await getDocs(collection(db, "games", gameId, "effects"))).docs.map((d) => d.data());
     assert.ok(all.some((d) => d.name === "New Weapon Passive" && d.slot === "weapon"));

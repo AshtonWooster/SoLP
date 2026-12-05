@@ -273,6 +273,19 @@ function wrongSlot(def: EffectDef | undefined, slot: PassiveSlot): string[] | un
   return [`Made for ${PASSIVE_SLOTS.find((s) => s.value === def.slot)!.plural}: it does nothing on ${slot === "augment" ? "an Augment" : slot === "armor" ? "Armor" : "a Weapon"}. Remove it.`];
 }
 
+/** A budget as a row of diamonds: filled for what's used, red past the limit (or for Negative Passives). */
+function Pips({ used, max, negative, label }: { used: number; max: number; negative?: boolean; label: string }) {
+  const n = Math.max(max, used, 0);
+  if (n > 12) return null;
+  return (
+    <span className={"pips" + (negative ? " neg" : "")} role="img" aria-label={label}>
+      {Array.from({ length: n }, (_, i) => (
+        <i key={i} className={i < used ? (i >= max ? "on over" : "on") : ""} />
+      ))}
+    </span>
+  );
+}
+
 /** Passives on an Augment, Weapon or Armor: picked from the shared library, up to the max Passive Cost. */
 export function PassiveSlots({
   passives,
@@ -293,13 +306,20 @@ export function PassiveSlots({
   const negative = -passives.filter((p) => p.cost < 0).reduce((a, p) => a + p.cost, 0);
   return (
     <div className="passives">
-      <div className="row-between">
+      <div className="row-between passive-budget">
         <h4>Passives</h4>
-        <span className={net > max || negative > max ? "error" : "muted"}>
+        <span className={"budget " + (net > max || negative > max ? "error" : "muted")}>
+          <Pips used={net} max={max} label={`Passive Cost ${net} of ${max}`} />
           Cost {net} / {max}
-          {negative > 0 && ` · negative ${negative} / ${max}`}
+          {negative > 0 && (
+            <>
+              <Pips used={negative} max={max} negative label={`Negative Passive Cost ${negative} of ${max}`} />
+              negative {negative} / {max}
+            </>
+          )}
         </span>
       </div>
+      <div className="passive-sockets">
       {passives.map((p, i) => (
         <SlotRow
           key={p.id}
@@ -320,6 +340,7 @@ export function PassiveSlots({
           }
         />
       ))}
+      </div>
       {lib ? (
         <LibrarySelect
           kind="passive"

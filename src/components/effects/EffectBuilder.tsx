@@ -1,6 +1,6 @@
 // The sentence builder for automated effects: every blank is a menu, and the card text is written
 // from the picks as you go. See shared/effects.ts for what each piece does at the table.
-import { Play, X } from "lucide-react";
+import { Cpu, Play, Shield, Swords, X, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import {
   ACTION_OPTIONS,
@@ -43,6 +43,9 @@ import { blankPage, PRIMARY_STATS, SECONDARY_STATS } from "../../../shared/rules
 import { wouldLoop } from "../../../shared/proficiencies.ts";
 import { PageCardEditor } from "../player/LorCard.tsx";
 import { NumberInput } from "../Fields.tsx";
+
+/** The icon on each "Made for" tile of a Passive. */
+const SLOT_ICONS: Record<PassiveSlot, LucideIcon> = { augment: Cpu, weapon: Swords, armor: Shield };
 
 const STATS = alphabetical([...PRIMARY_STATS, ...SECONDARY_STATS].map((s) => ({ value: s.key, label: s.label })));
 const STAT_NAMES = Object.fromEntries(STATS.map((s) => [s.value, s.label]));
@@ -734,37 +737,56 @@ export function EffectBuilder({
       <div className={`effect-card edit kind-${def.kind}`} aria-label="Card text">
         <input className="effect-card-name" aria-label="Effect name" placeholder={`Name your ${info.label}`} value={def.name} onChange={(e) => onChange({ ...def, name: e.target.value })} />
         <span className="effect-card-meta muted small">
-          <Select label="Kind" value={def.kind} options={EFFECT_KINDS.map((k) => ({ value: k.value, label: k.label }))} onChange={setKind} />
-          {def.kind === "passive" && (
-            <label className="inline">
-              · Cost{" "}
-              <span className="piece-num">
-                <NumberInput label="Passive cost" value={def.cost ?? 1} min={-20} max={20} onChange={(n) => onChange({ ...def, cost: Math.max(-20, Math.min(20, Math.round(n))) })} />
-              </span>
-            </label>
-          )}
-          {def.kind === "passive" && (
-            <label className={"inline passive-slot" + (def.slot ? "" : " needs-pick")}>
-              · For{" "}
-              <select
-                aria-label="What this Passive is for"
-                value={def.slot ?? ""}
-                disabled={lockSlot}
-                onChange={(e) => e.target.value && onChange({ ...def, slot: e.target.value as PassiveSlot })}
-              >
-                <option value="" disabled>
-                  Pick: Augment, Weapon or Armor
-                </option>
-                {PASSIVE_SLOTS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {optionalRules ? (def.rules.length ? " · Automated" : def.page ? " · Adds a Page" : " · The GM handles it") : ""}
+          <span className="seg-tiles flat kind-tiles" role="radiogroup" aria-label="Kind">
+            {EFFECT_KINDS.map((k) => (
+              <button key={k.value} type="button" role="radio" aria-checked={def.kind === k.value} className={def.kind === k.value ? "on" : ""} onClick={() => def.kind !== k.value && setKind(k.value)}>
+                {k.label}
+              </button>
+            ))}
+          </span>
+          {optionalRules ? <span>{def.rules.length ? "Automated" : def.page ? "Adds a Page" : "The GM handles it"}</span> : null}
         </span>
+        {def.kind === "passive" && (
+          <div className="passive-fields">
+            <div className="bench-field">
+              <span className="bench-label">Made for</span>
+              <span className={"slot-tiles" + (def.slot ? "" : " needs-pick")} role="radiogroup" aria-label="What this Passive is for">
+                {PASSIVE_SLOTS.map((o) => {
+                  const Icon = SLOT_ICONS[o.value];
+                  return (
+                    <button
+                      key={o.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={def.slot === o.value}
+                      className={def.slot === o.value ? "on" : ""}
+                      disabled={lockSlot && def.slot !== o.value}
+                      onClick={() => onChange({ ...def, slot: o.value })}
+                    >
+                      <Icon aria-hidden="true" />
+                      {o.label}
+                    </button>
+                  );
+                })}
+              </span>
+            </div>
+            <div className="bench-field">
+              <span className="bench-label">Passive cost</span>
+              <span className="gem-stepper">
+                <button type="button" className="icon" aria-label="Lower cost" disabled={(def.cost ?? 1) <= -20} onClick={() => onChange({ ...def, cost: Math.max(-20, (def.cost ?? 1) - 1) })}>
+                  −
+                </button>
+                <span className={"pv-cost edit" + ((def.cost ?? 1) < 0 ? " negative" : "")}>
+                  <NumberInput label="Passive cost" value={def.cost ?? 1} min={-20} max={20} onChange={(n) => onChange({ ...def, cost: Math.max(-20, Math.min(20, Math.round(n))) })} />
+                </span>
+                <button type="button" className="icon" aria-label="Raise cost" disabled={(def.cost ?? 1) >= 20} onClick={() => onChange({ ...def, cost: Math.min(20, (def.cost ?? 1) + 1) })}>
+                  +
+                </button>
+              </span>
+              {(def.cost ?? 1) < 0 && <span className="muted small">Negative Passive</span>}
+            </div>
+          </div>
+        )}
         {ruleText && <p>{ruleText}</p>}
         <textarea
           className="effect-card-text"
