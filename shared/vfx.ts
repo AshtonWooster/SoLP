@@ -74,6 +74,11 @@ export interface CurveKey {
   v: number;
   /** Easing from this key to the next. Missing: "inOut". */
   ease?: CurveEase;
+  /**
+   * Particle layers: how far each particle may stray from v, either way (like the envelope on a
+   * Roblox NumberSequence keypoint). Each particle picks its own amount, so no two look the same.
+   */
+  spread?: number;
 }
 export interface LayerCurves {
   /**
@@ -173,6 +178,8 @@ function cleanCurve(raw: unknown, prop: CurveProp): CurveKey[] | undefined {
     const key: CurveKey = { t, v: num(r.v, min, max, rest) };
     const ease = CURVE_EASES.find((e) => e.value === r.ease)?.value;
     if (ease && ease !== "inOut") key.ease = ease;
+    const spread = num(r.spread, 0, max - min, 0);
+    if (spread > 0) key.spread = spread;
     keys.push(key);
   }
   keys.sort((a, b) => a.t - b.t);
@@ -199,19 +206,29 @@ export interface CurveFrame {
   offset: number;
   opacity: number;
   transform: string;
-  filter: string;
+  filter?: string;
 }
 
 /** How many even steps a pass of the curves is sampled at, on top of every key. */
 const CURVE_SAMPLES = 40;
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
+/** Sideways and up/down moves: "%" of the element animated (a layer's track fills the token), or "cqmin" (shares of the token, for particles). */
+export interface FrameOptions {
+  move?: "%" | "cqmin";
+  /** Per property, -1 to 1: how far this particle strays within each key's spread. */
+  jitter?: Partial<Record<CurveProp, number>>;
+  /** A filter the element already has (a particle's blur or glow), kept after the brightness. */
+  baseFilter?: string;
+}
+
 /**
- * The curves as frames to animate the layer with: sampled evenly and at every key (just before a
- * "hold" key's jump too), so the eased shape plays the same in every browser. Curves left out sit at
- * their resting value.
+ * The curves as frames to animate a layer (or one particle) with: sampled evenly and at every key
+ * (just before a "hold" key's jump too), so the eased shape plays the same in every browser. Curves
+ * left out sit at their resting value; the filter is only set when there's a brightness curve, so a
+ * particle keeps its own blur or glow otherwise.
  */
-export function curveFrames(curves: LayerCurves): CurveFrame[] {
+export function curveFrames(curves: LayerCurves, opts: FrameOptions = {}): CurveFrame[] {
   const times = new Set<number>();
   for (let i = 0; i <= CURVE_SAMPLES; i++) times.add(r3(i / CURVE_SAMPLES));
   for (const p of CURVE_KEYS) {
@@ -222,15 +239,47 @@ export function curveFrames(curves: LayerCurves): CurveFrame[] {
       if (k.ease === "hold" && keys[i + 1]) times.add(Math.max(0, r3(keys[i + 1].t - 0.001)));
     });
   }
-  const at = (p: CurveProp, t: number) => (curves[p]?.length ? sampleCurve(curves[p]!, t) : curveProp(p).rest);
+  const unit = opts.move ?? "%";
+  const at = (p: CurveProp, t: number) => {
+    const keys = curves[p];
+    if (!keys?.length) return curveProp(p).rest;
+    const j = opts.jitter?.[p] ?? 0;
+    const v = sampleCurve(keys, t) + (j && keys.some((k) => k.spread) ? j * sampleCurve(keys.map((k) => ({ ...k, v: k.spread ?? 0 })), t) : 0);
+    const { min, max } = curveProp(p);
+    return Math.min(max, Math.max(min, v));
+  };
+  const bright = !!curves.brightness?.length;
+  const base = opts.baseFilter && opts.baseFilter !== "none" ? ` ${opts.baseFilter}` : "";
   return [...times]
     .sort((a, b) => a - b)
-    .map((t) => ({
-      offset: t,
-      opacity: r3(Math.min(1, Math.max(0, at("opacity", t)))),
-      transform: `translate(${r3(at("x", t))}%, ${r3(-at("y", t))}%) rotate(${r3(at("rotate", t))}deg) scale(${r3(Math.max(0, at("scale", t)))})`,
-      filter: `brightness(${r3(Math.max(0, at("brightness", t)))})`,
-    }));
+    .map((t) => {
+      const f: CurveFrame = {
+        offset: t,
+        opacity: r3(at("opacity", t)),
+        transform: `translate(${r3(at("x", t))}${unit}, ${r3(-at("y", t))}${unit}) rotate(${r3(at("rotate", t))}deg) scale(${r3(at("scale", t))})`,
+      };
+      if (bright) f.filter = `brightness(${r3(at("brightness", t))})${base}`;
+      return f;
+    });
+}
+
+/** Where one particle strays within its curves' spread, -1 to 1 per property: the same every time it's drawn. */
+export function particleJitter(layer: Pick<VfxLayer, "id">, index: number): Record<CurveProp, number> {
+  const rand = seeded(`${layer.id}:${index}:curves`);
+  return Object.fromEntries(CURVE_KEYS.map((p) => [p, Math.round((rand() * 2 - 1) * 1000) / 1000])) as Record<CurveProp, number>;
+}
+
+/**
+ * One particle's life, as the particle layer draws it (vfx.css, VfxView.tsx): seconds it lives, and
+ * when it starts (negative: already part-way through, so a looping layer is full when it appears).
+ * Particle curves play over this, so each particle follows them from its own birth to its own end.
+ */
+export function particleLife(layer: Pick<VfxLayer, "speed" | "type" | "size">, spot: Pick<ParticleSpot, "delay" | "scale">, once: boolean): { seconds: number; delay: number } {
+  const dur = loopSeconds(layer);
+  return {
+    seconds: Math.round(dur * (0.8 + spot.scale * 0.3) * 1000) / 1000,
+    delay: once ? spot.delay * dur * 0.25 : -spot.delay * dur,
+  };
 }
 
 /** Seconds one pass of a layer's curves takes: its own length, else the one-time VFX's play time, else DEFAULT_CURVE_SECONDS. */
@@ -420,6 +469,8 @@ function cleanLayer(raw: unknown): VfxLayer {
     if (d > 0) l.duration = Math.max(0.1, d);
   } else {
     const curves = cleanCurves(r.curves);
+    // Particles follow their curves over their own lives, so a length doesn't apply.
+    if (curves && type === "particles") delete curves.seconds;
     if (curves) l.curves = curves;
   }
   return l;
@@ -753,7 +804,7 @@ export function onceMs(def: Pick<VfxDef, "layers">): number {
   const slowest = Math.max(0.5, Math.min(1, ...def.layers.filter((l) => !heldStill(l)).map((l) => l.speed)));
   const motion = def.layers.find((l) => l.type === "motion")?.duration ?? 0;
   // A layer with timed curves plays them through to the end.
-  const curves = Math.max(0, ...def.layers.map((l) => l.curves?.seconds ?? 0));
+  const curves = Math.max(0, ...def.layers.filter((l) => l.type !== "particles").map((l) => l.curves?.seconds ?? 0));
   return Math.max(Math.round(GAIN_MS / slowest), Math.round(motion * 1000), Math.round(curves * 1000));
 }
 

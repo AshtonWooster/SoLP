@@ -2,6 +2,26 @@
 
 What changed in each release of SoLP. Every release opens games saved by the ones before it.
 
+## 0.7.0-beta
+
+The biggest update yet: redesigned editors, Pages that do things when they're used, finer VFX, and an Equipment library. New Game settings start off, so your games play the same until you turn them on.
+
+### Building your game
+- **Redesigned editors** for Pages, effects, Passives and equipment, easier to find your way around and on theme.
+- **One description per Page**, at the bottom, instead of one on every die.
+- **On Use effects:** a Page can have effects that happen when it's used, without slotting them on a die.
+- **VFX for Pages and Dice effects:** a Page keeps a list of VFX that play when it's used, and a Dice effect can play a VFX each time it goes off.
+- **Keyframe curves in the VFX editor.** Turn on **Advanced** to give each layer curves over time for opacity, size, rotation, movement and brightness, each point with its own easing. On particle layers the curves play on **each particle over its own life**, and a **Variation ±** per point makes every particle a little different.
+- **Equipment library:** every Weapon and Armor in one tab, edited in place, imported and exported, with your Saved Pages beside them.
+- Armor no longer holds Pages, and each Passive says if it's for an Augment, a Weapon or Armor.
+- **Token maker** with a frame for every theme, **enemy templates** by Rank, and **Workshop forks and collections**.
+
+### At the table
+- **Rulers** on every screen, plus burst, line and cone **area templates**.
+- **Combat replay** and a **spectator link** with a stream overlay.
+- **Larger text** and **colourblind-friendly bars** in Account settings, and the app can now be **translated**.
+- A **Help page** for the whole app.
+
 ## 0.6.0-beta (open beta)
 
 SoLP opens to everyone. This release gets it ready for people the GM doesn't know, and brings everything made since 0.5.

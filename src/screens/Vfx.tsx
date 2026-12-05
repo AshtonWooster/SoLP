@@ -224,8 +224,8 @@ function LayerCard({ gameId, layer, index, count, advanced, once, onChange, onMo
       {layer.type !== "motion" &&
         (advanced ? (
           <div className="vfx-timeline" role="group" aria-label={`${layerLabel(layer.type)} timeline curves`}>
-            <span className="vfx-timeline-title">Timeline curves</span>
-            <CurveEditor curves={layer.curves} once={once} onChange={(curves) => onChange({ ...layer, curves })} />
+            <span className="vfx-timeline-title">{layer.type === "particles" ? "Over each particle's life" : "Timeline curves"}</span>
+            <CurveEditor curves={layer.curves} once={once} perParticle={layer.type === "particles"} onChange={(curves) => onChange({ ...layer, curves })} />
           </div>
         ) : (
           hasCurves(layer) && <p className="muted small">This layer has timeline curves. Turn on Advanced to change them.</p>

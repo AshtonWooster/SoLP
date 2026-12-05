@@ -40,8 +40,8 @@ function Graph({ prop, keys, picked, onPick, onChange }: { prop: CurveProp; keys
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<number | null>(null);
   const meta = curveProp(prop);
-  const lo = Math.min(VIEW[prop][0], ...keys.map((k) => k.v));
-  const hi = Math.max(VIEW[prop][1], ...keys.map((k) => k.v));
+  const lo = Math.max(meta.min, Math.min(VIEW[prop][0], ...keys.map((k) => k.v - (k.spread ?? 0))));
+  const hi = Math.min(meta.max, Math.max(VIEW[prop][1], ...keys.map((k) => k.v + (k.spread ?? 0))));
   const x = (t: number) => PAD + t * (W - 2 * PAD);
   const y = (v: number) => H - PAD - ((v - lo) / (hi - lo || 1)) * (H - 2 * PAD);
   const at = (e: PointerEvent) => {
@@ -55,6 +55,20 @@ function Graph({ prop, keys, picked, onPick, onChange }: { prop: CurveProp; keys
     return `${i ? "L" : "M"}${x(t).toFixed(1)},${y(sampleCurve(keys, t)).toFixed(1)}`;
   }).join(" ");
   const restY = y(meta.rest);
+  // The spread (particles): a band each particle may stray within, around the curve.
+  const spreadKeys = keys.map((k) => ({ ...k, v: k.spread ?? 0 }));
+  const band = keys.some((k) => k.spread)
+    ? Array.from({ length: 81 }, (_, i) => {
+        const t = i / 80;
+        return [x(t), sampleCurve(keys, t), sampleCurve(spreadKeys, t)] as const;
+      })
+    : null;
+  const bandPath = band
+    ? band.map(([px, v, sp], i) => `${i ? "L" : "M"}${px.toFixed(1)},${y(Math.min(meta.max, v + sp)).toFixed(1)}`).join(" ") +
+      " " +
+      [...band].reverse().map(([px, v, sp]) => `L${px.toFixed(1)},${y(Math.max(meta.min, v - sp)).toFixed(1)}`).join(" ") +
+      " Z"
+    : "";
   const nudge = (e: KeyboardEvent, i: number) => {
     const k = keys[i];
     const dt = e.key === "ArrowLeft" ? -0.05 : e.key === "ArrowRight" ? 0.05 : 0;
@@ -94,6 +108,7 @@ function Graph({ prop, keys, picked, onPick, onChange }: { prop: CurveProp; keys
         <line key={t} className="vfx-curve-grid" x1={x(t)} x2={x(t)} y1={PAD} y2={H - PAD} />
       ))}
       <line className="vfx-curve-rest" x1={PAD} x2={W - PAD} y1={restY} y2={restY} />
+      {band && <path className="vfx-curve-band" d={bandPath} />}
       <path className="vfx-curve-line" d={path} />
       {keys.map((k, i) => (
         <circle
@@ -123,8 +138,10 @@ function Graph({ prop, keys, picked, onPick, onChange }: { prop: CurveProp; keys
 /**
  * Keyframe curves for one layer: which property, its graph, the picked key's numbers, and how long
  * one pass lasts. `once`: the VFX plays one time, so "Auto" length means "as long as it plays".
+ * `perParticle` (particle layers): each particle follows the curves over its own life, so there's no
+ * length to set, and each point can have a spread for particles to stray within.
  */
-export function CurveEditor({ curves, once, onChange }: { curves?: LayerCurves; once: boolean; onChange: (c: LayerCurves | undefined) => void }) {
+export function CurveEditor({ curves, once, perParticle = false, onChange }: { curves?: LayerCurves; once: boolean; perParticle?: boolean; onChange: (c: LayerCurves | undefined) => void }) {
   const [prop, setProp] = useState<CurveProp>(() => CURVE_PROPS.find((p) => curves?.[p.value]?.length)?.value ?? "opacity");
   const [picked, setPicked] = useState(0);
   const keys = curves?.[prop];
@@ -167,7 +184,10 @@ export function CurveEditor({ curves, once, onChange }: { curves?: LayerCurves; 
       {keys ? (
         <>
           <Graph prop={prop} keys={keys} picked={ki} onPick={setPicked} onChange={setKeys} />
-          <p className="muted small vfx-curve-hint">Drag a point to change it, or tap an empty spot to add one (up to {MAX_CURVE_KEYS}). The dashed line is the layer's normal look.</p>
+          <p className="muted small vfx-curve-hint">
+            {perParticle ? "Each particle follows this curve from when it appears (left) to when it fades (right). " : ""}
+            Drag a point to change it, or tap an empty spot to add one (up to {MAX_CURVE_KEYS}). The dashed line is the layer's normal look.
+          </p>
           {key && (
             <div className="row wrap vfx-controls vfx-curve-key-fields">
               <label className="field">
@@ -194,6 +214,25 @@ export function CurveEditor({ curves, once, onChange }: { curves?: LayerCurves; 
                   onChange={(e) => e.target.value !== "" && setKeys(moveKey(keys, ki, key.t, prop === "opacity" ? Number(e.target.value) / 100 : Number(e.target.value), prop), ki)}
                 />
               </label>
+              {perParticle && (
+                <label className="field" title="Each particle picks its own amount within this, either way, so no two look the same">
+                  <span>Variation ±</span>
+                  <input
+                    type="number"
+                    aria-label="Variation between particles at this point"
+                    min={0}
+                    max={prop === "opacity" ? 100 : meta.max - meta.min}
+                    step={prop === "opacity" ? 1 : meta.step}
+                    value={prop === "opacity" ? Math.round((key.spread ?? 0) * 100) : (key.spread ?? 0)}
+                    onChange={(e) => {
+                      if (e.target.value === "") return;
+                      const raw = prop === "opacity" ? Number(e.target.value) / 100 : Number(e.target.value);
+                      const spread = Math.min(meta.max - meta.min, Math.max(0, Math.round(raw * 1000) / 1000));
+                      setKeys(keys.map((k, i) => (i === ki ? withSpread(k, spread) : k)), ki);
+                    }}
+                  />
+                </label>
+              )}
               <label className="field">
                 <span>To the next point</span>
                 <select
@@ -236,7 +275,7 @@ export function CurveEditor({ curves, once, onChange }: { curves?: LayerCurves; 
           </button>
         </div>
       )}
-      {curves && (
+      {curves && !perParticle && (
         <label className="field vfx-curve-length">
           <span>
             One pass takes <b>{len > 0 ? `${len}s` : once ? "Auto (as long as it plays)" : "Auto (2s, repeating)"}</b>
@@ -258,6 +297,11 @@ export function CurveEditor({ curves, once, onChange }: { curves?: LayerCurves; 
       )}
     </div>
   );
+}
+
+function withSpread(k: CurveKey, spread: number): CurveKey {
+  const { spread: _, ...rest } = k;
+  return spread > 0 ? { ...rest, spread } : rest;
 }
 
 function withEase(k: CurveKey, ease: CurveEase): CurveKey {
