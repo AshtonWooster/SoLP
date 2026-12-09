@@ -37,6 +37,7 @@ import { PvCard } from "../player/LorCard.tsx";
 import { type GearEntry, GearLibrary } from "./GearLibrary.tsx";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 import { HouseRule } from "../HouseRule.tsx";
+import { LooksEditor } from "../TokenLooks.tsx";
 
 const SAVE_DELAY_MS = 600;
 const TABS = [
@@ -194,6 +195,12 @@ function ProfileTab({ t, update, gameId, folders }: { t: NpcTemplate; update: Up
             )}
           </div>
         </div>
+        <LooksEditor
+          folder={`games/${gameId}/assets/enemies`}
+          looks={t.looks}
+          portrait={t.portrait}
+          onChange={(looks) => update((d) => void (looks.length ? (d.looks = looks) : delete d.looks))}
+        />
         <label className="field">
           <span>GM notes</span>
           <textarea aria-label="GM notes" value={t.notes} placeholder="Tactics, motives, where they turn up…" onChange={(e) => update((d) => void (d.notes = e.target.value))} />

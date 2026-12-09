@@ -115,6 +115,9 @@ export function concealToken(t: Token): Token {
   const out: Token = { ...t, resources: concealResources(t, t.resources) };
   out.secret = Object.fromEntries(SHEET_PARTS.map((p) => [p.key, isSecret(t, p.key)]));
   out.concealed = true;
+  // Players can't switch a GM character's look, and its other looks may be spoilers.
+  delete out.looks;
+  delete out.look;
   if (isSecret(t, "justice")) delete out.justice;
   if (isSecret(t, "effects")) delete out.effects;
   if (isSecret(t, "resistances")) {

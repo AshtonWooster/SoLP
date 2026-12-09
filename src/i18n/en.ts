@@ -100,6 +100,7 @@ export const en = {
   "play.logEmpty": "Nothing yet. Rolls, clashes and what the GM announces show up here.",
   "play.randomTables": "Random tables",
   "play.openSheet": "Open my full character sheet ›",
+  "play.tokenLook": "Your token's look",
   "play.backToInfo": "‹ Character information",
   "play.aPlayer": "A player",
   "play.pickAmmo": "Pick your Ammo",

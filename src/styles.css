@@ -3808,3 +3808,30 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .vfx-panel .vfx-picker { gap: 6px; }
 :where(:root[data-theme="daylight"]) .rule-card .piece-row.when { --chip-ink: #8a5a06; }
 :where(:root[data-theme="daylight"]) .rule-card .piece-row.check { --chip-ink: #1f5aa8; }
+
+/* ---- Token looks (shared/tokenLooks.ts): extra pictures a token switches between ---- */
+.token-looks { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.token-looks-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.token-looks-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.token-look { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 76px; position: relative; }
+.token-look-pic { width: 56px; height: 56px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; border: 2px solid var(--line); background: color-mix(in srgb, currentColor 8%, transparent); }
+.token-look-pic img { width: 100%; height: 100%; object-fit: cover; }
+.token-look-pic.pickable { cursor: pointer; border-style: dashed; }
+.token-look-pic.pickable:hover, .token-look-pic.pickable:focus-within { border-color: var(--accent); }
+.token-look-pic.busy { opacity: 0.6; cursor: progress; }
+.token-look.usual .token-look-pic { opacity: 0.8; }
+.token-look input.token-look-name { width: 100%; text-align: center; font-size: var(--fs-xs); padding: 2px 4px; }
+.token-look span.token-look-name { text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.token-look-remove { position: absolute; top: -4px; right: 4px; width: 22px; height: 22px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+.license .token-looks-head strong { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.1em; color: #7a6250; }
+.license .token-looks .muted { color: #7a6250; }
+.license .token-look-pic { border-color: rgba(42, 33, 26, 0.45); }
+.look-switcher { display: flex; flex-wrap: wrap; gap: 6px; }
+.look-option { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px; min-width: 56px; max-width: 76px; background: none; border: 1px solid transparent; border-radius: var(--r-ctl); color: inherit; }
+.look-option:hover:not(:disabled) { border-color: var(--line); }
+.look-option.on { border-color: var(--accent); background: var(--accent-soft); }
+.look-pic { width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--line); }
+.look-option.on .look-pic { border-color: var(--accent); }
+.look-label { font-size: var(--fs-xs); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-body .look-switcher { margin-bottom: 8px; }
+.info-looks { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
