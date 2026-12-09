@@ -22,6 +22,7 @@ import { cleanCredit } from "./credit.ts";
 import type { LibraryEntry } from "./library.ts";
 import { cleanGmDoc, type LibraryGmDoc } from "./people.ts";
 import { cleanTemplate, normalizeNpc } from "./ruleset.ts";
+import { cleanLibraryEquipment, type LibraryEquipment } from "./equipmentLibrary.ts";
 import { cleanScene, type Scene } from "./scenes.ts";
 import { audioLink, cleanPlaylist, type Playlist } from "./sound.ts";
 import type { SavedMap } from "./types.ts";
@@ -33,12 +34,13 @@ export const PACKAGE_VERSION = 1;
 /** Biggest package a browser builds or opens (the zip, files included). */
 export const PACKAGE_MAX_BYTES = 200 * 1024 * 1024;
 
-export type PackageKind = "maps" | "npcs" | "items" | "effects" | "vfx" | "library" | "scenes" | "playlists" | "characters";
+export type PackageKind = "maps" | "npcs" | "items" | "equipment" | "effects" | "vfx" | "library" | "scenes" | "playlists" | "characters";
 
 export const PACKAGE_KINDS: { key: PackageKind; label: string; one: string; many: string }[] = [
   { key: "maps", label: "Maps", one: "map", many: "maps" },
   { key: "npcs", label: "Characters", one: "character", many: "characters" },
   { key: "items", label: "Items", one: "item", many: "items" },
+  { key: "equipment", label: "Weapons and Armor", one: "weapon or armor", many: "weapons and armor" },
   { key: "effects", label: "Effects", one: "effect", many: "effects" },
   { key: "vfx", label: "VFX", one: "VFX", many: "VFX" },
   { key: "library", label: "Campaign library", one: "library entry", many: "library entries" },
@@ -51,6 +53,8 @@ export interface PackageContents {
   maps?: Record<string, SavedMap>;
   npcs?: Record<string, NpcTemplate>;
   items?: Record<string, ItemTemplate>;
+  /** The Equipment library's Weapons and Armor (shared/equipmentLibrary.ts), games/{id}/equipment. */
+  equipment?: Record<string, LibraryEquipment>;
   effects?: Record<string, EffectDef>;
   vfx?: Record<string, VfxDef>;
   library?: Record<string, LibraryEntry>;
@@ -315,6 +319,10 @@ export function planImport(pkg: SolpPackage, game: GameAssets, choices: Record<s
   for (const [, id, d] of pairs("items")) {
     const t = cleanTemplate(d);
     if (t) writes.push({ kind: "items", id, doc: stripOwner(t, ["createdBy", "pending"]) as unknown as Record<string, unknown> });
+  }
+  for (const [, id, d] of pairs("equipment")) {
+    // The new id goes on the doc too (firestore.rules checks it matches).
+    writes.push({ kind: "equipment", id, doc: { ...cleanLibraryEquipment({ ...(d as object), id }, opts.now), id } as unknown as Record<string, unknown> });
   }
   for (const [, id, d] of pairs("effects")) {
     writes.push({ kind: "effects", id, doc: stripOwner(cleanEffect(d), ["createdBy", "approved", "pending"]) as unknown as Record<string, unknown> });

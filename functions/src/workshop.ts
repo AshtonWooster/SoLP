@@ -11,7 +11,7 @@ import { HttpsError } from "firebase-functions/v2/https";
 import { strFromU8, unzipSync, zipSync } from "fflate";
 import { newId } from "../../shared/id.ts";
 import { listingPreview } from "../../shared/workshopPreview.ts";
-import { FILE_REF, findClashes, packageSummary, planImport, swapStrings, upgradePackage, type ClashChoice, type GameAssets, type SolpPackage } from "../../shared/packages.ts";
+import { FILE_REF, findClashes, packageFiles, packageSummary, planImport, swapStrings, upgradePackage, type ClashChoice, type GameAssets, type SolpPackage } from "../../shared/packages.ts";
 import type { Character } from "../../shared/character.ts";
 import { partsNeedingApproval } from "../../shared/permissions.ts";
 import { blankCharacter } from "../../shared/ruleset.ts";
@@ -43,6 +43,7 @@ import {
   REPORT_REASONS,
   searchWords,
   stripImageMetadata,
+  subtypesOf,
   takeLimit,
   THUMB_MAX_BYTES,
   thumbPath,
@@ -173,6 +174,93 @@ function openKept(bytes: Uint8Array): { pkg: SolpPackage; files: Record<string, 
   return { pkg, files };
 }
 
+/**
+ * A Storage download URL's file in this bucket, by its path (`games/g1/assets/x.png`), or undefined
+ * for anything else (another bucket, another website, a damaged link).
+ */
+export function storagePathOf(url: string, bucket: string): string | undefined {
+  const m = /^https?:\/\/[^/\s]+\/v0\/b\/([^/\s]+)\/o\/([^?#\s]+)(?:[?#]\S*)?$/.exec(url.trim());
+  if (!m || m[1] !== bucket) return undefined;
+  try {
+    const path = decodeURIComponent(m[2]);
+    return path.includes("..") ? undefined : path;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The game a Storage path belongs to, when it's a picture that game's members can open (storage.rules). */
+export function gameOfImagePath(path: string): string | undefined {
+  return /^games\/([\w-]{1,64})\/(assets|users\/[^/]+|party\/[^/]+)\/[^]+$/.exec(path)?.[1];
+}
+
+/**
+ * Puts the pictures a package still links to in this bucket inside it, read here instead of in the
+ * browser (which the bucket's CORS doesn't allow: that was "N images couldn't be read"). Only
+ * pictures from games the publisher is in; anything else stays a link, which contentProblems refuses.
+ * Reads from the same bucket the function runs beside, so it adds no download cost.
+ */
+export async function packLinkedImages(
+  db: Firestore,
+  files: WorkshopFiles,
+  uid: string,
+  pkg: SolpPackage,
+  images: Record<string, Uint8Array>,
+): Promise<{ pkg: SolpPackage; files: Record<string, Uint8Array> }> {
+  const links = packageFiles(pkg);
+  if (!links.length) return { pkg, files: images };
+  const member = new Map<string, boolean>();
+  const inGame = async (gameId: string) => {
+    if (!member.has(gameId)) member.set(gameId, !!((await db.doc(`games/${gameId}`).get()).data() as GameDoc | undefined)?.memberIds?.includes(uid));
+    return member.get(gameId)!;
+  };
+  let total = Object.values(images).reduce((sum, b) => sum + b.length, 0);
+  const out = { ...images };
+  const to: Record<string, string> = {};
+  const byPath = new Map<string, string>();
+  let n = 0;
+  for (const url of links) {
+    const path = storagePathOf(url, files.name);
+    const gameId = path ? gameOfImagePath(path) : undefined;
+    if (!path || !gameId || !(await inGame(gameId))) continue;
+    const already = byPath.get(path);
+    if (already) {
+      to[url] = already;
+      continue;
+    }
+    const file = files.file(path);
+    if (!(await file.exists())[0]) continue;
+    const bytes = new Uint8Array((await file.download())[0]);
+    const type = rasterType(bytes);
+    if (!type) continue;
+    total += bytes.length;
+    if (total > WORKSHOP_UNZIPPED_MAX) throw new HttpsError("invalid-argument", `Its images come to more than ${Math.round(WORKSHOP_UNZIPPED_MAX / 1024 / 1024)} MB. Leave some maps or images out.`);
+    let name: string;
+    do name = `files/linked-${++n}.${type.split("/")[1].replace("jpeg", "jpg")}`;
+    while (out[name]);
+    out[name] = stripImageMetadata(bytes);
+    to[url] = FILE_REF + name;
+    byPath.set(path, FILE_REF + name);
+  }
+  return { pkg: { ...pkg, contents: swapStrings(pkg.contents, to) }, files: out };
+}
+
+/**
+ * A thumbnail when the browser couldn't make one: the package's first picture that's small enough,
+ * a map's background first. Undefined when none is (the card then draws its preview).
+ */
+export function fallbackThumb(pkg: SolpPackage, images: Record<string, Uint8Array>): { bytes: Uint8Array; type: string } | undefined {
+  const backgrounds = Object.values(pkg.contents.maps ?? {}).map((m) => m?.background ?? "");
+  const used = (JSON.stringify(pkg.contents).match(new RegExp(`${FILE_REF}files/[\\w.-]+`, "g")) ?? []).map((r) => r.slice(FILE_REF.length));
+  const order = [...new Set([...backgrounds.filter((b) => b.startsWith(FILE_REF)).map((b) => b.slice(FILE_REF.length)), ...used])];
+  for (const name of order) {
+    const bytes = images[name];
+    const type = bytes && rasterType(bytes);
+    if (type && bytes.length <= THUMB_MAX_BYTES) return { bytes, type };
+  }
+  return undefined;
+}
+
 // ---- Publishing ----
 
 
@@ -213,7 +301,8 @@ export async function publishListing(db: Firestore, files: WorkshopFiles, caller
   try {
     await useLimit(db, caller.uid, "publish", now);
     if (!(await upload.exists())[0]) throw new HttpsError("not-found", "The package didn't upload. Try again.");
-    const { pkg, files: images } = readUpload(new Uint8Array((await upload.download())[0]));
+    const opened = readUpload(new Uint8Array((await upload.download())[0]));
+    const { pkg, files: images } = await packLinkedImages(db, files, caller.uid, opened.pkg, opened.files);
     const problems = contentProblems(pkg, type);
     if (problems.length) throw new HttpsError("invalid-argument", problems.join(" "));
     // A player character: only the player's own, from a game they're in.
@@ -232,8 +321,10 @@ export async function publishListing(db: Firestore, files: WorkshopFiles, caller
       if (!t || bytes.length > THUMB_MAX_BYTES) throw new HttpsError("invalid-argument", "The thumbnail must be a small PNG, JPEG, GIF or WebP image.");
       thumb = { bytes: stripImageMetadata(bytes), type: t };
     }
+    thumb ??= fallbackThumb(pkg, images);
     const kept: SolpPackage = { ...pkg, name: title, credit: forkOf ? forkCreditLine(name, forkOf) : creditLine(name) };
     const zip = rezip(kept, images);
+    if (zip.length > WORKSHOP_MAX_BYTES) throw new HttpsError("invalid-argument", `That package is too big to publish (${Math.round(WORKSHOP_MAX_BYTES / 1024 / 1024)} MB at most). Leave some maps or images out.`);
     const size = zip.length + (thumb?.bytes.length ?? 0);
     if ((profile?.bytes ?? 0) + size > ACCOUNT_STORAGE_CAP) throw new HttpsError("resource-exhausted", "You've used all the Workshop space an account gets (500 MB). Delete an old listing first.");
 
@@ -256,6 +347,8 @@ export async function publishListing(db: Firestore, files: WorkshopFiles, caller
     version.summary = packageSummary(kept);
     const preview = listingPreview(kept, type);
     if (preview) version.preview = preview;
+    const subtypes = subtypesOf(kept, type);
+    if (subtypes.length) version.subtypes = subtypes;
 
     const freed = await db.runTransaction(async (tx) => {
       const cur = (await tx.get(listingRef)).data() as Listing | undefined;
@@ -339,6 +432,8 @@ function withPublicVersion(l: Listing, v: ListingVersion): Listing {
   if (v.preview) out.preview = v.preview;
   else delete out.preview;
   if (v.collection) out.collection = v.collection;
+  if (v.subtypes?.length) out.subtypes = v.subtypes;
+  else delete out.subtypes;
   return out;
 }
 
@@ -441,7 +536,7 @@ export async function publishCollection(db: Firestore, caller: Caller, data: Col
 
 
 
-const COLLECTION = { npcs: "enemies", items: "items", effects: "effects", vfx: "vfx", library: "library", libraryGm: "libraryGm" } as const;
+const COLLECTION = { npcs: "enemies", items: "items", equipment: "equipment", effects: "effects", vfx: "vfx", library: "library", libraryGm: "libraryGm" } as const;
 
 /** The game's libraries and table, to find clashes in (what Export and import reads in the browser). */
 async function gameAssets(db: Firestore, gameId: string, only?: (keyof typeof COLLECTION)[]): Promise<GameAssets> {

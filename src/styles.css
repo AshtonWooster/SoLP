@@ -2650,6 +2650,16 @@ button.go { background: var(--accent); color: var(--on-accent); border-color: va
 .workshop-head h1 { margin: 0; }
 .workshop-head h1 a { color: var(--text); text-decoration: none; }
 .workshop-page .tabs button.on { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.workshop-publish { display: inline-flex; align-items: center; gap: 6px; }
+.workshop-publish svg { width: 16px; height: 16px; }
+.workshop-subtypes { gap: 6px; }
+.publish-start-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.publish-start-card { border: 1px solid var(--line); border-radius: var(--r-panel); padding: 12px; gap: 8px; min-width: 0; }
+.publish-start-card .file-pick { align-self: flex-start; }
+.publish-start-games { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
+.publish-start-games li { gap: 10px; align-items: baseline; }
+.publish-start-games strong { min-width: 0; overflow-wrap: anywhere; }
+.wp-gear-plate { font-weight: 700; }
 .workshop-filters { align-items: center; gap: 8px; }
 .workshop-filters input[type="search"] { flex: 1 1 220px; min-width: 0; }
 .workshop-filters label.row { align-items: center; gap: 6px; color: var(--text); font-size: var(--fs-s); }

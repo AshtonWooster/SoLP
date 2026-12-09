@@ -1,6 +1,7 @@
 // The Equipment library's Weapons and Armor tab (shared/equipmentLibrary.ts): every Weapon and Armor
 // in the game, the library's own and those on characters, each edited in place; plus import and export.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { deleteDoc, doc, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 import { getDownloadURL, ref } from "firebase/storage";
 import type { Armor, Character, NpcTemplate, Weapon } from "../../../shared/character.ts";
@@ -436,6 +437,11 @@ export function EquipmentTab({ gameId, game }: { gameId: string; game: GameDoc }
                         </optgroup>
                       ))}
                     </select>
+                  ) : null}
+                  {current.owner.kind === "library" ? (
+                    <Link className="button-like" to={`/games/${gameId}/packages?pick=${encodeURIComponent(`equipment:${current.item.id}`)}&publish=1`} title="Share this on the Workshop, with the effects its Passives and dice use">
+                      Publish to Workshop…
+                    </Link>
                   ) : (
                     <button type="button" onClick={() => copyToLibrary(current)}>
                       Copy to the library

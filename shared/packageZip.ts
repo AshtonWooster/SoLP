@@ -1,7 +1,8 @@
 // The .solp file itself: a zip of package.json and the images and audio it uses (shared/packages.ts).
 // fflate (MIT) does the zipping, in the browser and in tests alike.
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { extensionOf, FILE_REF, PACKAGE_MAX_BYTES, swapStrings, typeOfFile, upgradePackage, type SolpPackage } from "./packages.ts";
+import { isEquipmentFile, readEquipmentFile } from "./equipmentLibrary.ts";
+import { extensionOf, FILE_REF, PACKAGE_FORMAT, PACKAGE_MAX_BYTES, PACKAGE_VERSION, swapStrings, typeOfFile, upgradePackage, type SolpPackage } from "./packages.ts";
 
 export interface PackedFile {
   bytes: Uint8Array;
@@ -52,4 +53,27 @@ export function unpackZip(bytes: Uint8Array): { pkg: SolpPackage; files: Record<
     if (type) files[name] = { bytes: data, contentType: type };
   }
   return { pkg, files };
+}
+
+/** What a file the creator picked holds, ready for the publish form. Throws with a message for them. */
+export function packageFromFile(bytes: Uint8Array, fileName: string, now = Date.now()): { pkg: SolpPackage; files: Record<string, PackedFile> } {
+  // The Equipment library's export is plain JSON; anything else goes through the package reader.
+  if (bytes[0] === 0x7b) {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(new TextDecoder().decode(bytes));
+    } catch {
+      throw new Error("That file isn't a SoLP package.");
+    }
+    if (isEquipmentFile(raw)) {
+      const found = readEquipmentFile(raw, now);
+      if (!found.length) throw new Error("That equipment file is empty.");
+      const name = fileName.replace(/\.[^.]+$/, "").slice(0, 80) || "Weapons and Armor";
+      const equipment = Object.fromEntries(found.map((f) => [f.item.id, f.item]));
+      return { pkg: { format: PACKAGE_FORMAT, version: PACKAGE_VERSION, name, createdAt: now, contents: { equipment } }, files: {} };
+    }
+  }
+  const got = unpackZip(bytes);
+  if (!got.pkg.name || got.pkg.name === "Package") got.pkg.name = fileName.replace(/\.[^.]+$/, "").slice(0, 80) || "Package";
+  return got;
 }
