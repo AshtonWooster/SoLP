@@ -203,16 +203,19 @@ export function weaponRange(w: Pick<Weapon, "meleeRange" | "rangedRange">, type:
  * Armor, or of other types are left as they are (the defaults).
  */
 export function withWeaponRanges(c: Pick<Character, "weapons">, pages: Page[], opts: { weaponProperties?: boolean } = {}): Page[] {
-  const ranges = new Map<string, Partial<Pick<Page, "range" | "meleeRange" | "weaponStyle">>>();
+  const ranges = new Map<string, Partial<Pick<Page, "range" | "meleeRange" | "weaponStyle" | "weaponEffects">>>();
   for (const w of c.weapons ?? []) {
     for (const p of w.pages) {
       // With "Weapon properties" on, every Page of an Offensive or Defensive Weapon carries its type.
-      const style = opts.weaponProperties && (w.style === "offensive" || w.style === "defensive") ? { weaponStyle: w.style } : {};
+      const styled = opts.weaponProperties && (w.style === "offensive" || w.style === "defensive") ? { weaponStyle: w.style } : {};
+      // Its Weapon's Passives go with it, for Passives that make the Weapon's Pages reach farther.
+      const passives = (w.passives ?? []).map((x) => x.effectId).filter((id): id is string => !!id);
+      const style: Partial<Pick<Page, "weaponStyle" | "weaponEffects">> = { ...styled, ...(passives.length ? { weaponEffects: passives } : {}) };
       if (p.type !== "melee" && p.type !== "ranged") {
-        if (style.weaponStyle) ranges.set(p.id, style);
+        if (Object.keys(style).length) ranges.set(p.id, style);
         continue;
       }
-      const r: Partial<Pick<Page, "range" | "meleeRange" | "weaponStyle">> = { ...style };
+      const r: Partial<Pick<Page, "range" | "meleeRange" | "weaponStyle" | "weaponEffects">> = { ...style };
       if ((p.type === "melee" ? w.meleeRange : w.rangedRange) !== undefined) r.range = weaponRange(w, p.type);
       // A Ranged Page fired without Ammo becomes a Melee Page, reaching the Weapon's Melee range.
       if (p.type === "ranged" && w.meleeRange !== undefined) r.meleeRange = weaponRange(w, "melee");

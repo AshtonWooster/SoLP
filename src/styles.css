@@ -1491,6 +1491,11 @@ button.link .stable-label > span { text-decoration: underline; }
 .piece-row.when .piece-tag { background: #3b2f12; color: var(--accent); }
 .piece-row.check .piece-tag { background: #13263f; color: #6fb4ff; }
 .piece-row.action .piece-tag { background: #3a1716; color: #ff8a80; }
+/* "and" / "or" between checks: the tag is a menu. An OR starts a new group of checks. */
+select.piece-tag.piece-join { appearance: none; -webkit-appearance: none; cursor: pointer; border: 1px dashed currentColor; font-family: inherit; }
+.piece-row.check.or { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.piece-row.check.or .piece-tag { background: #2c1f3f; color: #c59bff; }
+.rule-card.reach .piece-row .piece-tag { background: #12302a; color: #6fdcbf; }
 .piece-sentence { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0; }
 .piece-group { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .piece-adjust { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: var(--fs-s); }

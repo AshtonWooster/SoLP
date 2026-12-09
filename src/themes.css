@@ -529,6 +529,8 @@
 :where(:root[data-theme="daylight"]) .piece-row.when .piece-tag { background: #f6e7c8; color: #7d4c06; }
 :where(:root[data-theme="daylight"]) .piece-row.check .piece-tag { background: #dce9fb; color: #1f5aa8; }
 :where(:root[data-theme="daylight"]) .piece-row.action .piece-tag { background: #fbe0de; color: #a8261c; }
+:where(:root[data-theme="daylight"]) .piece-row.check.or .piece-tag { background: #ece0fb; color: #5b2aa0; }
+:where(:root[data-theme="daylight"]) .rule-card.reach .piece-row .piece-tag { background: #d9f3ec; color: #0f6b54; }
 :where(:root[data-theme="daylight"]) .me-canvas-wrap { background: #e4ddd0; }
 :where(:root[data-theme="daylight"]) .me-library-thumb { background: #e4ddd0; }
 :where(:root[data-theme="daylight"]) .confirm-button.armed { background: #fbe0de; color: #8a1a12; --armed-fill: #fbe0de; }

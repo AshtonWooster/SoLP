@@ -650,6 +650,8 @@ export interface SlottedPage {
   ammoId?: string;
   /** Set once the Page has fired and its Ammo was spent. */
   ammoSpent?: boolean;
+  /** Power its dice gain (or lose) when they roll, by die id, from effects run when it was used. */
+  power?: Record<string, number>;
 }
 
 /** How much Cover the target of a Ranged Page is in (ruleset, "Cover"). */
@@ -713,6 +715,8 @@ export interface CombatState {
   procSeq?: number;
   /** Pages each character has used this round, by token id. */
   used?: Record<string, number>;
+  /** Where each character stood when their last turn's Movement started, by token id (tiles moved in a straight line). */
+  turnFrom?: Record<string, { x: number; y: number }>;
   /** Each character's Clashes won, damage dealt and best roll this combat, by token id, for the Discord combat summary (shared/discord.ts). */
   tally?: Record<string, CombatTally>;
 }

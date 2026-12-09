@@ -10,8 +10,12 @@ import {
   blankActionFor,
   blankCheck,
   blankRule,
+  blankNear,
   CHECK_OPTIONS,
   DECAY_OPTIONS,
+  DICE_PICKS,
+  MAX_COPIES,
+  NEAR_EVENTS,
   DIE_SIZES,
   describeEffect,
   describeRule,
@@ -35,6 +39,7 @@ import {
   type EffectKind,
   PASSIVE_SLOTS,
   type PassiveSlot,
+  type Pool,
   type Rule,
   type Whose,
 } from "../../../shared/effects.ts";
@@ -77,6 +82,17 @@ const WHOSE_OPTIONS: { value: Whose; label: string }[] = [
   { value: "me", label: "my" },
   { value: "them", label: "their" },
 ];
+const POOL_OPTIONS: { value: Pool; label: string }[] = [
+  { value: "me", label: "on me" },
+  { value: "them", label: "on them" },
+  { value: "allies", label: "on my allies" },
+  { value: "enemies", label: "on my enemies" },
+];
+const GAUGES = [
+  { value: "health" as const, label: "Health" },
+  { value: "stagger" as const, label: "Stagger Resist" },
+  { value: "sanity" as const, label: "Sanity" },
+];
 const WHO_IS: { value: Whose; label: string }[] = [
   { value: "me", label: "I" },
   { value: "them", label: "they" },
@@ -105,21 +121,49 @@ function AmountAdjust({ amount, onChange, label }: { amount: Amount; onChange: (
     const next = { ...amount };
     if (n === none) delete next[key];
     else next[key] = n;
+    if (key === "per" && n === none) delete next.round;
     onChange(next);
   };
-  const on = (amount.per ?? 1) > 1 || !!amount.plus || !!amount.max;
+  // "For every X stacks" shows its X in the sentence itself.
+  const inline = amount.kind === "effectStacks";
+  const on = (!inline && (amount.per ?? 1) > 1) || !!amount.plus || !!amount.max;
   return (
     <details className="piece-adjust" open={on || undefined}>
       <summary aria-label={`${label} adjust`}>±</summary>
-      ÷ <Num label={`${label} divided by`} value={amount.per ?? 1} min={1} max={99} onChange={(n) => set("per", n, 1)} /> + <Num label={`${label} plus`} value={amount.plus ?? 0} min={-99} max={99} onChange={(n) => set("plus", n, 0)} /> at most{" "}
+      {!inline && (
+        <>
+          ÷ <Num label={`${label} divided by`} value={amount.per ?? 1} min={1} max={99} onChange={(n) => set("per", n, 1)} />{" "}
+        </>
+      )}
+      {(amount.per ?? 1) > 1 && (
+        <>
+          <Round amount={amount} onChange={onChange} label={label} />{" "}
+        </>
+      )}
+      + <Num label={`${label} plus`} value={amount.plus ?? 0} min={-99} max={99} onChange={(n) => set("plus", n, 0)} /> at most{" "}
       <Num label={`${label} at most`} value={amount.max ?? 0} min={0} max={999} onChange={(n) => set("max", n, 0)} /> <span className="muted small">(0: no limit)</span>
     </details>
   );
 }
 
+/** Rounding after dividing: down (as it always was) or up. */
+function Round({ amount, onChange, label }: { amount: Amount; onChange: (a: Amount) => void; label: string }) {
+  return (
+    <Select
+      label={`${label} rounded`}
+      value={amount.round ?? "down"}
+      options={[{ value: "down", label: "rounded down" }, { value: "up", label: "rounded up" }]}
+      onChange={(v) => {
+        const { round: _r, ...rest } = amount;
+        onChange(v === "up" ? { ...rest, round: "up" } : rest);
+      }}
+    />
+  );
+}
+
 /** How much: a menu, plus the one number it needs (if any). */
 function AmountPicker({ amount, onChange, label, library }: { amount: Amount; onChange: (a: Amount) => void; label: string; library: Record<string, EffectDef> }) {
-  const keep = { ...(amount.per ? { per: amount.per } : {}), ...(amount.plus ? { plus: amount.plus } : {}), ...(amount.max ? { max: amount.max } : {}) };
+  const keep = { ...(amount.per ? { per: amount.per } : {}), ...(amount.round ? { round: amount.round } : {}), ...(amount.plus ? { plus: amount.plus } : {}), ...(amount.max ? { max: amount.max } : {}) };
   const set = (kind: Amount["kind"]) => {
     if (kind === "number") onChange({ kind, n: amount.n ?? 1, ...keep });
     else if (kind === "perStack") onChange({ kind, n: 1, ...keep });
@@ -129,6 +173,8 @@ function AmountPicker({ amount, onChange, label, library }: { amount: Amount; on
     else if (kind === "effectStacks") onChange({ kind, n: 1, effectId: "preset:burn", whose: "me", ...keep });
     else if (kind === "maxHealth" || kind === "maxStagger") onChange({ kind, n: 10, ...keep });
     else if (kind === "speed") onChange({ kind, whose: "them", ...keep });
+    else if (kind === "percent") onChange({ kind, gauge: "health", whose: "them", ...keep });
+    else if (kind === "moved") onChange({ kind, whose: "me", ...keep });
     else onChange({ kind, ...keep });
   };
   const statuses = statusOptions(library);
@@ -149,16 +195,47 @@ function AmountPicker({ amount, onChange, label, library }: { amount: Amount; on
           <NumberInput label={`${label} percent`} value={amount.n ?? 10} min={1} max={100} onChange={(n) => onChange({ ...amount, n: Math.max(1, Math.min(100, Math.round(n))) })} />
         </span>
       )}
-      {amount.kind === "speed" && <Select label={`${label} whose Speed`} value={amount.whose ?? "me"} options={WHOSE_OPTIONS} onChange={(whose) => onChange({ ...amount, whose })} />}
+      {amount.kind === "speed" && <Select label={`${label} whose Speed`} value={(amount.whose as Whose) ?? "me"} options={WHOSE_OPTIONS} onChange={(whose) => onChange({ ...amount, whose })} />}
       <Select label={label} value={amount.kind} options={alphabetical(AMOUNT_OPTIONS)} onChange={set} />
       {amount.kind === "roll" && <Select label={`${label} die`} value={amount.sides ?? 6} options={dice} onChange={(sides) => onChange({ ...amount, sides })} />}
       {amount.kind === "stat" && <Select label={`${label} Stat`} value={amount.stat ?? "justice"} options={STATS} onChange={(stat) => onChange({ ...amount, stat })} />}
       {amount.kind === "effectStacks" && (
         <>
           {" "}
-          <Num label={`${label} times`} value={amount.n ?? 1} min={1} max={20} onChange={(n) => onChange({ ...amount, n })} /> ×{" "}
-          <Select label={`${label} whose`} value={amount.whose ?? "me"} options={WHOSE_OPTIONS} onChange={(whose) => onChange({ ...amount, whose })} />{" "}
-          <Select label={`${label} Effect`} value={amount.effectId ?? ""} options={statuses} onChange={(effectId) => onChange({ ...amount, effectId })} />
+          <Num label={`${label} times`} value={amount.n ?? 1} min={1} max={20} onChange={(n) => onChange({ ...amount, n })} /> for every{" "}
+          <Num
+            label={`${label} for every`}
+            value={amount.per ?? 1}
+            min={1}
+            max={99}
+            onChange={(per) => {
+              const { per: _p, round: _r, ...rest } = amount;
+              onChange(per > 1 ? { ...rest, per, ...(amount.round ? { round: amount.round } : {}) } : rest);
+            }}
+          />{" "}
+          <Select label={`${label} Effect`} value={amount.effectId ?? ""} options={statuses} onChange={(effectId) => onChange({ ...amount, effectId })} />{" "}
+          <Select label={`${label} whose`} value={amount.whose ?? "me"} options={POOL_OPTIONS} onChange={(whose) => onChange({ ...amount, whose })} />
+        </>
+      )}
+      {amount.kind === "percent" && (
+        <>
+          {" "}
+          <Select label={`${label} whose`} value={(amount.whose as Whose) ?? "me"} options={WHOSE_OPTIONS} onChange={(whose) => onChange({ ...amount, whose })} />{" "}
+          <Select label={`${label} gauge`} value={amount.gauge ?? "health"} options={GAUGES} onChange={(gauge) => onChange({ ...amount, gauge })} />{" "}
+          <Select
+            label={`${label} left or lost`}
+            value={amount.lost ? "lost" : "left"}
+            options={[{ value: "left", label: "% left" }, { value: "lost", label: "% lost" }]}
+            onChange={(v) => {
+              const { lost: _l, ...rest } = amount;
+              onChange(v === "lost" ? { ...rest, lost: true } : rest);
+            }}
+          />
+        </>
+      )}
+      {amount.kind === "moved" && (
+        <>
+          {" "}by <Select label={`${label} who moved`} value={(amount.whose as Whose) ?? "me"} options={WHO_IS} onChange={(whose) => onChange({ ...amount, whose })} />
         </>
       )}
       {amount.kind === "rolls" && (
@@ -204,7 +281,7 @@ const DIE_KINDS = [
 ];
 
 /** One "only if": reads as a sentence with menus for its blanks. */
-function CheckPiece({ check, library, onChange, onRemove }: { check: Check; library: Record<string, EffectDef>; onChange: (c: Check) => void; onRemove: () => void }) {
+function CheckPiece({ check, index, library, onChange, onRemove }: { check: Check; index: number; library: Record<string, EffectDef>; onChange: (c: Check) => void; onRemove: () => void }) {
   let body;
   const cmp = <Select label="Check compare" value={check.cmp ?? "atLeast"} options={CMP} onChange={(cmp) => onChange({ ...check, cmp })} />;
   const whose = (options: { value: Whose; label: string }[]) => (
@@ -310,9 +387,19 @@ function CheckPiece({ check, library, onChange, onRemove }: { check: Check; libr
     case "health":
       body = (
         <>
-          {whose(WHOSE_OPTIONS)} Health is <Select label="Check compare" value={check.cmp ?? "atMost"} options={CMP} onChange={(cmp) => onChange({ ...check, cmp })} />{" "}
+          {whose(WHOSE_OPTIONS)}{" "}
+          <Select
+            label="Check gauge"
+            value={check.gauge ?? "health"}
+            options={GAUGES}
+            onChange={(g) => {
+              const { gauge: _g, ...rest } = check;
+              onChange(g === "health" ? { ...rest, n: Math.max(0, check.n ?? 50) } : { ...rest, gauge: g });
+            }}
+          />{" "}
+          is <Select label="Check compare" value={check.cmp ?? "atMost"} options={CMP} onChange={(cmp) => onChange({ ...check, cmp })} />{" "}
           <span className="piece-num">
-            <NumberInput label="Health percent" value={check.n ?? 50} min={0} max={100} onChange={(n) => onChange({ ...check, n: Math.max(0, Math.min(100, Math.round(n))) })} />
+            <NumberInput label="Health percent" value={check.n ?? 50} min={check.gauge === "sanity" ? -100 : 0} max={100} onChange={(n) => onChange({ ...check, n: Math.max(check.gauge === "sanity" ? -100 : 0, Math.min(100, Math.round(n))) })} />
           </span>
           %
         </>
@@ -388,6 +475,33 @@ function CheckPiece({ check, library, onChange, onRemove }: { check: Check; libr
         </>
       );
       break;
+    case "rolled":
+      body = (
+        <>
+          the die rolled {cmp} <Num label="Rolled" value={check.n ?? 4} min={0} max={99} onChange={(n) => onChange({ ...check, n })} />
+        </>
+      );
+      break;
+    case "unique":
+      body = (
+        <>
+          I have {cmp} <Num label="Different Pages" value={check.n ?? 6} min={0} max={99} onChange={(n) => onChange({ ...check, n })} /> different Pages{" "}
+          <Select
+            label="Which decks"
+            value={check.all ? "all" : "combat"}
+            options={[{ value: "combat", label: "in my Combat Deck" }, { value: "all", label: "across all my decks" }]}
+            onChange={(v) => onChange({ ...check, all: v === "all" || undefined })}
+          />
+        </>
+      );
+      break;
+    case "moved":
+      body = (
+        <>
+          {whose(WHO_IS)} moved {cmp} <Num label="Tiles moved" value={check.n ?? 3} min={0} max={99} onChange={(n) => onChange({ ...check, n })} /> tiles in a straight line this turn
+        </>
+      );
+      break;
     case "oneSided":
       body = (
         <>
@@ -398,8 +512,23 @@ function CheckPiece({ check, library, onChange, onRemove }: { check: Check; libr
       break;
   }
   return (
-    <div className="piece-row check">
-      <span className="piece-tag">if</span>
+    <div className={"piece-row check" + (check.or ? " or" : "")}>
+      {index === 0 ? (
+        <span className="piece-tag">if</span>
+      ) : (
+        <select
+          aria-label="And or or"
+          className="piece-tag piece-join"
+          value={check.or ? "or" : "and"}
+          onChange={(e) => {
+            const { or: _o, ...rest } = check;
+            onChange(e.target.value === "or" ? { ...rest, or: true } : rest);
+          }}
+        >
+          <option value="and">and</option>
+          <option value="or">or</option>
+        </select>
+      )}
       <span className="piece-sentence">{body}</span>
       <button type="button" className="icon" aria-label="Remove check" onClick={onRemove}>
         <X aria-hidden="true" />
@@ -507,6 +636,21 @@ function ActionPiece({
             <Select label="When it arrives" value={action.later ? "later" : "now"} options={[{ value: "now", label: "now" }, { value: "later", label: "next round" }]} onChange={(v) => onChange({ ...action, later: v === "later" || undefined })} />
           </>
         )}
+        {(action.kind === "pagePower" || action.kind === "pageLowerPower") && (
+          <>
+            {" "}to{" "}
+            {(action.pick ?? "random") === "random" && <Num label="How many dice" value={action.count ?? 1} min={1} max={6} onChange={(count) => onChange({ ...action, count })} />}{" "}
+            <Select
+              label="Which dice"
+              value={action.pick ?? "random"}
+              options={DICE_PICKS}
+              onChange={(pick) => {
+                const { count: _c, ...rest } = action;
+                onChange(pick === "random" ? { ...rest, pick, count: action.count ?? 1 } : { ...rest, pick });
+              }}
+            />
+          </>
+        )}
         {action.kind === "addPage" && (
           <input className="piece" aria-label="Page name" placeholder="Page name (several: split with commas)" value={action.text ?? ""} onChange={(e) => onChange({ ...action, text: e.target.value })} />
         )}
@@ -566,11 +710,32 @@ function RuleCard({
           value={rule.when}
           options={alphabetical(whens.some((o) => o.value === rule.when) ? whens : [...whens, { value: rule.when, label: rule.when, hint: "" }])}
           onChange={(when) => {
-            const { effectId: _e, ...rest } = rule;
-            onChange(EFFECT_WHENS.includes(when) ? { ...rule, when } : { ...rest, when });
+            const { effectId: _e, near: _n, ...rest } = rule;
+            if (when === "nearby") onChange({ ...rest, when, near: rule.near ?? blankNear() });
+            else onChange(EFFECT_WHENS.includes(when) ? { ...rest, when, ...(rule.effectId ? { effectId: rule.effectId } : {}) } : { ...rest, when });
           }}
         />
-        {EFFECT_WHENS.includes(rule.when) && (
+        {rule.when === "nearby" && (
+          <span className="piece-group">
+            someone within <Num label="Near tiles" value={rule.near?.range ?? 2} min={0} max={20} onChange={(range) => onChange({ ...rule, near: { ...(rule.near ?? blankNear()), range } })} /> tiles of{" "}
+            <Select
+              label="Near whom"
+              value={rule.near?.of ?? "me"}
+              options={[{ value: "me" as const, label: "me" }, { value: "ally" as const, label: "one of my allies" }, { value: "enemy" as const, label: "one of my enemies" }]}
+              onChange={(of) => onChange({ ...rule, near: { ...(rule.near ?? blankNear()), of } })}
+            />{" "}
+            <Select
+              label="What happens"
+              value={rule.near?.event ?? "moves"}
+              options={NEAR_EVENTS}
+              onChange={(event) => {
+                const { effectId: _e, ...rest } = rule;
+                onChange({ ...(event === "effect" || event === "gains" ? rule : rest), near: { ...(rule.near ?? blankNear()), event } });
+              }}
+            />
+          </span>
+        )}
+        {(EFFECT_WHENS.includes(rule.when) || (rule.when === "nearby" && (rule.near?.event === "effect" || rule.near?.event === "gains"))) && (
           <Select
             label="Which Effect"
             value={rule.effectId ?? ""}
@@ -613,7 +778,7 @@ function RuleCard({
         </button>
       </div>
       {rule.checks.map((c, i) => (
-        <CheckPiece key={i} check={c} library={library} onChange={(c2) => onChange({ ...rule, checks: rule.checks.map((x, j) => (j === i ? c2 : x)) })} onRemove={() => onChange({ ...rule, checks: rule.checks.filter((_, j) => j !== i) })} />
+        <CheckPiece key={i} index={i} check={c} library={library} onChange={(c2) => onChange({ ...rule, checks: rule.checks.map((x, j) => (j === i ? c2 : x)) })} onRemove={() => onChange({ ...rule, checks: rule.checks.filter((_, j) => j !== i) })} />
       ))}
       {rule.actions.map((a, i) => (
         <ActionPiece
@@ -785,6 +950,23 @@ export function EffectBuilder({
               </span>
               {(def.cost ?? 1) < 0 && <span className="muted small">Negative Passive</span>}
             </div>
+            <div className="bench-field">
+              <span className="bench-label">Copies that work</span>
+              <span className="piece-num">
+                <NumberInput
+                  label="Copies that work"
+                  value={def.maxCopies ?? 0}
+                  min={0}
+                  max={MAX_COPIES}
+                  onChange={(n) => {
+                    const { maxCopies: _m, ...rest } = def;
+                    const max = Math.max(0, Math.min(MAX_COPIES, Math.round(n)));
+                    onChange(max ? { ...rest, maxCopies: max } : rest);
+                  }}
+                />
+              </span>
+              <span className="muted small">{def.maxCopies ? `Slot it up to ${def.maxCopies} times; more copies do nothing.` : "0: every copy slotted works."}</span>
+            </div>
           </div>
         )}
         {ruleText && <p>{ruleText}</p>}
@@ -806,6 +988,8 @@ export function EffectBuilder({
           ))}
         </ul>
       )}
+
+      {(def.kind === "passive" || def.kind === "proficiency") && <ReachFields def={def} onChange={onChange} />}
 
       {def.kind === "proficiency" && <ProficiencyFields def={def} library={library} selfId={selfId} onChange={onChange} />}
 
@@ -857,6 +1041,37 @@ export function EffectBuilder({
       )}
       {def.rules.length > 0 && <TryIt def={def} library={library} />}
     </div>
+  );
+}
+
+/** Pages reach farther (or less far): a Passive or Proficiency's range change, with what it applies to. */
+function ReachFields({ def, onChange }: { def: EffectDef; onChange: (d: EffectDef) => void }) {
+  const reach = def.reach ?? { n: 0 };
+  const set = (next: NonNullable<EffectDef["reach"]>) => {
+    const { reach: _r, ...rest } = def;
+    onChange(next.n ? { ...rest, reach: next } : { ...rest, ...(next.type || next.text ? { reach: next } : {}) });
+  };
+  return (
+    <section className="rule-card reach" aria-label="Range">
+      <div className="piece-row">
+        <span className="piece-tag">range</span>
+        <span className="piece-sentence">
+          {def.kind === "passive" && def.slot === "weapon" ? "This Weapon's" : "My"}{" "}
+          <Select
+            label="Range for which Pages"
+            value={reach.type ?? "any"}
+            options={[{ value: "any", label: "Pages" }, { value: "melee", label: "Melee Pages" }, { value: "ranged", label: "Ranged Pages" }]}
+            onChange={(v) => {
+              const { type: _t, ...rest } = reach;
+              set(v === "any" ? rest : { ...rest, type: v as "melee" | "ranged" });
+            }}
+          />{" "}
+          named <input className="piece" aria-label="Range for Pages named" placeholder="(any name)" value={reach.text ?? ""} onChange={(e) => set({ ...reach, text: e.target.value || undefined })} /> reach{" "}
+          <Num label="Range change" value={reach.n} min={-10} max={10} onChange={(n) => set({ ...reach, n })} /> tiles farther
+        </span>
+      </div>
+      <p className="muted small">0: no change. Negative numbers make them reach less far.{def.kind === "passive" && def.slot !== "weapon" ? " Made for a Weapon, it changes only that Weapon's Pages." : ""}</p>
+    </section>
   );
 }
 
