@@ -71,6 +71,8 @@ export interface Page {
   meleeRange?: number;
   /** Set in combat on a Ranged Page fired without Ammo: it's used as a Melee Page and every die rolls with disadvantage. */
   noAmmo?: boolean;
+  /** Set in combat on a Page slotted as a Non-Lethal Blow (Game setting "Non-lethal blows"): every die rolls with disadvantage. */
+  nonLethal?: boolean;
   /** Set in combat from its Weapon's type (Game setting "Weapon properties"). */
   weaponStyle?: WeaponStyle;
 }
@@ -91,6 +93,8 @@ export type WeaponCategory = "melee" | "ranged";
 export type WeaponProperty = "small" | "medium" | "heavy" | "lowCaliber" | "highCaliber";
 /** How the Weapon Clashes: Offensive resolves a Clash it starts right away; Defensive Clashes with attacks on allies. */
 export type WeaponStyle = "offensive" | "defensive";
+/** A Weapon's Offensive Type: the Damage Type its Offensive dice deal. */
+export type OffensiveType = "slash" | "pierce" | "blunt";
 
 export interface Weapon extends Equipment {
   /** Characters have two hands by default. */
@@ -99,6 +103,11 @@ export interface Weapon extends Equipment {
   category?: WeaponCategory;
   property?: WeaponProperty;
   style?: WeaponStyle;
+  /**
+   * Game setting "Weapon properties" (5 December rulebook, "Offensive Type"): the one Damage Type its
+   * Offensive dice may have. Missing: not chosen, and nothing is checked.
+   */
+  offensiveType?: OffensiveType;
   /** Tiles its Melee Pages reach. Missing: the default (WEAPON_RANGE.melee). */
   meleeRange?: number;
   /** Tiles its Ranged Pages reach; a ranged weapon can have Melee Pages too. Missing: the default (WEAPON_RANGE.ranged). */

@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import type { Character, InventoryItem, Page } from "../../../shared/character.ts";
-import { hasUse, isAmmo, isUsable, loadedAmmo, PRIMARY_STATS, rankTable, SECONDARY_STATS } from "../../../shared/ruleset.ts";
+import { hasUse, isAmmo, isUsable, loadedAmmo, PRIMARY_STATS, rankTable, secondaryStatsFor } from "../../../shared/ruleset.ts";
 import { SecondaryStatIcon, StatIcon } from "../LorIcons.tsx";
 import { PageCard } from "./PageCard.tsx";
 import { HouseRule } from "../HouseRule.tsx";
@@ -157,7 +157,7 @@ export function InfoPanel({ panel, c, sheetUrl, onOpenPage, onUseItem, onRaiseSt
               </tr>
             </thead>
             <tbody>
-              {SECONDARY_STATS.map((s) => (
+              {secondaryStatsFor(c.secondary).map((s) => (
                 <tr key={s.key}>
                   <td>
                     <strong className="stat-label">
@@ -167,7 +167,7 @@ export function InfoPanel({ panel, c, sheetUrl, onOpenPage, onUseItem, onRaiseSt
                   </td>
                   <td className="stat-value">
                     {c.secondary[s.key] ?? 0}
-                    {onRaiseStat && (
+                    {onRaiseStat && !s.retired && (
                       <button type="button" aria-label={t("info.raise", { stat: s.label })} disabled={secondaryLeft <= 0} onClick={() => onRaiseStat("secondary", s.key)}>
                         +
                       </button>

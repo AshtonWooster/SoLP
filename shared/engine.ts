@@ -339,6 +339,7 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       // Health above 0 brings back even the Dead (Knocked Out rules); the revive count starts over.
       if (r.hp > 0) {
         delete token.status.dead;
+        delete token.status.unconscious;
         delete token.status.koUpkeeps;
         delete token.status.koRecoveryFails;
       }
@@ -566,6 +567,7 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       const c = inCombat();
       const token = tokenOf(action.tokenId);
       if (c.order.some((x) => x.tokenId === token.id)) throw new ActionError(`${token.name} is already in the turn order.`);
+      if (c.joining?.includes(token.id)) throw new ActionError(`${token.name} already joins when the round ends.`);
       reveal(token);
       addCombatant(table, token, ctx);
       return true;
@@ -705,12 +707,22 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       delete c.aim;
       return true;
     }
+    case "aimNonLethal": {
+      const c = inCombat();
+      const token = actingToken(table, actor);
+      if (!c.aim || c.aim.tokenId !== token.id) throw new ActionError("Pick a Page first.");
+      if (!c.nonLethalBlows) throw new ActionError("Non-Lethal Blows are off in this game.");
+      if (action.on === true) c.aim.nonLethal = true;
+      else delete c.aim.nonLethal;
+      return true;
+    }
     case "slot":
       slot(table, actor, action.targets?.map(String), ctx, {
         targetDie: action.targetDie === undefined ? undefined : clamp(Math.round(Number(action.targetDie) || 0), 0, 20),
         unopposed: !!action.unopposed,
         ...(action.ammo ? { ammo: String(action.ammo).slice(0, 80) } : {}),
         resolveNow: action.resolveNow === true,
+        nonLethal: action.nonLethal === true,
       });
       return true;
     case "useItem":

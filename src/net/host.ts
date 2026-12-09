@@ -35,7 +35,7 @@ import { MAX_ROLL_DEPTH, rollLines, rollOn, type RollTable } from "../../shared/
 import { sharedWithPlayer, type LibraryEntry } from "../../shared/library.ts";
 import { ReplayRecorder, type CombatReplay } from "../../shared/replay.ts";
 import { watcherAllowed } from "../../shared/watch.ts";
-import { playersCanRollTables, playersCanSeeCalendar, playersCanSeeDifficulty, playersCanHearMusic, effectsClearAfterCombat, endOfCombatRecoveryOn, knockOutRulesOn, playersCanStoryRoll, rangedPagesUseAmmo, weaponPropertiesOn, ammoSwitchedFromInventory, transfersNeedApproval, lineOfSightOn, wallsBlockMovementOn, playersUseMapOn, spectatorLinkOn, lightingOn, rememberExploredOn } from "../../shared/types.ts";
+import { playersCanRollTables, playersCanSeeCalendar, playersCanSeeDifficulty, playersCanHearMusic, effectsClearAfterCombat, endOfCombatRecoveryOn, knockOutRulesOn, playersCanStoryRoll, rangedPagesUseAmmo, weaponPropertiesOn, ammoSwitchedFromInventory, transfersNeedApproval, lineOfSightOn, wallsBlockMovementOn, playersUseMapOn, spectatorLinkOn, lightingOn, rememberExploredOn, reviveWithMedicineOn, nonLethalBlowsOn, forceDamageOn, roundOrderOn, massAttackWeaponRangeOn } from "../../shared/types.ts";
 import { rememberSeen } from "../../shared/lighting.ts";
 import { gameStatFormulas } from "../../shared/formulas.ts";
 import { clearLog, logClearedAt, logClearRequested } from "../../shared/clearLog.ts";
@@ -580,7 +580,7 @@ export class Host {
       const profPages = proficiencyPages(c, this.effects);
       return {
         pages: Object.fromEntries(
-          [...withWeaponRanges(c, equipmentPages(c).map((x) => x.page), { weaponProperties: weaponPropertiesOn(this.game) }), ...aux.map((x) => x.page), ...profPages.map((x) => x.page), ...(c.ego ?? [])].map((p) => [p.id, p]),
+          [...withWeaponRanges(c, equipmentPages(c).map((x) => x.page), { weaponProperties: weaponPropertiesOn(this.game), massAttackWeaponRange: massAttackWeaponRangeOn(this.game) }), ...aux.map((x) => x.page), ...profPages.map((x) => x.page), ...(c.ego ?? [])].map((p) => [p.id, p]),
         ),
         ego: (c.ego ?? []).map((p) => p.id),
         stats: { ...c.primary, ...c.secondary },
@@ -600,6 +600,10 @@ export class Host {
     rangedAmmo: () => rangedPagesUseAmmo(this.game),
     ammoFromInventory: () => ammoSwitchedFromInventory(this.game),
     knockOutRules: () => knockOutRulesOn(this.game),
+    reviveWithMedicine: () => reviveWithMedicineOn(this.game),
+    nonLethalBlows: () => nonLethalBlowsOn(this.game),
+    forceDamage: () => forceDamageOn(this.game),
+    roundOrder: () => roundOrderOn(this.game),
     wallsBlockMovement: () => wallsBlockMovementOn(this.game),
     playersUseMap: () => playersUseMapOn(this.game),
     onClash: (fx) => this.table && this.recorder.record(this.table, fx),

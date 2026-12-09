@@ -1,7 +1,7 @@
 import { Check as CheckIcon, Circle } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import type { Character } from "../../../shared/character.ts";
-import { type Check, maxResources, PRIMARY_STATS, proficiencyCount, RANKS, rankTable, SECONDARY_STATS } from "../../../shared/ruleset.ts";
+import { type Check, maxResources, PRIMARY_STATS, proficiencyCount, RANKS, rankTable, secondaryStatsFor } from "../../../shared/ruleset.ts";
 import { useStatFormulas } from "../../api.ts";
 import { Stepper } from "../Fields.tsx";
 import { IMAGE_ACCEPT, useImageUpload } from "../ImageUpload.tsx";
@@ -203,7 +203,7 @@ function StatsStep({ c, update, note, gameId }: Pick<Props, "c" | "update" | "ga
             </span>
           </header>
           <p className="muted small">They add to Story Rolls. {t.secondaryPoints} points at Rank {c.rank}.</p>
-          {SECONDARY_STATS.map((s) => (
+          {secondaryStatsFor(c.secondary).map((s) => (
             <div className="stat-row" key={s.key}>
               <div>
                 <strong>
@@ -215,7 +215,7 @@ function StatsStep({ c, update, note, gameId }: Pick<Props, "c" | "update" | "ga
               <Stepper
                 label={s.label}
                 value={c.secondary[s.key] ?? 0}
-                max={(c.secondary[s.key] ?? 0) + Math.max(0, secondaryLeft)}
+                max={(c.secondary[s.key] ?? 0) + (s.retired ? 0 : Math.max(0, secondaryLeft))}
                 onChange={(n) => update((d) => void (d.secondary[s.key] = n))}
               />
             </div>
@@ -286,7 +286,7 @@ function SummaryStep({ c, update, isGm, canEdit, gameId, uid, checks, setStep, g
                   <strong>{c.primary[s.key]}</strong>
                 </div>
               ))}
-              {SECONDARY_STATS.map((s) => (
+              {secondaryStatsFor(c.secondary).map((s) => (
                 <div key={s.key}>
                   <span className="muted small">
                     <SecondaryStatIcon stat={s.key} size={14} /> {s.label}

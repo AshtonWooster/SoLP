@@ -160,6 +160,11 @@ export function ActionPanel({ table, token, canAct, send, onTarget }: Props) {
             </button>
           </div>
           <PageSummary page={aimedPage} />
+          {c.nonLethalBlows && aimedPage.type !== "instant" && (
+            <label className="row small" title="Every die rolls with disadvantage; an NPC brought to 0 Health is knocked Unconscious instead of killed.">
+              <input type="checkbox" checked={!!aim.nonLethal} onChange={(e) => send({ type: "aimNonLethal", on: e.target.checked })} /> Non-Lethal Blow
+            </label>
+          )}
           <span className="muted small">Tap one here, or tap a lit token on the board.</span>
           <div className="row wrap">
             {targets.length === 0 && <span className="muted small">No one in range ({aimedPage.type}, {pageRange(aimedPage)} tiles).</span>}

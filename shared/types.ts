@@ -219,6 +219,27 @@ export interface GameSettings {
    */
   armorByRank?: boolean;
   /**
+   * 5 December rulebook, under Knocked Out rules: a revive is a Medicine Story Roll (not Temperance)
+   * and brings back 25% of max Health rounded up (not down). Off unless the GM turns it on.
+   */
+  reviveWithMedicine?: boolean;
+  /**
+   * 5 December rulebook: NPCs at 0 Health are Dead, and a Page can be a Non-Lethal Blow (every die
+   * at disadvantage) that leaves them Unconscious and out of the fight instead. Off unless the GM
+   * turns it on: NPCs at 0 Health are Knocked Out as before.
+   */
+  nonLethalBlows?: boolean;
+  /** 5 December rulebook: Mass Attack Pages reach their Weapon's range instead of 3 tiles. Off unless the GM turns it on. */
+  massAttackWeaponRange?: boolean;
+  /** 5 December rulebook: pushed into a wall or the map's edge, a character takes 1d8 per tile left. Off unless the GM turns it on. */
+  forceDamage?: boolean;
+  /**
+   * 5 December rulebook, Rounds and Joining Mid-Combat: end-of-round rules resolve the players' side
+   * first, and a character who joins mid-combat waits for the round to end before rolling Speed.
+   * Off unless the GM turns it on: rules resolve in turn order and joiners roll straight away.
+   */
+  roundOrder?: boolean;
+  /**
    * How Rank and Stats set max Health, Stagger Resist, Sanity and Light (shared/formulas.ts). New
    * games start with the standard formulas; a game from before formulas has none saved and keeps
    * its old numbers until the GM changes them.
@@ -396,6 +417,31 @@ export function armorByRankOn(game: GameDoc | undefined): boolean {
   return game?.settings?.armorByRank === true;
 }
 
+/** The 5 December rulebook's revive: a Medicine Story Roll, 25% Health rounded up (needs Knocked Out rules). */
+export function reviveWithMedicineOn(game: GameDoc | undefined): boolean {
+  return game?.settings?.reviveWithMedicine === true;
+}
+
+/** NPCs at 0 Health are Dead unless a Non-Lethal Blow knocks them Unconscious. */
+export function nonLethalBlowsOn(game: GameDoc | undefined): boolean {
+  return game?.settings?.nonLethalBlows === true;
+}
+
+/** Mass Attack Pages reach their Weapon's range. */
+export function massAttackWeaponRangeOn(game: GameDoc | undefined): boolean {
+  return game?.settings?.massAttackWeaponRange === true;
+}
+
+/** Pushed into a wall or the map's edge: 1d8 per tile left. */
+export function forceDamageOn(game: GameDoc | undefined): boolean {
+  return game?.settings?.forceDamage === true;
+}
+
+/** Round-end rules resolve players first; joiners wait for the round to end. */
+export function roundOrderOn(game: GameDoc | undefined): boolean {
+  return game?.settings?.roundOrder === true;
+}
+
 /** The Game settings "Still to do" reads (characterChecks in shared/ruleset.ts). */
 export function sheetCheckOptions(game: GameDoc | undefined): { weaponProperties: boolean; armorByRank: boolean } {
   return { weaponProperties: weaponPropertiesOn(game), armorByRank: armorByRankOn(game) };
@@ -569,6 +615,11 @@ export interface TokenStatus {
   koRecoveryFails?: number;
   /** Knocked Out rules: three Upkeeps passed without a revive. Only the GM setting their Health brings them back. */
   dead?: boolean;
+  /**
+   * Game setting "Non-lethal blows": brought to 0 Health by a Non-Lethal Blow, so out of the fight
+   * for the rest of combat but not Dead. Always with knockedOut.
+   */
+  unconscious?: boolean;
 }
 
 /** One character in the turn order. */
@@ -672,6 +723,8 @@ export interface Aim {
   die?: number;
   /** Picked so far (Mass Attacks pick several). */
   targets: string[];
+  /** Game setting "Non-lethal blows": the Page will be slotted as a Non-Lethal Blow. */
+  nonLethal?: boolean;
 }
 
 /** Where a Page being used comes from: the hand, the Auxiliary Deck, or E.G.O. Pages. */
@@ -701,6 +754,16 @@ export interface CombatState {
   koRecoveryUsed?: boolean;
   /** The Game setting "Knocked Out rules" was on when this combat started; it holds for the whole combat. */
   knockOutRules?: boolean;
+  /** The Game setting "Revive with Medicine" (with Knocked Out rules), fixed when combat started. */
+  reviveWithMedicine?: boolean;
+  /** The Game setting "Non-lethal blows", fixed when combat started. */
+  nonLethalBlows?: boolean;
+  /** The Game setting "Force Damage", fixed when combat started. */
+  forceDamage?: boolean;
+  /** The Game setting "Rounds and joining mid-combat", fixed when combat started. */
+  roundOrder?: boolean;
+  /** With roundOrder: characters added mid-combat, by token id, who roll Speed and join when the round ends. */
+  joining?: string[];
   /** The latest Page resolutions, die by die, so screens can animate them. Newest last. */
   fx?: ClashFx[];
   /** Id of the newest entry in fx. */
@@ -1230,6 +1293,8 @@ export type TableAction =
   /** Add or remove a target while aiming a Mass Attack. */
   | { type: "aimTarget"; tokenId: string }
   | { type: "clearAim" }
+  /** Game setting "Non-lethal blows": make the Page being aimed a Non-Lethal Blow, or not. */
+  | { type: "aimNonLethal"; on: boolean }
   /**
    * Pay the Light and slot the aimed Page against the given targets (or the ones picked while aiming).
    * `targetDie` picks which of a single target's Speed Dice to clash with (the first by default);
@@ -1237,7 +1302,7 @@ export type TableAction =
    * `ammo` is the inventory item a player's Ranged Page spends (Game setting "Ranged Pages use Ammo").
    * `resolveNow`: a Page from an Offensive Weapon that starts a Clash resolves it right away (Game setting "Weapon properties").
    */
-  | { type: "slot"; targets?: string[]; targetDie?: number; unopposed?: boolean; ammo?: string; resolveNow?: boolean }
+  | { type: "slot"; targets?: string[]; targetDie?: number; unopposed?: boolean; ammo?: string; resolveNow?: boolean; nonLethal?: boolean }
   /**
    * A player uses a Usable Item from their inventory (not a Tool: those are Auxiliary Pages). Its uses
    * count down, and its automated effects' "When … used" rules run on their character (a medkit heals).

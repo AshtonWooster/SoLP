@@ -1,6 +1,6 @@
 import type { Character } from "../../shared/character.ts";
 import { printDeck } from "../../shared/printSheet.ts";
-import { maxResources, PRIMARY_STATS, SECONDARY_STATS } from "../../shared/ruleset.ts";
+import { maxResources, PRIMARY_STATS, secondaryStatsFor } from "../../shared/ruleset.ts";
 import type { StatFormulas } from "../../shared/formulas.ts";
 
 /**
@@ -45,7 +45,7 @@ export function PrintSheet({ c, owner, gameName, formulas }: { c: Character; own
           <table>
             <tbody>
               {PRIMARY_STATS.map((s) => <tr key={s.key}><th>{s.label}</th><td>{c.primary[s.key]}</td></tr>)}
-              {SECONDARY_STATS.map((s) => <tr key={s.key}><th>{s.label}</th><td>{c.secondary[s.key] ?? 0}</td></tr>)}
+              {secondaryStatsFor(c.secondary).map((s) => <tr key={s.key}><th>{s.label}</th><td>{c.secondary[s.key] ?? 0}</td></tr>)}
             </tbody>
           </table>
         </div>

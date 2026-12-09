@@ -22,6 +22,8 @@ import {
 } from "./effects.ts";
 import { newId, rollDie } from "./id.ts";
 import { directVfxKey } from "./vfx.ts";
+import { walkSteps } from "./sight.ts";
+import { blocksMove } from "./walls.ts";
 import {
   enemyDeck,
   isMassAttack,
@@ -53,6 +55,8 @@ import {
   KO_RECOVERY_ROLL,
   KO_UPKEEPS,
   reviveHealth,
+  reviveStat,
+  FORCE_DIE,
   recoverySanity,
   restPerHour,
   MAX_REST_HOURS,
@@ -119,6 +123,11 @@ export interface EngineContext {
   playersUseMap?(): boolean;
   /** The Game setting "Knocked Out rules" (shared/types.ts), read when combat starts. */
   knockOutRules?(): boolean;
+  /** The Game settings from the 5 December rulebook (shared/types.ts), read when combat starts. */
+  reviveWithMedicine?(): boolean;
+  nonLethalBlows?(): boolean;
+  forceDamage?(): boolean;
+  roundOrder?(): boolean;
   /** The Game setting "Recover when combat ends" (shared/types.ts). */
   endOfCombatRecovery?(): boolean;
   /** Whether players may make Story Rolls on their own (Game settings). Missing: they may. */
@@ -318,7 +327,7 @@ function dealDamage(table: TableState, target: Token, amount: number, kind: Dice
   r.hp = Math.max(0, r.hp - dmg);
   log(table, `  ${target.name} takes ${secret(target, "hp", `${dmg} `)}${kind} damage${secret(target, "hp", ` (${r.hp}/${r.maxHp} Health)`)}.`);
   staggerDamage(table, target, stagger, source, die);
-  checkKnockedOut(table, target, attacker);
+  checkKnockedOut(table, target, attacker, play.page);
   // Effects of the one hit (e.g. Rupture).
   if (attacker && die) trigger(table, "wasHit", target, { other: attacker, die, dieIsMine: false, ...page });
 }
@@ -343,13 +352,40 @@ function incoming(table: TableState, target: Token, amount: number, type: "healt
   return withPct(Math.max(0, amount + fx.damage - fx.reduce), fx.pct);
 }
 
-function checkKnockedOut(table: TableState, target: Token, by?: Token) {
+/**
+ * Force Damage (5 December rulebook, Game setting): a character pushed into something immovable
+ * takes 1d8 Health damage for each tile of the push left. No Damage Type, so no Resistances.
+ */
+export function forceDamage(table: TableState, t: Token, tilesLeft: number, by?: Token) {
+  if (tilesLeft <= 0 || knockedOut(t)) return;
+  const rolls = Array.from({ length: tilesLeft }, () => rollDie(FORCE_DIE));
+  const total = rolls.reduce((a, b) => a + b, 0);
+  log(table, `  ${t.name} slams into something with ${tilesLeft} ${tilesLeft === 1 ? "tile" : "tiles"} to go: ${tilesLeft}d${FORCE_DIE} Force Damage (${rolls.join(" + ")}).`);
+  const n = incoming(table, t, total, "health", { by });
+  if (n <= 0) return;
+  const r = t.resources;
+  r.hp = Math.max(0, r.hp - n);
+  log(table, `  ${t.name} takes ${secret(t, "hp", `${n} `)}Force Damage${secret(t, "hp", ` (${r.hp}/${r.maxHp} Health)`)}.`);
+  checkKnockedOut(table, t, by);
+}
+
+function checkKnockedOut(table: TableState, target: Token, by?: Token, page?: Page) {
   if (target.resources.hp === 0 && !target.status?.knockedOut) {
     target.status = { ...target.status, knockedOut: true };
-    log(table, `  ${target.name} is Knocked Out!`);
+    if (table.combat?.nonLethalBlows && target.side !== "player") {
+      // Non-lethal blows (5 December rulebook): an NPC at 0 Health is Dead, unless a Non-Lethal Blow put them there.
+      if (page?.nonLethal) {
+        target.status = { ...target.status, unconscious: true };
+        log(table, `  ${target.name} is knocked Unconscious, out of the fight for the rest of combat.`);
+      } else {
+        target.status = { ...target.status, dead: true };
+        log(table, `  ${target.name} is Dead!`);
+      }
+    } else log(table, `  ${target.name} is Knocked Out!`);
     if (koRules(table, target)) {
       target.status = { ...target.status, koUpkeeps: 0 };
-      log(table, `  An ally can revive ${target.name} with a Temperance Story Roll of ${KO_RECOVERY_ROLL} or more; after ${KO_UPKEEPS} Upkeeps they're Dead.`);
+      const stat = table.combat?.reviveWithMedicine ? "Medicine" : "Temperance";
+      log(table, `  An ally can revive ${target.name} with a ${stat} Story Roll of ${KO_RECOVERY_ROLL} or more; after ${KO_UPKEEPS} Upkeeps they're Dead.`);
     }
     onKnockedOut(table, target);
     if (by && by !== target) trigger(table, "knockOut", by, { other: target });
@@ -530,9 +566,10 @@ function revive(table: TableState, t: Token) {
   delete status.koUpkeeps;
   delete status.koRecoveryFails;
   delete status.dead;
+  delete status.unconscious;
   t.status = status;
   const r = t.resources;
-  r.hp = Math.max(r.hp, reviveHealth(r.maxHp));
+  r.hp = Math.max(r.hp, reviveHealth(r.maxHp, table.combat?.reviveWithMedicine));
   r.stagger = r.maxStagger;
   log(table, `  ${t.name} is back up (${r.hp}/${r.maxHp} Health, full Stagger Resist).`);
   gainRecoverySanity(table, t);
@@ -554,7 +591,7 @@ export function canRevive(table: TableState, helper: Token | undefined, t: Token
 
 /**
  * Knocked Out rules: on their turn, during Combat Actions, a character revives a Knocked Out ally
- * with a Temperance Story Roll of KO_RECOVERY_ROLL or more. Both recover 3 + Prudence Sanity. Once a
+ * with a Temperance (or, with "Revive with Medicine", Medicine) Story Roll of KO_RECOVERY_ROLL or more. Both recover 3 + Prudence Sanity. Once a
  * turn; each failed attempt on the ally adds +1 to the next one, whoever makes it.
  */
 export function koRecovery(table: TableState, actor: Actor, tokenId: string, ctx?: EngineContext) {
@@ -570,7 +607,7 @@ export function koRecovery(table: TableState, actor: Actor, tokenId: string, ctx
   c.koRecoveryUsed = true;
   const fails = ally.status.koRecoveryFails ?? 0;
   log(table, `${helper.name} tries to revive ${ally.name}${fails ? ` (+${fails} from ${fails} failed attempt${fails === 1 ? "" : "s"})` : ""}.`);
-  const total = storyRoll(table, actor, helper, "temperance", ctx, fails);
+  const total = storyRoll(table, actor, helper, reviveStat(c.reviveWithMedicine), ctx, fails);
   if (total >= KO_RECOVERY_ROLL) {
     revive(table, ally);
     gainRecoverySanity(table, helper);
@@ -681,16 +718,26 @@ function effectOps(table: TableState): EffectOps<Token> {
       const sx = Math.sign(t.x - from.x) * Math.sign(n);
       const sy = Math.sign(t.y - from.y) * Math.sign(n);
       if (!sx && !sy) return;
+      // Force Damage (Game setting): walls and closed doors stop the push too, and hitting one, or the map's edge, hurts.
+      const force = !!table.combat?.forceDamage;
+      const walled = force && !!table.map.walls?.length;
+      const tiles = Math.min(Math.abs(n), 20);
       let moved = 0;
-      for (let i = 0; i < Math.min(Math.abs(n), 20); i++) {
+      let slammed = false;
+      for (let i = 0; i < tiles; i++) {
         const x = t.x + sx;
         const y = t.y + sy;
-        if (x < 0 || y < 0 || x >= table.map.width || y >= table.map.height || occupied(table, x, y, t.id)) break;
+        if (x < 0 || y < 0 || x >= table.map.width || y >= table.map.height || (walled && !walkSteps(table.map, t, 1, blocksMove).has(`${x},${y}`))) {
+          slammed = true;
+          break;
+        }
+        if (occupied(table, x, y, t.id)) break;
         t.x = x;
         t.y = y;
         moved++;
       }
       if (moved) log(table, `  ${t.name} is ${n > 0 ? "pushed" : "pulled"} ${moved} ${moved === 1 ? "tile" : "tiles"}.`);
+      if (force && slammed && tiles > moved) forceDamage(table, t, tiles - moved, from);
     },
     log: (line) => log(table, line),
     proc: (t, defId, die) => table.combat && recordProc(table.combat, t.id, defId, die && { die: true, otherId: die.other?.id }),
@@ -817,8 +864,8 @@ function rollPower(table: TableState, d: Dice, owner: Token, other?: Token, play
   const mine = trigger(table, "roll", owner, { other, die: d, ...page });
   const theirs = other ? trigger(table, "theyRoll", other, { other: owner, die: d, dieIsMine: false, ...page }) : undefined;
   const fx: RollFx = {
-    // A Ranged Page fired without Ammo rolls every die with disadvantage.
-    advantage: mine.advantage + (theirs?.advantage ?? 0) - (play.page?.noAmmo ? 1 : 0),
+    // A Ranged Page fired without Ammo, and a Non-Lethal Blow, roll every die with disadvantage.
+    advantage: mine.advantage + (theirs?.advantage ?? 0) - (play.page?.noAmmo ? 1 : 0) - (play.page?.nonLethal ? 1 : 0),
     min: mine.min + (theirs?.min ?? 0),
     rollMax: mine.rollMax || !!theirs?.rollMax,
     rerollMin: mine.rerollMin || !!theirs?.rerollMin,
@@ -1366,6 +1413,7 @@ function nextTurn(table: TableState) {
   if (c.turn < c.order.length) return;
   c.turn = 0;
   endRound(table);
+  joinWaiting(table);
   c.round += 1;
   startRound(table);
 }
@@ -1377,7 +1425,9 @@ const fighters = (table: TableState) => (table.combat?.order ?? []).map((x) => t
 function endRound(table: TableState) {
   const ops = effectOps(table);
   const round = table.combat?.round;
-  for (const t of fighters(table)) trigger(table, "roundEnd", t);
+  // Rounds and joining mid-combat (Game setting): the players' side resolves first, then everyone else.
+  const order = table.combat?.roundOrder ? [...fighters(table)].sort((a, b) => Number(b.side === "player") - Number(a.side === "player")) : fighters(table);
+  for (const t of order) trigger(table, "roundEnd", t);
   for (const t of fighters(table)) decayAtEnd(ops, t, "round");
   // Notes the GM gave a number of rounds count down, and come off at 0.
   for (const t of fighters(table)) {
@@ -1446,6 +1496,10 @@ export function startCombat(table: TableState, ids: string[], ctx?: EngineContex
   const c: CombatState = { round: 1, order: [], turn: 0, phase: "resolve", movementLeft: 0, pages: {}, decks: {}, slots: [], counters: {} };
   table.combat = c;
   if (ctx?.knockOutRules?.()) c.knockOutRules = true;
+  if (ctx?.reviveWithMedicine?.()) c.reviveWithMedicine = true;
+  if (ctx?.nonLethalBlows?.()) c.nonLethalBlows = true;
+  if (ctx?.forceDamage?.()) c.forceDamage = true;
+  if (ctx?.roundOrder?.()) c.roundOrder = true;
   // Combat Start: "Each character fully recovers their Light and draws 3 Pages" (the draw is in setUpDeck).
   for (const id of ids) fullLight(table.tokens[id]);
   c.order = sortOrder(table, ids.map((id) => rollSpeed(table, table.tokens[id])));
@@ -1483,14 +1537,15 @@ export function finishCombat(table: TableState, ctx?: EngineContext) {
  * (with a quarter of their Health, as a revive gives), then 3 + Prudence Sanity. The Dead stay Dead.
  */
 function endOfCombat(table: TableState, t: Token) {
-  if (t.status?.dead) return;
+  // The Dead stay Dead; an Unconscious NPC (Non-lethal blows) stays down until the GM sets their Health.
+  if (t.status?.dead || t.status?.unconscious) return;
   const r = t.resources;
   if (t.status?.panic) {
     clearPanic(t);
     r.sanity = 0;
   }
   if (t.status?.knockedOut) {
-    r.hp = Math.max(r.hp, reviveHealth(r.maxHp));
+    r.hp = Math.max(r.hp, reviveHealth(r.maxHp, table.combat?.reviveWithMedicine));
   }
   const status = { ...t.status, knockedOut: false, staggered: false, staggerUpkeeps: 0 };
   delete status.koUpkeeps;
@@ -1533,6 +1588,7 @@ export function rest(table: TableState, hours: number, tokenIds: string[] | unde
     r.sanity = Math.min(r.maxSanity, r.sanity + Math.max(0, per.sanity) * h);
     if (r.hp > 0 && t.status?.knockedOut) {
       const status = { ...t.status, knockedOut: false };
+      delete status.unconscious;
       delete status.koUpkeeps;
       delete status.koRecoveryFails;
       t.status = status;
@@ -1543,6 +1599,30 @@ export function rest(table: TableState, hours: number, tokenIds: string[] | unde
 }
 
 export function addCombatant(table: TableState, token: Token, ctx?: EngineContext) {
+  const c = table.combat!;
+  // Rounds and joining mid-combat (Game setting): they wait for the round to end, then roll Speed.
+  if (c.roundOrder) {
+    (c.joining ??= []).push(token.id);
+    log(table, `${token.name} will roll Speed and join the turn order when the round ends.`);
+    return;
+  }
+  joinNow(table, token, ctx);
+}
+
+/** Characters waiting to join (roundOrder) roll Speed and take their place, as the round ends. */
+function joinWaiting(table: TableState) {
+  const c = table.combat!;
+  const ids = c.joining ?? [];
+  delete c.joining;
+  for (const id of ids) {
+    const token = table.tokens[id];
+    if (token && !c.order.some((x) => x.tokenId === id)) joinNow(table, token, engineCtx);
+  }
+  // The new round starts from the top of the (re-sorted) turn order.
+  c.turn = 0;
+}
+
+function joinNow(table: TableState, token: Token, ctx?: EngineContext) {
   const c = table.combat!;
   fullLight(token);
   const entry = rollSpeed(table, token);
@@ -1558,6 +1638,7 @@ export function addCombatant(table: TableState, token: Token, ctx?: EngineContex
 export function dropCombatant(table: TableState, tokenId: string) {
   const c = table.combat;
   if (!c) return;
+  if (c.joining?.includes(tokenId)) c.joining = c.joining.filter((id) => id !== tokenId);
   const i = c.order.findIndex((x) => x.tokenId === tokenId);
   if (i < 0) return;
   c.order.splice(i, 1);
@@ -1856,7 +1937,7 @@ function pageForAim(table: TableState, token: Token): Page {
  * Instant Pages resolve right away and never clash. A single-target Page can aim at any of the
  * target's Speed Dice (`targetDie`), or go in `unopposed`: a One-Sided attack that starts no Clash.
  */
-export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?: EngineContext, opts: { targetDie?: number; unopposed?: boolean; ammo?: string; resolveNow?: boolean } = {}) {
+export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?: EngineContext, opts: { targetDie?: number; unopposed?: boolean; ammo?: string; resolveNow?: boolean; nonLethal?: boolean } = {}) {
   const c = table.combat!;
   const token = actingToken(table, actor);
   const a = c.aim;
@@ -1867,7 +1948,11 @@ export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?
   // none, it's used as a Melee Page and every die rolls with disadvantage.
   const usesAmmo = aimedPage.type === "ranged" && token.side === "player" && !!ctx?.rangedAmmo?.();
   const ammo = usesAmmo ? findAmmo(c, token, opts.ammo, ctx!) : undefined;
-  const page = usesAmmo && !ammo ? withoutAmmo(c, aimedPage) : ammo?.item.effectIds?.length ? withAmmoEffects(c, aimedPage, ammo.item) : aimedPage;
+  const loaded = usesAmmo && !ammo ? withoutAmmo(c, aimedPage) : ammo?.item.effectIds?.length ? withAmmoEffects(c, aimedPage, ammo.item) : aimedPage;
+  // Non-lethal blows (Game setting): the attacker can pull their punches, every die at disadvantage.
+  const nonLethal = opts.nonLethal || a.nonLethal;
+  if (nonLethal && !c.nonLethalBlows) throw new ActionError("Non-Lethal Blows are off in this game.");
+  const page = nonLethal ? asNonLethal(c, loaded) : loaded;
   const ids = [...new Set(targetIds?.length ? targetIds : a.targets)];
   const mass = isMassAttack(page.type);
   if (ids.length === 0) throw new ActionError("Pick a target.");
@@ -1947,6 +2032,7 @@ export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?
   const names = ids.map((id) => table.tokens[id].name).join(", ");
   if (ammo) log(table, `${token.name} loads ${ammo.item.name || "Ammo"}${ammo.left > 1 ? ` (${ammo.left - 1} more to load)` : " (the last one)"}.`);
   if (page.noAmmo) log(table, `${token.name} has no Ammo: ${page.name} is used as a Melee Page, every die rolled with disadvantage.`);
+  if (page.nonLethal) log(table, `${token.name} makes ${page.name} a Non-Lethal Blow: every die rolls with disadvantage.`);
 
   if (page.type === "instant") {
     log(table, `${token.name} uses ${page.name} (Instant) on ${names}.`);
@@ -2142,6 +2228,12 @@ function gmUseItem(table: TableState, tokenId: string | undefined, itemId: strin
 function withoutAmmo(c: CombatState, page: Page): Page {
   const id = `${page.id}~noammo`;
   return (c.pages[id] ??= { ...asMeleeWithoutAmmo(page), id });
+}
+
+/** The Page as a Non-Lethal Blow, kept in the combat's Pages under its own id. */
+function asNonLethal(c: CombatState, page: Page): Page {
+  const id = `${page.id}~nonlethal`;
+  return (c.pages[id] ??= { ...page, id, nonLethal: true });
 }
 
 /**

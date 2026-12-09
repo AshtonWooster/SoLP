@@ -105,6 +105,8 @@ export function Play() {
   // Full Cover questions this player put off for now (the Page holds fire if it's still unanswered when it resolves).
   const [later, setLater] = useState<string[]>([]);
   const [target, setTarget] = useState<string | undefined>(undefined);
+  /** Game setting "Non-lethal blows": slot the next Page as a Non-Lethal Blow. */
+  const [nonLethal, setNonLethal] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   // GM popups this player just closed, hidden before the host confirms.
@@ -226,6 +228,7 @@ export function Play() {
   const clearSelection = (cat: Category = category) => {
     setSelected((s) => ({ ...s, [cat]: undefined }));
     setTarget(undefined);
+    setNonLethal(false);
   };
 
   /** Pay and slot a Page on the first free Speed Die against the chosen target(s). Ranged Pages may ask for Ammo first. */
@@ -235,7 +238,7 @@ export function Play() {
     if (!(await act({ type: "aim", source: sourceOf(cat), cardId: card.id }))) return;
     // With no Ammo, the host uses it as a Melee Page on its own: nothing extra to send.
     const { noAmmo: _none, ...send } = how;
-    if (await act({ type: "slot", targets: withTargets, ...send })) clearSelection(cat);
+    if (await act({ type: "slot", targets: withTargets, ...send, ...(nonLethal && combat?.nonLethalBlows ? { nonLethal: true } : {}) })) clearSelection(cat);
   };
 
   /** Single-target Pages ask first: Clash (on which of the target's Speed Dice) or attack Unopposed. */
@@ -452,6 +455,11 @@ export function Play() {
               <span className="chip static warn" role="status">
                 {problem}
               </span>
+            )}
+            {page && selectedCard && combat.nonLethalBlows && page.type !== "instant" && (
+              <button type="button" className={"chip" + (nonLethal ? " active" : "")} aria-pressed={nonLethal} title={t("play.nonLethalHint")} onClick={() => setNonLethal((v) => !v)}>
+                {t("play.nonLethal")}
+              </button>
             )}
             {page && selectedCard && !problem && (
               <button type="button" className="chip go" onClick={() => use(category, selectedCard, targets)}>

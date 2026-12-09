@@ -8,12 +8,13 @@ test("house rules: every stand-in is listed in Help with the number the app actu
   assert.ok(topic, "Help has a House rules topic");
   assert.equal(new Set(HOUSE_RULES.map((r) => r.id)).size, HOUSE_RULES.length);
   for (const r of HOUSE_RULES) assert.ok(topic.body.includes(r.title), r.title);
-  assert.match(topic.body, new RegExp(`Mass Attacks reach ${WEAPON_RANGE.massSummation} tiles`));
-  assert.match(topic.body, new RegExp(`Instant Pages ${WEAPON_RANGE.instant}`));
+  assert.match(topic.body, new RegExp(`reach ${WEAPON_RANGE.massSummation} tiles`));
+  assert.match(topic.body, new RegExp(`Instant Pages that need a target reach ${WEAPON_RANGE.instant} tiles`));
 });
 
-test("house rules: only the unnamed Secondary Stats are marked", () => {
-  assert.deepEqual(SECONDARY_STATS.filter((s) => s.houseRule).map((s) => s.key), ["other", "placeholder"]);
+test("house rules: no Secondary Stat is a stand-in since the 5 December rulebook named them", () => {
+  assert.deepEqual(SECONDARY_STATS.filter((s) => s.houseRule).map((s) => s.key), []);
+  assert.ok(!HOUSE_RULES.some((r) => r.id === "secondary-stats"));
 });
 
 test("ruleset (2 December): numbers that were stand-ins and are now in the rulebook", () => {

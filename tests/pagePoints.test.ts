@@ -49,8 +49,8 @@ test("a Weapon's Pages, each with its dice at the Weapon's rate; the Weapon's Ra
     pages: [page("Slam", 2, 3), page("Jab", 1, 1)],
   } as unknown as Weapon;
   assert.deepEqual(weaponPagePoints(w, 7), [
-    { pageId: "Slam", name: "Slam", dice: 2, diceCost: 6, extra: 3 },
-    { pageId: "Jab", name: "Jab", dice: 1, diceCost: 3, extra: 0 },
+    { pageId: "Slam", name: "Slam", dice: 2, diceCost: 6, extra: 3, budget: 12 },
+    { pageId: "Jab", name: "Jab", dice: 1, diceCost: 3, extra: 0, budget: 6 },
   ]);
   assert.equal(weaponPagePoints({ ...w, rank: 9 }, 1)[0].extra, 1);
   assert.equal(weaponPagePoints({ ...w, property: "small" }, 7)[0].diceCost, 4);

@@ -1,8 +1,8 @@
 import { armorFitsRank, armorLevels, describeLevels, fitArmorToRank } from "../../shared/armorRank.ts";
 import { useState } from "react";
-import type { Armor, Dice, DiceKind, Equipment, Page, PageType, Passive, Weapon, WeaponProperty, WeaponStyle } from "../../shared/character.ts";
-import { dieCost, extraWeaponPoints, weaponPagePoints } from "../../shared/pagePoints.ts";
-import { blankArmor, blankPage, blankPassive, blankWeapon, clonePage, equipmentMaxCost, MAX_WEAPON_RANGE, RANKS, WEAPON_PROPERTIES, WEAPON_STYLES, weaponRange, withWeaponProperty } from "../../shared/ruleset.ts";
+import type { Armor, Dice, DiceKind, Equipment, Page, PageType, OffensiveType, Passive, Weapon, WeaponProperty, WeaponStyle } from "../../shared/character.ts";
+import { addDiceCost, dieCost, extraWeaponPoints, MAX_ADDED_DICE, MAX_RAISES, newDieBaseRoll, RAISE_MAX_COST, RAISE_MIN_COST, weaponPagePoints } from "../../shared/pagePoints.ts";
+import { blankArmor, blankPage, blankPassive, blankWeapon, clonePage, equipmentMaxCost, MAX_WEAPON_RANGE, OFFENSIVE_TYPES, RANKS, WEAPON_PROPERTIES, WEAPON_STYLES, weaponRange, withWeaponProperty } from "../../shared/ruleset.ts";
 import { PassiveSlots } from "./effects/library.tsx";
 import { NumberInput, Stepper, TextField } from "./Fields.tsx";
 import { ResistanceGrid } from "./LorIcons.tsx";
@@ -244,14 +244,26 @@ function WeaponPropertyFields({ weapon, onChange }: { weapon: Weapon; onChange: 
         </span>
         <span className="muted small">{weapon.style ? WEAPON_STYLES[weapon.style].note : "Offensive or Defensive."}</span>
       </div>
+      <div className="bench-sec equip-tile">
+        <span className="bench-label">Offensive Type</span>
+        <span className="seg-tiles flat" role="radiogroup" aria-label="Offensive Type">
+          {(Object.keys(OFFENSIVE_TYPES) as OffensiveType[]).map((k) => (
+            <button key={k} type="button" role="radio" aria-checked={weapon.offensiveType === k} className={weapon.offensiveType === k ? "on" : ""} onClick={() => onChange({ ...weapon, offensiveType: k })}>
+              {OFFENSIVE_TYPES[k]}
+            </button>
+          ))}
+        </span>
+        <span className="muted small">{weapon.offensiveType ? `Its attack dice are all ${OFFENSIVE_TYPES[weapon.offensiveType]}. Block and Evade are always fine.` : "The one Damage Type its attack dice deal."}</span>
+      </div>
     </>
   );
 }
 
 /**
- * Page Points and Weapon Points, as far as the rulebook defines them (shared/pagePoints.ts): what each
- * Page's dice cost at this Weapon's rate, Heavy and High Caliber's extra Page Points, and Medium's
- * extra Weapon Points. The budgets aren't in the rulebook yet, so nothing is checked.
+ * Page Points and Weapon Points, as far as the rulebook defines them (shared/pagePoints.ts): each
+ * Page's Page Points from Act 6's formula (plus Heavy and High Caliber's extra), what modifications
+ * cost, a new die's base roll at the character's Rank, and Medium's extra Weapon Points. A guide:
+ * nothing is checked.
  */
 function WeaponPointsGuide({ weapon, characterRank }: { weapon: Weapon; characterRank: number }) {
   const rank = weapon.rank ?? characterRank;
@@ -259,6 +271,8 @@ function WeaponPointsGuide({ weapon, characterRank }: { weapon: Weapon; characte
   const lines = weaponPagePoints(weapon, characterRank);
   const weaponPoints = extraWeaponPoints(weapon.property, rank);
   const label = weapon.property ? WEAPON_PROPERTIES[weapon.property].label : "";
+  const base = newDieBaseRoll(characterRank);
+  const adds = Array.from({ length: MAX_ADDED_DICE }, (_, i) => addDiceCost(i + 1, weapon.property));
   return (
     <details className="weapon-points">
       <summary className="small">
@@ -269,15 +283,17 @@ function WeaponPointsGuide({ weapon, characterRank }: { weapon: Weapon; characte
         <ul className="plain small">
           {lines.map((l) => (
             <li key={l.pageId}>
-              <strong>{l.name || "Unnamed Page"}</strong>: {l.dice} {l.dice === 1 ? "die" : "dice"} × {per} = {l.diceCost} Page Points
-              {l.extra ? `, +${l.extra} extra Page Points for its Light Cost (${label})` : ""}
+              <strong>{l.name || "Unnamed Page"}</strong>: {l.budget + l.extra} Page Points to make it a Special Page
+              {l.extra ? ` (${l.budget}, +${l.extra} for its Light Cost, ${label})` : ""}
             </li>
           ))}
         </ul>
       ) : (
         <p className="small muted">No Pages on this Weapon yet.</p>
       )}
-      <p className="small muted">The rulebook doesn't give the Page Point and Weapon Point budgets yet (Creating Pages is empty), so the app shows these as a guide and doesn't check totals.</p>
+      <p className="small muted">
+        Page Points = (10 − your Rank) × 2 + (10 − Weapon Rank {rank}) × (Light − 1). Adding 1, 2 or 3 dice costs {adds.join(", ")}; a new die rolls {base.min}-{base.max} at Rank {characterRank}. Raising a die&apos;s Max costs {RAISE_MAX_COST} and its Min (and Max) {RAISE_MIN_COST}, up to {MAX_RAISES} times. The app shows these as a guide and doesn&apos;t check totals.
+      </p>
     </details>
   );
 }
