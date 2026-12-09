@@ -11,6 +11,7 @@ import {
   parseRulesInline,
   type RulesIndex,
   searchRules,
+  actOf,
   sectionById,
   sectionPath,
   slug,
@@ -44,6 +45,13 @@ test("each section knows its Act and the heading it sits under", () => {
   assert.equal(types.parent, "panic");
   assert.deepEqual(sectionPath(index, "panic-types").map((s) => s.title), ["Act 8: Combat", "Panic", "Panic Types"]);
   assert.equal(sectionById(index, "act-8-combat")!.act, "act-8-combat");
+});
+
+test("a section opens with its whole Act, so an Act reads on one page", () => {
+  assert.equal(actOf(index, "panic-types")?.id, "act-8-combat");
+  assert.equal(actOf(index, "panic")?.id, "act-8-combat");
+  assert.equal(actOf(index, "act-8-combat")?.id, "act-8-combat");
+  assert.equal(actOf(index, "no-such-section"), undefined);
 });
 
 test("ids are GitHub's heading anchors, and repeated headings get a number", () => {

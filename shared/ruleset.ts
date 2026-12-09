@@ -291,6 +291,16 @@ export function equipmentPages(c: Pick<Character, "weapons">): DeckSource[] {
   return (c.weapons ?? []).flatMap((e) => e.pages.map((page) => ({ page, from: e.name.trim() || "Unnamed equipment" })));
 }
 
+/**
+ * Which Weapon a Page comes from, for its preview: only when the character has more than one Weapon
+ * equipped, since a Weapon's effects apply only to its own Pages. Undefined for any other Page.
+ */
+export function weaponOfPage(c: Pick<Character, "weapons"> | undefined, pageId: string): string | undefined {
+  if (!c || (c.weapons ?? []).length < 2) return undefined;
+  const w = c.weapons.find((e) => e.pages.some((p) => p.id === pageId));
+  return w ? w.name.trim() || "Unnamed equipment" : undefined;
+}
+
 /** Basic Pages can be copied any number of times; Special Pages are unique. */
 export function maxCopies(page: Page): number {
   return page.kind === "special" ? 1 : DECK_SIZE;

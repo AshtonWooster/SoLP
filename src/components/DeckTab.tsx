@@ -4,7 +4,7 @@ import { DieEffectNames, PageEffectNames, useLibrary } from "./effects/library.t
 import { proficiencyPages } from "../../shared/proficiencies.ts";
 import { createPortal } from "react-dom";
 import type { Character, Page } from "../../shared/character.ts";
-import { auxiliaryDeck, blankPage, cleanDeck, DECK_SIZE, deckSize, equipmentPages, maxCopies } from "../../shared/ruleset.ts";
+import { auxiliaryDeck, blankPage, cleanDeck, DECK_SIZE, deckSize, equipmentPages, maxCopies, weaponOfPage } from "../../shared/ruleset.ts";
 import { EquipmentStudio, PageEditor } from "./EquipmentEditor.tsx";
 import { Section } from "./Fields.tsx";
 import { ItemKindIcon } from "./items/ItemCard.tsx";
@@ -16,10 +16,10 @@ import { ConfirmButton } from "./ConfirmButton.tsx";
 export type Peek = { page: Page; top: number; left: number } | null;
 
 /** The full card for a hovered row: the Page with each die's range and effects. */
-export function PageHoverCard({ page }: { page: Page }) {
+export function PageHoverCard({ page, from }: { page: Page; from?: string }) {
   return (
     <div className="page-hover">
-      <PvCard page={page} />
+      <PvCard page={page} from={from} />
       {(page.effect || page.effectIds?.length || page.dice.some((d) => d.effect || d.counter)) && (
         <div className="page-hover-detail">
           {page.effect && <p className="pv-page-effect">{page.effect}</p>}
@@ -151,6 +151,7 @@ export function DeckTab({
               key={e.pageId}
               page={src.page}
               copies={e.copies}
+              note={weaponOfPage(c, e.pageId)}
               onPeek={setPeek}
               controls={
                 !decksLocked && (
@@ -261,7 +262,7 @@ export function DeckTab({
       {peek &&
         createPortal(
           <div className="inv-peek" style={{ top: peek.top, left: peek.left, width: PEEK_WIDTH }} aria-hidden="true">
-            <PageHoverCard page={peek.page} />
+            <PageHoverCard page={peek.page} from={weaponOfPage(c, peek.page.id)} />
           </div>,
           document.body,
         )}
