@@ -21,7 +21,7 @@ import { tokenVfx } from "../../shared/vfx.ts";
 import { motionOff } from "../prefs.ts";
 import { EASE_OUT, SETTLE_IN } from "../motion/useFlip.ts";
 import { FloatNumbers, useResourceDeltas } from "../motion/FloatNumbers.tsx";
-import { motionStyle, useVfxBursts, VfxView, type VfxByStatus } from "./vfx/VfxView.tsx";
+import { motionStyle, useScreenFx, useVfxBursts, VfxView, type VfxByStatus } from "./vfx/VfxView.tsx";
 
 interface Props {
   state: TableState;
@@ -84,6 +84,8 @@ export function Grid({ state, selectedId, activeId, reachable, onTokenClick, onC
   // The arrow tapped to see its Page(s), by the slots it stands for.
   const [openSlots, setOpenSlots] = useState<string[] | null>(null);
   const bursts = useVfxBursts(state.tokens, vfx, state.combat?.procs, fx?.fx);
+  // One-time VFX with a screen shake or flash play it on the whole map.
+  useScreenFx(gridRef, bursts, motionOff());
   // Damage and healing float up off the token (hidden values never show).
   const deltas = useResourceDeltas(
     Object.values(state.tokens).flatMap((t) => [

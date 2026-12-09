@@ -11,8 +11,21 @@ import {
   blankVfx,
   cleanVfx,
   copyVfx,
+  DEFAULT_SIZE_VAR,
   FULL_STACKS,
   hasCurves,
+  MAX_COLOR_KEYS,
+  MAX_EMITTER_WIDTH,
+  MAX_FLASH,
+  MAX_GRAVITY,
+  MAX_LAYER_SECONDS,
+  MAX_SHAKE,
+  MAX_SPIN,
+  MAX_TRAIL,
+  sampleColor,
+  type ColorKey,
+  type Emitter,
+  type ScreenFx,
   ICON_SPOTS,
   LAYER_TYPES,
   linkStatus,
@@ -41,7 +54,7 @@ import { useImageUpload, IMAGE_ACCEPT } from "../components/ImageUpload.tsx";
 import { TopBar } from "../components/TopBar.tsx";
 import { RangeInput } from "../components/RangeInput.tsx";
 import { useVfxLibrary } from "../components/vfx/useVfx.ts";
-import { gainMs, motionStyle, VfxView } from "../components/vfx/VfxView.tsx";
+import { gainMs, motionStyle, playScreenFx, VfxView } from "../components/vfx/VfxView.tsx";
 import { CurveEditor } from "../components/vfx/CurveEditor.tsx";
 import { db, friendlyError } from "../firebase.ts";
 import { PageLoader } from "../components/feedback/Loader.tsx";
@@ -137,6 +150,122 @@ const times = (n: number) => `${n}×`;
 const percent = (n: number) => `${Math.round(n * 100)}%`;
 const speedLabel = (n: number) => (n <= 0 ? "Still" : times(n));
 const seconds = (n: number) => (n <= 0 ? "Whole time" : `${n}s`);
+const delayLabel = (n: number) => (n <= 0 ? "None" : `${n}s`);
+const offLabel = (n: number) => (n <= 0 ? "Off" : times(n));
+const degrees = (n: number) => `${n}°`;
+const turns = (n: number) => (n === 0 ? "None" : `${n > 0 ? "" : "−"}${Math.abs(n)} turn${Math.abs(n) === 1 ? "" : "s"}`);
+const gravityLabel = (n: number) => (n === 0 ? "None" : n > 0 ? `${n} down` : `${-n} up`);
+
+/** Color over life: a strip showing the blend, and each color with when it comes in. */
+function ColorLife({ layer, onChange }: { layer: VfxLayer; onChange: (colors: ColorKey[] | undefined) => void }) {
+  const keys = layer.colors;
+  if (!keys) {
+    return (
+      <div className="row wrap vfx-colorlife-empty">
+        <span className="muted small">{layer.type === "particles" ? "Particles keep their colors as they live." : "The layer keeps its color."}</span>
+        <button type="button" className="chip" onClick={() => onChange([{ t: 0, c: layer.color }, { t: 1, c: layer.color2 ?? "#ffffff" }])}>
+          + Color over {layer.type === "particles" ? "life" : "time"}
+        </button>
+      </div>
+    );
+  }
+  const set = (i: number, patch: Partial<ColorKey>) => {
+    const next = keys.map((k, j) => (j === i ? { ...k, ...patch } : k));
+    onChange([...next].sort((a, b) => a.t - b.t));
+  };
+  const stops = Array.from({ length: 11 }, (_, i) => `${sampleColor(keys, i / 10)} ${i * 10}%`).join(", ");
+  return (
+    <div className="vfx-colorlife">
+      <div className="vfx-colorlife-strip" style={{ background: `linear-gradient(to right, ${stops})` }} aria-hidden="true" />
+      <ol className="plain row wrap vfx-colorlife-keys">
+        {keys.map((k, i) => (
+          <li key={i} className="row vfx-colorlife-key">
+            <input type="color" aria-label={`Color ${i + 1}`} value={k.c} onChange={(e) => set(i, { c: e.target.value })} />
+            <label className="row small">
+              at
+              <input
+                type="number"
+                aria-label={`Color ${i + 1}: percent through`}
+                min={0}
+                max={100}
+                value={Math.round(k.t * 100)}
+                onChange={(e) => e.target.value !== "" && !keys.some((x, j) => j !== i && x.t === Number(e.target.value) / 100) && set(i, { t: Math.min(1, Math.max(0, Number(e.target.value) / 100)) })}
+              />
+              %
+            </label>
+            <button type="button" className="icon" aria-label={`Remove color ${i + 1}`} title="Remove" disabled={keys.length <= 2} onClick={() => onChange(keys.filter((_, j) => j !== i))}>
+              <X aria-hidden="true" />
+            </button>
+          </li>
+        ))}
+      </ol>
+      <div className="row wrap">
+        <button
+          type="button"
+          className="chip"
+          disabled={keys.length >= MAX_COLOR_KEYS}
+          onClick={() => {
+            // In the widest gap, in the color already there.
+            let at = 0.5;
+            let gap = 0;
+            for (let i = 0; i < keys.length - 1; i++) if (keys[i + 1].t - keys[i].t > gap) [gap, at] = [keys[i + 1].t - keys[i].t, Math.round(((keys[i].t + keys[i + 1].t) / 2) * 100) / 100];
+            onChange([...keys, { t: at, c: sampleColor(keys, at) }].sort((a, b) => a.t - b.t));
+          }}
+        >
+          + Add a color
+        </button>
+        <button type="button" className="link" onClick={() => onChange(undefined)}>
+          Remove color over {layer.type === "particles" ? "life" : "time"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Particle emitter controls: where they start, which way they fly, gravity, spin and randomness. */
+function EmitterControls({ layer, onChange }: { layer: VfxLayer; onChange: (e: Emitter | undefined) => void }) {
+  const e = layer.emitter ?? {};
+  const set = (patch: Partial<Emitter>) => {
+    const next: Emitter = { ...e, ...patch };
+    for (const k of Object.keys(next) as (keyof Emitter)[]) if (next[k] === undefined) delete next[k];
+    onChange(Object.keys(next).length ? next : undefined);
+  };
+  const flow = layer.flow ?? "rise";
+  return (
+    <div className="row wrap vfx-controls vfx-emitter">
+      {(flow === "rise" || flow === "fall" || flow === "swirl" || flow === "custom") && (
+        <Slider label="Start width" value={e.width ?? (flow === "custom" ? 0 : 1)} min={0} max={MAX_EMITTER_WIDTH} step={0.05} show={(n) => (n <= 0 ? "One spot" : times(n))} onChange={(width) => set({ width })} />
+      )}
+      {flow === "burst" && (
+        <>
+          <Slider label="Direction" value={e.dir ?? 0} min={0} max={359} step={1} show={(n) => (n === 0 ? "Up" : degrees(n))} onChange={(dir) => set({ dir, cone: e.cone ?? 90 })} />
+          <Slider label="Cone" value={e.cone ?? 360} min={0} max={360} step={1} show={(n) => (n >= 360 ? "Every way" : degrees(n))} onChange={(cone) => set({ cone })} />
+        </>
+      )}
+      <Slider label="Gravity" value={e.gravity ?? 0} min={-MAX_GRAVITY} max={MAX_GRAVITY} step={0.1} show={gravityLabel} onChange={(gravity) => set({ gravity: gravity || undefined })} />
+      <Slider label="Spin" value={e.spin ?? 0} min={-MAX_SPIN} max={MAX_SPIN} step={0.25} show={turns} onChange={(spin) => set({ spin: spin || undefined })} />
+      <Slider label="Size randomness" value={e.sizeVar ?? DEFAULT_SIZE_VAR} min={0} max={1} step={0.05} show={percent} onChange={(sizeVar) => set({ sizeVar })} />
+      <Slider label="Speed randomness" value={e.lifeVar ?? 0} min={0} max={1} step={0.05} show={(n) => (e.lifeVar === undefined ? "With size" : percent(n))} onChange={(lifeVar) => set({ lifeVar })} />
+      {layer.emitter && (
+        <button type="button" className="link" onClick={() => onChange(undefined)}>
+          Reset emitter
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** When a layer shows: how long after the VFX starts, and for how long. */
+function Timing({ layer, onChange }: { layer: VfxLayer; onChange: (patch: Partial<VfxLayer>) => void }) {
+  return (
+    <div className="row wrap vfx-controls vfx-timing">
+      <Slider label="Starts after" value={layer.delay ?? 0} min={0} max={MAX_LAYER_SECONDS} step={0.05} show={delayLabel} onChange={(delay) => onChange({ delay: delay > 0 ? delay : undefined })} />
+      {layer.type !== "motion" && (
+        <Slider label="Shows for" value={layer.length ?? 0} min={0} max={MAX_LAYER_SECONDS} step={0.05} show={seconds} onChange={(length) => onChange({ length: length > 0 ? length : undefined })} />
+      )}
+    </div>
+  );
+}
 
 /** The editor's Advanced mode (keyframe curves) is remembered on this device only, so it never touches the database. */
 const ADVANCED_KEY = "solp.vfxAdvanced";
@@ -220,7 +349,31 @@ function LayerCard({ gameId, layer, index, count, advanced, once, onChange, onMo
           <Slider label="Duration" value={layer.duration ?? 0} min={0} max={MAX_MOTION_SECONDS} step={0.1} show={seconds} onChange={(duration) => set({ duration: duration > 0 ? duration : undefined })} />
         )}
         {layer.type !== "motion" && <Slider label="Strength" value={layer.opacity} min={0} max={1} step={0.01} show={percent} onChange={(opacity) => set({ opacity })} />}
+        {layer.type === "particles" && layer.shape === "spark" && (
+          <Slider label="Trail" value={layer.trail ?? 0} min={0} max={MAX_TRAIL} step={0.1} show={offLabel} onChange={(trail) => set({ trail: trail > 0 ? trail : undefined })} />
+        )}
       </div>
+      {advanced && (
+        <div className="vfx-advanced-groups">
+          <div className="vfx-timeline" role="group" aria-label={`${layerLabel(layer.type)} timing`}>
+            <span className="vfx-timeline-title">Timing</span>
+            <Timing layer={layer} onChange={set} />
+          </div>
+          {layer.type === "particles" && (
+            <div className="vfx-timeline" role="group" aria-label="Particle emitter">
+              <span className="vfx-timeline-title">Emitter</span>
+              <EmitterControls layer={layer} onChange={(emitter) => set({ emitter })} />
+            </div>
+          )}
+          {layer.type !== "motion" && !isImage && (
+            <div className="vfx-timeline" role="group" aria-label={`${layerLabel(layer.type)} color over ${layer.type === "particles" ? "life" : "time"}`}>
+              <span className="vfx-timeline-title">Color over {layer.type === "particles" ? "each particle's life" : "time"}</span>
+              <ColorLife layer={layer} onChange={(colors) => set({ colors })} />
+            </div>
+          )}
+        </div>
+      )}
+      {!advanced && (layer.delay || layer.length || layer.emitter || layer.colors) && <p className="muted small">This layer has timing, emitter or color settings. Turn on Advanced to change them.</p>}
       {layer.type !== "motion" &&
         (advanced ? (
           <div className="vfx-timeline" role="group" aria-label={`${layerLabel(layer.type)} timeline curves`}>
@@ -242,10 +395,12 @@ function Preview({ def }: { def: VfxDef }) {
   const [replay, setReplay] = useState(0);
   const [playing, setPlaying] = useState(false);
   // "When gained" VFX play once: on opening, on Replay, and whenever they're changed.
-  const sig = JSON.stringify(def.layers) + def.play;
+  const sig = JSON.stringify(def.layers) + def.play + JSON.stringify(def.screen);
+  const stage = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (def.play === "loop") return setPlaying(false);
     setPlaying(true);
+    playScreenFx(stage.current, def.screen);
     const t = setTimeout(() => setPlaying(false), gainMs(def));
     return () => clearTimeout(t);
   }, [sig, replay]);
@@ -254,7 +409,7 @@ function Preview({ def }: { def: VfxDef }) {
   const list = show ? [{ def, stacks, once }] : [];
   return (
     <div className="vfx-preview">
-      <div className={"vfx-stage" + (light ? " light" : "")}>
+      <div ref={stage} className={"vfx-stage" + (light ? " light" : "")}>
         <span className="token player vfx-sample" style={motionStyle(list)}>
           {show && <VfxView key={`${replay}-${def.play}`} def={def} stacks={stacks} once={once} />}
           <span className="token-name">Preview</span>
@@ -277,8 +432,43 @@ function Preview({ def }: { def: VfxDef }) {
             <Play aria-hidden="true" /> Play again
           </button>
         )}
+        {!once && def.screen && (
+          <button type="button" onClick={() => playScreenFx(stage.current, def.screen)} title="Screen shake and flash play when the VFX plays once, such as on a Dice effect">
+            <Play aria-hidden="true" /> Try shake and flash
+          </button>
+        )}
       </div>
     </div>
+  );
+}
+
+/** Screen shake and flash: the whole map, each time the VFX plays once. */
+function ScreenControls({ screen, loop, onChange }: { screen?: ScreenFx; loop: boolean; onChange: (s: ScreenFx | undefined) => void }) {
+  const s = screen ?? {};
+  const set = (patch: Partial<ScreenFx>) => {
+    const next: ScreenFx = { ...s, ...patch };
+    for (const k of Object.keys(next) as (keyof ScreenFx)[]) if (next[k] === undefined) delete next[k];
+    if (!next.flash) delete next.flashOpacity;
+    onChange(next.shake || next.flash ? next : undefined);
+  };
+  return (
+    <section className="vfx-section" aria-label="Screen effects">
+      <h3>Screen shake and flash</h3>
+      <p className="muted small">
+        {loop ? "Plays each time this VFX plays once: on a Dice effect or a Page. While it's on the whole time it doesn't shake the map." : "Shakes or flashes the whole map each time this VFX plays."} People who turn off animations don't see the shake.
+      </p>
+      <div className="row wrap vfx-controls">
+        <Slider label="Screen shake" value={s.shake ?? 0} min={0} max={MAX_SHAKE} step={0.1} show={offLabel} onChange={(shake) => set({ shake: shake > 0 ? shake : undefined })} />
+        <label className="field vfx-color">
+          <span>Flash</span>
+          <span className="row">
+            <input type="checkbox" aria-label="Flash the screen" checked={!!s.flash} onChange={(e) => set({ flash: e.target.checked ? "#ffffff" : undefined, flashOpacity: e.target.checked ? 0.4 : undefined })} />
+            {s.flash && <input type="color" aria-label="Flash color" value={s.flash} onChange={(e) => set({ flash: e.target.value })} />}
+          </span>
+        </label>
+        {s.flash && <Slider label="Flash strength" value={s.flashOpacity ?? 0.4} min={0.05} max={MAX_FLASH} step={0.05} show={percent} onChange={(flashOpacity) => set({ flashOpacity })} />}
+      </div>
+    </section>
   );
 }
 
@@ -396,6 +586,8 @@ function VfxEditor({ gameId, id, def, effects, diceEffects, footer }: { gameId: 
           Stronger with more stacks
         </label>
       </div>
+
+      <ScreenControls screen={d.screen} loop={d.play === "loop"} onChange={(screen) => update({ ...d, screen })} />
 
       <section className="vfx-section" aria-label="Layers">
         <div className="row-between">
