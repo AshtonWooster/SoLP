@@ -31,6 +31,7 @@ import {
   speedText,
   startCombat,
   withContext,
+  afterMove,
   type EngineContext,
 } from "./combat.ts";
 import { ActionError, clamp, log, occupied, type Actor } from "./core.ts";
@@ -278,6 +279,7 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
     token.y = to.y;
     springTraps(table, token);
     hazardsOnMove(table, token);
+    if (combat) afterMove(table, token);
     return true;
   };
 
@@ -301,6 +303,7 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       token.y = to.y;
       springTraps(table, token);
       hazardsOnMove(table, token);
+      afterMove(table, token);
       return true;
     }
     case "addToken": {

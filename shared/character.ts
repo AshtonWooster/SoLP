@@ -73,6 +73,8 @@ export interface Page {
   noAmmo?: boolean;
   /** Set in combat from its Weapon's type (Game setting "Weapon properties"). */
   weaponStyle?: WeaponStyle;
+  /** Set in combat: the library ids of its Weapon's Passives, for Passives that make that Weapon's Pages reach farther. */
+  weaponEffects?: string[];
 }
 
 export interface Equipment {
