@@ -258,6 +258,7 @@ service cloud.firestore {
         && listFits(d, "weapons", 30)
         && listFits(d, "deck", 300)
         && listFits(d, "ego", 30)
+        && listFits(d, "looks", 8)
         && listFits(d, "proficiencies", 80)
         && (!("details" in d) || !(d.details is map) || (d.details.size() <= 20
             && textFits(d.details, "appearance", 8000)
@@ -268,7 +269,7 @@ service cloud.firestore {
     }
     function SHEET_KEYS() {
       return ["ownerId", "credit", "name", "rank", "primary", "secondary", "proficiencies", "augment", "weapons", "armor",
-        "details", "ahn", "inventory", "deck", "ego", "portrait", "loadedAmmo", "pendingEdits", "discordQuiet", "updatedAt"];
+        "details", "ahn", "inventory", "deck", "ego", "portrait", "looks", "loadedAmmo", "pendingEdits", "discordQuiet", "updatedAt"];
     }
     // An item a player makes (ItemTemplate, cleanTemplate in shared/ruleset.ts).
     function playerItemFits(d) {

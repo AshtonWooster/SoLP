@@ -45,6 +45,7 @@ import { phoneLog, phoneTurnOrder } from "../../shared/usability.ts";
 import { InlineLoader } from "../components/feedback/Loader.tsx";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { TourStop } from "../tours.tsx";
+import { LookSwitcher } from "../components/TokenLooks.tsx";
 import { useT } from "../i18n/index.ts";
 
 type Category = "combat" | "ego" | "aux";
@@ -578,6 +579,12 @@ export function Play() {
             <Link className="small" to={sheetUrl}>
               {t("play.openSheet")}
             </Link>
+            {mine?.looks && mine.looks.length > 1 && (
+              <div className="info-looks">
+                <span className="small muted">{t("play.tokenLook")}</span>
+                <LookSwitcher looks={mine.looks} current={mine.look} color={mine.color} disabled={!client} onPick={(look) => void act({ type: "setLook", tokenId: mine.id, look })} />
+              </div>
+            )}
             <div className="info-grid">
               {INFO_BUTTONS.map((key) => (
                 <button type="button" key={key} className="info-tile" onClick={() => (setPanel(key), setOverlay(null))}>

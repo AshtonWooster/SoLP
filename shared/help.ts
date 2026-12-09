@@ -146,7 +146,7 @@ Next: [[Make your character]].`,
     blurb: "The six steps of the character creator, and what each one asks.",
     body: `Open your game and press **Create my character**. The **Character** tab walks you through the ruleset's steps, with **Back** and **Next** (or tap a step at the top). Each step shows ✓ when it's done, and everything saves as you go.
 
-1. **Fixer License:** tap the photo to upload a portrait, then fill in your name, occupation, age, appearance and the rest. Your Rank shows here; the GM sets it.
+1. **Fixer License:** tap the photo to upload a portrait, then fill in your name, occupation, age, appearance and the rest. Your Rank shows here; the GM sets it. Under **Token looks**, add other pictures for your token (Bleeding, Angry…); at the table, tap your portrait to switch between them.
 2. **Stats:** spend your Primary and Secondary points. Health, Stagger, Sanity, Light and Speed update as you go.
 3. **Personality:** who your character is, and who they care about.
 4. **Summary:** everything on one page, with a **still to do** list. Each item links to the step that fixes it.
@@ -293,7 +293,7 @@ New settings start off, so a game behaves the same until you change it. Next: [[
 
 ## Characters
 
-**Character editor** is where enemies, allies and everyone else in the story live. Each has a portrait, Rank, Stats, Weapons, Armor, a Combat Deck and an Inventory. **Duplicate** makes a variant, and **Reuse gear** copies Weapons and Pages from anyone in the game. On the GM screen, **Characters → Place** drops a copy on the map. **From a template** makes a ready-to-adjust enemy for any Rank (Brute, Duelist, Tank, Marksman or Support), and **Make a token** turns any picture into a round, framed token for its portrait.
+**Character editor** is where enemies, allies and everyone else in the story live. Each has a portrait, Rank, Stats, Weapons, Armor, a Combat Deck and an Inventory. **Duplicate** makes a variant, and **Reuse gear** copies Weapons and Pages from anyone in the game. On the GM screen, **Characters → Place** drops a copy on the map. **From a template** makes a ready-to-adjust enemy for any Rank (Brute, Duelist, Tank, Marksman or Support), and **Make a token** turns any picture into a round, framed token for its portrait. **Token looks** gives a character other pictures; switch a placed token's look from its popup on the map.
 
 **Equipment library** lists every Weapon and Armor in the game: the library's own and those on your characters and your players'. Pick one to edit it right there (changes to a character's save to their sheet), **Copy to the library** to keep a copy, or **Give a copy to…** a character. **Import…** adds Weapons and Armor from an equipment file or any .solp package (from the Workshop too), and **Export shown** downloads what's listed. Its **Pages** tab keeps Combat Pages to copy onto any character, **Art for every Page** lists every Page still missing art, and **Import from a spreadsheet** adds characters, items or Pages from a CSV or pasted rows.
 

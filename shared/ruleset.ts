@@ -30,6 +30,7 @@ import type {
 } from "./character.ts";
 import { passiveFits, type EffectDef, type PassiveSlot } from "./effects.ts";
 import { cleanSecrets } from "./secrets.ts";
+import { cleanLooks } from "./tokenLooks.ts";
 import type { PanicType, Resources, SpawnData, TokenGearInfo } from "./types.ts";
 import { computeMaxResources, type StatFormulas } from "./formulas.ts";
 
@@ -695,6 +696,9 @@ export function normalizeNpc(raw: unknown): NpcTemplate {
   };
   if (typeof r.portrait === "string" && r.portrait) t.portrait = r.portrait;
   else delete t.portrait;
+  const looks = cleanLooks(r.looks);
+  if (looks.length) t.looks = looks;
+  else delete t.looks;
   if (typeof r.folder === "string" && r.folder) t.folder = r.folder;
   else delete t.folder;
   keepCredit(t, r);
@@ -810,6 +814,8 @@ export function npcSpawnData(t: NpcTemplate, formulas: StatFormulas, library?: R
     deck: t.deck.filter((e) => npcPages(t).some((x) => x.page.id === e.pageId)),
   };
   if (t.portrait) data.portrait = t.portrait;
+  const looks = cleanLooks(t.looks);
+  if (looks.length) data.looks = looks;
   const passiveEffects = linkedEffects(t);
   if (passiveEffects.length) data.passiveEffects = passiveEffects;
   const secret = cleanSecrets(t.secret);

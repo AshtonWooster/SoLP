@@ -413,6 +413,9 @@ test("size limits: players can't fill their sheets, items or effects with megaby
   await assertSucceeds(updateDoc(ref("p1"), { weapons: Array.from({ length: 30 }, () => ({})) }));
   await assertFails(updateDoc(ref("p1"), { "inventory.items": Array.from({ length: 201 }, () => ({})) }));
   await assertFails(updateDoc(ref("p1"), { deck: Array.from({ length: 301 }, () => ({})) }));
+  // Token looks (shared/tokenLooks.ts): a player adds their own, up to MAX_LOOKS.
+  await assertSucceeds(updateDoc(ref("p1"), { looks: Array.from({ length: 8 }, (_, i) => ({ name: `L${i}`, url: "https://example.com/a.png" })) }));
+  await assertFails(updateDoc(ref("p1"), { looks: Array.from({ length: 9 }, () => ({ name: "L", url: "https://example.com/a.png" })) }));
   // A field an older sheet already holds stays, and the player can still save around it.
   await assertSucceeds(updateDoc(ref("gm"), { legacyField: true, notesFromOldVersion: long(20) }));
   await assertSucceeds(updateDoc(ref("p1"), { name: "Roland of the Library" }));
