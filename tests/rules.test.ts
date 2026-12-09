@@ -413,6 +413,9 @@ test("size limits: players can't fill their sheets, items or effects with megaby
   await assertSucceeds(updateDoc(ref("p1"), { weapons: Array.from({ length: 30 }, () => ({})) }));
   await assertFails(updateDoc(ref("p1"), { "inventory.items": Array.from({ length: 201 }, () => ({})) }));
   await assertFails(updateDoc(ref("p1"), { deck: Array.from({ length: 301 }, () => ({})) }));
+  // Token looks (shared/tokenLooks.ts): a player adds their own, up to MAX_LOOKS.
+  await assertSucceeds(updateDoc(ref("p1"), { looks: Array.from({ length: 8 }, (_, i) => ({ name: `L${i}`, url: "https://example.com/a.png" })) }));
+  await assertFails(updateDoc(ref("p1"), { looks: Array.from({ length: 9 }, () => ({ name: "L", url: "https://example.com/a.png" })) }));
   // A field an older sheet already holds stays, and the player can still save around it.
   await assertSucceeds(updateDoc(ref("gm"), { legacyField: true, notesFromOldVersion: long(20) }));
   await assertSucceeds(updateDoc(ref("p1"), { name: "Roland of the Library" }));
@@ -674,6 +677,13 @@ test("VFX library: members read it; only the GM makes, changes and deletes VFX, 
   const curved = { ...layer, curves: { seconds: 1.5, opacity: [{ t: 0, v: 0, ease: "out" }, { t: 1, v: 1 }], scale: [{ t: 0, v: 0.5 }, { t: 1, v: 2 }] } };
   await assertSucceeds(updateDoc(v("gm", "flames"), { layers: [curved, motion] }));
   await assertFails(updateDoc(v("p1", "flames"), { layers: [curved] }));
+  // Color over life, emitter, spark trails and layer timing are layer fields; screen shake and flash
+  // is one small map on the VFX, with nothing else in it.
+  const sparks = { ...image, shape: "spark", trail: 2, delay: 0.3, length: 1, colors: [{ t: 0, c: "#ffffff" }, { t: 1, c: "#ff0000" }], emitter: { cone: 90, gravity: 1, spin: 2 } };
+  await assertSucceeds(updateDoc(v("gm", "flames"), { layers: [sparks, motion], screen: { shake: 4, flash: "#ffffff", flashOpacity: 0.4 } }));
+  await assertFails(updateDoc(v("gm", "flames"), { screen: { shake: 4, video: "x" } }));
+  await assertFails(updateDoc(v("gm", "flames"), { screen: "shake" }));
+  await assertFails(updateDoc(v("p1", "flames"), { screen: { shake: 1 } }));
   await assertSucceeds(deleteDoc(v("gm", "flames")));
 });
 

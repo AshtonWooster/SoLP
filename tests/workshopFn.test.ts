@@ -6,7 +6,7 @@ import { before, beforeEach, test } from "node:test";
 import { zipSync } from "fflate";
 import { addToGame, commentOnListing, moderate, publishCollection, publishListing, rateListing, readUpload, reportListing, updateListing, type Caller, type PublishInput } from "../functions/src/workshop.ts";
 import { cleanEffect } from "../shared/effects.ts";
-import { blankCharacter, blankDice, blankNpc, blankTemplate, normalizeNpc } from "../shared/ruleset.ts";
+import { blankCharacter, blankDice, blankNpc, blankTemplate, cleanTemplate, normalizeNpc } from "../shared/ruleset.ts";
 import { VFX_TEMPLATES } from "../shared/vfx.ts";
 import type { SolpPackage } from "../shared/packages.ts";
 import { LIMITS, uploadPath, WORKSHOP_MAX_BYTES, type Listing } from "../shared/workshop.ts";
@@ -373,4 +373,51 @@ test("publishing stores a small preview for the card: on the version, on the lis
     const { listingId } = await publish(ada, pkg(contents as SolpPackage["contents"]), { type, title: `A ${type}` });
     assert.equal((await listing(listingId)).preview?.kind, { map: "map", vfx: "vfx", item: "items", effect: "effects" }[type]);
   }
+});
+
+test("pictures still linked into the publisher's game are packed by the function (the browser can't read them), and give a thumbnail", async () => {
+  const link = (path: string) => `http://127.0.0.1:9199/v0/b/${bucket.name}/o/${encodeURIComponent(path)}?alt=media&token=t`;
+  await bucket.file("games/g1/assets/portrait.png").save(Buffer.from(PNG), { contentType: "image/png" });
+  await bucket.file("games/g1/users/p1/art.png").save(Buffer.from(PNG), { contentType: "image/png" });
+  // p1 plays in g1: both the GM's picture and their own are packed; the same picture twice is packed once.
+  const npc = (name: string) => normalizeNpc({ ...blankNpc(), name, portrait: link("games/g1/assets/portrait.png") });
+  const item = cleanTemplate({ name: "Charm", description: "", kind: "item", stacking: false, maxStack: 1, image: link("games/g1/users/p1/art.png") })!;
+  const contents = { npcs: { a: npc("Linked"), b: npc("Linked twin") }, items: { i: item } };
+  const { listingId } = await publishListing(db, bucket, p1, form(await upload(p1, zip(pkg(contents), {})), { publicName: "P1" }));
+  const l = await listing(listingId);
+  const v = l.versions[0];
+  const [pkgFile] = await bucket.file(`workshop/${listingId}/${v.n}/package.solp`).download();
+  const { unzipSync, strFromU8 } = await import("fflate");
+  const all = unzipSync(new Uint8Array(pkgFile));
+  const kept = JSON.parse(strFromU8(all["package.json"])) as SolpPackage;
+  assert.ok(!JSON.stringify(kept.contents).includes("/v0/b/"), "no links left in the package");
+  assert.equal(Object.keys(all).filter((k) => k.startsWith("files/")).length, 2);
+  assert.ok(v.thumb, "a small picture became the thumbnail");
+
+  // A picture from a game the publisher isn't in stays a link, which is refused.
+  await db.doc("games/g3").set({ name: "G3", gmId: "bea", memberIds: ["bea"], members: {}, createdAt: 1 });
+  await bucket.file("games/g3/assets/secret.png").save(Buffer.from(PNG), { contentType: "image/png" });
+  const spy = normalizeNpc({ ...blankNpc(), name: "Spy", portrait: link("games/g3/assets/secret.png") });
+  await assert.rejects(publishListing(db, bucket, ada, form(await upload(ada, zip(pkg({ npcs: { a: spy } }), {})))), /still links into your game/);
+});
+
+test("Weapons & Armor listings: published with subtypes for browse, added to the game's Equipment library", async () => {
+  const { cleanLibraryEquipment } = await import("../shared/equipmentLibrary.ts");
+  const { blankWeapon } = await import("../shared/ruleset.ts");
+  const sword = cleanLibraryEquipment({ ...blankWeapon(), id: "sw", name: "Zweihander", passives: [{ id: "pa", name: "Charged", cost: 1, description: "", effectId: "eCharge" }] }, 1);
+  const { listingId } = await publish(ada, pkg({ equipment: { sw: sword }, effects: { eCharge: charge } }), { type: "equipment" }, {});
+  const l = await listing(listingId);
+  assert.equal(l.type, "equipment");
+  assert.deepEqual(l.subtypes, ["weapon"]);
+  assert.equal(l.preview?.kind, "equipment");
+  await addToGame(db, bucket, gm, { listingId, gameId: "g1" });
+  const [eq] = (await db.collection("games/g1/equipment").get()).docs;
+  assert.equal(eq.get("name"), "Zweihander");
+  assert.equal(eq.get("id"), eq.id);
+  const [ef] = (await db.collection("games/g1/effects").get()).docs;
+  assert.equal(eq.get("passives")[0].effectId, ef.id);
+
+  // Effects listings record which kinds they hold.
+  const fx = await publish(ada, pkg({ effects: { eCharge: charge, d: cleanEffect({ name: "Glimpse", kind: "die" }) } }), { type: "effect" }, {});
+  assert.deepEqual((await listing(fx.listingId)).subtypes, ["passive", "die"]);
 });

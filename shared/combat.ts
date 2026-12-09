@@ -11,8 +11,12 @@ import {
   isLive,
   noResult,
   PRESET_EFFECTS,
+  runNearby,
   runTrigger,
   withPct,
+  workingPassives,
+  type NearEvent,
+  type TriggerEvent,
   type DamageSource,
   type EffectDef,
   type EffectOps,
@@ -237,7 +241,7 @@ function enemyLoadout(token: Token): Loadout {
 function setUpDeck(c: CombatState, token: Token, ctx: EngineContext | undefined) {
   const loadout = token.side !== "player" ? enemyLoadout(token) : ctx?.loadout(token.id);
   if (!loadout) return;
-  Object.assign(c.pages, loadout.pages);
+  Object.assign(c.pages, withReach(token, loadout.pages));
   const deck: DeckState = {
     draw: shuffle(loadout.deck.map((pageId) => ({ id: newId(), pageId }))),
     hand: [],
@@ -251,6 +255,25 @@ function setUpDeck(c: CombatState, token: Token, ctx: EngineContext | undefined)
   if (panicType(token) !== 2) for (let i = 0; i < STARTING_HAND; i++) draw(c, token.id);
   if (loadout.resistances) token.resistances = loadout.resistances;
   if (loadout.staggerResistances) token.staggerResistances = loadout.staggerResistances;
+}
+
+/**
+ * The character's Pages with their Passives' and Proficiencies' extra reach written into their range
+ * (a Passive made for a Weapon: that Weapon's Pages only). Pages nothing changes are left as they are.
+ */
+function withReach(token: Token, pages: Record<string, Page>): Record<string, Page> {
+  const weaponOnly = (d: EffectDef) => d.kind === "passive" && d.slot === "weapon";
+  const reaching = (ids: string[]) => ids.map(liveDef).filter((d): d is EffectDef => !!d?.reach?.n);
+  const all = reaching(workingPassives({ def: liveDef, passives: passivesOf } as EffectOps<Token>, token)).filter((d) => !weaponOnly(d));
+  const fits = (d: EffectDef, p: Page) => (!d.reach!.type || d.reach!.type === p.type) && (!d.reach!.text || p.name.toLowerCase().includes(d.reach!.text.toLowerCase()));
+  if (!all.length && !Object.values(pages).some((p) => reaching(p.weaponEffects ?? []).length)) return pages;
+  return Object.fromEntries(
+    Object.entries(pages).map(([id, p]) => {
+      const own = reaching(p.weaponEffects ?? []).filter(weaponOnly);
+      const extra = [...all, ...own].filter((d) => fits(d, p)).reduce((n, d) => n + d.reach!.n, 0);
+      return [id, extra ? { ...p, range: Math.max(0, pageRange(p) + extra), ...(p.meleeRange !== undefined ? { meleeRange: Math.max(0, p.meleeRange + extra) } : {}) } : p];
+    }),
+  );
 }
 
 /** Take the top Page of the Combat Deck into the hand. An empty deck reshuffles the discard pile. */
@@ -321,6 +344,7 @@ function dealDamage(table: TableState, target: Token, amount: number, kind: Dice
   checkKnockedOut(table, target, attacker);
   // Effects of the one hit (e.g. Rupture).
   if (attacker && die) trigger(table, "wasHit", target, { other: attacker, die, dieIsMine: false, ...page });
+  if (attacker && die) nearby(table, "hit", target);
 }
 
 /** The Page a die comes from and how it lands, for effects that ask about "the Page". */
@@ -330,6 +354,8 @@ interface PagePlay {
   oneSided?: boolean;
   /** A Ranged Page against a target in Partial Cover: Final Power - 2. */
   cover?: boolean;
+  /** Power its dice gained or lost when the Page was used, by die id (SlottedPage.power). */
+  power?: Record<string, number>;
 }
 
 /**
@@ -355,6 +381,7 @@ function checkKnockedOut(table: TableState, target: Token, by?: Token) {
     if (by && by !== target) trigger(table, "knockOut", by, { other: target });
     // Everyone else still fighting hears about it (Hook, Remembrance, Corpse Cleanup).
     for (const t of fighters(table)) if (t !== target) trigger(table, "someoneDown", t, { other: target });
+    nearby(table, "down", target);
   }
 }
 
@@ -370,6 +397,7 @@ function staggerDamage(table: TableState, target: Token, amount: number, source?
     log(table, `  ${target.name} is Staggered! Their Pages are discarded and their Resistances are ${STAGGERED_RESISTANCE}x until they recover.`);
     onStaggered(table, target);
     trigger(table, "staggered", target, { other: source?.by && source.by !== target ? source.by : undefined });
+    nearby(table, "staggered", target);
   }
 }
 
@@ -425,6 +453,7 @@ function changeSanity(table: TableState, t: Token, delta: number) {
   t.status = { ...t.status, panic };
   rollPanicType(table, t);
   trigger(table, "panic", t);
+  nearby(table, "panics", t);
 }
 
 // ---- Panic types ----
@@ -611,13 +640,38 @@ function removeSlot(c: CombatState, slot: SlottedPage) {
 // ---- Automated effects (shared/effects.ts) ----
 
 /** What the effect rules may do to the table, with the same logging and Knock Out rules as dice. */
+/** A library effect that works at the table (a player's only once the GM approves it). */
+function liveDef(id: string): EffectDef | undefined {
+  const d = engineCtx?.effectDef?.(id) ?? PRESET_EFFECTS[id];
+  return isLive(d) ? d : undefined;
+}
+
+/** Library ids of a character's Passives and Proficiencies: a player's from their sheet, others' from their token. */
+const passivesOf = (t: Token) => (t.side === "player" ? (engineCtx?.loadout(t.id)?.passiveEffects ?? []) : (t.passiveEffects ?? []));
+
+/** Tells everyone fighting that something happened to t, for "When something happens near…" rules. */
+function nearby(table: TableState, event: NearEvent, t: Token, ev?: TriggerEvent) {
+  if (!table.combat) return;
+  runNearby(effectOps(table), event, t, fighters(table), ev);
+}
+
+/** A character moved on the map during combat: rules listening for someone moving nearby run. */
+export function afterMove(table: TableState, t: Token) {
+  if (table.combat?.order.some((x) => x.tokenId === t.id) && !knockedOut(t)) nearby(table, "moves", t);
+}
+
+/** How many different Pages a character has: in their Combat Deck, or in every deck. */
+function uniquePages(t: Token, all: boolean): number {
+  const loadout = t.side !== "player" ? enemyLoadout(t) : engineCtx?.loadout(t.id);
+  if (!loadout) return 0;
+  const ids = [...loadout.deck, ...(all ? [...loadout.aux.map((a) => a.pageId), ...(loadout.ego ?? [])] : [])];
+  return new Set(ids).size;
+}
+
 function effectOps(table: TableState): EffectOps<Token> {
   return {
-    def: (id) => {
-      const d = engineCtx?.effectDef?.(id) ?? PRESET_EFFECTS[id];
-      return isLive(d) ? d : undefined;
-    },
-    passives: (t) => (t.side === "player" ? (engineCtx?.loadout(t.id)?.passiveEffects ?? []) : (t.passiveEffects ?? [])),
+    def: liveDef,
+    passives: passivesOf,
     stat: (t, key) => engineCtx?.loadout(t.id)?.stats?.[key] ?? (key === "justice" ? (t.justice ?? 0) : 0),
     healthPercent: (t) => (t.resources.maxHp ? (100 * t.resources.hp) / t.resources.maxHp : 0),
     sanityOf: (t) => t.resources.sanity,
@@ -749,6 +803,14 @@ function effectOps(table: TableState): EffectOps<Token> {
       log(table, secret(t, "resistances", `  ${t.name}'s ${which === "stagger" ? "Stagger " : ""}Resistance${which === "both" ? "s" : ""} to ${kind} ${which === "both" ? "are" : "is"} now ${value}x${until === "round" ? " this round" : ""}.`));
     },
     enemies: (a, b) => opposed(a.side, b.side),
+    moved: (t) => {
+      const from = table.combat?.turnFrom?.[t.id];
+      return from ? moveCost(from, t) : 0;
+    },
+    uniquePages,
+    distance,
+    unpanic: (t) => recoverFromPanic(table, t),
+    nearby: (event, t, ev) => nearby(table, event, t, ev),
     speedDice: (t, n) => {
       const entry = table.combat?.order.find((x) => x.tokenId === t.id);
       if (!entry || !n) return;
@@ -823,8 +885,17 @@ function rollPower(table: TableState, d: Dice, owner: Token, other?: Token, play
     rollMax: mine.rollMax || !!theirs?.rollMax,
     rerollMin: mine.rerollMin || !!theirs?.rerollMin,
   };
-  const power = rollWith(table, owner, d.sides + mine.max + (theirs?.max ?? 0), fx) + d.basePower;
-  const bonus = mine.power + (theirs?.power ?? 0);
+  const sides = d.sides + mine.max + (theirs?.max ?? 0);
+  const roll = rollWith(table, owner, sides, fx);
+  const power = roll + d.basePower;
+  // After the roll: "After I roll a die" and "When a die of mine rolls its Max" can still change its Power.
+  const event = { amount: roll };
+  const rolled = trigger(table, "rolled", owner, { other, die: d, event, ...page });
+  const maxed = roll >= Math.max(1, sides) ? trigger(table, "rollMax", owner, { other, die: d, event, ...page }) : undefined;
+  // Power the die was given when its Page was used ("Dice on the Page gain Power").
+  const onUse = play.power?.[d.id] ?? 0;
+  if (onUse) log(table, `  ${owner.name}'s die ${onUse > 0 ? "+" : "−"}${Math.abs(onUse)} Power (from when the Page was used).`);
+  const bonus = mine.power + (theirs?.power ?? 0) + rolled.power + (maxed?.power ?? 0) + onUse;
   const final = bonus ? Math.max(0, power + bonus) : power;
   return play.cover ? partialCover(table, final) : final;
 }
@@ -1015,14 +1086,14 @@ function spendCounters(c: CombatState, target: Token, used: Set<string>) {
  * A One-Sided Attack: each die hits the target top to bottom. The target's Counter Dice answer
  * automatically, in the order they were made; any used are lost when the page finishes.
  */
-function oneSided(table: TableState, attacker: Token, target: Token, page: Page, dice: Dice[], nth?: number, cover?: boolean) {
+function oneSided(table: TableState, attacker: Token, target: Token, page: Page, dice: Dice[], nth?: number, cover?: boolean, power?: Record<string, number>) {
   const c = table.combat!;
   const used = new Set<string>();
   const rounds: FxRound[] = [];
   const before = fxState(attacker, target);
   for (const die of dice) {
     if (knockedOut(target) || down(attacker)) break;
-    const play: PagePlay = { page, nth, ...(cover ? { cover } : {}) };
+    const play: PagePlay = { page, nth, ...(cover ? { cover } : {}), ...(power ? { power } : {}) };
     const fp = rollPower(table, die, attacker, target, play);
     const round = oneSidedDie(table, attacker, target, page, die, fp, play, used);
     if (round) rounds.push({ ...round, after: fxState(attacker, target) });
@@ -1043,7 +1114,7 @@ function clashPages(table: TableState, a: SlottedPage, b: SlottedPage) {
   fireAmmo(table, a);
   fireAmmo(table, b);
   // A Ranged Page whose target the GM marked in Partial Cover rolls 2 lower.
-  const playOf = (s: SlottedPage, p: Page): PagePlay => ({ page: p, nth: s.nth, ...(p.type === "ranged" && s.cover === "partial" ? { cover: true } : {}) });
+  const playOf = (s: SlottedPage, p: Page): PagePlay => ({ page: p, nth: s.nth, ...(p.type === "ranged" && s.cover === "partial" ? { cover: true } : {}), ...(s.power ? { power: s.power } : {}) });
   const qa: LiveDie[] = pa.dice.filter((d) => !d.counter).map((die) => ({ die, owner: ta, pageType: pa.type, play: playOf(a, pa) }));
   const qb: LiveDie[] = pb.dice.filter((d) => !d.counter).map((die) => ({ die, owner: tb, pageType: pb.type, play: playOf(b, pb) }));
   const rounds: FxRound[] = [];
@@ -1128,7 +1199,7 @@ function resolveMass(table: TableState, slot: SlottedPage) {
   log(table, `${owner.name} unleashes ${page.name} (${page.type === "massSummation" ? "Summation" : "Individual"}) on ${[...targets.map((t) => t.token), ...downed].map((t) => t.name).join(", ")}.`);
   // Knocked Out targets (under the Knocked Out rules) take nothing, but an Offensive Die brings their Death closer.
   if (dice.some((d) => isOffensive(d.kind))) for (const t of downed) koTick(table, t, `${page.name} lands on ${t.name}, who is Knocked Out`);
-  const play: PagePlay = { page, nth: slot.nth };
+  const play: PagePlay = { page, nth: slot.nth, ...(slot.power ? { power: slot.power } : {}) };
   const tokens = [owner, ...targets.map((t) => t.token)];
   const before = fxState(...tokens);
   const rounds: FxRound[] = [];
@@ -1222,7 +1293,7 @@ function resolveMass(table: TableState, slot: SlottedPage) {
           unopposed.push(token);
           continue;
         }
-        const tf = rollPower(table, theirs, token, owner, { page: q.defence ? c.pages[q.defence.pageId] : undefined, nth: q.defence?.nth });
+        const tf = rollPower(table, theirs, token, owner, { page: q.defence ? c.pages[q.defence.pageId] : undefined, nth: q.defence?.nth, ...(q.defence?.power ? { power: q.defence.power } : {}) });
         log(table, ` ${owner.name}'s ${diceText(die)} (${fp}) vs ${token.name}'s ${diceText(theirs)} (${tf}).`);
         if (tf >= fp) {
           vs[token.id] = { die: fxDie(theirs, tf), result: tf === fp ? "draw" : "b" };
@@ -1286,7 +1357,7 @@ function resolveSlot(table: TableState, slot: SlottedPage): boolean {
   } else {
     log(table, `${owner.name} uses ${page.name} on ${target.name}.`);
     fireAmmo(table, slot);
-    oneSided(table, owner, target, page, page.dice.filter((d) => !d.counter), slot.nth, page.type === "ranged" && slot.cover === "partial");
+    oneSided(table, owner, target, page, page.dice.filter((d) => !d.counter), slot.nth, page.type === "ranged" && slot.cover === "partial", slot.power);
   }
   removeSlot(c, slot);
   return true;
@@ -1346,6 +1417,8 @@ function runPhases(table: TableState) {
     }
     // Movement first, so effects at the start of the turn can add to it (Haste) or take it away (Bind).
     c.movementLeft = movementPoints(token.justice ?? 0);
+    // Where the turn's movement starts, for "tiles moved in a straight line this turn".
+    (c.turnFrom ??= {})[token.id] = { x: token.x, y: token.y };
     trigger(table, "turnStart", token);
     if (knockedOut(token)) continue;
 
@@ -1926,11 +1999,18 @@ export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?
   c.used[token.id] = nth;
   // "On Use": the character's effects, then the Page's own On Use effects, then each of its dice's Dice effects.
   const usedOn = table.tokens[ids[0]];
-  trigger(table, "use", token, { other: usedOn, page, nth });
-  if (page.effectIds?.length) trigger(table, "use", token, { other: usedOn, only: "die", itemEffects: page.effectIds, page, nth });
+  // Power for the Page's dice ("Dice on the Page gain Power"), added up from every On Use rule.
+  const power: Record<string, number> = {};
+  const addPower = (r: TriggerResult) => {
+    for (const [id, n] of Object.entries(r.pageDice)) power[id] = (power[id] ?? 0) + n;
+  };
+  addPower(trigger(table, "use", token, { other: usedOn, page, nth }));
+  if (page.effectIds?.length) addPower(trigger(table, "use", token, { other: usedOn, only: "die", itemEffects: page.effectIds, page, nth }));
   // The Page's own VFX play once as it's used, like a Dice effect's: on its user, or on its target.
   for (const vfxId of page.vfxIds ?? []) recordProc(c, token.id, directVfxKey(vfxId), { die: true, otherId: usedOn?.id });
-  for (const d of page.dice) trigger(table, "use", token, { other: usedOn, die: d, only: "die", page, nth });
+  for (const d of page.dice) addPower(trigger(table, "use", token, { other: usedOn, die: d, only: "die", page, nth }));
+  for (const id of Object.keys(power)) if (!power[id]) delete power[id];
+  nearby(table, "uses", token);
   const entry: SlottedPage = {
     id: newId(),
     ownerId: token.id,
@@ -1941,6 +2021,7 @@ export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?
     fromEgo: a.source === "ego",
     targets: ids.map((tokenId) => ({ tokenId, die: targetDie })),
     nth,
+    ...(Object.keys(power).length ? { power } : {}),
     // The Ammo is loaded now and spent when the Page resolves (fires); a Page that never fires spends none.
     ...(ammo ? { ammo: ammo.item.name || "Ammo", ammoId: ammo.item.id } : {}),
   };
@@ -1956,7 +2037,7 @@ export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?
   }
 
   // Counter Dice on the Page wait on the character until the end of their next Upkeep.
-  for (const d of page.dice.filter((x) => x.counter)) storeCounter(c, token, d, page.id);
+  for (const d of page.dice.filter((x) => x.counter)) storeCounter(c, token, power[d.id] ? { ...d, basePower: d.basePower + power[d.id] } : d, page.id);
   c.slots.push(entry);
 
   if (!mass && opts.unopposed) {

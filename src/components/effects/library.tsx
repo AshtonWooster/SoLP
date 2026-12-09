@@ -269,6 +269,15 @@ function SlotRow({
 }
 
 /** A Passive made for other gear than where it sits: why it does nothing there. */
+/** A copy of a Passive past the most copies of it that work: it does nothing. */
+function extraCopy(passives: Passive[], i: number, library: Record<string, EffectDef> | undefined): string[] | undefined {
+  const id = passives[i].effectId;
+  const max = id ? library?.[id]?.maxCopies : undefined;
+  if (!id || !max) return undefined;
+  const nth = passives.slice(0, i + 1).filter((p) => p.effectId === id).length;
+  return nth > max ? [`Only ${max} ${max === 1 ? "copy" : "copies"} of this work at once: this one does nothing. Remove it.`] : undefined;
+}
+
 function wrongSlot(def: EffectDef | undefined, slot: PassiveSlot): string[] | undefined {
   if (!def || passiveFits(def, slot)) return undefined;
   return [`Made for ${PASSIVE_SLOTS.find((s) => s.value === def.slot)!.plural}: it does nothing on ${slot === "augment" ? "an Augment" : slot === "armor" ? "Armor" : "a Weapon"}. Remove it.`];
@@ -328,7 +337,7 @@ export function PassiveSlots({
           cost={p.cost}
           text={p.description}
           def={p.effectId ? lib?.library[p.effectId] : undefined}
-          unmet={wrongSlot(p.effectId ? lib?.library[p.effectId] : undefined, slot)}
+          unmet={wrongSlot(p.effectId ? lib?.library[p.effectId] : undefined, slot) ?? extraCopy(passives, i, lib?.library)}
           disabled={disabled}
           onRemove={() => onChange(passives.filter((_, j) => j !== i))}
           onSave={

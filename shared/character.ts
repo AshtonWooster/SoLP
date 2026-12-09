@@ -2,6 +2,7 @@
 // Stored at games/{gameId}/characters/{uid}: one character per player per game.
 
 import type { SheetSecrets } from "./secrets.ts";
+import type { TokenLook } from "./tokenLooks.ts";
 import type { PlayerEditKey } from "./types.ts";
 
 export type PrimaryStat = "fortitude" | "prudence" | "justice" | "temperance";
@@ -73,6 +74,8 @@ export interface Page {
   noAmmo?: boolean;
   /** Set in combat from its Weapon's type (Game setting "Weapon properties"). */
   weaponStyle?: WeaponStyle;
+  /** Set in combat: the library ids of its Weapon's Passives, for Passives that make that Weapon's Pages reach farther. */
+  weaponEffects?: string[];
 }
 
 export interface Equipment {
@@ -232,6 +235,8 @@ export interface Character {
   ego: Page[];
   /** Portrait image URL. */
   portrait?: string;
+  /** Extra pictures the character's token can switch to: bleeding, angry… (shared/tokenLooks.ts). */
+  looks?: TokenLook[];
   /**
    * The inventory item id of the Ammo the player switched to (Game setting "Switch Ammo from the
    * inventory"). Kept outside the inventory, so switching never waits for the GM's approval.

@@ -13,7 +13,8 @@ import type { ClashFx, Effect, EffectProc, GameDoc } from "./types.ts";
 export type VfxLayerType = "aura" | "particles" | "tint" | "icon" | "motion";
 export type AuraStyle = "glow" | "ripple" | "ring";
 export type ParticleShape = "dot" | "spark" | "flame" | "bubble" | "star" | "drop" | "glyph" | "image";
-export type ParticleFlow = "rise" | "fall" | "orbit" | "burst" | "swirl";
+/** "custom": no movement of its own; particles start at the token's center, for curves to move. */
+export type ParticleFlow = "rise" | "fall" | "orbit" | "burst" | "swirl" | "custom";
 export type TintStyle = "steady" | "pulse" | "flicker";
 export type MotionKind = "shake" | "bob" | "sway" | "throb";
 /**
@@ -60,7 +61,53 @@ export interface VfxLayer {
    * Missing: the layer looks as it always has. Never on Motion layers (they move the token itself).
    */
   curves?: LayerCurves;
+  /**
+   * Advanced: colors over time, in place of the layer's own (particles: over each particle's life;
+   * other layers: over a pass of their curves). Missing: the layer keeps its colors.
+   */
+  colors?: ColorKey[];
+  /** Particles, advanced: how the particles are let out (width, cone, gravity, spin, randomness). */
+  emitter?: Emitter;
+  /** Sparks: a streak behind each one, this many times its own length. Missing: none. */
+  trail?: number;
+  /** Advanced: seconds after the VFX starts before this layer shows. Missing: straight away. */
+  delay?: number;
+  /** Advanced: seconds the layer shows for, then it's gone. Missing: as long as the VFX plays. Not on Motion (it has duration). */
+  length?: number;
 }
+
+/** A color at a point in time: t from 0 (start) to 1 (end). */
+export interface ColorKey {
+  t: number;
+  c: string;
+}
+
+/** How a particle layer lets its particles out. Each field missing: the layer moves as it always has. */
+export interface Emitter {
+  /** Rise, fall, swirl and custom: how wide the particles start, in token widths (custom starts at the center: 0). */
+  width?: number;
+  /** Burst: the direction the cone points, in degrees clockwise from straight up. */
+  dir?: number;
+  /** Burst: how wide the cone is, in degrees (360: every way). */
+  cone?: number;
+  /** Pulls particles down (or up, below 0) more and more over their lives. */
+  gravity?: number;
+  /** Whole turns each particle spins over its life (below 0: the other way). */
+  spin?: number;
+  /** How much sizes differ between particles, 0 (all the same) to 1. Missing: 0.4. */
+  sizeVar?: number;
+  /** How much particles' lives (and so speeds) differ, 0 (all the same) to 1. Missing: tied to their size, as before. */
+  lifeVar?: number;
+}
+
+export const MAX_COLOR_KEYS = 6;
+export const MAX_TRAIL = 4;
+export const MAX_LAYER_SECONDS = 30;
+export const MAX_GRAVITY = 5;
+export const MAX_SPIN = 5;
+export const MAX_EMITTER_WIDTH = 2;
+/** The size randomness particles had before it could be set. */
+export const DEFAULT_SIZE_VAR = 0.4;
 
 // ---- Keyframe curves (the editor's Advanced mode) ----
 
@@ -165,6 +212,70 @@ export function sampleCurve(keys: CurveKey[], t: number): number {
 }
 
 const CURVE_KEYS = CURVE_PROPS.map((p) => p.value);
+
+// ---- Copying curves, and presets ----
+
+/** What "Copy" holds: one curve (pasted onto whichever property is open) or all of a layer's curves. */
+export type CurveClip = { kind: "one"; prop: CurveProp; keys: CurveKey[] } | { kind: "all"; curves: LayerCurves };
+
+/** A named curve to start from: built in, or saved by the GM on their device. */
+export interface CurvePreset {
+  name: string;
+  prop: CurveProp;
+  keys: CurveKey[];
+}
+export const MAX_SAVED_PRESETS = 30;
+
+const k = (t: number, v: number, ease?: CurveEase): CurveKey => (ease ? { t, v, ease } : { t, v });
+/** Ready-made curves for each property. */
+export const CURVE_PRESETS: CurvePreset[] = [
+  { name: "Fade in", prop: "opacity", keys: [k(0, 0), k(0.25, 1)] },
+  { name: "Fade out", prop: "opacity", keys: [k(0, 1), k(1, 0)] },
+  { name: "Fade in and out", prop: "opacity", keys: [k(0, 0), k(0.2, 1), k(0.8, 1), k(1, 0)] },
+  { name: "Blink", prop: "opacity", keys: [k(0, 1, "hold"), k(0.25, 0.2, "hold"), k(0.5, 1, "hold"), k(0.75, 0.2, "hold"), k(1, 1)] },
+  { name: "Pop in", prop: "scale", keys: [k(0, 0, "out"), k(0.15, 1.3), k(0.3, 1)] },
+  { name: "Grow", prop: "scale", keys: [k(0, 0.3, "linear"), k(1, 1.5)] },
+  { name: "Shrink away", prop: "scale", keys: [k(0, 1, "in"), k(1, 0)] },
+  { name: "Pulse", prop: "scale", keys: [k(0, 1), k(0.5, 1.3), k(1, 1)] },
+  { name: "Spin once", prop: "rotate", keys: [k(0, 0, "linear"), k(1, 360)] },
+  { name: "Wobble", prop: "rotate", keys: [k(0, 0), k(0.25, -20), k(0.75, 20), k(1, 0)] },
+  { name: "Sway", prop: "x", keys: [k(0, 0), k(0.25, -20), k(0.75, 20), k(1, 0)] },
+  { name: "Rise", prop: "y", keys: [k(0, 0, "out"), k(1, 60)] },
+  { name: "Drop", prop: "y", keys: [k(0, 0, "in"), k(1, -60)] },
+  { name: "Hop", prop: "y", keys: [k(0, 0, "out"), k(0.5, 30, "in"), k(1, 0)] },
+  { name: "Flash", prop: "brightness", keys: [k(0, 3, "out"), k(0.3, 1)] },
+  { name: "Glow up", prop: "brightness", keys: [k(0, 1), k(1, 2)] },
+];
+
+/**
+ * A copied curve pasted onto a layer's curves. One curve goes onto the property that's open (its
+ * values kept in that property's range); all curves replace the layer's. Particles keep no length.
+ */
+export function pasteCurves(curves: LayerCurves | undefined, prop: CurveProp, clip: CurveClip, perParticle = false): LayerCurves | undefined {
+  const next = clip.kind === "all" ? cleanCurves(clip.curves) : cleanCurves({ ...curves, [prop]: clip.keys });
+  if (next && perParticle) delete next.seconds;
+  return next;
+}
+
+/** A saved preset or clipboard as read back from storage: cleaned, or undefined if it's broken. */
+export function cleanPreset(raw: unknown): CurvePreset | undefined {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Partial<CurvePreset>;
+  const prop = CURVE_PROPS.find((p) => p.value === r.prop)?.value;
+  if (!prop) return undefined;
+  const keys = cleanCurves({ [prop]: r.keys })?.[prop];
+  if (!keys) return undefined;
+  return { name: String(r.name ?? "").trim().slice(0, 40) || "Preset", prop, keys };
+}
+export function cleanClip(raw: unknown): CurveClip | undefined {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  if (r.kind === "all") {
+    const curves = cleanCurves(r.curves);
+    return curves ? { kind: "all", curves } : undefined;
+  }
+  const p = cleanPreset({ ...r, name: "clip" });
+  return p ? { kind: "one", prop: p.prop, keys: p.keys } : undefined;
+}
+
 export const hasCurves = (l: Pick<VfxLayer, "curves">) => !!l.curves && CURVE_KEYS.some((k) => l.curves![k]?.length);
 
 function cleanCurve(raw: unknown, prop: CurveProp): CurveKey[] | undefined {
@@ -206,6 +317,8 @@ export interface CurveFrame {
   offset: number;
   opacity: number;
   transform: string;
+  /** Particles: their move, kept apart from the turn and size so it stays up/down on screen. */
+  translate?: string;
   filter?: string;
 }
 
@@ -229,16 +342,7 @@ export interface FrameOptions {
  * particle keeps its own blur or glow otherwise.
  */
 export function curveFrames(curves: LayerCurves, opts: FrameOptions = {}): CurveFrame[] {
-  const times = new Set<number>();
-  for (let i = 0; i <= CURVE_SAMPLES; i++) times.add(r3(i / CURVE_SAMPLES));
-  for (const p of CURVE_KEYS) {
-    const keys = curves[p] ?? [];
-    keys.forEach((k, i) => {
-      times.add(k.t);
-      // A hold jumps right at the next key: one frame just before it keeps the old value.
-      if (k.ease === "hold" && keys[i + 1]) times.add(Math.max(0, r3(keys[i + 1].t - 0.001)));
-    });
-  }
+  const times = curveTimes(curves);
   const unit = opts.move ?? "%";
   const at = (p: CurveProp, t: number) => {
     const keys = curves[p];
@@ -250,9 +354,7 @@ export function curveFrames(curves: LayerCurves, opts: FrameOptions = {}): Curve
   };
   const bright = !!curves.brightness?.length;
   const base = opts.baseFilter && opts.baseFilter !== "none" ? ` ${opts.baseFilter}` : "";
-  return [...times]
-    .sort((a, b) => a - b)
-    .map((t) => {
+  return times.map((t) => {
       const f: CurveFrame = {
         offset: t,
         opacity: r3(at("opacity", t)),
@@ -261,6 +363,90 @@ export function curveFrames(curves: LayerCurves, opts: FrameOptions = {}): Curve
       if (bright) f.filter = `brightness(${r3(at("brightness", t))})${base}`;
       return f;
     });
+}
+
+/** The times a pass is sampled at: evenly, plus every key (and just before a "hold" key's jump). */
+function curveTimes(curves: LayerCurves): number[] {
+  const times = new Set<number>();
+  for (let i = 0; i <= CURVE_SAMPLES; i++) times.add(r3(i / CURVE_SAMPLES));
+  for (const p of CURVE_KEYS) {
+    const keys = curves[p] ?? [];
+    keys.forEach((k, i) => {
+      times.add(k.t);
+      if (k.ease === "hold" && keys[i + 1]) times.add(Math.max(0, r3(keys[i + 1].t - 0.001)));
+    });
+  }
+  return [...times].sort((a, b) => a - b);
+}
+
+/** How far gravity 1 pulls a particle over its whole life, in shares of the token (cqmin). */
+export const GRAVITY_CQMIN = 50;
+
+/**
+ * One particle's frames over its own life: its curves (with its own spread), gravity and spin. Moves
+ * go in `translate`, turned back against the way burst and orbit particles are turned, so "Move
+ * up/down" is straight up and down on screen for every shape and movement (flames and drops are
+ * drawn tilted; bursts and orbits turn each particle). Null when there's nothing to animate.
+ */
+export function particleFrames(layer: VfxLayer, index: number, spot: Pick<ParticleSpot, "angle" | "spin">, baseFilter?: string): CurveFrame[] | null {
+  const curves = layer.curves && hasCurves(layer) ? layer.curves : undefined;
+  const gravity = layer.emitter?.gravity ?? 0;
+  const spin = spot.spin ?? 0;
+  if (!curves && !gravity && !spin) return null;
+  const jitter = particleJitter(layer, index);
+  const at = (p: CurveProp, t: number) => {
+    const keys = curves?.[p];
+    if (!keys?.length) return curveProp(p).rest;
+    const j = jitter[p];
+    const v = sampleCurve(keys, t) + (j && keys.some((k) => k.spread) ? j * sampleCurve(keys.map((k) => ({ ...k, v: k.spread ?? 0 })), t) : 0);
+    const { min, max } = curveProp(p);
+    return Math.min(max, Math.max(min, v));
+  };
+  const bright = !!curves?.brightness?.length;
+  const base = baseFilter && baseFilter !== "none" ? ` ${baseFilter}` : "";
+  const turned = layer.flow === "burst" || layer.flow === "orbit";
+  return curveTimes(curves ?? {}).map((t) => {
+    // On screen: right and down.
+    const dx = at("x", t);
+    const dy = -at("y", t) + gravity * GRAVITY_CQMIN * t * t;
+    const a = turned ? ((spot.angle + (layer.flow === "orbit" ? 360 * t : 0)) * Math.PI) / 180 : 0;
+    const lx = dx * Math.cos(a) + dy * Math.sin(a);
+    const ly = -dx * Math.sin(a) + dy * Math.cos(a);
+    const f: CurveFrame = {
+      offset: t,
+      opacity: r3(at("opacity", t)),
+      translate: `${r3(lx)}cqmin ${r3(ly)}cqmin`,
+      transform: `rotate(${r3(at("rotate", t) + spin * 360 * t)}deg) scale(${r3(at("scale", t))})`,
+    };
+    if (bright) f.filter = `brightness(${r3(at("brightness", t))})${base}`;
+    return f;
+  });
+}
+
+/** A color over time at t (0 to 1), blended straight between its keys. */
+export function sampleColor(keys: ColorKey[], t: number): string {
+  if (!keys.length) return "#ffffff";
+  if (t <= keys[0].t) return keys[0].c;
+  for (let i = 0; i < keys.length - 1; i++) {
+    const a = keys[i];
+    const b = keys[i + 1];
+    if (t < b.t) {
+      const u = b.t > a.t ? (t - a.t) / (b.t - a.t) : 1;
+      const ca = parseInt(a.c.slice(1), 16);
+      const cb = parseInt(b.c.slice(1), 16);
+      const mix = (shift: number) => Math.round(((ca >> shift) & 255) + (((cb >> shift) & 255) - ((ca >> shift) & 255)) * u);
+      return "#" + [16, 8, 0].map((sh) => mix(sh).toString(16).padStart(2, "0")).join("");
+    }
+  }
+  return keys[keys.length - 1].c;
+}
+
+/** Frames that change a layer's color (the --vc custom property, vfx.css) over time. */
+export function colorFrames(keys: ColorKey[]): { offset: number; "--vc": string }[] {
+  const frames = keys.map((k) => ({ offset: k.t, "--vc": k.c }));
+  if (frames[0].offset > 0) frames.unshift({ offset: 0, "--vc": keys[0].c });
+  if (frames[frames.length - 1].offset < 1) frames.push({ offset: 1, "--vc": keys[keys.length - 1].c });
+  return frames;
 }
 
 /** Where one particle strays within its curves' spread, -1 to 1 per property: the same every time it's drawn. */
@@ -274,10 +460,10 @@ export function particleJitter(layer: Pick<VfxLayer, "id">, index: number): Reco
  * when it starts (negative: already part-way through, so a looping layer is full when it appears).
  * Particle curves play over this, so each particle follows them from its own birth to its own end.
  */
-export function particleLife(layer: Pick<VfxLayer, "speed" | "type" | "size">, spot: Pick<ParticleSpot, "delay" | "scale">, once: boolean): { seconds: number; delay: number } {
+export function particleLife(layer: Pick<VfxLayer, "speed" | "type" | "size">, spot: Pick<ParticleSpot, "delay" | "scale" | "life">, once: boolean): { seconds: number; delay: number } {
   const dur = loopSeconds(layer);
   return {
-    seconds: Math.round(dur * (0.8 + spot.scale * 0.3) * 1000) / 1000,
+    seconds: Math.round(dur * (spot.life ?? (0.8 + spot.scale * 0.3)) * 1000) / 1000,
     delay: once ? spot.delay * dur * 0.25 : -spot.delay * dur,
   };
 }
@@ -305,8 +491,26 @@ export interface VfxDef {
   play: VfxPlay;
   /** More stacks: more particles and a stronger look, up to FULL_STACKS. */
   scaleWithStacks?: boolean;
+  /** Shakes the map and/or flashes it a color each time the VFX plays once. Missing: neither. */
+  screen?: ScreenFx;
   updatedAt?: number;
 }
+
+/** A VFX's effect on the whole map when it plays once. Never while a "whole time" VFX simply stays on. */
+export interface ScreenFx {
+  /** How hard the map shakes, 0.1 to MAX_SHAKE. Missing: no shake. */
+  shake?: number;
+  /** "#rrggbb": the color the map flashes. Missing: no flash. */
+  flash?: string;
+  /** How strong the flash is, up to MAX_FLASH. */
+  flashOpacity?: number;
+}
+
+export const MAX_SHAKE = 10;
+/** Flashes never go fully solid, so they can't blind anyone. */
+export const MAX_FLASH = 0.7;
+export const SHAKE_MS = 450;
+export const FLASH_MS = 420;
 
 export const MAX_LAYERS = 6;
 export const MAX_PARTICLES = 60;
@@ -361,6 +565,7 @@ export const PARTICLE_FLOWS: { value: ParticleFlow; label: string }[] = [
   { value: "orbit", label: "Circle around" },
   { value: "burst", label: "Burst out" },
   { value: "swirl", label: "Swirl up" },
+  { value: "custom", label: "Custom (no movement)" },
 ];
 export const TINT_STYLES: { value: TintStyle; label: string }[] = [
   { value: "steady", label: "Steady" },
@@ -457,7 +662,21 @@ function cleanLayer(raw: unknown): VfxLayer {
       if (image) l.image = image;
       else l.shape = "dot";
     }
+    const emitter = cleanEmitter(r.emitter);
+    if (emitter) l.emitter = emitter;
+    if (l.shape === "spark") {
+      const trail = num(r.trail, 0, MAX_TRAIL, 0);
+      if (trail > 0) l.trail = Math.max(0.1, trail);
+    }
   }
+  if (type !== "motion") {
+    const colors = cleanColors(r.colors);
+    if (colors && !(type === "particles" && l.shape === "image")) l.colors = colors;
+    const len = num(r.length, 0, MAX_LAYER_SECONDS, 0);
+    if (len > 0) l.length = Math.max(0.1, len);
+  }
+  const delay = num(r.delay, 0, MAX_LAYER_SECONDS, 0);
+  if (delay > 0) l.delay = delay;
   if (type === "tint") l.tint = oneOf(r.tint, TINT_STYLES, "pulse");
   if (type === "icon") {
     l.glyph = cleanGlyph(r.glyph);
@@ -476,6 +695,53 @@ function cleanLayer(raw: unknown): VfxLayer {
   return l;
 }
 
+/** Color over time as it may be saved: 2 to MAX_COLOR_KEYS colors, in time order. Undefined otherwise. */
+export function cleanColors(raw: unknown): ColorKey[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const keys: ColorKey[] = [];
+  for (const k of raw.slice(0, MAX_COLOR_KEYS * 2)) {
+    const r = (k && typeof k === "object" ? k : {}) as Partial<ColorKey>;
+    if (typeof r.c !== "string" || !HEX.test(r.c)) continue;
+    const t = Math.round(num(r.t, 0, 1, 0) * 1000) / 1000;
+    if (keys.some((x) => x.t === t)) continue;
+    keys.push({ t, c: r.c.toLowerCase() });
+  }
+  keys.sort((a, b) => a.t - b.t);
+  return keys.length >= 2 ? keys.slice(0, MAX_COLOR_KEYS) : undefined;
+}
+
+/** Emitter settings as they may be saved: only ones that change something. Undefined when none do. */
+export function cleanEmitter(raw: unknown): Emitter | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>;
+  const e: Emitter = {};
+  const has = (k: string) => r[k] !== undefined && r[k] !== null && Number.isFinite(Number(r[k]));
+  if (has("width")) e.width = num(r.width, 0, MAX_EMITTER_WIDTH, 1);
+  if (has("dir")) e.dir = ((Math.round(num(r.dir, -720, 720, 0)) % 360) + 360) % 360;
+  if (has("cone")) e.cone = Math.round(num(r.cone, 0, 360, 360));
+  if (has("gravity") && Number(r.gravity) !== 0) e.gravity = num(r.gravity, -MAX_GRAVITY, MAX_GRAVITY, 0);
+  if (has("spin") && Number(r.spin) !== 0) e.spin = num(r.spin, -MAX_SPIN, MAX_SPIN, 0);
+  if (has("sizeVar")) e.sizeVar = num(r.sizeVar, 0, 1, DEFAULT_SIZE_VAR);
+  if (has("lifeVar")) e.lifeVar = num(r.lifeVar, 0, 1, 0);
+  if (e.dir === 0 && e.cone === undefined) delete e.dir;
+  if (e.cone === 360 && !e.dir) delete e.cone;
+  return Object.keys(e).length ? e : undefined;
+}
+
+/** Screen shake and flash as they may be saved. Undefined when there's neither. */
+export function cleanScreen(raw: unknown): ScreenFx | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>;
+  const out: ScreenFx = {};
+  const shake = num(r.shake, 0, MAX_SHAKE, 0);
+  if (shake > 0) out.shake = Math.max(0.1, shake);
+  if (typeof r.flash === "string" && HEX.test(r.flash)) {
+    out.flash = r.flash.toLowerCase();
+    out.flashOpacity = Math.max(0.05, num(r.flashOpacity, 0, MAX_FLASH, 0.4));
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 /** A VFX as it may be saved: only known pieces, sensible numbers, and limits on size. */
 export function cleanVfx(raw: unknown): VfxDef {
   const r = (raw && typeof raw === "object" ? raw : {}) as Partial<VfxDef>;
@@ -489,6 +755,8 @@ export function cleanVfx(raw: unknown): VfxDef {
     play: oneOf(r.play, PLAY_OPTIONS, "loop"),
   };
   if (r.scaleWithStacks === true) def.scaleWithStacks = true;
+  const screen = cleanScreen(r.screen);
+  if (screen) def.screen = screen;
   if (r.target === "them") def.target = "them";
   if (r.updatedAt) def.updatedAt = Number(r.updatedAt) || 0;
   return keepCredit(def, r);
@@ -743,6 +1011,10 @@ export interface ParticleSpot {
   angle: number;
   /** Uses the layer's second color. */
   alt: boolean;
+  /** Emitter life randomness: this particle's life, as a share of the layer's loop. Missing: tied to its size. */
+  life?: number;
+  /** Emitter spin: whole turns over its life. */
+  spin?: number;
 }
 
 /** A small seeded random generator (mulberry32), so a layer's particles are always laid out the same. */
@@ -758,19 +1030,39 @@ function seeded(seed: string) {
   };
 }
 
-/** Where each of a layer's particles goes. Spread evenly, with a little randomness so it looks natural. */
+/**
+ * Where each of a layer's particles goes. Spread evenly, with a little randomness so it looks natural.
+ * A layer with no emitter settings is laid out exactly as it always was; the extra randomness the
+ * emitter uses comes from a second seed, so it never moves the rest.
+ */
 export function particleSpots(layer: VfxLayer, n: number): ParticleSpot[] {
   const rand = seeded(layer.id);
+  const more = seeded(`${layer.id}:emitter`);
+  const e = layer.emitter ?? {};
+  const custom = layer.flow === "custom";
+  const width = e.width ?? (custom ? 0 : 1);
+  const coned = layer.flow === "burst" && (e.cone !== undefined || e.dir !== undefined);
+  const cone = e.cone ?? 360;
   return Array.from({ length: n }, (_, i) => {
     const r = [rand(), rand(), rand(), rand(), rand()];
-    return {
-      x: Math.round(((i + 0.2 + r[0] * 0.6) / n) * 1000) / 1000,
+    const extra = [more(), more()];
+    const x = (i + 0.2 + r[0] * 0.6) / n;
+    const sizeVar = e.sizeVar ?? DEFAULT_SIZE_VAR;
+    // CSS turns 0deg to the right; the cone's direction counts from straight up.
+    const angle = coned
+      ? (e.dir ?? 0) - 90 + (cone >= 360 ? (360 * i) / n + r[4] * 20 : (n === 1 ? 0 : ((i + 0.5) / n - 0.5) * cone) + (r[4] - 0.5) * Math.min(20, cone / n))
+      : (360 * i) / n + r[4] * 20;
+    const spot: ParticleSpot = {
+      x: Math.round((width === 1 ? x : 0.5 + (x - 0.5) * width) * 1000) / 1000,
       delay: Math.round(((i / n + r[1] * 0.3) % 1) * 1000) / 1000,
-      scale: Math.round((0.6 + r[2] * 0.8) * 100) / 100,
+      scale: Math.round((e.sizeVar === undefined ? 0.6 + r[2] * 0.8 : Math.max(0.05, 1 + (r[2] * 2 - 1) * sizeVar)) * 100) / 100,
       drift: Math.round((r[3] * 2 - 1) * 100) / 100,
-      angle: Math.round((360 * i) / n + r[4] * 20),
+      angle: Math.round(angle),
       alt: !!layer.color2 && i % 2 === 1,
     };
+    if (e.lifeVar !== undefined) spot.life = Math.round(Math.max(0.2, 1 + (extra[0] * 2 - 1) * e.lifeVar * 0.8) * 1000) / 1000;
+    if (e.spin) spot.spin = Math.round(e.spin * (0.6 + extra[1] * 0.8) * 1000) / 1000;
+    return spot;
   });
 }
 
@@ -804,8 +1096,10 @@ export function onceMs(def: Pick<VfxDef, "layers">): number {
   const slowest = Math.max(0.5, Math.min(1, ...def.layers.filter((l) => !heldStill(l)).map((l) => l.speed)));
   const motion = def.layers.find((l) => l.type === "motion")?.duration ?? 0;
   // A layer with timed curves plays them through to the end.
-  const curves = Math.max(0, ...def.layers.filter((l) => l.type !== "particles").map((l) => l.curves?.seconds ?? 0));
-  return Math.max(Math.round(GAIN_MS / slowest), Math.round(motion * 1000), Math.round(curves * 1000));
+  const curves = Math.max(0, ...def.layers.filter((l) => l.type !== "particles").map((l) => (l.delay ?? 0) + (l.curves?.seconds ?? 0)));
+  // A timed layer plays its part: from its delay, for its length (or the usual play time).
+  const timed = Math.max(0, ...def.layers.map((l) => (l.delay ?? 0) + (l.type === "motion" ? (l.duration ?? 0) : (l.length ?? (l.delay ? GAIN_MS / 1000 : 0)))));
+  return Math.max(Math.round(GAIN_MS / slowest), Math.round(motion * 1000), Math.round(curves * 1000), Math.round(timed * 1000));
 }
 
 /** The characters in a clash (or any Page resolving): the attacker and every target. "When a clash starts" VFX play on these. */

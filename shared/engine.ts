@@ -31,6 +31,7 @@ import {
   speedText,
   startCombat,
   withContext,
+  afterMove,
   type EngineContext,
 } from "./combat.ts";
 import { ActionError, clamp, log, occupied, type Actor } from "./core.ts";
@@ -77,6 +78,7 @@ import { setAhn } from "./rewards.ts";
 import { createMapFolder, deleteMapFolder, renameMapFolder, setMapFolder } from "./mapFolders.ts";
 import { cleanTokenItems, linkItem, moveCost } from "./ruleset.ts";
 import { cleanSecrets } from "./secrets.ts";
+import { currentLook, setTokenLooks, showLook, tokenLooks, type TokenLook } from "./tokenLooks.ts";
 import type { Resources, Side, SpawnData, TableAction, TableState, Token, TokenGearInfo } from "./types.ts";
 
 export { activeToken, canRecoverFromPanic, canRevive, ActionError, newId, type Actor, type EngineContext };
@@ -111,6 +113,8 @@ export interface SeatProfile {
   resistances?: ResistanceSet;
   staggerResistances?: ResistanceSet;
   portrait?: string;
+  /** The character's extra token looks (shared/tokenLooks.ts). */
+  looks?: TokenLook[];
 }
 
 /**
@@ -132,6 +136,7 @@ export function seatPlayer(table: TableState, actor: Actor, profile?: SeatProfil
       if (profile.resistances) token.resistances = profile.resistances;
       if (profile.staggerResistances) token.staggerResistances = profile.staggerResistances;
       if (profile.portrait) token.portrait = profile.portrait;
+      setTokenLooks(token, tokenLooks(profile.portrait, profile.looks));
     }
     table.tokens[token.id] = token;
     log(table, `${name} took a seat.`);
@@ -151,17 +156,23 @@ export function seatPlayer(table: TableState, actor: Actor, profile?: SeatProfil
   const sameRes =
     JSON.stringify([existing.resistances ?? null, existing.staggerResistances ?? null]) ===
     JSON.stringify([profile.resistances ?? null, profile.staggerResistances ?? null]);
-  const samePortrait = (existing.portrait ?? "") === (profile.portrait ?? "");
+  // The token keeps the look its player or the GM switched to, while the sheet still has it.
+  const looks = tokenLooks(profile.portrait, profile.looks);
+  let pictureChanged: boolean;
+  if (looks) pictureChanged = setTokenLooks(existing, looks, currentLook(existing));
+  else {
+    pictureChanged = setTokenLooks(existing, undefined) || (existing.portrait ?? "") !== (profile.portrait ?? "");
+    if (profile.portrait) existing.portrait = profile.portrait;
+    else delete existing.portrait;
+  }
   const changed =
     existing.name !== name ||
     existing.justice !== profile.justice ||
     !sameRes ||
-    !samePortrait ||
+    pictureChanged ||
     (Object.keys(next) as (keyof Resources)[]).some((k) => next[k] !== r[k]);
   existing.name = name;
   existing.resources = next;
-  if (profile.portrait) existing.portrait = profile.portrait;
-  else delete existing.portrait;
   existing.justice = profile.justice;
   if (profile.resistances) existing.resistances = profile.resistances;
   else delete existing.resistances;
@@ -278,6 +289,7 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
     token.y = to.y;
     springTraps(table, token);
     hazardsOnMove(table, token);
+    if (combat) afterMove(table, token);
     return true;
   };
 
@@ -301,6 +313,7 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       token.y = to.y;
       springTraps(table, token);
       hazardsOnMove(table, token);
+      afterMove(table, token);
       return true;
     }
     case "addToken": {
@@ -351,6 +364,14 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       gmOnly();
       tokenOf(action.tokenId);
       return false;
+    }
+    case "setLook": {
+      const token = tokenOf(action.tokenId);
+      if (!isGm && token.ownerId !== actor.uid) throw new ActionError("You can only change your own token's look.");
+      if (!token.looks?.length) throw new ActionError(`${token.name} has no other looks.`);
+      const look = Number(action.look);
+      if (!Number.isInteger(look) || look < 0 || look >= token.looks.length) throw new ActionError("That look isn't there anymore.");
+      return showLook(token, look);
     }
     case "renameToken": {
       gmOnly();
@@ -415,6 +436,7 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       if (Array.isArray(t.passiveEffects) && t.passiveEffects.length) token.passiveEffects = t.passiveEffects.slice(0, 30).map((x) => String(x).slice(0, 80));
       token.templateId = String(action.templateId);
       if (typeof t.portrait === "string" && t.portrait) token.portrait = t.portrait;
+      setTokenLooks(token, tokenLooks(token.portrait, t.looks));
       const secret = cleanSecrets(t.secret);
       if (Object.keys(secret).length) token.secret = secret;
       const gear = cleanGear(t.gear);
