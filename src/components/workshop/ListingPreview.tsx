@@ -19,6 +19,7 @@ const KIND_ICONS: Record<PackageKind, LucideIcon> = {
   maps: MapIcon,
   npcs: Users,
   items: Package,
+  equipment: Swords,
   effects: Sparkles,
   vfx: WandSparkles,
   library: BookOpen,
@@ -31,6 +32,7 @@ const KIND_NAMES: Record<PackageKind, [string, string]> = {
   maps: ["map", "maps"],
   npcs: ["character", "characters"],
   items: ["item", "items"],
+  equipment: ["weapon or armor", "weapons and armor"],
   effects: ["effect", "effects"],
   vfx: ["VFX", "VFX"],
   library: ["entry", "entries"],
@@ -149,6 +151,38 @@ function Characters({ p }: { p: Extract<Preview, { kind: "characters" }> }) {
   );
 }
 
+function Gear({ p }: { p: Extract<Preview, { kind: "equipment" }> }) {
+  const g = p.gear[0];
+  const others = p.gear.length - 1;
+  const r = g.resistances;
+  return (
+    <span className="wp-character">
+      <span className="wp-who">
+        <span className="wp-plate wp-gear-plate">
+          {g.kind === "armor" ? <Shield aria-hidden="true" /> : <Swords aria-hidden="true" />} {g.name}
+        </span>
+        <span className="wp-kind">
+          {g.kind === "armor" ? "Armor" : `${g.hands === 2 ? "Two-handed" : "One-handed"}${g.category ? ` ${g.category}` : ""} Weapon`}
+          {g.rank !== undefined && ` · Rank ${g.rank}`}
+          {others > 0 && ` · +${others} more`}
+        </span>
+        {r && (
+          <span className="wp-kind">
+            Slash ×{r.slash} · Pierce ×{r.pierce} · Blunt ×{r.blunt}
+          </span>
+        )}
+      </span>
+      {g.pages.length > 0 && (
+        <Fan count={Math.min(2, g.pages.length)}>
+          {g.pages.slice(0, 2).map((pg, i) => (
+            <PvCard key={i} page={asPage(pg, i)} size="thumb" />
+          ))}
+        </Fan>
+      )}
+    </span>
+  );
+}
+
 function Table({ p }: { p: Extract<Preview, { kind: "table" }> }) {
   const { table } = p;
   return (
@@ -257,6 +291,8 @@ function Drawn({ p }: { p: Preview }) {
       return <Effects p={p} />;
     case "vfx":
       return <Vfx p={p} />;
+    case "equipment":
+      return <Gear p={p} />;
     case "characters":
       return <Characters p={p} />;
     case "table":

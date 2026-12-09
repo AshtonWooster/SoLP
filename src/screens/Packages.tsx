@@ -40,15 +40,16 @@ import { PageLoader } from "../components/feedback/Loader.tsx";
 import { isGameGm } from "../../shared/gms.ts";
 
 /** Where each kind lives in the game (maps, scenes and playlists are in the table). */
-const COLLECTION: Partial<Record<PackageKind | "libraryGm", string>> = { npcs: "enemies", items: "items", effects: "effects", vfx: "vfx", library: "library", libraryGm: "libraryGm" };
+const COLLECTION: Partial<Record<PackageKind | "libraryGm", string>> = { npcs: "enemies", items: "items", equipment: "equipment", effects: "effects", vfx: "vfx", library: "library", libraryGm: "libraryGm" };
 
 /** Everything in a game that can go in a package: one read of each library and the table. */
 async function loadAssets(gameId: string): Promise<GameAssets> {
   const col = async <T,>(name: string) => Object.fromEntries((await getDocs(collection(db, "games", gameId, name))).docs.map((d) => [d.id, d.data() as T]));
   // Items and effects the GM hid from players (shared/hiddenLibrary.ts) are packed too; they arrive shown.
-  const [npcs, items, effects, vfx, library, libraryGm, tableSnap] = await Promise.all([
+  const [npcs, items, equipment, effects, vfx, library, libraryGm, tableSnap] = await Promise.all([
     col("enemies"),
     Promise.all([col("items"), col("itemsGm")]).then(([open, hidden]) => ({ ...open, ...hidden })),
+    col("equipment"),
     Promise.all([col("effects"), col("effectsGm")]).then(([open, hidden]) => ({ ...open, ...hidden })),
     col("vfx"),
     col("library"),
@@ -66,6 +67,7 @@ async function loadAssets(gameId: string): Promise<GameAssets> {
     // Players' items and effects waiting for approval stay behind.
     items: Object.fromEntries(Object.entries(items).filter(([, i]) => !(i as { pending?: boolean }).pending)),
     effects: Object.fromEntries(Object.entries(effects).filter(([, e]) => (e as { approved?: boolean; createdBy?: string }).approved !== false || !(e as { createdBy?: string }).createdBy)),
+    equipment,
     vfx,
     library,
     libraryGm,
@@ -140,7 +142,8 @@ export function Packages() {
 function ExportPanel({ gameId, uid, game, assets }: { gameId: string; uid: string; game: GameDoc; assets: GameAssets }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const [publishing, setPublishing] = useState<string | null>(null);
+  // "?pick=equipment:id&publish=1" comes from the Equipment library's Publish to Workshop.
+  const [publishing, setPublishing] = useState<string | null>(() => (params.get("publish") && params.getAll("pick").length ? "" : null));
   const [mine, setMine] = useState<{ id: string; title: string }[]>([]);
   useEffect(() => {
     // Your listings, to publish a new version of one.
@@ -165,7 +168,7 @@ function ExportPanel({ gameId, uid, game, assets }: { gameId: string; uid: strin
   }, [forkId]);
   const forking = !!forkSource && !mine.some((m) => m.id === publishAs);
   // "?all=1" comes from the game page's backup reminder: start with everything ticked.
-  const [picked, setPicked] = useState<Set<string>>(() => new Set(params.get("all") ? everyPick(assets).map((p) => `${p.kind}:${p.id}`) : []));
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(params.get("all") ? everyPick(assets).map((p) => `${p.kind}:${p.id}`) : params.getAll("pick").filter((k) => PACKAGE_KINDS.some((x) => k.startsWith(`${x.key}:`)))));
   const [open, setOpen] = useState<Set<PackageKind>>(new Set(["maps", "npcs"]));
   const [name, setName] = useState(game.name);
   const [withFiles, setWithFiles] = useState(true);

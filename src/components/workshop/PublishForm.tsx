@@ -6,7 +6,7 @@ import { Link } from "react-router-dom";
 import { doc, getDoc } from "firebase/firestore";
 import { ref } from "firebase/storage";
 import { uploadFile } from "../../verify.ts";
-import { PACKAGE_KINDS, packageFiles, packageSummary, type SolpPackage } from "../../../shared/packages.ts";
+import { FILE_REF, PACKAGE_KINDS, packageFiles, packageSummary, type SolpPackage } from "../../../shared/packages.ts";
 import { packZip, type PackedFile } from "../../../shared/packageZip.ts";
 import {
   cleanTags,
@@ -66,7 +66,41 @@ function filesInOrder(pkg: SolpPackage): string[] {
   return [...urls.filter((u) => backgrounds.has(u)), ...urls.filter((u) => !backgrounds.has(u))];
 }
 
-export function PublishForm({ pkg, gameId, listingId, forkOf, onCancel, onDone }: { pkg: SolpPackage; gameId?: string; listingId?: string; forkOf?: string; onCancel: () => void; onDone: (listingId: string, pending: boolean) => void }) {
+/**
+ * What the browser zips for publishing: the files it already holds (a .solp file the creator opened)
+ * and, for a thumbnail, the first picture if it can be read here. Pictures in a game stay links: the
+ * publishListing function reads them from Storage itself, since the bucket's CORS doesn't let the
+ * browser (that was the "images couldn't be read" error).
+ */
+export async function filesForPublish(pkg: SolpPackage, given: Record<string, PackedFile> = {}): Promise<{ got: Map<string, PackedFile>; thumbFrom: Map<string, PackedFile> }> {
+  const got = new Map(Object.entries(given).map(([name, f]) => [FILE_REF + name, f] as const));
+  const first = filesInOrder(pkg)[0];
+  const thumbFrom = new Map(got);
+  if (first) {
+    const { got: fetched } = await fetchPackageFiles([first]);
+    for (const [url, f] of fetched) thumbFrom.set(url, f);
+  }
+  return { got, thumbFrom };
+}
+
+export function PublishForm({
+  pkg,
+  files: given,
+  gameId,
+  listingId,
+  forkOf,
+  onCancel,
+  onDone,
+}: {
+  pkg: SolpPackage;
+  /** Files of a .solp file opened in the browser, by their name in it ("files/1.png"). */
+  files?: Record<string, PackedFile>;
+  gameId?: string;
+  listingId?: string;
+  forkOf?: string;
+  onCancel: () => void;
+  onDone: (listingId: string, pending: boolean) => void;
+}) {
   const { user } = useAuth();
   const [title, setTitle] = useState(pkg.name);
   const [type, setType] = useState<WorkshopType>(() => guessType(pkg));
@@ -93,15 +127,14 @@ export function PublishForm({ pkg, gameId, listingId, forkOf, onCancel, onDone }
     if (!user) return;
     setError("");
     try {
-      const urls = filesInOrder(pkg);
-      const { got, missing } = await fetchPackageFiles(urls, (i, n) => setBusy(`Packing images (${i} of ${n})…`));
-      if (missing) throw new Error(`${missing} image${missing === 1 ? "" : "s"} couldn't be read. Check your connection and try again.`);
+      setBusy("Packing…");
+      const { got, thumbFrom } = await filesForPublish(pkg, given);
       const zip = packZip(pkg, got);
       if (zip.length > WORKSHOP_MAX_BYTES) throw new Error(`That's ${Math.ceil(zip.length / 1024 / 1024)} MB; the Workshop takes ${WORKSHOP_MAX_BYTES / 1024 / 1024} MB at most. Leave some maps or images out.`);
       const uploadId = UPLOAD_ID;
       setBusy("Uploading…");
       await uploadFile(ref(storage, uploadPath(user.id, uploadId, "package")), zip, { contentType: "application/zip" });
-      const thumb = await makeThumb(got);
+      const thumb = await makeThumb(thumbFrom);
       if (thumb) await uploadFile(ref(storage, uploadPath(user.id, uploadId, "thumb")), thumb, { contentType: "image/jpeg" });
       setBusy("Checking and publishing…");
       const { data } = await publishListingFn({ uploadId, listingId, title, description, tags: cleanTags(tags), type, changelog, unlisted, publicName, agree, thumb: !!thumb, gameId, ...(!listingId && forkOf ? { forkOf } : {}) });

@@ -18,6 +18,7 @@ import {
   WORKSHOP_LICENSE,
   WORKSHOP_LICENSE_URL,
   WORKSHOP_TYPES,
+  SUBTYPES,
   type AddResult,
   type Listing,
   type ModerationInput,
@@ -33,6 +34,8 @@ import { addToGameFn, auth, commentOnListingFn, db, deleteCommentFn, friendlyErr
 import { PageLoader, InlineLoader, Skeleton } from "../components/feedback/Loader.tsx";
 import { isGameGm } from "../../shared/gms.ts";
 import { ListingPreview } from "../components/workshop/ListingPreview.tsx";
+import { Plus } from "lucide-react";
+import { PublishStart } from "../components/workshop/PublishStart.tsx";
 import { AddToCollection, CollectionView, ForkLine, ForkPanel } from "../components/workshop/ForksAndCollections.tsx";
 
 type Row = Listing & { id: string };
@@ -69,7 +72,7 @@ function Stars({ value, count }: { value: number; count: number }) {
   );
 }
 
-function WorkshopHeader({ admin, children }: { admin: boolean; children?: React.ReactNode }) {
+function WorkshopHeader({ admin, children, onPublish }: { admin: boolean; children?: React.ReactNode; onPublish?: () => void }) {
   return (
     <div className="row wrap workshop-head">
       <h1>
@@ -77,6 +80,11 @@ function WorkshopHeader({ admin, children }: { admin: boolean; children?: React.
       </h1>
       {children}
       <span className="grow" />
+      {onPublish && (
+        <button type="button" className="go workshop-publish" onClick={onPublish} title="Upload something you made to the Workshop">
+          <Plus aria-hidden="true" /> Publish
+        </button>
+      )}
       <Link to="/workshop/mine">My listings</Link>
       {admin && (
         <Link to="/workshop/admin" className="chip active">
@@ -117,7 +125,11 @@ function ListingCard({ l }: { l: Row }) {
 
 export function WorkshopBrowse() {
   const admin = useIsAdmin();
+  const { user } = useAuth();
+  const [publishing, setPublishing] = useState(() => new URLSearchParams(location.search).has("publish"));
   const [tab, setTab] = useState<WorkshopType | "all">("all");
+  // A narrower kind within the tab (Passives within Effects, Armor within Weapons & Armor).
+  const [sub, setSub] = useState("");
   const [sort, setSort] = useState<(typeof SORTS)[number]["key"]>("adds");
   const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
@@ -132,14 +144,15 @@ export function WorkshopBrowse() {
     // Firestore finds one word at a time; the kind filter then applies to what came back.
     const parts: QueryConstraint[] = word
       ? [where("listed", "==", true), where("words", "array-contains", word), orderBy("updatedAt", "desc"), limit(60)]
-      : [where("listed", "==", true), ...(tab === "all" ? [] : [where("type", "==", tab)]), orderBy(sort, "desc"), limit(40)];
+      : [where("listed", "==", true), ...(tab === "all" ? [] : [where("type", "==", tab)]), ...(tab !== "all" && sub ? [where("subtypes", "array-contains", sub)] : []), orderBy(sort, "desc"), limit(40)];
     getDocs(query(collection(db, "workshop"), ...parts)).then(
       (snap) => setList(rows(snap)),
       (err) => setError(friendlyError(err)),
     );
-  }, [tab, sort, search]);
+  }, [tab, sub, sort, search]);
+  const subtypes = tab === "all" ? undefined : SUBTYPES[tab];
   const shown = (list ?? []).filter(
-    (l) => (!search || tab === "all" || l.type === tab) && (!automated || l.automated) && (!rank || (l.rankMin !== undefined && l.rankMin <= rank && (l.rankMax ?? 0) >= rank)),
+    (l) => (!search || tab === "all" || l.type === tab) && (!search || !sub || !!l.subtypes?.includes(sub)) && (!automated || l.automated) && (!rank || (l.rankMin !== undefined && l.rankMin <= rank && (l.rankMax ?? 0) >= rank)),
   );
   const go = (e: FormEvent) => {
     e.preventDefault();
@@ -149,15 +162,25 @@ export function WorkshopBrowse() {
     <>
       <TopBar />
       <main className="workshop-page">
-        <WorkshopHeader admin={admin} />
+        <WorkshopHeader admin={admin} onPublish={() => setPublishing(true)} />
+        {publishing && user && <PublishStart uid={user.id} onClose={() => setPublishing(false)} />}
         <p className="muted">Maps, characters, encounters and more that people made and shared. Add anything to a game you run. Everything here is free to use under {WORKSHOP_LICENSE}.</p>
         <div className="row tabs" role="tablist">
           {[{ key: "all" as const, label: "All" }, ...WORKSHOP_TYPES].map((t) => (
-            <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={tab === t.key ? "on" : ""} onClick={() => setTab(t.key)}>
+            <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={tab === t.key ? "on" : ""} onClick={() => (setTab(t.key), setSub(""))}>
               {t.label}
             </button>
           ))}
         </div>
+        {subtypes && (
+          <div className="row wrap workshop-subtypes" role="group" aria-label={`Kinds of ${WORKSHOP_TYPES.find((t) => t.key === tab)?.label.toLowerCase()}`}>
+            {[{ key: "", label: "All" }, ...subtypes].map((t) => (
+              <button key={t.key} type="button" className={"chip" + (sub === t.key ? " active" : "")} aria-pressed={sub === t.key} onClick={() => setSub(t.key)}>
+                {t.label}
+              </button>
+            ))}
+          </div>
+        )}
         <form className="row wrap workshop-filters" onSubmit={go}>
           <input type="search" placeholder="Search titles and tags" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
           <button type="submit">Search</button>

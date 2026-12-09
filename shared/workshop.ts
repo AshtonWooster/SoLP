@@ -7,7 +7,7 @@
 // workshopRatings/{listingId_uid}, reports/{id}, publicProfiles/{uid} and workshopLimits/{uid}.
 // Storage: workshop/{listingId}/{version}/package.solp (read only by the functions) and a thumbnail.
 import type { Character, NpcTemplate } from "./character.ts";
-import type { EffectDef } from "./effects.ts";
+import { EFFECT_KINDS, type EffectDef } from "./effects.ts";
 import type { LibraryEntry } from "./library.ts";
 import { assetName, PACKAGE_KINDS, type ClashChoice, type PackageKind, type SolpPackage } from "./packages.ts";
 import { proposeEdits } from "./permissions.ts";
@@ -36,7 +36,7 @@ export const CHANGELOG_MAX = 1000;
 export const COMMENT_MAX = 1000;
 export const PUBLIC_NAME_MAX = 40;
 
-export type WorkshopType = "map" | "character" | "npc" | "encounter" | "item" | "effect" | "vfx" | "table" | "campaign" | "collection";
+export type WorkshopType = "map" | "character" | "npc" | "encounter" | "item" | "equipment" | "effect" | "vfx" | "table" | "campaign" | "collection";
 
 export const WORKSHOP_TYPES: { key: WorkshopType; label: string; one: string }[] = [
   { key: "map", label: "Maps", one: "Map" },
@@ -44,6 +44,7 @@ export const WORKSHOP_TYPES: { key: WorkshopType; label: string; one: string }[]
   { key: "npc", label: "NPCs", one: "NPC" },
   { key: "encounter", label: "Encounters", one: "Encounter" },
   { key: "item", label: "Items", one: "Item pack" },
+  { key: "equipment", label: "Weapons & Armor", one: "Weapons & Armor" },
   { key: "effect", label: "Effects", one: "Effects" },
   { key: "vfx", label: "VFX", one: "VFX" },
   { key: "table", label: "Random tables", one: "Random table" },
@@ -110,6 +111,8 @@ export interface ListingVersion {
   rankMin?: number;
   rankMax?: number;
   automated: boolean;
+  /** Which of its type's SUBTYPES it holds (passives, weapons…). Missing on versions published before. */
+  subtypes?: string[];
   /** Its thumbnail's download URL. */
   thumb?: string;
   /** What its card draws (shared/workshopPreview.ts). Kept only on the versions whose package is kept. */
@@ -151,6 +154,8 @@ export interface Listing {
   rankMax?: number;
   /** Has effects that run themselves (not just text the GM reads). */
   automated: boolean;
+  /** The public version's subtypes, for browse's narrower filters (array-contains). Missing on older listings. */
+  subtypes?: string[];
   /** Thumbnail download URL. */
   thumb?: string;
   /** What the card draws when there's no thumbnail (shared/workshopPreview.ts). Missing on older listings. */
@@ -309,9 +314,10 @@ export function guessType(pkg: SolpPackage): WorkshopType {
   if (library.some((e) => e.kind === "encounter")) return library.every((e) => e.kind === "encounter") && !n("items") && !n("vfx") ? "encounter" : "campaign";
   const kinds = PACKAGE_KINDS.map((k) => k.key).filter((k) => n(k) && !(k === "library" && !library.length));
   if (library.length && library.every((e) => e.kind === "table") && kinds.length === 1) return "table";
-  if (kinds.length === 1) return ({ maps: "map", npcs: "npc", items: "item", effects: "effect", vfx: "vfx" } as Partial<Record<PackageKind, WorkshopType>>)[kinds[0]] ?? "campaign";
-  // An NPC brings its effects; a map brings nothing else.
-  if (n("npcs") && kinds.every((k) => k === "npcs" || k === "effects" || k === "items")) return "npc";
+  if (kinds.length === 1) return ({ maps: "map", npcs: "npc", items: "item", equipment: "equipment", effects: "effect", vfx: "vfx" } as Partial<Record<PackageKind, WorkshopType>>)[kinds[0]] ?? "campaign";
+  // An NPC brings its effects; a map brings nothing else. Weapons and Armor bring the effects their Passives and dice use.
+  if (n("npcs") && kinds.every((k) => k === "npcs" || k === "effects" || k === "items" || k === "equipment")) return "npc";
+  if (n("equipment") && kinds.every((k) => k === "equipment" || k === "effects")) return "equipment";
   return "campaign";
 }
 
@@ -331,6 +337,8 @@ export function typeFits(type: WorkshopType, pkg: SolpPackage): boolean {
       return library.some((e) => e.kind === "encounter");
     case "item":
       return has("items");
+    case "equipment":
+      return has("equipment");
     case "effect":
       return has("effects");
     case "vfx":
@@ -392,6 +400,24 @@ export function contentProblems(pkg: SolpPackage, type: WorkshopType): string[] 
   if (/https?:\/\/[^"\s]*\/v0\/b\/[^/"\s]+\/o\//.test(JSON.stringify(c))) out.push("Put the images in the package (some are still links into your game).");
   else if (outsideLinks(c).size) out.push("Put the images in the package (some are links to other websites).");
   return out;
+}
+
+/** The narrower kinds browse can filter a type by: an Effects listing's kinds of effect, Weapons & Armor's two. */
+export const SUBTYPES: Partial<Record<WorkshopType, { key: string; label: string }[]>> = {
+  effect: EFFECT_KINDS.map((k) => ({ key: k.value, label: k.plural })),
+  equipment: [
+    { key: "weapon", label: "Weapons" },
+    { key: "armor", label: "Armor" },
+  ],
+};
+
+/** Which of its type's SUBTYPES a package holds, for browse to filter by (empty for other types). */
+export function subtypesOf(pkg: SolpPackage, type: WorkshopType): string[] {
+  const c = pkg.contents;
+  const found = new Set<string>();
+  if (type === "effect") for (const e of Object.values(c.effects ?? {})) found.add((e as EffectDef)?.kind ?? "status");
+  if (type === "equipment") for (const e of Object.values(c.equipment ?? {})) found.add(e?.kind === "armor" ? "armor" : "weapon");
+  return (SUBTYPES[type] ?? []).map((t) => t.key).filter((k) => found.has(k));
 }
 
 /** The listing page's contents list: names only, things you picked before what they need. */
