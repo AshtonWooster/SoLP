@@ -559,3 +559,195 @@ test("particle frames move in shares of the token and keep the particle's own fi
   assert.equal(f.filter, "brightness(2) blur(2px)");
   assert.equal(curveFrames({ brightness: [{ t: 0, v: 2 }] }, { baseFilter: "none" })[0].filter, "brightness(2)");
 });
+
+// ---- Color over life, emitter, trails, layer timing, screen shake and flash, copy/paste and presets ----
+import {
+  cleanClip,
+  cleanColors,
+  cleanEmitter,
+  cleanPreset,
+  cleanScreen,
+  colorFrames,
+  CURVE_PRESETS,
+  DEFAULT_SIZE_VAR,
+  GRAVITY_CQMIN,
+  MAX_COLOR_KEYS,
+  MAX_FLASH,
+  MAX_LAYER_SECONDS,
+  MAX_SHAKE,
+  MAX_TRAIL,
+  PARTICLE_FLOWS,
+  particleFrames,
+  pasteCurves,
+  sampleColor,
+} from "../shared/vfx.ts";
+
+const parts = (extra: Record<string, unknown> = {}) => cleanVfx({ name: "P", play: "proc", statuses: [], layers: [{ ...newLayer("particles"), id: "p1", ...extra }] }).layers[0];
+/** The screen move a particle's frame makes, turned back by the particle's own turn (as the browser draws it). */
+const onScreen = (translate: string, deg: number) => {
+  const [lx, ly] = translate.split(" ").map((s) => parseFloat(s));
+  const a = (deg * Math.PI) / 180;
+  return [Math.round((lx * Math.cos(a) - ly * Math.sin(a)) * 100) / 100 + 0, Math.round((lx * Math.sin(a) + ly * Math.cos(a)) * 100) / 100 + 0];
+};
+
+test("templates and VFX saved before these settings clean with none of them", () => {
+  for (const t of VFX_TEMPLATES) {
+    const def = cleanVfx(t.make());
+    assert.equal("screen" in def, false);
+    for (const l of def.layers) for (const k of ["colors", "emitter", "trail", "delay", "length"]) assert.equal(k in l, false, `${t.key} ${k}`);
+  }
+});
+
+test("'Custom' movement: particles hold still at the token's center for their curves to move", () => {
+  assert.ok(PARTICLE_FLOWS.some((f) => f.value === "custom"));
+  const l = parts({ flow: "custom", count: 6 });
+  assert.equal(l.flow, "custom");
+  for (const s of particleSpots(l, 6)) assert.equal(s.x, 0.5);
+  // The emitter can spread where they start.
+  const wide = parts({ flow: "custom", count: 6, emitter: { width: 1 } });
+  assert.ok(particleSpots(wide, 6).some((s) => s.x !== 0.5));
+});
+
+test("'Move up/down' is straight up and down on screen for every shape and movement", () => {
+  for (const flow of ["rise", "fall", "swirl", "burst", "orbit", "custom"]) {
+    for (const shape of ["dot", "flame", "drop", "spark"]) {
+      const l = parts({ flow, shape, curves: { y: [{ t: 0, v: 0 }, { t: 1, v: 40 }] } });
+      const spots = particleSpots(l, particleCount(l));
+      spots.forEach((spot, i) => {
+        const frames = particleFrames(l, i, spot)!;
+        const last = frames[frames.length - 1];
+        assert.equal(/translate/.test(last.transform), false, "the move is kept out of the turn and size");
+        const turn = flow === "burst" ? spot.angle : flow === "orbit" ? spot.angle + 360 : 0;
+        assert.deepEqual(onScreen(last.translate!, turn), [0, -40], `${flow} ${shape}`);
+      });
+    }
+  }
+  // Part-way round an orbit, too.
+  const orbit = parts({ flow: "orbit", curves: { y: [{ t: 0, v: 20 }] } });
+  const spot = particleSpots(orbit, 8)[3];
+  const mid = particleFrames(orbit, 3, spot)!.find((f) => f.offset === 0.5)!;
+  assert.deepEqual(onScreen(mid.translate!, spot.angle + 180), [0, -20]);
+});
+
+test("gravity and spin animate particles even without curves; with none of them there's nothing to animate", () => {
+  const plain = parts();
+  assert.equal(particleFrames(plain, 0, particleSpots(plain, 8)[0]), null);
+  const heavy = parts({ emitter: { gravity: 2 } });
+  const f = particleFrames(heavy, 0, particleSpots(heavy, 8)[0])!;
+  assert.equal(f[0].translate, "0cqmin 0cqmin");
+  assert.equal(f[f.length - 1].translate, `0cqmin ${2 * GRAVITY_CQMIN}cqmin`);
+  const spun = parts({ emitter: { spin: 1 } });
+  const spot = particleSpots(spun, 8)[0];
+  assert.ok(spot.spin! >= 0.6 && spot.spin! <= 1.4);
+  const g = particleFrames(spun, 0, spot)!;
+  assert.match(g[g.length - 1].transform, new RegExp(`rotate\\(${Math.round(spot.spin! * 360 * 1000) / 1000}deg\\)`));
+});
+
+test("emitter: the layout without one is unchanged, and each setting does what it says", () => {
+  const plain = parts({ count: 10 });
+  const base = particleSpots(plain, 10);
+  // Gravity and spin don't move where particles start.
+  const pulled = particleSpots(parts({ count: 10, emitter: { gravity: 1, spin: 1 } }), 10);
+  assert.deepEqual(pulled.map(({ x, delay, scale, angle }) => [x, delay, scale, angle]), base.map(({ x, delay, scale, angle }) => [x, delay, scale, angle]));
+  // A burst cone keeps every particle inside it.
+  const cone = particleSpots(parts({ flow: "burst", count: 10, emitter: { dir: 90, cone: 60 } }), 10);
+  for (const s of cone) assert.ok(s.angle >= -40 && s.angle <= 40, `${s.angle}`);
+  // Size randomness 0: all the same size; speed randomness gives each its own life.
+  for (const s of particleSpots(parts({ emitter: { sizeVar: 0 } }), 8)) assert.equal(s.scale, 1);
+  const lives = particleSpots(parts({ emitter: { lifeVar: 1 } }), 8);
+  assert.ok(new Set(lives.map((s) => s.life)).size > 1);
+  const l = parts({ emitter: { lifeVar: 1 } });
+  assert.equal(particleLife(l, lives[0], false).seconds, Math.round(loopSeconds(l) * lives[0].life! * 1000) / 1000);
+  // Start width 0: from one spot.
+  for (const s of particleSpots(parts({ emitter: { width: 0 } }), 8)) assert.equal(s.x, 0.5);
+});
+
+test("emitter settings are cleaned: in range, and ones that change nothing are dropped", () => {
+  assert.equal(cleanEmitter({}), undefined);
+  assert.equal(cleanEmitter({ gravity: 0, spin: 0 }), undefined);
+  assert.equal(cleanEmitter("x"), undefined);
+  assert.deepEqual(cleanEmitter({ gravity: 99, spin: -99, sizeVar: 3, lifeVar: -1, width: 9 }), { gravity: 5, spin: -5, sizeVar: 1, lifeVar: 0, width: 2 });
+  assert.deepEqual(cleanEmitter({ dir: 450, cone: 400 }), { dir: 90, cone: 360 });
+  assert.equal(DEFAULT_SIZE_VAR, 0.4);
+  assert.equal("emitter" in cleanVfx({ layers: [{ type: "aura", emitter: { gravity: 1 } }] }).layers[0], false, "only particles have one");
+});
+
+test("color over life: 2 to MAX_COLOR_KEYS good colors in time order, never on image particles or Motion", () => {
+  assert.equal(cleanColors([{ t: 0, c: "#fff" }]), undefined);
+  assert.equal(cleanColors([{ t: 0, c: "#ffffff" }]), undefined, "one color is no change");
+  assert.deepEqual(cleanColors([{ t: 1, c: "#FF0000" }, { t: 0, c: "#ffffff" }, { t: 0.5, c: "red" }, { t: 0, c: "#000000" }]), [{ t: 0, c: "#ffffff" }, { t: 1, c: "#ff0000" }]);
+  const many = Array.from({ length: 10 }, (_, i) => ({ t: i / 10, c: "#123456" }));
+  assert.equal(cleanColors(many)!.length, MAX_COLOR_KEYS);
+  const colors = [{ t: 0, c: "#ffffff" }, { t: 1, c: "#000000" }];
+  assert.deepEqual(parts({ colors }).colors, colors);
+  assert.deepEqual(cleanVfx({ layers: [{ type: "aura", colors }] }).layers[0].colors, colors);
+  assert.equal("colors" in cleanVfx({ layers: [{ type: "motion", colors }] }).layers[0], false);
+  assert.equal("colors" in parts({ shape: "image", image: "https://example.com/a.png", colors }), false);
+});
+
+test("sampling color over life blends between keys; frames cover the whole life", () => {
+  const keys = [{ t: 0, c: "#000000" }, { t: 1, c: "#ffffff" }];
+  assert.equal(sampleColor(keys, 0.5), "#808080");
+  assert.equal(sampleColor(keys, -1), "#000000");
+  assert.equal(sampleColor(keys, 2), "#ffffff");
+  const f = colorFrames([{ t: 0.2, c: "#ff0000" }, { t: 0.6, c: "#0000ff" }]);
+  assert.deepEqual(f.map((x) => x.offset), [0, 0.2, 0.6, 1]);
+  assert.equal(f[0]["--vc"], "#ff0000");
+  assert.equal(f[3]["--vc"], "#0000ff");
+});
+
+test("spark trails: only on sparks, kept in range", () => {
+  assert.equal(parts({ shape: "spark", trail: 2 }).trail, 2);
+  assert.equal(parts({ shape: "spark", trail: 99 }).trail, MAX_TRAIL);
+  assert.equal("trail" in parts({ shape: "spark", trail: 0 }), false);
+  assert.equal("trail" in parts({ shape: "dot", trail: 2 }), false);
+});
+
+test("layer timing: a delay and a length, kept in range; Motion keeps its delay and its own duration", () => {
+  const l = parts({ delay: 0.5, length: 99 });
+  assert.equal(l.delay, 0.5);
+  assert.equal(l.length, MAX_LAYER_SECONDS);
+  const p = parts({ delay: 0, length: -1 });
+  assert.equal("delay" in p, false);
+  assert.equal("length" in p, false);
+  const m = cleanVfx({ layers: [{ type: "motion", delay: 1, length: 2 }] }).layers[0];
+  assert.equal(m.delay, 1);
+  assert.equal("length" in m, false);
+  // A one-time VFX plays long enough for its last timed layer to finish.
+  const def = cleanVfx({ play: "proc", layers: [{ type: "aura" }, { type: "aura", delay: 3, length: 1 }] });
+  assert.equal(onceMs(def), 4000);
+  const untimed = cleanVfx({ play: "proc", layers: [{ type: "aura" }] });
+  assert.equal(onceMs(untimed), GAIN_MS);
+  assert.equal(onceMs(cleanVfx({ play: "proc", layers: [{ type: "aura", delay: 2 }] })), 2000 + GAIN_MS);
+});
+
+test("screen shake and flash: in range, a flash never fully solid, and dropped when there's neither", () => {
+  assert.equal(cleanScreen({}), undefined);
+  assert.equal(cleanScreen({ shake: 0, flash: "white" }), undefined);
+  assert.deepEqual(cleanScreen({ shake: 99 }), { shake: MAX_SHAKE });
+  assert.deepEqual(cleanScreen({ flash: "#FFFFFF", flashOpacity: 1 }), { flash: "#ffffff", flashOpacity: MAX_FLASH });
+  assert.deepEqual(cleanScreen({ flash: "#ffffff" }), { flash: "#ffffff", flashOpacity: 0.4 });
+  assert.deepEqual(cleanVfx({ layers: [], screen: { shake: 3, extra: 1 } }).screen, { shake: 3 });
+  assert.equal("screen" in cleanVfx({ layers: [], screen: "big" }), false);
+});
+
+test("copying and pasting curves, and curve presets", () => {
+  const curves = { seconds: 2, opacity: [{ t: 0, v: 0 }, { t: 1, v: 1 }] };
+  // One curve goes onto the open property, kept in its range.
+  const pasted = pasteCurves(curves, "scale", { kind: "one", prop: "rotate", keys: [{ t: 0, v: -90 }, { t: 1, v: 90 }] })!;
+  assert.deepEqual(pasted.scale, [{ t: 0, v: 0 }, { t: 1, v: 4 }]);
+  assert.deepEqual(pasted.opacity, curves.opacity, "the layer's other curves stay");
+  // All curves replace the layer's; particle layers keep no length.
+  assert.deepEqual(pasteCurves(undefined, "opacity", { kind: "all", curves }), curves);
+  assert.equal("seconds" in pasteCurves(undefined, "opacity", { kind: "all", curves }, true)!, false);
+  // What comes back from storage is cleaned; broken ones are ignored.
+  assert.equal(cleanClip(null), undefined);
+  assert.equal(cleanClip({ kind: "one", prop: "nope", keys: [] }), undefined);
+  assert.deepEqual(cleanClip({ kind: "all", curves }), { kind: "all", curves });
+  assert.deepEqual(cleanClip({ kind: "one", prop: "y", keys: [{ t: 0, v: 9999 }] }), { kind: "one", prop: "y", keys: [{ t: 0, v: 200 }] });
+  assert.equal(cleanPreset({ name: "x", prop: "opacity", keys: "no" }), undefined);
+  assert.equal(cleanPreset({ name: "  ", prop: "opacity", keys: [{ t: 0, v: 1 }] })!.name, "Preset");
+  // Every ready-made preset is already clean, and every property has some.
+  for (const p of CURVE_PRESETS) assert.deepEqual(cleanPreset(p), p, p.name);
+  for (const prop of ["opacity", "scale", "rotate", "x", "y", "brightness"]) assert.ok(CURVE_PRESETS.some((p) => p.prop === prop), prop);
+});

@@ -1,12 +1,15 @@
 // The VFX editor's Advanced mode for one layer: keyframe curves over time (shared/vfx.ts LayerCurves).
 // A small graph per property: drag a key to change when and how much, tap empty space to add one, and
 // pick how it eases to the next. Arrow keys nudge the picked key.
-import { Plus, Trash2 } from "lucide-react";
+import { ClipboardPaste, Copy, Plus, Save, Trash2 } from "lucide-react";
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { RangeInput } from "../RangeInput.tsx";
+import { copyCurves, deletePreset, savePreset, useCurveClip, useSavedPresets } from "./curveClipboard.ts";
 import {
   addKey,
   CURVE_EASES,
+  CURVE_PRESETS,
+  pasteCurves,
   CURVE_PROPS,
   curveProp,
   MAX_CURVE_KEYS,
@@ -160,6 +163,7 @@ export function CurveEditor({ curves, once, perParticle = false, onChange }: { c
   const len = curves?.seconds ?? 0;
   return (
     <div className="vfx-curves">
+      <CurveTools curves={curves} prop={prop} perParticle={perParticle} onChange={onChange} />
       <div className="segmented vfx-curve-props" role="tablist" aria-label="Curve">
         {CURVE_PROPS.map((p) => {
           const on = !!curves?.[p.value]?.length;
@@ -307,4 +311,110 @@ function withSpread(k: CurveKey, spread: number): CurveKey {
 function withEase(k: CurveKey, ease: CurveEase): CurveKey {
   const { ease: _, ...rest } = k;
   return ease === "inOut" ? rest : { ...rest, ease };
+}
+
+/**
+ * Copy and paste curves between layers (and VFX), and start a curve from a preset: built-in ones, or
+ * ones the GM saved. Kept on this device only.
+ */
+function CurveTools({ curves, prop, perParticle, onChange }: { curves?: LayerCurves; prop: CurveProp; perParticle: boolean; onChange: (c: LayerCurves | undefined) => void }) {
+  const clip = useCurveClip();
+  const saved = useSavedPresets();
+  const [naming, setNaming] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  const keys = curves?.[prop];
+  const meta = curveProp(prop);
+  const mine = saved.filter((p) => p.prop === prop);
+  const builtIn = CURVE_PRESETS.filter((p) => p.prop === prop);
+  const say = (text: string) => {
+    setNote(text);
+    setTimeout(() => setNote((n) => (n === text ? "" : n)), 2000);
+  };
+  const apply = (value: string) => {
+    const [from, i] = value.split(":");
+    const p = (from === "mine" ? mine : builtIn)[Number(i)];
+    if (p) onChange(pasteCurves(curves, prop, { kind: "one", prop, keys: p.keys }, perParticle));
+  };
+  const clipLabel = clip ? (clip.kind === "all" ? "Paste all curves" : `Paste ${curveProp(clip.prop).label.toLowerCase()} curve`) : "Paste";
+  return (
+    <div className="row wrap vfx-curve-tools">
+      <button type="button" className="chip" disabled={!keys} title={`Copy this ${meta.label.toLowerCase()} curve`} onClick={() => keys && (copyCurves({ kind: "one", prop, keys }), say("Copied"))}>
+        <Copy aria-hidden="true" /> Copy curve
+      </button>
+      <button type="button" className="chip" disabled={!curves} title="Copy every curve on this layer" onClick={() => curves && (copyCurves({ kind: "all", curves }), say("Copied all"))}>
+        <Copy aria-hidden="true" /> Copy all
+      </button>
+      <button
+        type="button"
+        className="chip"
+        disabled={!clip}
+        title={clip?.kind === "one" ? `Puts the copied curve on ${meta.label.toLowerCase()}` : "Replaces this layer's curves with the copied ones"}
+        onClick={() => clip && (onChange(pasteCurves(curves, prop, clip, perParticle)), say("Pasted"))}
+      >
+        <ClipboardPaste aria-hidden="true" /> {clipLabel}
+      </button>
+      <select className="vfx-curve-preset" aria-label={`${meta.label} presets`} value="" onChange={(e) => e.target.value && apply(e.target.value)}>
+        <option value="">Presets…</option>
+        <optgroup label="Ready-made">
+          {builtIn.map((p, i) => (
+            <option key={p.name} value={`built:${i}`}>
+              {p.name}
+            </option>
+          ))}
+        </optgroup>
+        {mine.length > 0 && (
+          <optgroup label="Saved on this device">
+            {mine.map((p, i) => (
+              <option key={p.name} value={`mine:${i}`}>
+                {p.name}
+              </option>
+            ))}
+          </optgroup>
+        )}
+      </select>
+      {naming === null ? (
+        <button type="button" className="chip" disabled={!keys} title="Save this curve to use again on this device" onClick={() => setNaming("")}>
+          <Save aria-hidden="true" /> Save as preset
+        </button>
+      ) : (
+        <form
+          className="row vfx-curve-save"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (keys && naming.trim()) {
+              savePreset({ name: naming.trim(), prop, keys });
+              say("Preset saved");
+            }
+            setNaming(null);
+          }}
+        >
+          <input autoFocus aria-label="Preset name" placeholder="Preset name" maxLength={40} value={naming} onChange={(e) => setNaming(e.target.value)} />
+          <button type="submit" className="chip" disabled={!naming.trim()}>
+            Save
+          </button>
+          <button type="button" className="chip" onClick={() => setNaming(null)}>
+            Cancel
+          </button>
+        </form>
+      )}
+      {mine.length > 0 && (
+        <details className="vfx-curve-mine">
+          <summary className="small muted">Saved ({mine.length})</summary>
+          <ul className="plain">
+            {mine.map((p) => (
+              <li key={p.name} className="row">
+                <span className="small">{p.name}</span>
+                <button type="button" className="icon" aria-label={`Delete preset ${p.name}`} title="Delete preset" onClick={() => deletePreset(p)}>
+                  <Trash2 aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <span className="muted small" role="status">
+        {note}
+      </span>
+    </div>
+  );
 }

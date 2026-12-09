@@ -1,6 +1,14 @@
 /* VFX on tokens (shared/vfx.ts, VfxView.tsx). Sizes are in cqmin: shares of the token, so a VFX
    looks the same on a phone, the GM's map and a TV. Colors and timing come in as custom properties. */
 
+/* The color a layer is drawn in: its own (--c), or its color over life animated over it (shared/vfx.ts
+   colorFrames). Registered so it blends smoothly from one color to the next. */
+@property --vc {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #ff8a3d;
+}
+
 .vfx {
   position: absolute;
   inset: 0;
@@ -11,36 +19,38 @@
 }
 .vfx.once { --vfx-iter: 1; }
 .vfx-layer { position: absolute; inset: 0; border-radius: inherit; }
+/* A particle in the layer's second color draws in that one. */
+.vfx-particles i { --vc: var(--c); }
 /* A layer with keyframe curves sits in a track the curves animate (CurveTrack in VfxView.tsx). */
 .vfx-track { position: absolute; inset: 0; border-radius: inherit; transform-origin: 50% 50%; }
 .vfx-layer, .vfx-layer i { animation-iteration-count: var(--vfx-iter); }
 
 /* Auras */
 .vfx-aura.glow {
-  box-shadow: 0 0 calc(var(--size) * 22cqmin) calc(var(--size) * 8cqmin) var(--c);
+  box-shadow: 0 0 calc(var(--size) * 22cqmin) calc(var(--size) * 8cqmin) var(--vc);
   opacity: var(--op);
   animation: vfx-breathe var(--dur) ease-in-out var(--vfx-iter);
 }
 .vfx-aura.ring {
   inset: calc(var(--size) * -14cqmin);
   border-radius: 50%;
-  border: calc(var(--size) * 5cqmin) dashed var(--c);
+  border: calc(var(--size) * 5cqmin) dashed var(--vc);
   opacity: var(--op);
-  filter: drop-shadow(0 0 3cqmin var(--c));
+  filter: drop-shadow(0 0 3cqmin var(--vc));
   animation: vfx-spin calc(var(--dur) * 3) linear var(--vfx-iter);
 }
 .vfx-aura.ripple i {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  border: calc(var(--size) * 5cqmin) solid var(--c);
+  border: calc(var(--size) * 5cqmin) solid var(--vc);
   opacity: 0;
   animation: vfx-ripple var(--dur) ease-out var(--vfx-iter);
 }
 
 /* Tints */
 .vfx-tint {
-  background: radial-gradient(circle, color-mix(in srgb, var(--c) 60%, transparent) 0%, var(--c) 100%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--vc) 60%, transparent) 0%, var(--vc) 100%);
   mix-blend-mode: hard-light;
   opacity: var(--op);
 }
@@ -52,9 +62,9 @@
   inset: auto;
   font-size: calc(var(--size) * 34cqmin);
   line-height: 1;
-  color: var(--c);
+  color: var(--vc);
   opacity: var(--op);
-  text-shadow: 0 0 4cqmin #000, 0 0 8cqmin var(--c);
+  text-shadow: 0 0 4cqmin #000, 0 0 8cqmin var(--vc);
   animation: vfx-bob var(--dur) ease-in-out var(--vfx-iter);
 }
 .vfx-icon.top { left: 50%; top: -18%; margin-left: calc(var(--size) * -17cqmin); }
@@ -81,19 +91,19 @@
   display: grid;
   place-items: center;
 }
-.vfx-particles.dot i::before { border-radius: 50%; background: radial-gradient(circle, var(--c) 0 35%, transparent 70%); }
-.vfx-particles.spark i::before { inset: 0 32%; border-radius: 50%; background: var(--c); box-shadow: 0 0 4cqmin var(--c); }
+.vfx-particles.dot i::before { border-radius: 50%; background: radial-gradient(circle, var(--vc) 0 35%, transparent 70%); }
+.vfx-particles.spark i::before { inset: 0 32%; border-radius: 50%; background: var(--vc); box-shadow: 0 0 4cqmin var(--vc); }
 .vfx-particles.flame i::before {
   border-radius: 50% 0 50% 50%;
   rotate: -45deg;
   scale: 0.8;
-  background: radial-gradient(circle at 60% 40%, #fff8 0 15%, var(--c) 45%, transparent 75%);
+  background: radial-gradient(circle at 60% 40%, #fff8 0 15%, var(--vc) 45%, transparent 75%);
   filter: blur(0.6cqmin);
 }
-.vfx-particles.bubble i::before { border-radius: 50%; border: max(1px, 2.5cqmin) solid var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); }
-.vfx-particles.star i::before { background: var(--c); clip-path: polygon(50% 0, 61% 38%, 100% 50%, 61% 62%, 50% 100%, 39% 62%, 0 50%, 39% 38%); filter: drop-shadow(0 0 2cqmin var(--c)); }
-.vfx-particles.drop i::before { inset: 10% 20%; border-radius: 0 50% 50% 50%; rotate: 45deg; background: var(--c); }
-.vfx-particles.glyph i::before { color: var(--c); font-size: calc(var(--size) * var(--s) * 15cqmin); line-height: 1; text-shadow: 0 0 3cqmin var(--c); }
+.vfx-particles.bubble i::before { border-radius: 50%; border: max(1px, 2.5cqmin) solid var(--vc); background: color-mix(in srgb, var(--vc) 18%, transparent); }
+.vfx-particles.star i::before { background: var(--vc); clip-path: polygon(50% 0, 61% 38%, 100% 50%, 61% 62%, 50% 100%, 39% 62%, 0 50%, 39% 38%); filter: drop-shadow(0 0 2cqmin var(--vc)); }
+.vfx-particles.drop i::before { inset: 10% 20%; border-radius: 0 50% 50% 50%; rotate: 45deg; background: var(--vc); }
+.vfx-particles.glyph i::before { color: var(--vc); font-size: calc(var(--size) * var(--s) * 15cqmin); line-height: 1; text-shadow: 0 0 3cqmin var(--vc); }
 /* An uploaded picture, shown whole in each particle's box. */
 .vfx-particles.image i::before { background: var(--img) center / contain no-repeat; }
 
@@ -102,6 +112,42 @@
 .vfx-particles.swirl i { top: 85%; animation-name: vfx-swirl; }
 .vfx-particles.orbit i { left: 50%; animation-name: vfx-orbit; animation-timing-function: linear; }
 .vfx-particles.burst i { left: 50%; animation-name: vfx-burst; animation-timing-function: ease-out; }
+/* Custom: no movement of its own. Particles sit at the token's center (or spread by the emitter's
+   width) for their curves to move, fade and grow. */
+.vfx-particles.custom i { left: var(--x); top: 50%; animation-name: vfx-still; animation-timing-function: linear; }
+
+/* Spark trails: a streak behind each spark, --trail times its length, pointing back the way it came. */
+.vfx-particles.spark.trail i::after {
+  content: "";
+  position: absolute;
+  left: 42%;
+  right: 42%;
+  top: 50%;
+  height: calc(var(--trail) * 100%);
+  border-radius: 999px;
+  background: linear-gradient(to bottom, var(--vc), transparent);
+  opacity: 0.7;
+  transform-origin: 50% 0;
+}
+.vfx-particles.spark.trail.fall i::after,
+.vfx-particles.spark.trail.orbit i::after {
+  top: auto;
+  bottom: 50%;
+  background: linear-gradient(to top, var(--vc), transparent);
+  transform-origin: 50% 100%;
+}
+.vfx-particles.spark.trail.burst i::after {
+  left: auto;
+  right: 50%;
+  top: 42%;
+  bottom: 42%;
+  height: auto;
+  width: calc(var(--trail) * 100%);
+  background: linear-gradient(to left, var(--vc), transparent);
+  transform-origin: 100% 50%;
+}
+/* Bursts fly outward along their turn, so the spark lies along its path too. */
+.vfx-particles.spark.trail.burst i::before { inset: 32% 0; }
 
 @keyframes vfx-rise {
   0% { opacity: 0; translate: 0 0; }
@@ -129,6 +175,9 @@
   0% { opacity: 0; transform: rotate(var(--a)) translateX(10cqmin) scale(0.4); }
   15% { opacity: var(--op); }
   100% { opacity: 0; transform: rotate(var(--a)) translateX(calc(var(--size) * 85cqmin)) scale(1); }
+}
+@keyframes vfx-still {
+  0%, 100% { opacity: var(--op); }
 }
 @keyframes vfx-breathe {
   0%, 100% { opacity: calc(var(--op) * 0.55); }
@@ -175,4 +224,14 @@
   .vfx, .vfx * { animation-play-state: paused !important; }
   .vfx .vfx-layer { --vfx-state: paused !important; }
   .token[style*="vfx-"] { animation: none !important; }
+}
+
+/* A screen flash (playScreenFx in VfxView.tsx): a color over the whole map that fades. */
+.vfx-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  opacity: 0;
+  mix-blend-mode: screen;
 }

@@ -2012,6 +2012,7 @@ select.piece.add { color: #6fb4ff; }
   border: 1px solid var(--line);
   background: radial-gradient(circle at 50% 60%, #2a2420 0%, #141110 75%);
   overflow: hidden;
+  position: relative;
 }
 .vfx-stage.small { height: 84px; width: 100%; }
 .vfx-stage.tiny { height: 44px; width: 44px; flex: none; border-radius: var(--r-ctl); }
@@ -2080,6 +2081,23 @@ select.piece.add { color: #6fb4ff; }
 .vfx-curve-empty { align-items: center; gap: 10px; }
 .vfx-curve-hint { margin: 0; }
 .vfx-curve-length { max-width: 560px; }
+/* Advanced: timing, emitter, color over life, and curve copy/paste and presets. */
+.vfx-advanced-groups { display: flex; flex-direction: column; gap: 8px; }
+.vfx-advanced-groups .vfx-controls { margin-top: 6px; }
+.vfx-colorlife { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.vfx-colorlife-strip { height: 14px; border-radius: var(--r-pill); border: 1px solid var(--line); max-width: 560px; }
+.vfx-colorlife-keys { gap: 10px; }
+.vfx-colorlife-key { gap: 6px; align-items: center; }
+.vfx-colorlife-key input[type="color"] { width: 40px; height: 30px; padding: 2px; cursor: pointer; }
+.vfx-colorlife-key input[type="number"] { width: 4.2rem; padding: 4px 6px; }
+.vfx-colorlife-empty { align-items: center; gap: 10px; margin-top: 6px; }
+.vfx-curve-tools { gap: 6px; align-items: center; }
+.vfx-curve-tools .chip svg { width: 14px; height: 14px; vertical-align: -2px; }
+.vfx-curve-preset { width: auto; min-width: 8rem; }
+.vfx-curve-save { gap: 6px; align-items: center; }
+.vfx-curve-save input { width: 10rem; }
+.vfx-curve-mine summary { cursor: pointer; }
+.vfx-curve-mine li { gap: 6px; align-items: center; }
 .vfx-picker .chip-x { border: none; background: none; padding: 0 0 0 6px; color: var(--muted); cursor: pointer; }
 
 /* ---- Status effect icons (src/components/effects/StatusIcons.tsx) ---- */
