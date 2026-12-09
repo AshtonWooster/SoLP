@@ -1,6 +1,7 @@
 // The map editor's "Effects" section for a picked asset or pin: a VFX from the game's VFX library
 // looping on it, and a sound loop heard near it (shared/mapZones.ts).
 import { Lightbulb, Sparkles, Volume2 } from "lucide-react";
+import { RangeInput } from "../RangeInput.tsx";
 import { MAX_LIGHT_RADIUS } from "../../../shared/lighting.ts";
 import { useEffect, useState } from "react";
 import { MAX_SOUND_RADIUS, type MapSound } from "../../../shared/mapZones.ts";
@@ -56,7 +57,7 @@ export function ItemEffects({ gameId, item, onChange }: { gameId: string; item: 
           </label>
           <label className="stamp-field">
             <span className="small">Volume {Math.round(sound.volume * 100)}%</span>
-            <input type="range" min={0} max={1} step={0.05} aria-label="Sound volume" value={sound.volume} onChange={(e) => setSound({ volume: Number(e.target.value) })} />
+            <RangeInput min={0} max={1} step={0.05} aria-label="Sound volume" value={sound.volume} onChange={(e) => setSound({ volume: Number(e.target.value) })} />
           </label>
         </div>
       )}

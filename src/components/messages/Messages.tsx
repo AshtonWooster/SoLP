@@ -360,7 +360,7 @@ export function PhoneMessages({ gameId, game, uid }: { gameId: string; game: Gam
     <>
       <button type="button" className="messages-button act" aria-label="Messages" onClick={() => setOpen(true)}>
         <Mail aria-hidden="true" />
-        Messages
+        <span className="act-label">Messages</span>
         {unread > 0 && (
           <span className="count-badge" aria-label={`${unread} unread`}>
             {unread}

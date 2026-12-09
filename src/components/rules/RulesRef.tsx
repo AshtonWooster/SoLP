@@ -14,8 +14,8 @@ import {
   type RulesIndex,
   type RulesInline,
   searchRules,
+  actOf,
   sectionById,
-  sectionPath,
   withEffectKeywords,
 } from "../../../shared/rulesRef.ts";
 import { useDrag } from "../drag.ts";
@@ -154,7 +154,7 @@ export function RulesButton({ className, icon, rail }: { className?: string; ico
           Rules
         </span>
       ) : (
-        "Rules"
+        <span className="act-label">Rules</span>
       )}
     </button>
   );
@@ -316,45 +316,62 @@ function Contents({ index, statuses, onGo }: { index: RulesIndex; statuses: [str
   );
 }
 
+/**
+ * A section of the rules, shown with the whole Act it's in on one page: the Act's own text, then every
+ * heading under it in order. Opening a heading inside an Act (from a keyword, search or the contents)
+ * opens its Act and scrolls to it.
+ */
 function SectionView({ index, id, keywords, onGo }: { index: RulesIndex; id: string; keywords: Record<string, string>; onGo: (to: string) => void }) {
   const s = sectionById(index, id);
+  const act = s ? actOf(index, id) : undefined;
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
-    // A new section starts at the top, search box included.
+    const top = ref.current;
+    if (!top) return;
+    const target = act && act.id !== id ? top.querySelector<HTMLElement>(`[data-rules-id="${CSS.escape(id)}"]`) : null;
+    if (target) {
+      target.scrollIntoView?.({ block: "start" });
+      return;
+    }
+    // A new Act starts at the top, search box included.
     // On the Help page the book is part of the page, so the page scrolls back to it instead.
-    const box = ref.current?.closest(".popup-body, .overlay-body");
+    const box = top.closest(".popup-body, .overlay-body");
     if (box) box.scrollTo?.({ top: 0 });
-    else ref.current?.closest(".rules-book")?.scrollIntoView?.({ block: "nearest" });
-  }, [id]);
-  if (!s) return <p className="muted">That part of the rules isn't in this version of the ruleset.</p>;
-  const path = sectionPath(index, id);
-  const under = index.sections.filter((x) => x.parent === id);
+    else top.closest(".rules-book")?.scrollIntoView?.({ block: "nearest" });
+  }, [id, act]);
+  if (!s || !act) return <p className="muted">That part of the rules isn't in this version of the ruleset.</p>;
   return (
-    <article className="rules-section" ref={ref}>
+    <article className="rules-section rules-act" ref={ref}>
       <nav className="rules-crumbs small" aria-label="Where this is">
-        {path.slice(0, -1).map((p) => (
-          <Fragment key={p.id}>
-            <button type="button" className="link" onClick={() => onGo(p.id)}>
-              {p.title}
-            </button>
-            <span className="muted"> › </span>
-          </Fragment>
-        ))}
+        <button type="button" className="link" onClick={() => onGo("")}>
+          Contents
+        </button>
+        <span className="muted"> › </span>
       </nav>
-      <h3>{s.title}</h3>
-      {s.blocks.length ? <Blocks blocks={s.blocks} self={id} keywords={keywords} /> : !under.length && <p className="muted">Nothing written here yet.</p>}
-      {under.length > 0 && (
-        <ul className="rules-under">
-          {under.map((u) => (
-            <li key={u.id}>
-              <button type="button" className="link rules-toc-link" onClick={() => onGo(u.id)}>
-                {u.title}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <h3 data-rules-id={act.id}>{act.title}</h3>
+      {act.blocks.length > 0 && <Blocks blocks={act.blocks} self={act.id} keywords={keywords} />}
+      <SubSections index={index} parent={act.id} keywords={keywords} current={id} />
+      {!act.blocks.length && !index.sections.some((x) => x.parent === act.id) && <p className="muted">Nothing written here yet.</p>}
     </article>
+  );
+}
+
+/** Every heading under one, in order, with its text and the headings under it in turn. */
+function SubSections({ index, parent, keywords, current }: { index: RulesIndex; parent: string; keywords: Record<string, string>; current: string }) {
+  const under = index.sections.filter((x) => x.parent === parent);
+  return (
+    <>
+      {under.map((u) => {
+        const H = u.level <= 3 ? "h4" : "h5";
+        return (
+          <section key={u.id} className={"rules-sub" + (u.id === current ? " current" : "")} data-rules-id={u.id} aria-label={u.title}>
+            <H>{u.title}</H>
+            {u.blocks.length > 0 && <Blocks blocks={u.blocks} self={u.id} keywords={keywords} />}
+            <SubSections index={index} parent={u.id} keywords={keywords} current={current} />
+          </section>
+        );
+      })}
+    </>
   );
 }
 

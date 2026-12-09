@@ -1,11 +1,11 @@
-import { ChevronDown, ChevronUp, Crosshair, Sparkle, Sparkles, Swords, X, Zap, type LucideIcon } from "lucide-react";
+import { ChevronDown, ChevronUp, Crosshair, Sparkle, Sparkles, Sword, Swords, X, Zap, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import type { Dice, DiceKind, Page, PageType } from "../../../shared/character.ts";
 import { blankDice } from "../../../shared/ruleset.ts";
 import { NumberInput } from "../Fields.tsx";
 import { IMAGE_ACCEPT, useImageUpload } from "../ImageUpload.tsx";
 import { DiceIcon, DIE_NAMES, dieClass } from "./DiceIcon.tsx";
-import { DieEffectSlots, PageEffectNames, PageEffectSlots, useDieEffectNames } from "../effects/library.tsx";
+import { DieEffectNames, DieEffectSlots, PageEffectNames, PageEffectSlots, useDieEffectNames } from "../effects/library.tsx";
 import { PageVfxSlots } from "../vfx/PageVfxSlots.tsx";
 import { blankDieOf, dieBounds, moveItem, rangeBar, withRange } from "../../../shared/pageEditor.ts";
 import { moveDieTextToPage } from "../../../shared/pageLibrary.ts";
@@ -47,9 +47,12 @@ export function PvCard({
   selected,
   dim,
   onClick,
+  from,
 }: {
   page: Page;
   size?: "full" | "hand" | "thumb";
+  /** The Weapon this Page comes from, shown when a character has more than one (shared/ruleset.ts weaponOfPage). */
+  from?: string;
   selected?: boolean;
   /** Can't be used right now (e.g. not enough Light). */
   dim?: boolean;
@@ -68,6 +71,12 @@ export function PvCard({
         </span>
       </div>
       <div className="pv-name">{page.name || t("card.unnamed")}</div>
+      {from && (
+        <div className="pv-from" title={t("card.fromWeapon", { name: from })}>
+          <Sword aria-hidden="true" />
+          <span>{from}</span>
+        </div>
+      )}
       <div className="pv-art">{page.image ? <img src={page.image} alt="" /> : <span className="pc-icon big"><TypeIcon type={page.type} /></span>}</div>
       <div className="pv-bottom">
         {page.dice.map((d) => (
@@ -82,7 +91,7 @@ export function PvCard({
     </>
   );
   return onClick ? (
-    <button type="button" className={className} onClick={onClick} aria-label={`${page.name || t("card.unnamedPage")}, ${t("card.light", { n: page.cost })}`} aria-pressed={selected}>
+    <button type="button" className={className} onClick={onClick} aria-label={`${page.name || t("card.unnamedPage")}, ${t("card.light", { n: page.cost })}${from ? `, ${t("card.fromWeapon", { name: from })}` : ""}`} aria-pressed={selected}>
       {body}
     </button>
   ) : (
@@ -153,8 +162,9 @@ export function DieEditor({
       </span>
       <button
         type="button"
-        className={"die-counter switch" + (dice.counter ? " on" : "")}
-        aria-pressed={dice.counter}
+        role="switch"
+        className={"die-counter die-switch" + (dice.counter ? " on" : "")}
+        aria-checked={dice.counter}
         title="Counter Die: stored and used against One-Sided attacks"
         onClick={() => onChange({ ...dice, counter: !dice.counter })}
       >
@@ -234,13 +244,14 @@ export function ArtPicker({ folder, image, fallback, onChange }: { folder?: stri
   );
 }
 
-/** One line of a die's Dice effects on the preview card. */
+/** One line of a die's Dice effects on the preview card: hover a name for what it does. */
 function PreviewDieLine({ dice }: { dice: Dice }) {
   const names = useDieEffectNames(dice);
   if (!names.length) return null;
   return (
     <p className="bench-line">
-      <DiceIcon dice={dice} size={15} /> {names.join(", ")}
+      <DiceIcon dice={dice} size={15} />
+      <DieEffectNames dice={dice} />
     </p>
   );
 }

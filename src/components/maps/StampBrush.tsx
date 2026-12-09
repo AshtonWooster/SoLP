@@ -1,4 +1,5 @@
 import { Stamp } from "lucide-react";
+import { RangeInput } from "../RangeInput.tsx";
 import { useEffect, useRef, useState } from "react";
 import { newId } from "../../../shared/engine.ts";
 import { libraryEntries, type MapAsset, searchLibrary } from "../../../shared/mapAssets.ts";
@@ -88,7 +89,7 @@ export function StampTools({
       <span>
         {label} <span className="muted small">{unit === "%" ? `${Math.round(brush[key] * 100)}%` : `${brush[key]}${unit}`}</span>
       </span>
-      <input type="range" min={min} max={max} step={step} value={brush[key]} aria-label={label} onChange={(e) => setBrush({ ...brush, [key]: Number(e.target.value) })} />
+      <RangeInput min={min} max={max} step={step} value={brush[key]} aria-label={label} onChange={(e) => setBrush({ ...brush, [key]: Number(e.target.value) })} />
     </label>
   );
   return (

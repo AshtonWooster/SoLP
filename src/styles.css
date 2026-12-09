@@ -2135,12 +2135,12 @@ select.piece.add { color: #6fb4ff; }
 .prof-detail p { margin: 0; }
 .prof-reqs { margin: 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
 .prof-fields .chip { display: inline-flex; align-items: center; gap: 4px; }
-.prof-page { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+/* Stretched: the Page editor inside measures its own width (container query), so it can't shrink to fit. */
+.prof-page { display: flex; flex-direction: column; gap: 6px; align-items: stretch; min-width: 0; }
 @media (max-width: 600px) {
   .prof-node { min-width: 120px; max-width: 46vw; }
   .tree-picker { width: 100%; }
 }
-.prof-page .pv-card { width: min(300px, 100%); }
 
 /* The Proficiencies tab: picks on the left, the tree on the right; filtered-out nodes dim. */
 .proficiencies-tab.list-only { grid-template-columns: minmax(0, 520px); }
@@ -2169,7 +2169,11 @@ input.range {
   border-radius: 0;
   background: transparent;
   cursor: pointer;
-  --track: linear-gradient(to right, var(--accent) 0 var(--fill, 0%), var(--line) var(--fill, 0%) 100%);
+  width: 100%;
+  min-width: 0;
+  /* The thumb's middle travels from 8px to the width less 8px, so the fill stops there too. */
+  --stop: calc(8px + (100% - 16px) * var(--t, 0));
+  --track: linear-gradient(to right, var(--accent) 0 var(--stop), var(--line) var(--stop) 100%);
 }
 input.range:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 input.range::-webkit-slider-runnable-track { height: 6px; border-radius: var(--r-sm); background: var(--track); }
@@ -2177,6 +2181,7 @@ input.range::-moz-range-track { height: 6px; border-radius: var(--r-sm); backgro
 input.range::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
+  box-sizing: border-box;
   width: 16px;
   height: 16px;
   margin-top: -5px;
@@ -2184,7 +2189,7 @@ input.range::-webkit-slider-thumb {
   background: var(--text);
   border: 2px solid var(--accent);
 }
-input.range::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--text); border: 2px solid var(--accent); }
+input.range::-moz-range-thumb { width: 12px; height: 12px; box-sizing: content-box; border-radius: 50%; background: var(--text); border: 2px solid var(--accent); }
 input.range:disabled { cursor: default; opacity: 0.5; }
 
 /* ---- Campaign library (src/screens/Library.tsx) ---- */
@@ -3688,8 +3693,8 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .die-row .pv-range-edit input { color: var(--die-c); font-size: var(--fs-base); }
 .die-bar { position: relative; flex: 1; min-width: 40px; height: 6px; border-radius: 3px; background: #ffffff14; }
 .die-bar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--die-c); }
-.die-counter.switch { width: max-content; min-width: max-content; white-space: nowrap; overflow: visible; clip-path: none; display: inline-flex; align-items: center; gap: 7px; border: none; background: none; padding: 0; font-size: var(--fs-s); color: var(--muted); }
-.die-counter.switch.on { color: var(--text); background: none; font-weight: 400; }
+.die-counter.die-switch { width: max-content; min-width: max-content; white-space: nowrap; overflow: visible; clip-path: none; display: inline-flex; align-items: center; gap: 7px; border: none; background: none; padding: 0; font-size: var(--fs-s); color: var(--muted); }
+.die-counter.die-switch.on { color: var(--text); background: none; font-weight: 400; }
 .switch-track { position: relative; width: 30px; height: 17px; border-radius: 9px; background: #ffffff1f; flex: none; }
 .switch-track::after { content: ""; position: absolute; left: 2px; top: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--muted); transition: left 0.15s; }
 .die-counter.on .switch-track { background: color-mix(in srgb, var(--accent) 55%, transparent); }
@@ -3775,3 +3780,42 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .vfx-panel .vfx-picker { gap: 6px; }
 :where(:root[data-theme="daylight"]) .rule-card .piece-row.when { --chip-ink: #8a5a06; }
 :where(:root[data-theme="daylight"]) .rule-card .piece-row.check { --chip-ink: #1f5aa8; }
+
+/* The rules reference shows a whole Act on one page (RulesRef.tsx SectionView). */
+.rules-act h4 { margin: 1.1em 0 0.3em; padding-top: 0.6em; border-top: 1px solid var(--line); scroll-margin-top: 12px; }
+.rules-act h5 { margin: 0.9em 0 0.2em; font-size: var(--fs-base); scroll-margin-top: 12px; }
+.rules-sub { scroll-margin-top: 12px; }
+.rules-sub.current > h4, .rules-sub.current > h5 { color: var(--accent); }
+
+/* The Weapon a Page comes from, when its character has more than one (shared/ruleset.ts weaponOfPage). */
+.pv-from { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: var(--fs-xs); color: var(--accent); line-height: 1.2; }
+.pv-from svg { width: 0.95em; height: 0.95em; flex: none; }
+.pv-from span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-card.hand .pv-from, .pv-card.thumb .pv-from { font-size: 0.62rem; }
+
+/* An automated effect's name on a Page: hover or tap it for what it does (effects/EffectTip.tsx). */
+.effect-tip { text-decoration: underline dotted color-mix(in srgb, currentColor 55%, transparent); text-underline-offset: 3px; cursor: help; border-radius: var(--r-sm); }
+.effect-tip:hover, .effect-tip:focus-visible { color: var(--accent); outline: none; }
+.effect-tip-card { position: fixed; z-index: 1000; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; background: var(--panel); color: var(--text); border: 1px solid var(--accent); border-radius: var(--r-panel); box-shadow: 0 8px 24px #000a; font-size: var(--fs-s); line-height: 1.45; pointer-events: none; text-align: left; font-weight: 400; }
+.effect-tip-card .pre { white-space: pre-wrap; }
+
+/* The phone's movement arrows (player/MoveMap.tsx): a 3 × 3 pad with your character in the middle. */
+.move-pad { display: grid; grid-template-columns: repeat(3, minmax(64px, 88px)); grid-auto-rows: minmax(64px, 88px); gap: 8px; justify-content: center; margin: 8px auto; }
+.move-pad-arrow { display: grid; place-items: center; padding: 0; border-radius: var(--r-panel); font-size: 1.6rem; }
+.move-pad-arrow svg { width: 32px; height: 32px; }
+.move-pad-arrow:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.move-pad-arrow:disabled { opacity: 0.3; }
+.move-pad-me { display: grid; place-items: center; }
+.move-map-toggle { display: block; margin: 4px auto 8px; }
+
+/* Phone action labels wrap onto a second line rather than run past their button ("Story roll", "Messages"). */
+.pt-actions .act { white-space: normal; text-align: center; overflow-wrap: normal; word-break: normal; hyphens: none; letter-spacing: 0.02em; }
+:where(:root[data-theme]) .pt-actions .act { letter-spacing: 0.02em; }
+
+/* Pages keep a Library of Ruina card's shape, taller than wide, wherever they're shown whole; long text
+   still makes one taller rather than spilling out. */
+.pv-card.full, .pv-card.thumb { aspect-ratio: 5 / 7; }
+.pv-card.full .pv-kind, .pv-card.thumb .pv-bottom { margin-top: auto; }
+/* Each label shrinks to its own button's width (a long word like "Messages" can't wrap). */
+.pt-actions .act { container-type: inline-size; }
+.pt-actions .act .act-label { display: block; max-width: 100%; font-size: min(var(--fs-xs), 15cqi); }

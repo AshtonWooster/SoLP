@@ -98,7 +98,7 @@ function Dashboard({ uid, name }: { uid: string; name: string }) {
         <header className="home-hero">
           <p className="home-kicker">
             <span className="ornament" aria-hidden="true" />
-            Seed of Light
+            Seed of Light Project
             <span className="ornament" aria-hidden="true" />
           </p>
           <h1 className="home-greet">Welcome back{name ? `, ${name}` : ""}</h1>

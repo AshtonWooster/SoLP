@@ -350,6 +350,12 @@ export function sectionPath(index: RulesIndex, id: string): RulesSection[] {
   return out;
 }
 
+/** The Act a section is in (an Act is in itself), so the reference can show the whole Act on one page. */
+export function actOf(index: RulesIndex, id: string): RulesSection | undefined {
+  const path = sectionPath(index, id);
+  return path.find((s) => s.level <= 2) ?? path[0];
+}
+
 export interface RulesHit {
   section: RulesSection;
   act: RulesSection | undefined;
