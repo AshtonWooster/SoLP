@@ -220,6 +220,28 @@ export interface GameSettings {
    * post. Missing: nothing posts. The webhook URL itself is never here (games/{id}/secret/discord).
    */
   discord?: DiscordSettings;
+  /**
+   * Players see the chance each of their dice wins, draws or loses a Clash when they slot a Page
+   * (shared/clashOdds.ts). The GM always sees it. Off unless the GM turns it on.
+   */
+  playersSeeClashOdds?: boolean;
+  /**
+   * The GM's characters get an Autopilot in their turn popup on the hosting GM screen: a suggested
+   * turn, worked out from their behaviour, Passives and effects (shared/autopilot.ts), that the GM
+   * steps through and changes action by action. Nothing is played without the GM's click. Off
+   * unless the GM turns it on.
+   */
+  enemyAutopilot?: boolean;
+}
+
+/** The Game setting "Players see clash odds" (shared/clashOdds.ts). */
+export function playersSeeClashOddsOn(game: GameDoc | undefined): boolean {
+  return game?.settings?.playersSeeClashOdds === true;
+}
+
+/** The Game setting "Enemy autopilot" (shared/autopilot.ts). */
+export function enemyAutopilotOn(game: GameDoc | undefined): boolean {
+  return game?.settings?.enemyAutopilot === true;
 }
 
 export function playersCanReadLibrary(game: GameDoc | undefined): boolean {

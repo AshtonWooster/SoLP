@@ -38,6 +38,7 @@ import { type GearEntry, GearLibrary } from "./GearLibrary.tsx";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 import { HouseRule } from "../HouseRule.tsx";
 import { LooksEditor } from "../TokenLooks.tsx";
+import { BehaviorEditor } from "./BehaviorEditor.tsx";
 
 const SAVE_DELAY_MS = 600;
 const TABS = [
@@ -215,6 +216,7 @@ function ProfileTab({ t, update, gameId, folders }: { t: NpcTemplate; update: Up
             </label>
           ))}
         </fieldset>
+        <BehaviorEditor t={t} update={update} />
       </section>
 
       <div className="npc-numbers">

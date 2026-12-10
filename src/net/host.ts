@@ -1,6 +1,7 @@
 // The live table, hosted in the GM's browser. Phones and the board connect straight to it
 // over WebRTC data channels, so gameplay never calls a Cloud Function or writes Firestore
 // per action. Firestore is used only to hand over connection details and to autosave.
+import { planTurn, type Behavior, type PlanOptions, type TurnPlan } from "../../shared/autopilot.ts";
 import {
   collection,
   deleteDoc,
@@ -315,6 +316,15 @@ export class Host {
     this.publish();
     this.replayToSend = undefined;
     return true;
+  }
+
+  /**
+   * The Enemy autopilot's suggested turn for the active GM character (shared/autopilot.ts), worked
+   * out here, where the effect library and players' sheets are, on copies of the table. Changes nothing.
+   */
+  planTurn(tokenId: string, behavior: Behavior | undefined, opts: PlanOptions = {}): TurnPlan | undefined {
+    if (!this.table) return undefined;
+    return planTurn(this.table, tokenId, behavior, this.ctx, { walls: wallsBlockMovementOn(this.game), ...opts });
   }
 
   /** Applies an action made on the GM screen itself. Throws ActionError if not allowed. */

@@ -1366,6 +1366,15 @@ function resolveMass(table: TableState, slot: SlottedPage) {
 }
 
 /** Resolve one slotted Page: clashing, Mass, or One-Sided. Returns false if it has to wait. */
+/**
+ * Planning only (shared/autopilot.ts): resolves one slotted Page right away, as if its owner's next
+ * turn had come, on a throwaway copy of the table. The real table never calls this.
+ */
+export function resolveSlotNow(table: TableState, slotId: string): boolean {
+  const slot = table.combat?.slots.find((s) => s.id === slotId);
+  return slot ? resolveSlot(table, slot) : false;
+}
+
 function resolveSlot(table: TableState, slot: SlottedPage): boolean {
   const c = table.combat!;
   const page = c.pages[slot.pageId];

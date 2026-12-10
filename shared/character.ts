@@ -1,6 +1,7 @@
 // A player character, built with the steps in Act 5 of the ruleset ("Creating a Character").
 // Stored at games/{gameId}/characters/{uid}: one character per player per game.
 
+import type { Behavior } from "./behavior.ts";
 import type { SheetSecrets } from "./secrets.ts";
 import type { TokenLook } from "./tokenLooks.ts";
 import type { PlayerEditKey } from "./types.ts";
@@ -301,4 +302,6 @@ export interface NpcTemplate extends Character {
   secret?: SheetSecrets;
   /** The GM's folder it's sorted into on the Characters page (shared/npcFolders.ts). Missing: the top level. */
   folder?: string;
+  /** How the Enemy autopilot plays it (shared/autopilot.ts). Missing: Balanced. */
+  behavior?: Behavior;
 }

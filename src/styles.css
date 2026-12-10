@@ -349,6 +349,27 @@ button:disabled { opacity: 0.6; cursor: default; }
 .turn-popup { position: absolute; top: 8px; left: 8px; z-index: calc(var(--z-popup) + 1); width: min(440px, calc(100% - 16px)); max-height: calc(100% - 16px - var(--drag-y, 0px)); overflow: hidden; background: var(--panel); border: 1px solid var(--accent); border-radius: var(--r-panel); display: flex; flex-direction: column; box-shadow: 0 10px 30px #000a; }
 .turn-popup-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .turn-popup .action-panel { border: 0; padding: 0; background: none; box-shadow: none; clip-path: none; }
+/* Enemy autopilot (src/components/Autopilot.tsx): the suggested turn, one step at a time. */
+.autopilot { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: var(--r-panel); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.ap-steps { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.ap-step { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--panel); }
+.ap-step.next { border-color: var(--accent); }
+.ap-step-head { display: flex; align-items: center; gap: 8px; }
+.ap-n { display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; border-radius: 50%; font-size: var(--fs-sm); font-weight: 700; border: 1px solid var(--line); }
+.ap-step.next .ap-n { border-color: var(--accent); color: var(--accent); }
+.ap-reason { margin: 0; }
+.ap-actions { gap: 6px; }
+.ap-edit { display: flex; flex-direction: column; gap: 6px; }
+.ap-field { display: flex; flex-direction: column; gap: 2px; }
+.ap-field select { width: 100%; }
+.ap-mass { display: flex; flex-wrap: wrap; gap: 6px 12px; border: 0; padding: 0; margin: 0; }
+.ap-note { margin: 0; }
+.cp-note { text-align: center; }
+.npc-behavior { display: flex; flex-direction: column; gap: 8px; }
+.behavior-traits { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 14px; margin: 6px 0; }
+.behavior-trait { display: flex; flex-direction: column; gap: 2px; }
+.behavior-pages { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.behavior-pages select { max-width: 60%; }
 .turn-popup-reopen { position: absolute; top: 8px; left: 8px; z-index: calc(var(--z-popup) + 1); border-color: var(--accent); }
 .combat-start { display: flex; flex-direction: column; gap: 8px; }
 .gm-map-area { flex: 1; min-height: 0; position: relative; container-type: size; display: grid; place-items: center; }
