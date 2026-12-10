@@ -364,12 +364,94 @@ button:disabled { opacity: 0.6; cursor: default; }
 .ap-field select { width: 100%; }
 .ap-mass { display: flex; flex-wrap: wrap; gap: 6px 12px; border: 0; padding: 0; margin: 0; }
 .ap-note { margin: 0; }
+.ap-step.done { opacity: 0.6; padding: 4px 8px; }
+.ap-step.done .ap-n { background: var(--ok); border-color: var(--ok); color: var(--on-accent); }
+.ap-chips { gap: 4px; }
+.ap-chip { font-size: var(--fs-xs); padding: 0.1rem 0.5rem; border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: var(--accent-soft); }
+.ap-chip.good { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.ap-chip.bad { border-color: var(--hp); background: color-mix(in srgb, var(--hp) 14%, transparent); }
+.ap-chip.ally { border-color: var(--sanity); background: color-mix(in srgb, var(--sanity) 16%, transparent); }
+.ap-chip.warn { border-color: var(--stagger); background: color-mix(in srgb, var(--stagger) 16%, transparent); color: var(--text); }
+.ap-key { margin-left: 6px; font-family: ui-monospace, monospace; font-size: var(--fs-xs); border: 1px solid currentColor; border-bottom-width: 2px; border-radius: var(--r-sm); padding: 0 4px; opacity: 0.75; }
+.ap-why { display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--bg); font-size: var(--fs-sm); }
+.ap-why-row { display: grid; grid-template-columns: minmax(8rem, 1fr) 2fr 3.2rem; gap: 8px; align-items: center; }
+.ap-why-bar { height: 8px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--line) 60%, transparent); overflow: hidden; }
+.ap-why-bar i { display: block; height: 100%; background: var(--accent); border-radius: var(--r-sm); }
+.ap-why-bar i.neg { background: var(--hp); }
+.ap-why-n { text-align: right; font-variant-numeric: tabular-nums; }
+.ap-why-note { margin-top: 2px; }
+.ap-alts { display: flex; flex-direction: column; gap: 4px; }
+.ap-alt { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; text-align: left; font-size: var(--fs-sm); padding: 4px 8px; }
+.ap-alt-right { gap: 6px; flex: none; }
+.ap-notes { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.ap-note-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 4px 8px; border-left: 2px solid var(--accent); background: color-mix(in srgb, var(--panel) 70%, transparent); }
+.ap-note-line.sight { border-left-color: var(--sanity); }
+.ap-note-line.morale, .ap-note-line.overkill { border-left-color: var(--hp); }
+.ap-note-line.light { border-left-color: var(--ok); }
+.ap-barks { gap: 6px; }
+.ap-preset { position: relative; }
+.ap-preset-chip { font-size: var(--fs-sm); padding: 0.15rem 0.6rem; cursor: pointer; }
+.ap-menu { position: absolute; z-index: var(--z-menu); top: calc(100% + 4px); left: 0; min-width: 220px; display: flex; flex-direction: column; gap: 2px; padding: 8px; border: 1px solid var(--accent); border-radius: var(--r-panel); background: var(--panel); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); }
+.ap-menu-item { display: flex; justify-content: space-between; text-align: left; border: 0; background: transparent; padding: 4px 8px; }
+.ap-menu-item.on { background: var(--accent-soft); color: var(--accent); }
+.ap-menu-check { padding: 4px 8px; border-top: 1px solid var(--line); margin-top: 4px; }
+/* The autopilot's step on the map (src/components/autopilot/PlanOverlay.tsx). */
+.plan-overlay { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.plan-overlay svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.plan-line { stroke: var(--accent); stroke-width: 3px; fill: none; }
+.plan-line.path { stroke-dasharray: 7 6; }
+.plan-line.help { stroke: var(--ok); }
+.plan-line.threat { stroke: var(--hp); stroke-width: 2px; opacity: 0.85; }
+.plan-head { fill: var(--accent); }
+.plan-head.threat { fill: var(--hp); }
+.plan-ghost { fill: color-mix(in srgb, var(--accent) 12%, transparent); stroke: var(--accent); stroke-width: 2px; stroke-dasharray: 4 3; }
+.plan-label { position: absolute; transform: translate(-50%, -130%); padding: 1px 8px; border: 1px solid var(--accent); border-radius: var(--r-sm); background: var(--bg); color: var(--accent); font-size: var(--fs-sm); white-space: nowrap; }
+/* Enemy plans for the round (src/components/autopilot/RoundPlans.tsx). */
+.round-plans { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--panel); }
+.round-plans-toggle { text-decoration: none; display: inline-flex; align-items: center; gap: 8px; color: var(--text); }
+.round-plans-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+.round-plan-card { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-ctl); }
+.round-plan-card.now { border-color: var(--accent); }
+.round-plan-card .swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.round-plans-health { display: flex; flex-direction: column; gap: 6px; }
+.round-plan-bar { position: relative; height: 8px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--line) 60%, transparent); overflow: hidden; }
+.round-plan-bar i { position: absolute; top: 0; bottom: 0; left: 0; background: var(--hp); }
+.round-plan-bar i.loss { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--hp) 55%, transparent) 0 3px, transparent 3px 6px); }
+.danger-text { color: var(--hp); }
+/* Encounter dry run (src/components/library/DryRunPanel.tsx). */
+.enc-dryrun { display: flex; flex-direction: column; gap: 8px; }
+.dryrun-result { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--panel); }
+.dryrun-stats { gap: 22px; align-items: flex-end; }
+.dryrun-big { font-family: var(--f-display, inherit); font-size: 2rem; line-height: 1; color: var(--accent-hi, var(--accent)); font-variant-numeric: tabular-nums; }
+.dryrun-verdict { font-size: var(--fs-s); padding: 0.2rem 0.8rem; }
+.dryrun-rounds { display: flex; align-items: flex-end; gap: 6px; height: 90px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.dryrun-bar { position: relative; flex: 1; height: 100%; display: flex; align-items: flex-end; }
+.dryrun-bar i { display: block; width: 100%; border-radius: var(--r-sm) var(--r-sm) 0 0; background: var(--accent); min-height: 1px; }
+.dryrun-bar span { position: absolute; bottom: -18px; left: 50%; transform: translateX(-50%); }
+.dryrun-table { width: 100%; border-collapse: collapse; font-size: var(--fs-s); }
+.dryrun-table th, .dryrun-table td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.dryrun-table th { color: var(--muted); font-weight: 500; }
+.dryrun-hint { margin: 0; padding-left: 10px; border-left: 2px solid var(--accent); }
+.cp-clash { color: var(--accent); }
 .cp-note { text-align: center; }
 .npc-behavior { display: flex; flex-direction: column; gap: 8px; }
 .behavior-traits { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 14px; margin: 6px 0; }
 .behavior-trait { display: flex; flex-direction: column; gap: 2px; }
 .behavior-pages { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .behavior-pages select { max-width: 60%; }
+.behavior-block { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.behavior-block > summary { cursor: pointer; }
+.behavior-block > select, .behavior-block > label > select { max-width: 60%; }
+.behavior-tactic select { max-width: 100%; }
+.behavior-tactics { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.behavior-tactic { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-ctl); }
+.behavior-tactic-head { gap: 8px; }
+.behavior-tactic-head .icon { margin-left: auto; }
+.behavior-tactic-then { gap: 6px; align-items: center; }
+.behavior-goal { align-items: flex-start; }
+.behavior-bark { gap: 6px; flex-wrap: wrap; }
+.behavior-bark select { flex: 1 1 100%; }
+.behavior-bark input { flex: 1; min-width: 0; }
 .turn-popup-reopen { position: absolute; top: 8px; left: 8px; z-index: calc(var(--z-popup) + 1); border-color: var(--accent); }
 .combat-start { display: flex; flex-direction: column; gap: 8px; }
 .gm-map-area { flex: 1; min-height: 0; position: relative; container-type: size; display: grid; place-items: center; }

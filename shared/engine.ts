@@ -79,8 +79,9 @@ import { setAhn } from "./rewards.ts";
 import { createMapFolder, deleteMapFolder, renameMapFolder, setMapFolder } from "./mapFolders.ts";
 import { cleanTokenItems, linkItem, moveCost } from "./ruleset.ts";
 import { cleanSecrets } from "./secrets.ts";
+import { cleanBehavior } from "./behavior.ts";
 import { currentLook, setTokenLooks, showLook, tokenLooks, type TokenLook } from "./tokenLooks.ts";
-import type { Resources, Side, SpawnData, TableAction, TableState, Token, TokenGearInfo } from "./types.ts";
+import { TEAM_TACTICS, type Resources, type Side, type SpawnData, type TableAction, type TableState, type TeamTactics, type Token, type TokenGearInfo } from "./types.ts";
 
 export { activeToken, canRecoverFromPanic, canRevive, ActionError, newId, type Actor, type EngineContext };
 export { ammoLoaded, canAttackUnopposed, clashableDice, egoLocked, gmAsksClash, gmChoosesClash, guardDice, pinnedBy, revivable, threatDice, unopposedDice, validTargets } from "./combat.ts";
@@ -204,6 +205,7 @@ function spawnCopy(table: TableState, s: EncounterSpawn, template: SpawnData, ma
   const tokens = onTable ? table.tokens : table.maps?.[mapId]?.tokens;
   if (!tokens) return undefined;
   const had = new Set(Object.keys(tokens));
+  if (s.behavior) template = { ...template, behavior: s.behavior };
   apply(table, { type: "spawnEnemy", templateId: s.templateId, template, x: s.x, y: s.y, hidden: s.hidden === true, ...(onTable ? {} : { mapId }) }, HOST_GM, ctx);
   const id = Object.keys(tokens).find((k) => !had.has(k));
   const effects = startingEffects(s.effects);
@@ -402,6 +404,46 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       else delete token.secret;
       return true;
     }
+    case "setBehavior": {
+      gmOnly();
+      const token = tokenOf(action.tokenId);
+      if (token.side === "player") throw new ActionError("Players play their own characters.");
+      const next = action.behavior === null ? undefined : cleanBehavior(action.behavior);
+      if (JSON.stringify(next ?? null) === JSON.stringify(token.behavior ?? null)) return false;
+      if (next) token.behavior = next;
+      else delete token.behavior;
+      return true;
+    }
+    case "setSees": {
+      gmOnly();
+      const token = tokenOf(action.tokenId);
+      const id = String(action.targetId).slice(0, 80);
+      const list = new Set(token.sees ?? []);
+      if (action.on === true) list.add(id);
+      else list.delete(id);
+      const next = [...list].filter((x) => table.tokens[x]).slice(0, 40);
+      if (next.length) token.sees = next;
+      else delete token.sees;
+      return true;
+    }
+    case "teamTactics": {
+      gmOnly();
+      inCombat();
+      const c = table.combat!;
+      const next = TEAM_TACTICS.some((x) => x.value === action.tactics) ? (action.tactics as TeamTactics) : undefined;
+      if (next === c.teamTactics) return false;
+      if (next) c.teamTactics = next;
+      else delete c.teamTactics;
+      return true;
+    }
+    case "bark": {
+      gmOnly();
+      const token = tokenOf(action.tokenId);
+      const text = String(action.text ?? "").replace(/\s+/g, " ").trim().slice(0, 140);
+      if (!text) return false;
+      say(`${token.name}: "${text}"`);
+      return true;
+    }
     case "setResistances": {
       gmOnly();
       const token = tokenOf(action.tokenId);
@@ -451,6 +493,8 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
         return lib ? linkItem(i, { [i.templateId!]: lib }) : i;
       });
       if (items.length) token.items = items;
+      const behavior = cleanBehavior(t.behavior);
+      if (behavior) token.behavior = behavior;
       // Find a free tile near where it was asked for.
       for (let r = 0; occupied(table, token.x, token.y, token.id) && r < Math.max(width, height); r++) {
         const spot = reachableTiles(table, token, r + 1).values().next().value;
@@ -824,6 +868,8 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       for (const x of spawns) {
         const round = Math.round(Number(x.round) || 0);
         const spawn: EncounterSpawn = { templateId: String(x.templateId), x: clamp(x.x, 0, 999), y: clamp(x.y, 0, 999), ...(x.hidden ? { hidden: true } : {}), ...(x.effects ? { effects: x.effects } : {}) };
+        const behavior = cleanBehavior(x.behavior);
+        if (behavior) spawn.behavior = behavior;
         // Reinforcements wait (unless combat is already past their round).
         if (round >= 2 && !(combat && combat.round >= round)) waiting.push({ ...spawn, round });
         else {

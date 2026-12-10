@@ -101,7 +101,7 @@ const WHO_IS: { value: Whose; label: string }[] = [
 ];
 
 /** The library's status Effects, for the menus that name one. */
-const statusOptions = (library: Record<string, EffectDef>) =>
+export const statusOptions = (library: Record<string, EffectDef>) =>
   alphabetical(
     Object.entries(library)
       .filter(([, d]) => d.kind === "status")
@@ -283,7 +283,7 @@ const DIE_KINDS = [
 ];
 
 /** One "only if": reads as a sentence with menus for its blanks. */
-function CheckPiece({ check, index, library, onChange, onRemove }: { check: Check; index: number; library: Record<string, EffectDef>; onChange: (c: Check) => void; onRemove: () => void }) {
+export function CheckPiece({ check, index, library, onChange, onRemove }: { check: Check; index: number; library: Record<string, EffectDef>; onChange: (c: Check) => void; onRemove: () => void }) {
   let body;
   const cmp = <Select label="Check compare" value={check.cmp ?? "atLeast"} options={CMP} onChange={(cmp) => onChange({ ...check, cmp })} />;
   const whose = (options: { value: Whose; label: string }[]) => (

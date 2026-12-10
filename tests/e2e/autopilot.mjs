@@ -2,7 +2,9 @@
 // shared/clashOdds.ts), on the Firebase emulators. A fight is saved mid-round: Mira has swung a big
 // Page at the hurt Boss, and it's the Guard's turn. The Guard plays Guardian, so the autopilot's first
 // step Clashes Mira's Page; the GM changes nothing, plays it with a click, and the clash preview shows
-// the odds. The GM also sees Mira's hand in her token popup, and the Guard's behaviour on its sheet.
+// the odds. The plan shows on the board and for the whole round; Space plays the next step. The GM
+// also sees Mira's hand in her token popup, the Guard's behaviour and tactics on its sheet, and runs a
+// dry run of an encounter of Guards against the party.
 // Run with `npm run test:e2e -- tests/e2e/autopilot.mjs`. Set SHOTS_DIR to save dark-theme screenshots.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -13,6 +15,8 @@ import { connectFirestoreEmulator, doc, getDoc, getFirestore, setDoc, updateDoc 
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from "firebase/functions";
 import { applyAction } from "../../shared/engine.ts";
 import { blankCharacter, blankNpc } from "../../shared/ruleset.ts";
+import { newEntry } from "../../shared/library.ts";
+import { newGroup } from "../../shared/encounters.ts";
 
 const SITE = process.env.SMOKE_SITE ?? "http://localhost:5173";
 const SHOTS = process.env.SHOTS_DIR;
@@ -43,7 +47,17 @@ const code = (await getDoc(doc(db, "games", gameId, "gm", "meta"))).data().invit
 await signOut(auth);
 const miraUid = await account(PLAYER);
 await httpsCallable(fns, "joinGame")({ code });
-await setDoc(doc(db, "games", gameId, "characters", miraUid), blankCharacter(miraUid, "Mira"));
+// Mira's sheet carries a weapon with Pages, for the encounter's dry run.
+const mira = blankCharacter(miraUid, "Mira");
+const sd = (id, kind, sides, basePower) => ({ id, kind, counter: false, sides, basePower });
+const miraPages = [
+  { id: "m-crush", name: "Overhead Crush", kind: "basic", cost: 2, type: "melee", dice: [sd("m1", "blunt", 8, 6), sd("m2", "blunt", 6, 4)], effect: "" },
+  { id: "m-jab", name: "Quick Jab", kind: "basic", cost: 0, type: "melee", dice: [sd("m3", "pierce", 4, 2)], effect: "" },
+  { id: "m-feint", name: "Feint", kind: "basic", cost: 1, type: "melee", dice: [sd("m4", "evade", 6, 2), sd("m5", "slash", 4, 1)], effect: "" },
+];
+mira.weapons = [{ id: "maul", name: "Maul", description: "", hands: 2, passives: [], pages: miraPages }];
+mira.deck = miraPages.map((p) => ({ pageId: p.id, copies: 3 }));
+await setDoc(doc(db, "games", gameId, "characters", miraUid), mira);
 await signOut(auth);
 await signInWithEmailAndPassword(auth, GM.email, GM.password);
 
@@ -62,6 +76,7 @@ const feint = page("feint", "Feint", 1, [die("evade", 6, 2), die("slash", 4, 1)]
 await setDoc(doc(db, "games", gameId, "enemies", "guard"), { ...blankNpc(), name: "Backstreets Guard", rank: 7, side: "enemy", color: "#c0392b", pages: [parry, shove, lunge], deck: [{ pageId: "parry", copies: 4 }, { pageId: "shove", copies: 4 }, { pageId: "lunge", copies: 4 }], behavior: { preset: "guardian", traits: { cruelty: 6 }, pageHints: { lunge: "finisher" } } });
 await setDoc(doc(db, "games", gameId, "enemies", "boss"), { ...blankNpc(), name: "Hook Boss", rank: 6, side: "enemy", color: "#8e44ad", pages: [claw], deck: [{ pageId: "claw", copies: 6 }] });
 await updateDoc(doc(db, "games", gameId), { "settings.enemyAutopilot": true });
+await setDoc(doc(db, "games", gameId, "library", "enc1"), newEntry("encounter", { name: "Guard post", now: Date.now(), by: gmUid, encounter: { groups: [{ ...newGroup("guard", "Backstreets Guard"), count: 2 }] } }));
 
 // The fight, saved mid-round: Mira, then the Guard, then the Boss.
 const res = (hp, max = 48) => ({ hp, maxHp: max, stagger: 32, maxStagger: 32, light: 4, maxLight: 4, sanity: 0, maxSanity: 15 });
@@ -117,30 +132,56 @@ try {
   await gm.click("button.big-button");
   await gm.waitForURL(`${SITE}/`, { timeout: 20_000 });
 
-  // The Guard's turn: the autopilot plans, and its first Page step Clashes Mira's Crush to save the Boss.
+  // The Guard's turn: the autopilot plans, and one of its Page steps Clashes Mira's Crush to save the Boss.
   await gm.goto(`${SITE}/games/${gameId}/gm`);
   const popup = gm.locator(".turn-popup");
   const pilot = popup.locator(".autopilot");
   await pilot.locator(".ap-step").first().waitFor({ timeout: 45_000 });
-  const firstSlot = pilot.locator(".ap-step", { hasText: "Speed Die" }).first();
-  const reason = await firstSlot.locator(".ap-reason").innerText();
+  const clash = pilot.locator(".ap-step", { hasText: "Clash Mira's Overhead Crush" }).first();
+  await clash.waitFor({ timeout: 10_000 });
+  const reason = await clash.locator(".ap-reason").innerText();
   console.log(`Autopilot: ${reason}`);
-  assert.match(reason, /Clash Mira's Overhead Crush/);
   assert.match(reason, /saves Hook Boss/);
+  assert.ok((await clash.locator(".ap-chips .chip").count()) > 0, "chips sum up the step");
   if (SHOTS) await popup.screenshot({ path: `${SHOTS}/1-autopilot-steps.png` });
 
-  // Change: the step's Page, target and how it lands can all be picked; the odds show.
-  await firstSlot.getByRole("button", { name: "Change" }).click();
-  await firstSlot.locator(".ap-edit").waitFor();
-  assert.match(await firstSlot.locator(".ap-edit").innerText(), /Wins \d+% of dice/);
-  if (SHOTS) await popup.screenshot({ path: `${SHOTS}/2-autopilot-change.png` });
+  // Why?: the score, part by part.
+  await clash.getByRole("button", { name: "Why?" }).click();
+  await clash.locator(".ap-why").waitFor();
+  assert.match(await clash.locator(".ap-why").innerText(), /Protects Hook Boss/);
+  if (SHOTS) await popup.screenshot({ path: `${SHOTS}/2-autopilot-why.png` });
+  await clash.getByRole("button", { name: "Why?" }).click();
 
-  // Nothing played yet; the GM's click plays it.
-  assert.equal((await gm.evaluate(() => document.querySelectorAll(".ap-step").length)) > 1, true);
-  await firstSlot.getByRole("button", { name: "Do it" }).click();
+  // The plan on the board, and the round's plans above the combat panel.
+  await gm.locator(".plan-overlay").first().waitFor({ timeout: 10_000 });
+  const plans = gm.locator(".round-plans");
+  await plans.locator(".round-plans-cards").waitFor({ timeout: 20_000 });
+  assert.match(await plans.innerText(), /Backstreets Guard/);
+  assert.match(await plans.innerText(), /Hook Boss/);
+  if (SHOTS) {
+    await gm.screenshot({ path: `${SHOTS}/3-board-preview.png` });
+    await plans.screenshot({ path: `${SHOTS}/4-round-plans.png` });
+  }
+
+  // Change: the step's Page, target and how it lands can all be picked; the odds show.
+  await clash.getByRole("button", { name: "Change" }).click();
+  await clash.locator(".ap-edit").waitFor();
+  assert.match(await clash.locator(".ap-edit").innerText(), /Wins \d+% of dice/);
+  await clash.getByRole("button", { name: "Done changing" }).click();
+
+  // Nothing played yet. Space plays the next step, one step per press.
+  const slotsNow = () => gm.evaluate(() => document.querySelectorAll(".ap-step.done").length);
+  assert.equal(await slotsNow(), 0);
+  await popup.locator(".popup-head").click({ position: { x: 5, y: 5 } });
+  await gm.keyboard.press("Space");
+  await pilot.locator(".ap-step.done").first().waitFor({ timeout: 15_000 });
+  assert.equal(await slotsNow(), 1);
+  console.log("Space played one step");
+
+  // The Clash, with a click.
+  await pilot.locator(".ap-step", { hasText: "Clash Mira's Overhead Crush" }).first().getByRole("button", { name: "Do it" }).click();
   await popup.locator(".clash-preview .cp-odds", { hasText: /Wins \d+%/ }).first().waitFor({ timeout: 15_000 });
-  await pilot.locator(".ap-step").first().waitFor({ timeout: 20_000 });
-  if (SHOTS) await popup.screenshot({ path: `${SHOTS}/3-clash-odds.png` });
+  if (SHOTS) await popup.screenshot({ path: `${SHOTS}/5-clash-odds.png` });
   console.log("The GM played the suggested Clash, and the clash preview shows odds");
 
   // Mira's token: the GM sees her hand.
@@ -149,7 +190,7 @@ try {
   const tp = gm.locator(".token-popup");
   await tp.locator(".tp-hand").waitFor({ timeout: 10_000 });
   assert.match(await tp.locator(".tp-hand").innerText(), /hand \(\d+ pages?\)/i);
-  if (SHOTS) await tp.screenshot({ path: `${SHOTS}/4-player-hand.png` });
+  if (SHOTS) await tp.screenshot({ path: `${SHOTS}/6-player-hand.png` });
   console.log("The GM sees Mira's hand");
 
   // The Guard's behaviour on its sheet.
@@ -157,7 +198,7 @@ try {
   const behavior = gm.locator(".npc-behavior");
   await gm.locator(".npc-preview", { hasText: "Backstreets Guard" }).first().click({ timeout: 20_000 }).catch(() => {});
   await behavior.waitFor({ timeout: 20_000 });
-  await behavior.locator("summary").click();
+  await behavior.locator("summary").first().click();
   assert.equal(await behavior.getByLabel("Behaviour preset").inputValue(), "guardian");
   assert.equal(await behavior.getByLabel("How it uses Lunge").inputValue(), "finisher");
   await behavior.getByLabel("Behaviour preset").selectOption("hunter");
@@ -165,8 +206,32 @@ try {
   const saved = (await getDoc(doc(db, "games", gameId, "enemies", "guard"))).data();
   assert.equal(saved.behavior.preset, "hunter");
   assert.deepEqual(saved.behavior.pageHints, { lunge: "finisher" });
-  if (SHOTS) await behavior.screenshot({ path: `${SHOTS}/5-behaviour.png` });
   console.log("The Guard's behaviour saves on its sheet");
+
+  // A tactic: below half Health, it plays like a Berserker.
+  await behavior.getByRole("button", { name: "+ Tactic" }).click();
+  await behavior.locator(".behavior-tactic").first().waitFor();
+  await behavior.getByRole("button", { name: "+ Line" }).click();
+  await behavior.getByLabel("Line 1", { exact: true }).fill("You'll pay for that!");
+  await new Promise((r) => setTimeout(r, 2500));
+  const tactics = (await getDoc(doc(db, "games", gameId, "enemies", "guard"))).data().behavior;
+  assert.equal(tactics.tactics.length, 1);
+  assert.equal(tactics.tactics[0].do.preset, "berserker");
+  assert.equal(tactics.barks[0].text, "You'll pay for that!");
+  if (SHOTS) await behavior.screenshot({ path: `${SHOTS}/7-behaviour.png` });
+  console.log("A tactic and a line save on its sheet");
+
+  // The encounter's dry run against the party.
+  await gm.goto(`${SITE}/library/${gameId}?entry=enc1`);
+  const dry = gm.locator(".enc-dryrun");
+  await dry.waitFor({ timeout: 20_000 });
+  await dry.getByLabel("How many fights").selectOption("20");
+  await dry.getByRole("button", { name: /Run/ }).click();
+  await dry.locator(".dryrun-table").waitFor({ timeout: 90_000 });
+  await dry.getByRole("button", { name: /Run/ }).waitFor({ timeout: 90_000 });
+  assert.match(await dry.innerText(), /Backstreets Guard/);
+  if (SHOTS) await dry.screenshot({ path: `${SHOTS}/8-dry-run.png` });
+  console.log("The dry run played 20 fights");
 
   assert.deepEqual(errors, [], "no page crashed");
   console.log("Autopilot test passed");
