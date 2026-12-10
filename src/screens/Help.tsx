@@ -1,4 +1,4 @@
-import { BookOpen, ChevronLeft, ChevronRight, Compass, Crown, LifeBuoy, Search, Smartphone, type LucideIcon } from "lucide-react";
+import { BookOpen, ChevronLeft, ChevronRight, Compass, Crown, GraduationCap, LifeBuoy, Search, Smartphone, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, NavLink, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { PRESET_EFFECTS } from "../../shared/effects.ts";
@@ -9,6 +9,8 @@ import { Markdown } from "../components/library/Markdown.tsx";
 import { RulesBook } from "../components/rules/RulesRef.tsx";
 import { TopBar } from "../components/TopBar.tsx";
 import { TOURS } from "../../shared/tours.ts";
+import { LESSONS, TRACKS } from "../../shared/lessons.ts";
+import { useLessonProgress } from "../learn.ts";
 import { useAuth } from "../api.ts";
 import { beginTour, useTours } from "../tours.tsx";
 
@@ -103,6 +105,7 @@ export function Help() {
           </div>
         ) : (
           <>
+          <LearnCard />
           <GuidedTours />
           <div className="help-groups">
             {HELP_GROUPS.map((g) => {
@@ -128,6 +131,40 @@ export function Help() {
       </main>
       <Footer />
     </>
+  );
+}
+
+/** The top of Help: the hands-on lessons (src/screens/Learn.tsx), one link per track. */
+function LearnCard() {
+  const progress = useLessonProgress();
+  return (
+    <section className="panel help-tours help-learn" aria-labelledby="help-learn-title">
+      <div className="help-tours-head">
+        <h2 id="help-learn-title">
+          <GraduationCap className="help-group-icon" aria-hidden="true" />
+          Learn by playing
+        </h2>
+        <p className="muted small">
+          {LESSONS.length} short lessons on a practice table that runs the real rules: Clashes, Stagger, making gear, running a fight. {progress.done.length > 0 && `${progress.done.length} done on this device.`}
+        </p>
+      </div>
+      <ul className="help-tour-list">
+        {TRACKS.map((t) => (
+          <li key={t.id} className="help-tour">
+            <span className="help-tour-text">
+              <strong>{t.title}</strong>
+              <span className="muted small">{t.blurb}</span>
+            </span>
+            <Link className="button-like" to={`/learn/${LESSONS.find((l) => l.track === t.id && !progress.done.includes(l.id))?.id ?? ""}`}>
+              {LESSONS.filter((l) => l.track === t.id).every((l) => progress.done.includes(l.id)) ? "Review" : "Start"}
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <Link to="/learn" className="small">
+        See every lesson
+      </Link>
+    </section>
   );
 }
 

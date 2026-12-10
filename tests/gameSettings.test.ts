@@ -75,6 +75,7 @@ test("one list of switches, each once, with the retired ones gone", () => {
     "rememberExplored",
     "enemyAutopilot",
     "playersSeeClashOdds",
+    "rulesTips",
     "spectatorLink",
     "standbyHost",
   ]);

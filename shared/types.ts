@@ -189,6 +189,11 @@ export interface GameSettings {
    */
   spectatorLink?: boolean;
   /**
+   * The first Clash, Mass Attack, Stagger or Panic at the table shows a one-time tip on each screen,
+   * with a link to the /learn lesson for it (shared/rulesTips.ts). Off unless the GM turns it on.
+   */
+  rulesTips?: boolean;
+  /**
    * The ruleset's End of Combat: when the GM ends combat, everyone who fought gets full Light and
    * Stagger Resist and 3 + Prudence Sanity, and Panic, Stagger and Knock Out end. Off unless the GM
    * turns it on: then ending combat leaves resources as they are.

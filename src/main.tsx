@@ -52,6 +52,7 @@ const PublishCharacter = lazy(() => import("./screens/PublishCharacter.tsx").the
 const LibraryHub = lazy(() => import("./screens/LibraryHub.tsx").then((m) => ({ default: m.LibraryHub })));
 const Library = lazy(() => import("./screens/Library.tsx").then((m) => ({ default: m.Library })));
 const Help = lazy(() => import("./screens/Help.tsx").then((m) => ({ default: m.Help })));
+const Learn = lazy(() => import("./screens/Learn.tsx").then((m) => ({ default: m.Learn })));
 const Vfx = lazy(() => import("./screens/Vfx.tsx").then((m) => ({ default: m.Vfx })));
 const Account = lazy(() => import("./screens/Account.tsx").then((m) => ({ default: m.Account })));
 const Privacy = lazy(() => import("./screens/Legal.tsx").then((m) => ({ default: m.Privacy })));
@@ -148,6 +149,8 @@ function App() {
             <Route path="/watch/:code" element={<Watch />} />
             <Route path="/help" element={<Help />} />
             <Route path="/help/:topic" element={<Help />} />
+            <Route path="/learn" element={<Learn />} />
+            <Route path="/learn/:lesson" element={<Learn />} />
             <Route path="/workshop" element={authed(<WorkshopBrowse />)} />
             <Route path="/workshop/mine" element={authed(<WorkshopMine />)} />
             <Route path="/workshop/admin" element={authed(<WorkshopAdmin />)} />

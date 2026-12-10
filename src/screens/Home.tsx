@@ -26,6 +26,7 @@ export function Home() {
         <Link className="big-button" to="/signup">Create an account</Link>
         <Link className="big-button secondary" to="/login">Log in</Link>
         <Link to="/help/what-is-a-ttrpg" className="home-learn">New to tabletop RPGs? See how to play</Link>
+        <Link to="/learn" className="home-learn">Or learn the rules on a practice table</Link>
         <BetaNotice />
       </main>
       <Footer />
