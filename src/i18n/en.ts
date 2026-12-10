@@ -86,6 +86,7 @@ export const en = {
   "play.handLabel": "{category} Pages",
   "play.noPagesInHand": "No Pages in hand.",
   "play.noneAvailable": "None available.",
+  "play.egoLocked": "Locked until your GM unlocks them, once their condition is met.",
   "play.handAtStart": "Your hand is drawn when combat starts.",
   "play.editDecks": "Edit decks",
   "play.egoReady_one": "{n} E.G.O. Page ready for combat.",

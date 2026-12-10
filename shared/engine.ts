@@ -31,6 +31,7 @@ import {
   speedText,
   startCombat,
   withContext,
+  unlockEgo,
   type EngineContext,
 } from "./combat.ts";
 import { ActionError, clamp, log, occupied, type Actor } from "./core.ts";
@@ -80,7 +81,7 @@ import { cleanSecrets } from "./secrets.ts";
 import type { Resources, Side, SpawnData, TableAction, TableState, Token, TokenGearInfo } from "./types.ts";
 
 export { activeToken, canRecoverFromPanic, canRevive, ActionError, newId, type Actor, type EngineContext };
-export { ammoLoaded, canAttackUnopposed, clashableDice, gmAsksClash, gmChoosesClash, guardDice, pinnedBy, revivable, threatDice, unopposedDice, validTargets } from "./combat.ts";
+export { ammoLoaded, canAttackUnopposed, clashableDice, egoLocked, gmAsksClash, gmChoosesClash, guardDice, pinnedBy, revivable, threatDice, unopposedDice, validTargets } from "./combat.ts";
 export type { Loadout } from "./combat.ts";
 
 const PLAYER_COLORS = ["#4fb3bf", "#e0b04f", "#9b7ede", "#6cc070", "#e07a9b", "#5c8fe0"];
@@ -335,9 +336,11 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       const r = token.resources;
       const nowStaggered = r.stagger <= 0;
       const upkeeps = nowStaggered && token.status?.staggered ? (token.status.staggerUpkeeps ?? 0) : 0;
-      token.status = { ...token.status, knockedOut: r.hp <= 0, staggered: nowStaggered, staggerUpkeeps: upkeeps };
+      // An Unconscious character (a Non-Lethal Blow) sits at 1 Health: only setting their Health wakes them.
+      const sleeping = !!token.status?.unconscious && !("hp" in (action.patch ?? {}));
+      token.status = { ...token.status, knockedOut: r.hp <= 0 || sleeping, staggered: nowStaggered, staggerUpkeeps: upkeeps };
       // Health above 0 brings back even the Dead (Knocked Out rules); the revive count starts over.
-      if (r.hp > 0) {
+      if (r.hp > 0 && !sleeping) {
         delete token.status.dead;
         delete token.status.unconscious;
         delete token.status.koUpkeeps;
@@ -706,6 +709,11 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       actingToken(table, actor);
       delete c.aim;
       return true;
+    }
+    case "unlockEgo": {
+      gmOnly();
+      inCombat();
+      return unlockEgo(table, String(action.tokenId).slice(0, 80), action.on === true);
     }
     case "aimNonLethal": {
       const c = inCombat();

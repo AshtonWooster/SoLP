@@ -67,7 +67,26 @@ export const RETIRED_SECONDARY_STATS: { key: string; label: string; effect: stri
   { key: "placeholder", label: "Placeholder (retired)", effect: "No longer in the ruleset: move these points to another Secondary Stat", retired: true },
 ];
 
-/** The Secondary Stats a sheet shows: the ruleset's, plus a retired one only while it holds points. */
+/**
+ * Where the retired stats' points go (Ashton, 9 December): Other to Endurance, Placeholder to
+ * Intelligence. The GM's screen moves them on saved sheets when it loads the game (src/net/host.ts).
+ */
+export const SECONDARY_MIGRATION: Record<string, string> = { other: "endurance", placeholder: "intelligence" };
+
+/** A Secondary Stats map with the retired stats' points moved over, or undefined when there's nothing to move. */
+export function migratedSecondary(secondary: Record<string, number> | undefined): Record<string, number> | undefined {
+  if (!secondary || !Object.keys(SECONDARY_MIGRATION).some((k) => k in secondary)) return undefined;
+  const out = { ...secondary };
+  for (const [from, to] of Object.entries(SECONDARY_MIGRATION)) {
+    if (!(from in out)) continue;
+    const n = Number(out[from]) || 0;
+    delete out[from];
+    if (n) out[to] = (Number(out[to]) || 0) + n;
+  }
+  return out;
+}
+
+/** The Secondary Stats a sheet shows: the ruleset's, plus a retired one only while it holds points (until it's moved). */
 export function secondaryStatsFor(secondary: Record<string, number> | undefined) {
   return [...SECONDARY_STATS, ...RETIRED_SECONDARY_STATS.filter((s) => (secondary?.[s.key] ?? 0) !== 0)];
 }
@@ -184,8 +203,8 @@ export const SPEED_DICE = 1;
 
 /**
  * Weapon Range in tiles, measured like movement. Act 4 gives Melee Weapons 1 and Ranged Weapons 6
- * (Low Caliber) or 10 (High Caliber). PLACEHOLDER: Mass Attack and Instant Pages have no range of
- * their own in the ruleset yet.
+ * (Low Caliber) or 10 (High Caliber). Mass Attacks take their Weapon's; PLACEHOLDER: 3 for one with no
+ * Weapon. Instant Pages use their own range (pageRange); the 6 here is only the editor's suggestion.
  */
 export const WEAPON_RANGE: Record<PageType, number> = {
   melee: 1,
@@ -198,8 +217,10 @@ export const WEAPON_RANGE: Record<PageType, number> = {
 /** The longest Weapon Range a weapon can be given, in tiles. */
 export const MAX_WEAPON_RANGE = 50;
 
-/** How far a Page reaches: its Weapon's range when it came with one, otherwise the default for its type. */
-export const pageRange = (page: Pick<Page, "type" | "range">): number => page.range ?? WEAPON_RANGE[page.type];
+/** How far a Page reaches: its Weapon's range when it came with one, otherwise the default for its type (an Instant Page: its own range, or only its user). */
+export const pageRange = (page: Pick<Page, "type" | "range" | "instantRange">): number =>
+  // 5 December rulebook: an Instant Page reaches only as far as it says; with no range it targets its user alone.
+  page.type === "instant" ? (page.instantRange ?? 0) : (page.range ?? WEAPON_RANGE[page.type]);
 
 // ---- Creating a Weapon (Act 4; Game setting "Weapon properties") ----
 
@@ -727,7 +748,10 @@ export function normalizeNpc(raw: unknown): NpcTemplate {
     ego: arr(r.ego, []),
     rank: RANKS.includes(num(r.rank) ?? -1) ? (r.rank as number) : STARTING_RANK,
     primary: { ...blank.primary, ...(r.primary && typeof r.primary === "object" ? (r.primary as NpcTemplate["primary"]) : {}) },
-    secondary: { ...blank.secondary, ...(r.secondary && typeof r.secondary === "object" ? (r.secondary as NpcTemplate["secondary"]) : {}) },
+    secondary: (() => {
+      const sec = { ...blank.secondary, ...(r.secondary && typeof r.secondary === "object" ? (r.secondary as NpcTemplate["secondary"]) : {}) };
+      return migratedSecondary(sec) ?? sec;
+    })(),
     augment: { ...blank.augment, ...(r.augment && typeof r.augment === "object" ? (r.augment as NpcTemplate["augment"]) : {}) },
     details: { ...blank.details, ...(r.details && typeof r.details === "object" ? (r.details as NpcTemplate["details"]) : {}) },
     inventory: { ...blank.inventory, ...(r.inventory && typeof r.inventory === "object" ? (r.inventory as NpcTemplate["inventory"]) : {}) },
@@ -1078,8 +1102,8 @@ export function characterChecks(c: Character, opts: { weaponProperties?: boolean
  */
 export const HOUSE_RULES: { id: string; title: string; text: string }[] = [
   {
-    id: "mass-instant-range",
-    title: "Mass Attack and Instant range",
-    text: `The ruleset now gives Mass Attacks their Weapon's range; SoLP does that with the Game setting "Mass Attacks use the Weapon's range", and otherwise lets them reach ${WEAPON_RANGE.massSummation} tiles. Instant Pages that need a target reach ${WEAPON_RANGE.instant} tiles, since the ruleset gives no default.`,
+    id: "mass-range",
+    title: "Mass Attacks without a Weapon",
+    text: `The ruleset gives Mass Attacks their Weapon's range, and SoLP does too. A Mass Attack that doesn't come from a Weapon (an enemy's own Pages, a Tool or a Proficiency) reaches ${WEAPON_RANGE.massSummation} tiles.`,
   },
 ];

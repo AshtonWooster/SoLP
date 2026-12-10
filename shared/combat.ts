@@ -370,13 +370,16 @@ export function forceDamage(table: TableState, t: Token, tilesLeft: number, by?:
 }
 
 function checkKnockedOut(table: TableState, target: Token, by?: Token, page?: Page) {
+  if (target.status?.unconscious) return;
   if (target.resources.hp === 0 && !target.status?.knockedOut) {
     target.status = { ...target.status, knockedOut: true };
     if (table.combat?.nonLethalBlows && target.side !== "player") {
       // Non-lethal blows (5 December rulebook): an NPC at 0 Health is Dead, unless a Non-Lethal Blow put them there.
       if (page?.nonLethal) {
+        // Unconscious characters are kept at 1 Health: alive, but out of the fight.
         target.status = { ...target.status, unconscious: true };
-        log(table, `  ${target.name} is knocked Unconscious, out of the fight for the rest of combat.`);
+        target.resources.hp = 1;
+        log(table, `  ${target.name} is knocked Unconscious (1 Health), out of the fight for the rest of combat.`);
       } else {
         target.status = { ...target.status, dead: true };
         log(table, `  ${target.name} is Dead!`);
@@ -1500,6 +1503,8 @@ export function startCombat(table: TableState, ids: string[], ctx?: EngineContex
   if (ctx?.nonLethalBlows?.()) c.nonLethalBlows = true;
   if (ctx?.forceDamage?.()) c.forceDamage = true;
   if (ctx?.roundOrder?.()) c.roundOrder = true;
+  // 5 December rulebook: E.G.O. Pages "are only accessible by first meeting a condition in combat"; the GM unlocks them.
+  c.egoLocked = true;
   // Combat Start: "Each character fully recovers their Light and draws 3 Pages" (the draw is in setUpDeck).
   for (const id of ids) fullLight(table.tokens[id]);
   c.order = sortOrder(table, ids.map((id) => rollSpeed(table, table.tokens[id])));
@@ -1774,8 +1779,25 @@ export function contest(
 }
 
 /** The card being used from the hand, Auxiliary Deck or E.G.O. Pages. */
+/** Whether a character's E.G.O. Pages are still locked in this combat (the GM hasn't unlocked them). */
+export const egoLocked = (c: CombatState, tokenId: string): boolean => !!c.egoLocked && !(c.egoUnlocked ?? []).includes(tokenId);
+
+/** GM: unlock a character's E.G.O. Pages for the rest of this combat, or lock them again. */
+export function unlockEgo(table: TableState, tokenId: string, on: boolean): boolean {
+  const c = table.combat!;
+  const token = table.tokens[tokenId];
+  if (!token) throw new ActionError("No such token.");
+  const now = c.egoUnlocked ?? [];
+  if (on === now.includes(tokenId)) return false;
+  c.egoUnlocked = on ? [...now, tokenId] : now.filter((x) => x !== tokenId);
+  if (!c.egoUnlocked.length) delete c.egoUnlocked;
+  log(table, on ? `${token.name}'s E.G.O. Pages are unlocked.` : `${token.name}'s E.G.O. Pages are locked again.`);
+  return true;
+}
+
 function pageFor(table: TableState, token: Token, source: PageSource, cardId?: string): { page: Page; card: Card } {
   const c = table.combat!;
+  if (source === "ego" && egoLocked(c, token.id)) throw new ActionError(`${token.name}'s E.G.O. Pages are locked until the GM unlocks them.`);
   const card = pile(c.decks[token.id], source)?.find((x) => x.id === cardId);
   if (!card) throw new ActionError(`That Page isn't in ${SOURCE_NAMES[source]}.`);
   return { page: c.pages[card.pageId], card };
@@ -1922,6 +1944,7 @@ export function aimTarget(table: TableState, actor: Actor, tokenId: string) {
   if (a.targets.includes(tokenId)) a.targets = a.targets.filter((x) => x !== tokenId);
   else {
     if (!validTargets(table, token, page).some((t) => t.id === tokenId)) throw new ActionError("Out of range.");
+    if (page.maxTargets && a.targets.length >= page.maxTargets) throw new ActionError(`${page.name} hits at most ${page.maxTargets} target${page.maxTargets === 1 ? "" : "s"}.`);
     a.targets.push(tokenId);
   }
 }
@@ -1957,6 +1980,7 @@ export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?
   const mass = isMassAttack(page.type);
   if (ids.length === 0) throw new ActionError("Pick a target.");
   if (!mass && ids.length > 1) throw new ActionError("This Page takes one target.");
+  if (mass && page.maxTargets && ids.length > page.maxTargets) throw new ActionError(`${page.name} hits at most ${page.maxTargets} target${page.maxTargets === 1 ? "" : "s"}.`);
   const allowed = new Set(validTargets(table, token, page).map((t) => t.id));
   for (const id of ids) if (!allowed.has(id)) throw new ActionError(`${table.tokens[id]?.name ?? "That target"} is out of range.`);
   const aimed = a.cardId ? pile(c.decks[token.id], a.source)?.find((x) => x.id === a.cardId) : undefined;

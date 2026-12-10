@@ -341,14 +341,13 @@ test("Ammo helpers and the item library keep the Ammo mark only on Items", () =>
 
 // ---- Switching Ammo from the inventory ----
 
-test("Switch Ammo from the inventory is off unless the GM turns it on, and needs Ranged Pages use Ammo", () => {
-  const game = (settings?: GameDoc["settings"]) => ({ name: "g", gmId: "gm", members: {}, settings }) as unknown as GameDoc;
+test("Switching Ammo from the inventory comes with Ranged Pages use Ammo, with no switch of its own", () => {
+  const game = (settings?: object) => ({ name: "g", gmId: "gm", members: {}, settings }) as unknown as GameDoc;
   assert.equal(ammoSwitchedFromInventory(undefined), false);
   assert.equal(ammoSwitchedFromInventory(game()), false);
-  assert.equal(ammoSwitchedFromInventory(game({ rangedAmmo: true })), false);
-  assert.equal(ammoSwitchedFromInventory(game({ rangedAmmo: true, ammoFromInventory: false })), false);
+  assert.equal(ammoSwitchedFromInventory(game({ rangedAmmo: true })), true);
+  assert.equal(ammoSwitchedFromInventory(game({ rangedAmmo: true, ammoFromInventory: false })), true, "an old saved false doesn't turn it off");
   assert.equal(ammoSwitchedFromInventory(game({ ammoFromInventory: true })), false, "no Ammo to switch while Ranged Pages need none");
-  assert.equal(ammoSwitchedFromInventory(game({ rangedAmmo: true, ammoFromInventory: true })), true);
 });
 
 test("the loaded Ammo is the stack the player switched to, else their first Ammo", () => {

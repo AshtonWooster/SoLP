@@ -44,7 +44,7 @@ import type { TableParts } from "../../shared/packages.ts";
 import { autosaveWrites, loadedNotes, saveDelay, type LastSaved } from "../../shared/autosave.ts";
 import { upgradeTable } from "../../shared/mapEditor.ts";
 import { proficiencyPages } from "../../shared/proficiencies.ts";
-import { auxiliaryDeck, cleanDeck, equipmentPages, linkedEffects, linkInventory, maxResources, useItemIn, withWeaponRanges } from "../../shared/ruleset.ts";
+import { auxiliaryDeck, cleanDeck, equipmentPages, linkedEffects, linkInventory, maxResources, migratedSecondary, useItemIn, withWeaponRanges } from "../../shared/ruleset.ts";
 import type {
   GameDoc,
   GmNotes,
@@ -219,7 +219,16 @@ export class Host {
           onSnapshot(
             collection(db, "games", this.gameId, "characters"),
             (snap) => {
-              this.characters = new Map(snap.docs.map((d) => [d.id, d.data() as Character]));
+              this.characters = new Map(
+                snap.docs.map((d) => {
+                  const c = d.data() as Character;
+                  // The 5 December rulebook named the Secondary Stats: move points from the retired ones (once per sheet).
+                  const secondary = migratedSecondary(c.secondary);
+                  if (!secondary) return [d.id, c];
+                  void updateDoc(d.ref, { secondary }).catch(() => undefined);
+                  return [d.id, { ...c, secondary }];
+                }),
+              );
               this.syncSeatedPlayers();
               resolve();
             },

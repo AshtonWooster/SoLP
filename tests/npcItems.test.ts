@@ -18,7 +18,7 @@ const mend: EffectDef = {
   rules: [{ id: "r1", when: "use", checks: [], actions: [{ kind: "heal", target: { who: "me" }, amount: { kind: "number", n: 10 } }] }],
 };
 
-const flarePage: Page = { id: "flare-page", name: "Flare", kind: "basic", cost: 0, type: "instant", dice: [], effect: "" };
+const flarePage: Page = { id: "flare-page", name: "Flare", kind: "basic", cost: 0, type: "instant", instantRange: 6, dice: [], effect: "" };
 const flare = (extra: Partial<InventoryItem> = {}): InventoryItem => ({ id: "flare", name: "Flare", description: "", kind: "tool", stacking: true, count: 2, maxStack: 5, page: flarePage, consumable: true, maxUses: 1, uses: 1, ...extra });
 const kit = (extra: Partial<InventoryItem> = {}): InventoryItem => ({ id: "kit", name: "Medkit", description: "Heals", kind: "item", stacking: true, count: 2, maxStack: 5, usable: true, consumable: true, maxUses: 1, uses: 1, effectIds: ["mend"], ...extra });
 const rock: InventoryItem = { id: "rock", name: "Rock", description: "", kind: "item", stacking: false, count: 1, maxStack: 1 };

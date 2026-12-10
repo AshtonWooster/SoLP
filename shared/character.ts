@@ -71,6 +71,10 @@ export interface Page {
   meleeRange?: number;
   /** Set in combat on a Ranged Page fired without Ammo: it's used as a Melee Page and every die rolls with disadvantage. */
   noAmmo?: boolean;
+  /** Mass Attack Pages: the most targets it can hit. Missing: as many as are in range. */
+  maxTargets?: number;
+  /** Instant Pages: how far it reaches, in tiles. Missing: it can only target its user (5 December rulebook). */
+  instantRange?: number;
   /** Set in combat on a Page slotted as a Non-Lethal Blow (Game setting "Non-lethal blows"): every die rolls with disadvantage. */
   nonLethal?: boolean;
   /** Set in combat from its Weapon's type (Game setting "Weapon properties"). */

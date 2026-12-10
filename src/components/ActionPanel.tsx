@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Page } from "../../shared/character.ts";
-import { pinnedBy, validTargets } from "../../shared/engine.ts";
+import { egoLocked, pinnedBy, validTargets } from "../../shared/engine.ts";
 import { isMassAttack, pageRange, usableItems, usesLeft } from "../../shared/ruleset.ts";
 import type { Card, PageSource, TableAction, TableState, Token } from "../../shared/types.ts";
 import { PageSummary } from "./PageSummary.tsx";
@@ -87,6 +87,7 @@ export function ActionPanel({ table, token, canAct, send, onTarget }: Props) {
               {cards.length === 0 && (category !== "aux" || items.length === 0) && (
                 <p className="muted small hand-empty">{category === "hand" ? "No Pages in hand." : "None available."}</p>
               )}
+              {category === "ego" && cards.length > 0 && egoLocked(c, token.id) && <p className="muted small hand-empty">Locked. Unlock them from the token's popup.</p>}
               {cards.length === 0 && category === "aux" && items.length > 0 && <p className="muted small hand-empty">No Tools. Its Items are below.</p>}
               {cards.map((card) => {
                 const p = c.pages[card.pageId];

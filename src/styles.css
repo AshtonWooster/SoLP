@@ -3775,3 +3775,13 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .vfx-panel .vfx-picker { gap: 6px; }
 :where(:root[data-theme="daylight"]) .rule-card .piece-row.when { --chip-ink: #8a5a06; }
 :where(:root[data-theme="daylight"]) .rule-card .piece-row.check { --chip-ink: #1f5aa8; }
+
+/* Page editor: a Mass Attack's target limit and an Instant Page's range. */
+.bench-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.bench-inline input[type="number"] {
+  width: 4rem;
+}

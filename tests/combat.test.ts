@@ -13,6 +13,8 @@ const p1: Actor = { uid: "p1", role: "player", displayName: "P1" };
 let n = 0;
 const die = (kind: DiceKind, fp: number, counter = false): Dice => ({ id: `d${n++}`, kind, counter, sides: 1, basePower: fp - 1 });
 const page = (id: string, type: PageType, dice: Dice[], cost = 1): Page => ({ id, name: id, kind: "basic", cost, type, dice, effect: "" });
+/** An Instant Page that reaches `range` tiles (with none, it targets only its user). */
+const instant = (id: string, dice: Dice[], cost = 1, range = 6): Page => ({ ...page(id, "instant", dice, cost), instantRange: range });
 
 function token(id: string, side: Token["side"], x: number, y: number, extra: Partial<Token> = {}): Token {
   return {
@@ -392,7 +394,7 @@ test("a Page slotted before a Mass Attack was aimed at its Speed Die still resol
 });
 
 test("Instant Pages resolve right away and never clash", () => {
-  const s = setup([page("jab", "instant", [die("blunt", 4)])], [page("bite", "melee", [die("pierce", 3)])]);
+  const s = setup([instant("jab", [die("blunt", 4)])], [page("bite", "melee", [die("pierce", 3)])]);
   endTurn(s, p1);
   enemyPlay(s, "bite", ["roland"]);
   endTurn(s);
@@ -520,7 +522,7 @@ test("using a Tool's Auxiliary Page tells the host which item, so its uses can c
     },
     log: [],
   };
-  const grenade = page("grenade", "instant", [die("blunt", 5)]);
+  const grenade = instant("grenade", [die("blunt", 5)]);
   const ctx: EngineContext = {
     loadout: (id) => (id === "roland" ? { pages: { grenade }, deck: [], aux: [{ pageId: "grenade", itemId: "item-1" }] } : undefined),
     onToolUsed: (tokenId, itemId) => used.push(`${tokenId}:${itemId}`),
@@ -544,7 +546,7 @@ test("a Proficiency's Page sits in the Auxiliary Deck with no Tool to count down
     },
     log: [],
   };
-  const flurry = page("flurry", "instant", [die("slash", 5)]);
+  const flurry = instant("flurry", [die("slash", 5)]);
   const ctx: EngineContext = {
     loadout: (id) => (id === "roland" ? { pages: { flurry }, deck: [], aux: [{ pageId: "flurry" }] } : undefined),
     onToolUsed: (tokenId, itemId) => used.push(`${tokenId}:${itemId}`),
@@ -559,8 +561,8 @@ test("a Proficiency's Page sits in the Auxiliary Deck with no Tool to count down
   assert.equal(table.combat!.decks.roland.aux.length, 0, "used once per combat");
 });
 
-test("E.G.O. Pages are available from the start and used once per combat", () => {
-  const ego = page("ego", "instant", [die("slash", 8)], 0);
+test("E.G.O. Pages are locked until the GM unlocks them, then used once per combat", () => {
+  const ego = instant("ego", [die("slash", 8)], 0);
   const table: TableState = {
     map: { name: "m", width: 16, height: 10 },
     tokens: {
@@ -573,6 +575,10 @@ test("E.G.O. Pages are available from the start and used once per combat", () =>
   applyAction(table, { type: "startCombat", tokenIds: ["roland", "rat"] }, gm, ctx);
   const deck = table.combat!.decks.roland;
   assert.equal(deck.ego!.length, 1);
+  assert.throws(() => applyAction(table, { type: "aim", source: "ego", cardId: deck.ego![0].id }, p1, ctx), /locked until the GM unlocks them/);
+  assert.throws(() => applyAction(table, { type: "unlockEgo", tokenId: "roland", on: true }, p1, ctx), /GM only/);
+  applyAction(table, { type: "unlockEgo", tokenId: "roland", on: true }, gm, ctx);
+  assert.match(table.log.at(-1)!, /roland's E.G.O. Pages are unlocked/);
   applyAction(table, { type: "aim", source: "ego", cardId: deck.ego![0].id }, p1, ctx);
   applyAction(table, { type: "slot", targets: ["rat"] }, p1, ctx);
   assert.equal(table.tokens.rat.resources.hp, 22);
@@ -652,7 +658,7 @@ test("each resolution is recorded die by die for the clash animation", () => {
 });
 
 test("Staggered: Pages discarded, can't act, Resistances 2x; recovers at the second Upkeep with full Stagger Resist", () => {
-  const s = setup([page("poke", "melee", [die("slash", 1)])], [page("smash", "melee", [die("blunt", 9)]), page("jab", "instant", [die("slash", 3)])]);
+  const s = setup([page("poke", "melee", [die("slash", 1)])], [page("smash", "melee", [die("blunt", 9)]), instant("jab", [die("slash", 3)])]);
   const roland = s.table.tokens.roland;
   roland.resources.stagger = 3;
   play(s, "poke", ["rat"]);
@@ -682,7 +688,7 @@ test("Staggered: Pages discarded, can't act, Resistances 2x; recovers at the sec
 });
 
 test("Staggered on someone else's turn: their slotted Page is discarded and the Clash becomes One-Sided", () => {
-  const s = setup([page("poke", "melee", [die("slash", 1)])], [page("smash", "melee", [die("blunt", 9)]), page("jab", "instant", [die("slash", 3)])]);
+  const s = setup([page("poke", "melee", [die("slash", 1)])], [page("smash", "melee", [die("blunt", 9)]), instant("jab", [die("slash", 3)])]);
   const roland = s.table.tokens.roland;
   play(s, "poke", ["rat"]);
   endTurn(s, p1);

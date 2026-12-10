@@ -96,6 +96,8 @@ export interface GameSettings {
   // playersSeeQuests, playersOpenRules, playersSeeCalendar, playersSeeDifficulty, playersHearMusic,
   // playerStoryRolls, statusVfx, playersSeeSchedule, playersReadRecaps, playersMessageGm and
   // playersPublishCharacter, but nothing reads them: each is now always on (difficulty always off).
+  // Since the 5 December rulebook the same goes for knockOutRules, weaponProperties, armorByRank and
+  // ammoFromInventory: every game plays the rulebook's rules.
   playerEdit?: Partial<Record<PlayerEditKey, boolean>>;
   /**
    * Players read the Campaign library entries the GM shares with everyone or with them
@@ -186,59 +188,11 @@ export interface GameSettings {
    */
   spectatorLink?: boolean;
   /**
-   * With "Ranged Pages use Ammo" on: each player switches which Ammo they fire by clicking it in their
-   * inventory, and their Ranged Pages fire it without asking (the first Ammo they hold if they never
-   * switched, or the one they picked runs out). Off unless the GM turns it on: then players pick Ammo
-   * each time they fire a Ranged Page.
-   */
-  ammoFromInventory?: boolean;
-  /**
-   * The ruleset's Knocked Out rules for players' characters: an ally's Temperance Story Roll of 12+
-   * revives them, three Upkeeps without one and they're Dead, and Pages can still be slotted against
-   * them (doing nothing but bringing Death a turn closer). Off unless the GM turns it on: then a
-   * Knocked Out character stays down until the GM sets their Health, and can't be targeted.
-   */
-  knockOutRules?: boolean;
-  /**
    * The ruleset's End of Combat: when the GM ends combat, everyone who fought gets full Light and
    * Stagger Resist and 3 + Prudence Sanity, and Panic, Stagger and Knock Out end. Off unless the GM
    * turns it on: then ending combat leaves resources as they are.
    */
   endOfCombatRecovery?: boolean;
-  /**
-   * The ruleset's Weapon creation: each Weapon is Melee (Small, Medium, Heavy) or Ranged (Low or High
-   * Caliber), which sets its hands and range, and Offensive (can resolve a Clash it starts right away)
-   * or Defensive (can Clash with an attack on an ally within its range). Off unless the GM turns it on:
-   * then Weapons are just hands and ranges, as they always were.
-   */
-  weaponProperties?: boolean;
-  /**
-   * Act 4's Armor table: each armor's resistances fit its Rank (Rank 9: 1 Fatal and 1 Weak for
-   * Health, 2 Fatal for Stagger, and so on). On, "Still to do" checks it and the editor offers to fit
-   * it (shared/armorRank.ts). Off unless the GM turns it on.
-   */
-  armorByRank?: boolean;
-  /**
-   * 5 December rulebook, under Knocked Out rules: a revive is a Medicine Story Roll (not Temperance)
-   * and brings back 25% of max Health rounded up (not down). Off unless the GM turns it on.
-   */
-  reviveWithMedicine?: boolean;
-  /**
-   * 5 December rulebook: NPCs at 0 Health are Dead, and a Page can be a Non-Lethal Blow (every die
-   * at disadvantage) that leaves them Unconscious and out of the fight instead. Off unless the GM
-   * turns it on: NPCs at 0 Health are Knocked Out as before.
-   */
-  nonLethalBlows?: boolean;
-  /** 5 December rulebook: Mass Attack Pages reach their Weapon's range instead of 3 tiles. Off unless the GM turns it on. */
-  massAttackWeaponRange?: boolean;
-  /** 5 December rulebook: pushed into a wall or the map's edge, a character takes 1d8 per tile left. Off unless the GM turns it on. */
-  forceDamage?: boolean;
-  /**
-   * 5 December rulebook, Rounds and Joining Mid-Combat: end-of-round rules resolve the players' side
-   * first, and a character who joins mid-combat waits for the round to end before rolling Speed.
-   * Off unless the GM turns it on: rules resolve in turn order and joiners roll straight away.
-   */
-  roundOrder?: boolean;
   /**
    * How Rank and Stats set max Health, Stagger Resist, Sanity and Light (shared/formulas.ts). New
    * games start with the standard formulas; a game from before formulas has none saved and keeps
@@ -364,9 +318,9 @@ export function rangedPagesUseAmmo(game: GameDoc | undefined): boolean {
   return game?.settings?.rangedAmmo === true;
 }
 
-/** Players switch Ammo from their inventory instead of picking it on every shot (needs "Ranged Pages use Ammo"). */
+/** Players switch Ammo from their inventory instead of picking it on every shot: always, with "Ranged Pages use Ammo" on. */
 export function ammoSwitchedFromInventory(game: GameDoc | undefined): boolean {
-  return rangedPagesUseAmmo(game) && game?.settings?.ammoFromInventory === true;
+  return rangedPagesUseAmmo(game);
 }
 
 export function effectsClearAfterCombat(game: GameDoc | undefined): boolean {
@@ -401,45 +355,52 @@ export function wallsBlockMovementOn(game: GameDoc | undefined): boolean {
   return game?.settings?.wallsBlockMovement === true;
 }
 
-export function knockOutRulesOn(game: GameDoc | undefined): boolean {
-  return game?.settings?.knockOutRules === true;
+/**
+ * The rulebook's rules below are on in every game (5 December rulebook; they were Game settings,
+ * shared/gameSettings.ts RETIRED_SETTINGS), whatever a saved game holds. Knocked Out rules: allies
+ * revive a player's character with a Medicine Story Roll of 12+; three Upkeeps down and they're Dead.
+ */
+export function knockOutRulesOn(_game?: GameDoc): boolean {
+  return true;
 }
 
 export function endOfCombatRecoveryOn(game: GameDoc | undefined): boolean {
   return game?.settings?.endOfCombatRecovery === true;
 }
 
-export function weaponPropertiesOn(game: GameDoc | undefined): boolean {
-  return game?.settings?.weaponProperties === true;
+/** Always on: Weapons are Melee or Ranged, Offensive or Defensive, with an Offensive Type. */
+export function weaponPropertiesOn(_game?: GameDoc): boolean {
+  return true;
 }
 
-export function armorByRankOn(game: GameDoc | undefined): boolean {
-  return game?.settings?.armorByRank === true;
+/** Always on: armor's resistances follow Act 4's table for its Rank ("Still to do" checks it). */
+export function armorByRankOn(_game?: GameDoc): boolean {
+  return true;
 }
 
-/** The 5 December rulebook's revive: a Medicine Story Roll, 25% Health rounded up (needs Knocked Out rules). */
-export function reviveWithMedicineOn(game: GameDoc | undefined): boolean {
-  return game?.settings?.reviveWithMedicine === true;
+/** Always on. The 5 December rulebook's revive: a Medicine Story Roll, 25% Health rounded up (needs Knocked Out rules). */
+export function reviveWithMedicineOn(_game?: GameDoc): boolean {
+  return true;
 }
 
-/** NPCs at 0 Health are Dead unless a Non-Lethal Blow knocks them Unconscious. */
-export function nonLethalBlowsOn(game: GameDoc | undefined): boolean {
-  return game?.settings?.nonLethalBlows === true;
+/** Always on. NPCs at 0 Health are Dead unless a Non-Lethal Blow knocks them Unconscious. */
+export function nonLethalBlowsOn(_game?: GameDoc): boolean {
+  return true;
 }
 
-/** Mass Attack Pages reach their Weapon's range. */
-export function massAttackWeaponRangeOn(game: GameDoc | undefined): boolean {
-  return game?.settings?.massAttackWeaponRange === true;
+/** Always on. Mass Attack Pages reach their Weapon's range. */
+export function massAttackWeaponRangeOn(_game?: GameDoc): boolean {
+  return true;
 }
 
-/** Pushed into a wall or the map's edge: 1d8 per tile left. */
-export function forceDamageOn(game: GameDoc | undefined): boolean {
-  return game?.settings?.forceDamage === true;
+/** Always on. Pushed into a wall or the map's edge: 1d8 per tile left. */
+export function forceDamageOn(_game?: GameDoc): boolean {
+  return true;
 }
 
-/** Round-end rules resolve players first; joiners wait for the round to end. */
-export function roundOrderOn(game: GameDoc | undefined): boolean {
-  return game?.settings?.roundOrder === true;
+/** Always on. Round-end rules resolve players first; joiners wait for the round to end. */
+export function roundOrderOn(_game?: GameDoc): boolean {
+  return true;
 }
 
 /** The Game settings "Still to do" reads (characterChecks in shared/ruleset.ts). */
@@ -764,6 +725,13 @@ export interface CombatState {
   roundOrder?: boolean;
   /** With roundOrder: characters added mid-combat, by token id, who roll Speed and join when the round ends. */
   joining?: string[];
+  /**
+   * Set on combats started since the 5 December rulebook: E.G.O. Pages are locked until the GM unlocks
+   * them for a character (by hand, once its condition is met). Older combats keep them open.
+   */
+  egoLocked?: boolean;
+  /** With egoLocked: the token ids whose E.G.O. Pages the GM unlocked. */
+  egoUnlocked?: string[];
   /** The latest Page resolutions, die by die, so screens can animate them. Newest last. */
   fx?: ClashFx[];
   /** Id of the newest entry in fx. */
@@ -1295,6 +1263,8 @@ export type TableAction =
   | { type: "clearAim" }
   /** Game setting "Non-lethal blows": make the Page being aimed a Non-Lethal Blow, or not. */
   | { type: "aimNonLethal"; on: boolean }
+  /** GM: unlock (or lock again) a character's E.G.O. Pages for this combat. */
+  | { type: "unlockEgo"; tokenId: string; on: boolean }
   /**
    * Pay the Light and slot the aimed Page against the given targets (or the ones picked while aiming).
    * `targetDie` picks which of a single target's Speed Dice to clash with (the first by default);

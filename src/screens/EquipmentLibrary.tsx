@@ -30,14 +30,17 @@ function LibraryPageEditor({ gameId, page, onDeleted }: { gameId: string; page: 
     if (!dirty.current) setP(page);
   }, [page]);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const update = (next: Page) => {
-    setP({ ...p, ...next });
+  const update = (edited: Page) => {
+    // The editor hands back the whole Page; a field it took off (a Mass Attack's limit, an Instant range) stays off.
+    const next: LibraryPage = { ...p, ...edited };
+    for (const k of ["maxTargets", "instantRange"] as const) if (!(k in edited)) delete next[k];
+    setP(next);
     dirty.current = true;
     setStatus("Saving…");
     clearTimeout(timer.current);
     timer.current = setTimeout(async () => {
       try {
-        await setDoc(doc(db, "games", gameId, "pages", page.id), cleanLibraryPage({ ...p, ...next, id: page.id }));
+        await setDoc(doc(db, "games", gameId, "pages", page.id), cleanLibraryPage({ ...next, id: page.id }));
         dirty.current = false;
         setStatus("Saved");
       } catch (err) {

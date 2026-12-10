@@ -16,14 +16,15 @@ test("a name alone makes a game like before: every switch off, no description", 
 });
 
 test("the switches the GM picked in the popup are saved, and nothing else", () => {
-  const p = parseNewGame({ name: "G", switches: { approvePlayerEdits: true, playersReadLibrary: true, knockOutRules: true, statFormulas: true, playersSeeQuests: false, rangedAmmo: "on" } });
+  const p = parseNewGame({ name: "G", switches: { approvePlayerEdits: true, playersReadLibrary: true, endOfCombatRecovery: true, knockOutRules: true, statFormulas: true, playersSeeQuests: false, rangedAmmo: "on" } });
   const g = asGame(p);
   assert.equal(switchOn(g, "approvePlayerEdits"), true);
   assert.equal(switchOn(g, "playersReadLibrary"), true);
-  assert.equal(switchOn(g, "knockOutRules"), true);
+  assert.equal(switchOn(g, "endOfCombatRecovery"), true);
   assert.equal(switchOn(g, "rangedAmmo"), false, "not a boolean");
   const keys = Object.keys(p.settings);
   assert.ok(!keys.includes("statFormulas") && !keys.includes("playersSeeQuests"));
+  assert.ok(!keys.includes("knockOutRules"), "always on since the 5 December rulebook: no switch to save");
 });
 
 test("descriptions are trimmed, keep paragraphs, and stay short", () => {

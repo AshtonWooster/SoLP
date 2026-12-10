@@ -22,11 +22,14 @@ import {
   withWeaponRanges,
 } from "../shared/ruleset.ts";
 import {
+  armorByRankOn,
   forceDamageOn,
+  knockOutRulesOn,
   massAttackWeaponRangeOn,
   nonLethalBlowsOn,
   reviveWithMedicineOn,
   roundOrderOn,
+  weaponPropertiesOn,
   type GameDoc,
   type TableAction,
   type TableState,
@@ -136,24 +139,31 @@ const game = (settings: GameDoc["settings"]): GameDoc => ({ name: "g", gmId: "gm
 
 // ---- Settings ----
 
-test("every 5 December setting is off unless the GM turns it on, and Latest ruleset turns them all on", () => {
-  const getters = { reviveWithMedicine: reviveWithMedicineOn, nonLethalBlows: nonLethalBlowsOn, massAttackWeaponRange: massAttackWeaponRangeOn, forceDamage: forceDamageOn, roundOrder: roundOrderOn };
+test("the 5 December core rules are on in every game, with no Game setting (Ashton, 9 December)", () => {
+  const getters = {
+    knockOutRules: knockOutRulesOn,
+    reviveWithMedicine: reviveWithMedicineOn,
+    nonLethalBlows: nonLethalBlowsOn,
+    weaponProperties: weaponPropertiesOn,
+    massAttackWeaponRange: massAttackWeaponRangeOn,
+    armorByRank: armorByRankOn,
+    forceDamage: forceDamageOn,
+    roundOrder: roundOrderOn,
+  };
   for (const [key, on] of Object.entries(getters)) {
-    assert.equal(on(undefined), false, key);
-    assert.equal(on(game({})), false, key);
-    assert.equal(on(game({ [key]: true })), true, key);
-    const s = SWITCHES.find((x) => x.key === key);
-    assert.ok(s, `${key} has a switch`);
-    assert.equal(s.kind, "rules");
-    assert.equal(s.defaultOn, false);
-    assert.equal((newGameSettings() as Record<string, unknown>)[key], false, `a new game starts with ${key} off`);
+    assert.equal(on(undefined), true, key);
+    assert.equal(on(game({})), true, key);
+    assert.equal(on(game({ [key]: false } as GameDoc["settings"])), true, `${key}: an old saved false doesn't turn it off`);
+    assert.ok(!SWITCHES.some((x) => x.key === key), `${key} has no switch`);
+    assert.ok(!(key in newGameSettings()), `${key} isn't saved on a new game`);
   }
-  assert.equal(SWITCHES.find((x) => x.key === "reviveWithMedicine")?.parent, "knockOutRules");
+  // What's left for the GM to choose.
+  const combatRules = SWITCHES.filter((s) => s.kind === "rules").map((s) => s.key);
+  assert.deepEqual(combatRules.slice(0, 3), ["endOfCombatRecovery", "clearEffectsAfterCombat", "rangedAmmo"]);
   const latest = SETTINGS_PRESETS.find((p) => p.id === "latest")!;
-  for (const key of Object.keys(getters)) assert.equal(latest.values[key as keyof typeof latest.values], true, key);
-  // A game set to "Latest ruleset" before these switches existed now reads as Custom, not as the old preset.
-  const before = game(Object.fromEntries(Object.entries(latest.values).filter(([k]) => !(k in getters))));
-  assert.notEqual(matchingPreset(before, "rules")?.id, "latest");
+  assert.deepEqual(Object.keys(latest.values).sort(), ["clearEffectsAfterCombat", "endOfCombatRecovery", "rangedAmmo"]);
+  // A game already on Latest ruleset still matches it.
+  assert.equal(matchingPreset(game({ ...latest.values, knockOutRules: true } as GameDoc["settings"]), "rules")?.id, "latest");
 });
 
 // ---- Secondary Stats ----
@@ -244,9 +254,14 @@ test("Non-lethal blows: a Non-Lethal Blow rolls with disadvantage and leaves the
   assert.equal(rat.status?.knockedOut, true);
   assert.equal(rat.status?.dead, undefined);
   assert.ok(s.logged("rat is knocked Unconscious"));
+  assert.equal(rat.resources.hp, 1, "Unconscious characters sit at 1 Health (answer 4A)");
+  assert.ok(s.logged("(1 Health)"));
   s.act({ type: "endCombat" });
   assert.equal(rat.status?.unconscious, true, "they stay down until the GM sets their Health");
-  assert.equal(rat.resources.hp, 0);
+  assert.equal(rat.resources.hp, 1);
+  s.act({ type: "setResources", tokenId: "rat", patch: { sanity: 2 } });
+  assert.equal(rat.status?.unconscious, true, "changing something else doesn't wake them");
+  assert.equal(rat.status?.knockedOut, true);
   s.act({ type: "setResources", tokenId: "rat", patch: { hp: 5 } });
   assert.equal(rat.status?.unconscious, undefined);
   assert.equal(rat.status?.knockedOut, false);

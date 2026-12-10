@@ -1,7 +1,7 @@
 // End-to-end: the 5 December rulebook in a real browser, on the Firebase emulators. The GM picks the
-// Latest ruleset preset (which now turns on Revive with Medicine, Non-lethal blows, Mass Attacks use
-// the Weapon's range, Force Damage, and Rounds and joining mid-combat), then gives a library Weapon
-// an Offensive Type and reads its Special Page Points guide. Run with
+// Latest ruleset preset (the rulebook's core rules are always on now, so only Ammo, recovery and
+// Effects wearing off are left to choose), gives a library Mass Attack Page a target limit and an
+// Instant Page a range, then gives a library Weapon an Offensive Type and reads its Special Page Points guide. Run with
 // `npm run test:e2e -- tests/e2e/rulesetDecember.mjs`. Set SHOTS_DIR to save dark-theme screenshots.
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -31,7 +31,9 @@ const { data: made } = await httpsCallable(fns, "createGame")({ name: `December 
 const gameId = made.id;
 
 const die = (id, kind, sides, basePower) => ({ id, kind, counter: false, sides, basePower });
-const page = (id, name, cost, dice) => ({ id, name, kind: "basic", cost, type: "melee", dice, effect: "" });
+const page = (id, name, cost, dice, type = "melee") => ({ id, name, kind: "basic", cost, type, dice, effect: "" });
+await setDoc(doc(db, "games", gameId, "pages", "sweep"), { ...page("sweep", "Wide Sweep", 2, [die("s", "slash", 6, 1)], "massIndividual"), updatedAt: 1 });
+await setDoc(doc(db, "games", gameId, "pages", "flare"), { ...page("flare", "Signal Flare", 1, [], "instant"), updatedAt: 1 });
 await setDoc(doc(db, "games", gameId, "equipment", "maul"), {
   id: "maul", kind: "weapon", name: "Workshop Maul", hands: 2, rank: 8, category: "melee", property: "heavy", style: "offensive",
   description: "A sledge from a Backstreets workshop.", passives: [],
@@ -68,23 +70,49 @@ try {
   await gm.click("button.big-button");
   await gm.waitForURL(`${SITE}/`, { timeout: 20_000 });
 
-  // Game settings: the Latest ruleset preset turns on the five new switches.
+  // Game settings: the rulebook's core rules have no switch; Latest ruleset turns on what's left.
   await gm.goto(`${SITE}/games/${gameId}/settings?tab=settings`);
   await gm.locator('[aria-label="Combat rules presets"] strong >> text=Latest ruleset').click({ timeout: 20_000 });
   await eventually(async () => {
     const s = (await saved("games", gameId)).settings;
-    for (const k of ["reviveWithMedicine", "nonLethalBlows", "massAttackWeaponRange", "forceDamage", "roundOrder", "weaponProperties"]) assert.equal(s[k], true, k);
+    for (const k of ["rangedAmmo", "endOfCombatRecovery", "clearEffectsAfterCombat"]) assert.equal(s[k], true, k);
   });
-  for (const label of ["Revive with Medicine", "Non-lethal blows", "Mass Attacks use the Weapon's range", "Force Damage", "Rounds and joining mid-combat"]) {
-    await gm.locator(`.settings-switches >> text=${label}`).first().waitFor();
+  const switches = gm.locator(".settings-switches");
+  await switches.locator("text=Ranged Pages use Ammo").first().waitFor();
+  const listed = await switches.innerText();
+  for (const label of ["Knocked Out rules", "Revive with Medicine", "Non-lethal blows", "Weapon properties", "Mass Attacks use the Weapon's range", "Armor follows", "Switch Ammo from the inventory", "Force Damage", "Rounds and joining mid-combat"]) {
+    assert.ok(!listed.includes(label), `${label} has no switch`);
   }
-  console.log("Game settings: Latest ruleset turns on the 5 December rules");
+  console.log("Game settings: the core rules are always on; Latest ruleset sets the rest");
   if (SHOTS) {
-    const list = gm.locator(".settings-switches");
-    await list.locator("text=Knocked Out rules").first().scrollIntoViewIfNeeded();
+    const list = switches;
+    await list.locator("text=Ranged Pages use Ammo").first().scrollIntoViewIfNeeded();
     await gm.waitForTimeout(400);
     await list.screenshot({ path: join(SHOTS, "1-game-settings.png") });
   }
+
+  // Library Pages: a Mass Attack's optional target limit, and an Instant Page's range.
+  await gm.goto(`${SITE}/games/${gameId}/pages`);
+  await gm.click('button[aria-label^="Wide Sweep"]', { timeout: 20_000 });
+  let pageBench = gm.locator(".page-bench");
+  await pageBench.locator("text=Any number in range").waitFor();
+  await pageBench.locator('input[aria-label="Limit how many targets"]').check();
+  await pageBench.locator('input[aria-label="Most targets"]').fill("3");
+  await pageBench.locator('input[aria-label="Most targets"]').blur();
+  await eventually(async () => assert.equal((await saved("games", gameId, "pages", "sweep")).maxTargets, 3));
+  if (SHOTS) {
+    await gm.waitForTimeout(400);
+    await pageBench.screenshot({ path: join(SHOTS, "3-mass-attack-targets.png") });
+  }
+  await pageBench.locator('input[aria-label="Limit how many targets"]').uncheck();
+  await eventually(async () => assert.equal((await saved("games", gameId, "pages", "sweep")).maxTargets, undefined));
+  await gm.click('button[aria-label^="Signal Flare"]');
+  pageBench = gm.locator(".page-bench");
+  await pageBench.locator("text=0: only its user").waitFor();
+  await pageBench.locator('input[aria-label="Instant range"]').fill("4");
+  await pageBench.locator('input[aria-label="Instant range"]').blur();
+  await eventually(async () => assert.equal((await saved("games", gameId, "pages", "flare")).instantRange, 4));
+  console.log("Library Pages: a Mass Attack's target limit and an Instant Page's range save");
 
   // The Weapon: Offensive Type tiles, a mismatched die flagged, and the Page Points guide.
   await gm.goto(`${SITE}/games/${gameId}/equipment`);

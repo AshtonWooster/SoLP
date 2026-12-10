@@ -16,6 +16,9 @@ import {
   switchShown,
 } from "../shared/gameSettings.ts";
 import {
+  ammoSwitchedFromInventory,
+  armorByRankOn,
+  knockOutRulesOn,
   playerCanEdit,
   playersCanCreateEffects,
   playersCanCreateItems,
@@ -30,6 +33,7 @@ import {
   playersCanSeeSchedule,
   playersCanStoryRoll,
   proficienciesNeedApproval,
+  weaponPropertiesOn,
   type GameDoc,
   type GameSettings,
 } from "../shared/types.ts";
@@ -61,18 +65,9 @@ test("one list of switches, each once, with the retired ones gone", () => {
     "playersEditLibrary",
     "playersSeeReputation",
     "playersRollTables",
-    "knockOutRules",
-    "reviveWithMedicine",
-    "nonLethalBlows",
     "endOfCombatRecovery",
     "clearEffectsAfterCombat",
-    "weaponProperties",
-    "massAttackWeaponRange",
-    "armorByRank",
     "rangedAmmo",
-    "ammoFromInventory",
-    "forceDamage",
-    "roundOrder",
     "lineOfSight",
     "wallsBlockMovement",
     "playersUseMap",
@@ -99,6 +94,9 @@ test("retired settings read the same in every game, whatever a saved game holds"
     playersOpenRules: playersCanOpenRules,
     playerStoryRolls: playersCanStoryRoll,
     statusVfx: statusVfxOn,
+    knockOutRules: knockOutRulesOn,
+    weaponProperties: weaponPropertiesOn,
+    armorByRank: armorByRankOn,
   };
   assert.deepEqual(Object.keys(getters).sort(), Object.keys(RETIRED_SETTINGS).sort());
   for (const [k, want] of Object.entries(RETIRED_SETTINGS)) {
@@ -150,18 +148,19 @@ test("a switch that needs another shows only while that one is on", () => {
   const reputation = SWITCHES.find((s) => s.key === "playersSeeReputation")!;
   assert.equal(switchShown(game(), reputation), false);
   assert.equal(switchShown(game({ playersReadLibrary: true }), reputation), true);
-  const ammo = SWITCHES.find((s) => s.key === "ammoFromInventory")!;
-  assert.equal(switchShown(game({ rangedAmmo: true }), ammo), true);
+  // Switching Ammo from the inventory has no switch: it comes with Ranged Pages use Ammo.
+  assert.equal(ammoSwitchedFromInventory(game({ rangedAmmo: true })), true);
+  assert.equal(ammoSwitchedFromInventory(game({ ammoFromInventory: true } as never)), false);
 });
 
 test("plain switches read their saved value, or off", () => {
   for (const s of SWITCHES.filter((x) => x.key !== "approvePlayerEdits")) assert.equal(switchOn(game(), s.key), false, s.key);
-  assert.equal(switchOn(game({ knockOutRules: true }), "knockOutRules"), true);
+  assert.equal(switchOn(game({ rangedAmmo: true }), "rangedAmmo"), true);
 });
 
 test("presets write only what changes, and then the game matches them", () => {
   for (const p of SETTINGS_PRESETS) {
-    for (const start of [game(), game({ playersReadLibrary: true, knockOutRules: true }), apply(game(), switchPatch("approvePlayerEdits", true))]) {
+    for (const start of [game(), game({ playersReadLibrary: true, rangedAmmo: true }), apply(game(), switchPatch("approvePlayerEdits", true))]) {
       const after = apply(start, presetPatch(start, p));
       assert.equal(matchingPreset(after, p.kind)?.id, p.id, p.id);
       assert.deepEqual(presetPatch(after, p), {}, `${p.id} again writes nothing`);
@@ -186,7 +185,7 @@ test("the GM-led preset turns approval on and the library off", () => {
 
 test("the Latest ruleset preset touches combat rules only", () => {
   const patch = presetPatch(game(), preset("latest"));
-  assert.deepEqual(Object.keys(patch).sort(), ["settings.ammoFromInventory", "settings.armorByRank", "settings.clearEffectsAfterCombat", "settings.endOfCombatRecovery", "settings.forceDamage", "settings.knockOutRules", "settings.massAttackWeaponRange", "settings.nonLethalBlows", "settings.rangedAmmo", "settings.reviveWithMedicine", "settings.roundOrder", "settings.weaponProperties"]);
+  assert.deepEqual(Object.keys(patch).sort(), ["settings.clearEffectsAfterCombat", "settings.endOfCombatRecovery", "settings.rangedAmmo"]);
 });
 
 test("one Game settings tab; old links to the players and rules tabs open it", () => {
@@ -207,9 +206,10 @@ test("a new game starts with every switch off and its approvals written out, mat
 });
 
 test("new game settings keep only real switches set to true or false", () => {
-  const g = game(newGameSettings({ approvePlayerEdits: true, knockOutRules: true, playersReadLibrary: "yes", statFormulas: { maxHp: "1" }, playersSeeQuests: false }));
+  const g = game(newGameSettings({ approvePlayerEdits: true, rangedAmmo: true, knockOutRules: true, playersReadLibrary: "yes", statFormulas: { maxHp: "1" }, playersSeeQuests: false }));
   assert.equal(switchOn(g, "approvePlayerEdits"), true);
-  assert.equal(switchOn(g, "knockOutRules"), true);
+  assert.equal(switchOn(g, "rangedAmmo"), true);
+  assert.equal((g.settings as Record<string, unknown>).knockOutRules, undefined, "always on now: not saved");
   assert.equal(switchOn(g, "playersReadLibrary"), false);
   assert.equal((g.settings as Record<string, unknown>).statFormulas, undefined);
   assert.equal((g.settings as Record<string, unknown>).playersSeeQuests, undefined);

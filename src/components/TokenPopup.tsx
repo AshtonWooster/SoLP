@@ -30,6 +30,8 @@ export interface GmControls {
   onRemoved: () => void;
   /** The other characters on the map, to call a Contest against. */
   others?: Token[];
+  /** In a combat where E.G.O. Pages start locked and this character has some: whether they're unlocked. */
+  egoUnlocked?: boolean;
 }
 
 /**
@@ -119,6 +121,19 @@ export function TokenPopup({ token, gear, gm, onClose }: { token: Token; gear?: 
               )}
             </div>
           ))}
+          {gm && gm.egoUnlocked !== undefined && (
+            <div className="tp-res" title="E.G.O. Pages can be used once their condition is met in combat. You unlock them.">
+              <span className="tp-res-label">E.G.O.</span>
+              <button
+                type="button"
+                className={"small" + (gm.egoUnlocked ? "" : " primary")}
+                aria-pressed={gm.egoUnlocked}
+                onClick={() => gm.act({ type: "unlockEgo", tokenId: token.id, on: !gm.egoUnlocked })}
+              >
+                {gm.egoUnlocked ? "Unlocked · Lock again" : "Unlock E.G.O. Pages"}
+              </button>
+            </div>
+          )}
           {gm && token.side !== "player" && (
             <div className="tp-res editable" title="Justice">
               <span className="res-icon" />

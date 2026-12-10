@@ -117,7 +117,7 @@ test("importing equipment drops On Use effects this game doesn't have", () => {
 });
 
 test("a Page's On Use effects run when it's used, with no die needed", () => {
-  const s = setup(strike({ type: "instant", dice: [], effectIds: ["focus", "mark"] }));
+  const s = setup(strike({ type: "instant", instantRange: 6, dice: [], effectIds: ["focus", "mark"] }));
   s.use();
   assert.equal(s.stacks("roland", "charge"), 2, "Focus: me");
   assert.equal(s.stacks("rat", "charge"), 1, "Mark: the Page's target is 'them'");
@@ -148,7 +148,7 @@ test("a Page without On Use effects plays exactly as before", () => {
 // ---- VFX for Dice effects ----
 
 test("a Dice effect going off is recorded for VFX, with who it went off against", () => {
-  const s = setup(strike({ type: "instant", dice: [], effectIds: ["mark"] }));
+  const s = setup(strike({ type: "instant", instantRange: 6, dice: [], effectIds: ["mark"] }));
   s.use();
   assert.deepEqual(s.table.combat!.procs, [{ id: 1, tokenId: "roland", defId: "mark", die: true, otherId: "rat" }]);
 });
@@ -161,14 +161,14 @@ test("Dice effects on the dice are recorded too", () => {
 });
 
 test("players see a Dice effect's VFX even on a character whose Effects the GM keeps secret", () => {
-  const s = setup(strike({ type: "instant", dice: [], effectIds: ["mark"] }));
+  const s = setup(strike({ type: "instant", instantRange: 6, dice: [], effectIds: ["mark"] }));
   s.use();
   s.table.tokens.roland.secret = { effects: true };
   assert.equal(tableForPlayers(s.table).combat!.procs!.length, 1);
 });
 
 test("a hidden target isn't named to players; the VFX still plays on the owner if seen", () => {
-  const s = setup(strike({ type: "instant", dice: [], effectIds: ["mark"] }));
+  const s = setup(strike({ type: "instant", instantRange: 6, dice: [], effectIds: ["mark"] }));
   s.use();
   s.table.tokens.rat.hidden = true;
   const procs = playerView(s.table).combat!.procs!;
@@ -220,7 +220,7 @@ test("a Page keeps a list of up to four VFX, wherever it's saved", () => {
 });
 
 test("using a Page plays each of its VFX once, on its user or on its target as each VFX says", () => {
-  const s = setup(strike({ type: "instant", dice: [], vfxIds: ["glow", "slash"] }));
+  const s = setup(strike({ type: "instant", instantRange: 6, dice: [], vfxIds: ["glow", "slash"] }));
   s.use();
   const procs = s.table.combat!.procs!;
   assert.deepEqual(procs.map((p) => p.defId), [directVfxKey("glow"), directVfxKey("slash")]);
