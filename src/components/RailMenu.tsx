@@ -3,17 +3,42 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { usePrefs } from "../prefs.ts";
 import { useDrag } from "./drag.ts";
 import { useDialogFocus } from "./useDialogFocus.ts";
-import { railPopupShift } from "./gmScreen.ts";
+import { railColumns, railPopupShift } from "./gmScreen.ts";
 
 /**
  * The GM's icon rail down the left of the map (Game Mode and Edit Mode). Each tool's name shows
  * beside it on hover, or under every icon when the GM turns on "Labels under the GM tools" in
- * their account settings.
+ * their account settings. When the window is too short for one column of tools (most laptops), the
+ * rail turns into two columns, so every tool stays on screen and one click away.
  */
 export function Rail({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
   const { railLabels } = usePrefs();
+  const ref = useRef<HTMLElement>(null);
+  const [columns, setColumns] = useState<1 | 2>(1);
+  useLayoutEffect(() => {
+    const rail = ref.current;
+    const room = rail?.parentElement;
+    if (!rail || !room) return;
+    const measure = () => {
+      // Only for the column beside the map: on a narrow screen the rail is a row that wraps.
+      if (window.matchMedia("(max-width: 800px)").matches) return setColumns(1);
+      const style = getComputedStyle(rail);
+      const items = [...rail.children].map((n) => (n as HTMLElement).offsetHeight);
+      const px = (v: string) => parseFloat(v) || 0;
+      const chrome = px(style.paddingTop) + px(style.paddingBottom) + px(style.borderTopWidth) + px(style.borderBottomWidth);
+      setColumns(railColumns(items, px(style.rowGap), chrome, room.clientHeight));
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(room);
+    return () => watch.disconnect();
+  }, [railLabels]);
   return (
-    <nav className={"gm-toolbar" + (railLabels ? " labelled" : "") + (className ? ` ${className}` : "")} aria-label={label}>
+    <nav
+      ref={ref}
+      className={"gm-toolbar" + (railLabels ? " labelled" : "") + (columns === 2 ? " two-col" : "") + (className ? ` ${className}` : "")}
+      aria-label={label}
+    >
       {children}
     </nav>
   );

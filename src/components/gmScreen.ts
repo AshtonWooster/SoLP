@@ -22,6 +22,17 @@ export function railPopupShift(anchorTop: number, height: number, viewHeight: nu
   return Math.min(0, top - anchorTop);
 }
 
+/**
+ * How many columns the GM's tool rail needs: 1 while every tool fits one above the other in the
+ * height it has, otherwise 2, so no tool runs off the bottom of a laptop screen. `items` are the
+ * heights of its buttons and dividers; `chrome` is its padding and border, top and bottom together.
+ */
+export function railColumns(items: number[], gap: number, chrome: number, available: number): 1 | 2 {
+  if (!(available > 0) || !items.length) return 1;
+  const tall = items.reduce((sum, h) => sum + h, 0) + gap * (items.length - 1) + chrome;
+  return tall > available ? 2 : 1;
+}
+
 /** The map editor's tile size at 100% zoom, in pixels. */
 export const EDITOR_CELL = 44;
 
