@@ -7,12 +7,17 @@ import { secret } from "./secrets.ts";
 export type { Actor };
 import {
   arriveAtRoundStart,
+  changeBy,
+  changeOf,
   decayAtEnd,
+  IGNORE_GAINS,
+  IGNORE_LOSSES,
   isLive,
   noResult,
   PRESET_EFFECTS,
   runNearby,
   runTrigger,
+  sumChanges,
   withPct,
   workingPassives,
   type NearEvent,
@@ -205,8 +210,13 @@ export function gmTurnToken(table: TableState): Token | undefined {
 /** Speed: 1d6 + Justice, plus anything the character's effects add ("When I roll Speed"). */
 export function rollSpeed(table: TableState, token: Token, dice = SPEED_DICE): Combatant {
   const fx = trigger(table, "speed", token);
-  const roll = rollWith(table, token, SPEED_DIE + fx.max, fx, "speed");
-  const bonus = (token.justice ?? 0) + fx.power;
+  // "Ignore changes to the die's Power, Min and Max" works on Speed too.
+  const max = sumChanges([changeOf(fx, "max")], fx.ignore);
+  const min = sumChanges([changeOf(fx, "min")], fx.ignore);
+  const power = sumChanges([changeOf(fx, "power")], fx.ignore);
+  if (max.ignored || min.ignored || power.ignored) log(table, `  ${token.name}'s Speed die ignores ${ignoredText(fx.ignore)}.`);
+  const roll = rollWith(table, token, SPEED_DIE + max.total, { ...fx, min: min.total }, "speed");
+  const bonus = (token.justice ?? 0) + power.total;
   // Effects can add Speed Dice (Speed, Speed II) or take one away.
   const total = Math.max(0, Math.min(10, dice + fx.dice));
   return { tokenId: token.id, roll, bonus, speed: roll + bonus, dice: total, ...(total !== dice ? { baseDice: dice } : {}) };
@@ -354,15 +364,15 @@ function dealDamage(table: TableState, target: Token, amount: number, kind: Dice
   const hit = attacker && die ? trigger(table, "hit", attacker, { other: target, die, ...page }) : noResult();
   amount = withPct(Math.max(0, amount + hit.damage), hit.pct);
   // Effects of the one being hit ([Type] Protection, [Type] Fragile), also before Resistances.
-  if (attacker && die) {
-    const fx = trigger(table, "takingHit", target, { other: attacker, die, dieIsMine: false, event: { amount, source: "attack" }, ...page });
-    amount = withPct(Math.max(0, amount + fx.damage - fx.reduce), fx.pct);
-  }
+  const taking = attacker && die ? trigger(table, "takingHit", target, { other: attacker, die, dieIsMine: false, event: { amount, source: "attack" }, ...page }) : noResult();
+  amount = withPct(Math.max(0, amount + taking.damage - taking.reduce), taking.pct);
   const source: DamageSource<Token> = { attack: true, by: attacker };
   // Health-only and Stagger-only changes from the one hitting ("Slash damage +1", "Stagger damage +1") come after Resistances.
   const health = withPct(Math.max(0, Math.ceil(amount * resistance(target, target.resistances, kind, false)) + hit.health), hit.healthPct);
   const dmg = incoming(table, target, health, "health", source, die);
-  const stagger = withPct(Math.max(0, Math.ceil(amount * resistance(target, target.staggerResistances, kind, true)) + hit.stagger), hit.staggerPct);
+  // "Take less (or more) Stagger damage" of the one being hit, after Resistances too.
+  const dealt = withPct(Math.max(0, Math.ceil(amount * resistance(target, target.staggerResistances, kind, true)) + hit.stagger), hit.staggerPct);
+  const stagger = withPct(Math.max(0, dealt + taking.staggerTaken), taking.staggerTakenPct);
   const r = target.resources;
   r.hp = Math.max(0, r.hp - dmg);
   log(table, `  ${target.name} takes ${secret(target, "hp", `${dmg} `)}${kind} damage${secret(target, "hp", ` (${r.hp}/${r.maxHp} Health)`)}.`);
@@ -384,6 +394,8 @@ interface PagePlay {
   power?: Record<string, number>;
   /** How much higher its dice's Max went when the Page was used, by die id (SlottedPage.max). */
   max?: Record<string, number>;
+  /** How much higher (or lower) its dice's Min went when the Page was used, by die id (SlottedPage.min). */
+  min?: Record<string, number>;
 }
 
 /**
@@ -394,7 +406,8 @@ function incoming(table: TableState, target: Token, amount: number, type: "healt
   if (amount <= 0) return 0;
   const by = source.by && source.by !== target ? source.by : undefined;
   const fx = trigger(table, "takingDamage", target, { other: by, die, dieIsMine: false, event: { amount, type, source: source.attack ? "attack" : source.effectId } });
-  return withPct(Math.max(0, amount + fx.damage - fx.reduce), fx.pct);
+  // "Take less (or more) Stagger damage" only changes Stagger damage (the rule itself skips Health).
+  return withPct(Math.max(0, amount + fx.damage - fx.reduce + fx.staggerTaken), fx.pct + fx.staggerTakenPct);
 }
 
 /**
@@ -874,6 +887,12 @@ export function effectOps(table: TableState): EffectOps<Token> {
       log(table, secret(t, "resistances", `  ${t.name}'s ${which === "stagger" ? "Stagger " : ""}Resistance${which === "both" ? "s" : ""} to ${kind} ${which === "both" ? "are" : "is"} now ${value}x${until === "round" ? " this round" : ""}.`));
     },
     enemies: (a, b) => opposed(a.side, b.side),
+    skipTurn: (t) => {
+      const c = table.combat;
+      if (!c || !c.order.some((x) => x.tokenId === t.id) || c.skip?.includes(t.id)) return;
+      (c.skip ??= []).push(t.id);
+      log(table, `  ${t.name} will skip their next turn.`);
+    },
     moved: (t) => {
       const from = table.combat?.turnFrom?.[t.id];
       return from ? moveCost(from, t) : 0;
@@ -899,6 +918,10 @@ function trigger(table: TableState, when: When, holder: Token, opts: TriggerOpti
 }
 
 type RollFx = Pick<TriggerResult, "advantage" | "min" | "rollMax" | "rerollMin">;
+
+/** What a die ignoring changes to its Power, Min and Max leaves out, for the log. */
+const ignoredText = (ignore: number) =>
+  ignore === IGNORE_GAINS ? "anything that raises its Power, Min or Max" : ignore === IGNORE_LOSSES ? "anything that lowers its Power, Min or Max" : "changes to its Power, Min and Max";
 
 /**
  * A die roll from 1 (plus any raised Min) to its size. Advantage rolls one die more than its count
@@ -952,15 +975,19 @@ function rollPower(table: TableState, d: Dice, owner: Token, other?: Token, play
   const page = { page: play.page, nth: play.nth };
   const mine = trigger(table, "roll", owner, { other, die: d, ...page });
   const theirs = other ? trigger(table, "theyRoll", other, { other: owner, die: d, dieIsMine: false, ...page }) : undefined;
+  // "Ignore changes to the die's Power, Min and Max", from either side's rules: those changes are left out.
+  const ignore = mine.ignore | (theirs?.ignore ?? 0);
+  const min = sumChanges([changeOf(mine, "min"), changeOf(theirs, "min"), changeBy(play.min?.[d.id])], ignore);
+  // "Increase the Max of dice on the Page", from when the Page was used: 2-10 becomes 2-11.
+  const max = sumChanges([changeOf(mine, "max"), changeOf(theirs, "max"), changeBy(play.max?.[d.id])], ignore);
   const fx: RollFx = {
     // A Ranged Page fired without Ammo, a Non-Lethal Blow and a thrown Weapon roll every die with disadvantage.
     advantage: mine.advantage + (theirs?.advantage ?? 0) - (play.page?.noAmmo ? 1 : 0) - (play.page?.nonLethal ? 1 : 0) - (play.page?.thrown ? 1 : 0),
-    min: mine.min + (theirs?.min ?? 0),
+    min: min.total,
     rollMax: mine.rollMax || !!theirs?.rollMax,
     rerollMin: mine.rerollMin || !!theirs?.rerollMin,
   };
-  // "Increase the Max of dice on the Page", from when the Page was used: 2-10 becomes 2-11.
-  const sides = d.sides + mine.max + (theirs?.max ?? 0) + (play.max?.[d.id] ?? 0);
+  const sides = d.sides + max.total;
   const roll = rollWith(table, owner, sides, fx);
   const power = roll + d.basePower;
   // After the roll: "After I roll a die" and "When a die of mine rolls its Max" can still change its Power.
@@ -970,7 +997,9 @@ function rollPower(table: TableState, d: Dice, owner: Token, other?: Token, play
   // Power the die was given when its Page was used ("Dice on the Page gain Power").
   const onUse = play.power?.[d.id] ?? 0;
   if (onUse) log(table, `  ${owner.name}'s die ${onUse > 0 ? "+" : "−"}${Math.abs(onUse)} Power (from when the Page was used).`);
-  const bonus = mine.power + (theirs?.power ?? 0) + rolled.power + (maxed?.power ?? 0) + onUse;
+  const changes = sumChanges([changeOf(mine, "power"), changeOf(theirs, "power"), changeOf(rolled, "power"), changeOf(maxed, "power"), changeBy(onUse)], ignore);
+  if (min.ignored || max.ignored || changes.ignored) log(table, `  ${owner.name}'s die ignores ${ignoredText(ignore)}.`);
+  const bonus = changes.total;
   const final = bonus ? Math.max(0, power + bonus) : power;
   return play.cover ? partialCover(table, final) : final;
 }
@@ -1120,7 +1149,7 @@ function storeCounter(c: CombatState, owner: Token, die: Dice, pageId: string, s
 }
 
 /** What a slotted Page's dice got On Use, for rolling them. */
-const usedFx = (s: SlottedPage): Pick<PagePlay, "power" | "max"> => ({ ...(s.power ? { power: s.power } : {}), ...(s.max ? { max: s.max } : {}) });
+const usedFx = (s: SlottedPage): Pick<PagePlay, "power" | "max" | "min"> => ({ ...(s.power ? { power: s.power } : {}), ...(s.max ? { max: s.max } : {}), ...(s.min ? { min: s.min } : {}) });
 
 /**
  * "On Use": a slotted Page's On Use effects run once, as it begins its Clash (or hits One-Sided, or an
@@ -1140,20 +1169,24 @@ function usePage(table: TableState, slot: SlottedPage | undefined, usedOn: Token
   // Power and Max for the Page's dice ("Dice on the Page gain Power", "Increase the Max…"), added up from every On Use rule.
   const power: Record<string, number> = { ...slot.power };
   const max: Record<string, number> = { ...slot.max };
+  const min: Record<string, number> = { ...slot.min };
   const add = (r: TriggerResult) => {
     for (const [id, n] of Object.entries(r.pageDice)) power[id] = (power[id] ?? 0) + n;
     for (const [id, n] of Object.entries(r.pageMax)) max[id] = (max[id] ?? 0) + n;
+    for (const [id, n] of Object.entries(r.pageMin)) min[id] = (min[id] ?? 0) + n;
   };
   add(trigger(table, "use", token, { other: usedOn, page, nth }));
   if (page.effectIds?.length) add(trigger(table, "use", token, { other: usedOn, only: "die", itemEffects: page.effectIds, page, nth }));
   // The Page's own VFX play once as it's used, like a Dice effect's: on its user, or on its target.
   for (const vfxId of page.vfxIds ?? []) recordProc(c, token.id, directVfxKey(vfxId), { die: true, otherId: usedOn?.id });
   for (const d of page.dice) add(trigger(table, "use", token, { other: usedOn, die: d, only: "die", page, nth }));
-  for (const rec of [power, max]) for (const id of Object.keys(rec)) if (!rec[id]) delete rec[id];
+  for (const rec of [power, max, min]) for (const id of Object.keys(rec)) if (!rec[id]) delete rec[id];
   if (Object.keys(power).length) slot.power = power;
   else delete slot.power;
   if (Object.keys(max).length) slot.max = max;
   else delete slot.max;
+  if (Object.keys(min).length) slot.min = min;
+  else delete slot.min;
   // Its Counter Dice went onto the character when it was slotted: those still waiting get the same.
   for (const counter of c.counters[token.id] ?? []) {
     if (counter.slotId !== slot.id) continue;
@@ -1545,8 +1578,8 @@ function runPhases(table: TableState) {
     c.counters[token.id] = [];
     staggerUpkeep(table, token);
     panicUpkeep(table, token);
-    if (staggered(token)) {
-      // Staggered: no Combat Actions this turn, but their effects still tick at Endstep.
+    if (staggered(token) || skipping(table, token)) {
+      // Staggered (or skipping a turn): no Combat Actions this turn, but their effects still tick at Endstep.
       c.phase = "endstep";
       endstep(table, token);
       if (!table.combat) return;
@@ -1559,6 +1592,14 @@ function runPhases(table: TableState) {
     (c.turnFrom ??= {})[token.id] = { x: token.x, y: token.y };
     trigger(table, "turnStart", token);
     if (knockedOut(token)) continue;
+    // "At the start of my turn, skip a turn" (a Stun): this turn has no Combat Actions.
+    if (skipping(table, token)) {
+      c.phase = "endstep";
+      endstep(table, token);
+      if (!table.combat) return;
+      nextTurn(table);
+      continue;
+    }
 
     // Combat Actions: wait for the player.
     c.phase = "actions";
@@ -1568,6 +1609,16 @@ function runPhases(table: TableState) {
     return;
   }
   log(table, "No one in the turn order can act.");
+}
+
+/** Whether t's turn is skipped ("Skip a turn"): takes them off the list, and says so. */
+function skipping(table: TableState, t: Token): boolean {
+  const c = table.combat!;
+  if (!c.skip?.includes(t.id)) return false;
+  c.skip = c.skip.filter((id) => id !== t.id);
+  if (!c.skip.length) delete c.skip;
+  log(table, `  ${t.name}'s turn is skipped.`);
+  return true;
 }
 
 /** The next character's turn; after the last one, the round ends and the next begins. */

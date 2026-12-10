@@ -445,6 +445,14 @@ export type ActionKind =
   | "pagePower"
   | "pageLowerPower"
   | "pageRaiseMax"
+  | "pageLowerMax"
+  | "pageRaiseMin"
+  | "pageLowerMin"
+  | "lowerMin"
+  | "ignorePower"
+  | "lessStaggerTaken"
+  | "moreStaggerTaken"
+  | "skipTurn"
   | "unpanic";
 
 /** Which dice on the Page being used. */
@@ -483,12 +491,21 @@ export interface Action {
   level?: number;
   which?: "health" | "stagger" | "both";
   until?: "round" | "nextRound" | "combat";
-  /** pagePower / pageLowerPower / pageRaiseMax: which dice on the Page, and how many when random. */
+  /** On Use dice actions (isPageDiceAction): which dice on the Page, and how many when random. */
   pick?: DicePick;
   count?: number;
-  /** pagePower / pageLowerPower / pageRaiseMax with random dice: how many, as an amount (1 per stack…) instead of count. */
+  /** On Use dice actions with random dice: how many, as an amount (1 per stack…) instead of count. */
   countBy?: Amount;
+  /** ignorePower: only gains or only losses are ignored. Missing: both. */
+  ignore?: "gains" | "losses";
 }
+
+/** "Ignore changes to the die's Power, Min and Max": which changes. */
+export const IGNORE_OPTIONS: { value: "both" | "gains" | "losses"; label: string }[] = [
+  { value: "both", label: "gains and losses" },
+  { value: "gains", label: "gains only" },
+  { value: "losses", label: "losses only" },
+];
 
 /** Every action, its menu label, and which When it makes sense with (missing = any). */
 export const ACTION_OPTIONS: { value: ActionKind; label: string; targets: boolean; only?: When[]; effect?: boolean; noAmount?: boolean }[] = [
@@ -541,14 +558,23 @@ export const ACTION_OPTIONS: { value: ActionKind; label: string; targets: boolea
   { value: "pagePower", label: "Dice on the Page gain Power", targets: false, only: ["use"] },
   { value: "pageLowerPower", label: "Dice on the Page lose Power", targets: false, only: ["use"] },
   { value: "pageRaiseMax", label: "Increase the Max of dice on the Page", targets: false, only: ["use"] },
+  { value: "pageLowerMax", label: "Lower the Max of dice on the Page", targets: false, only: ["use"] },
+  { value: "pageRaiseMin", label: "Raise the Min of dice on the Page", targets: false, only: ["use"] },
+  { value: "pageLowerMin", label: "Lower the Min of dice on the Page", targets: false, only: ["use"] },
+  { value: "lowerMin", label: "Lower the die's Min", targets: false, only: ROLLS },
+  { value: "ignorePower", label: "Ignore changes to the die's Power, Min and Max", targets: false, only: ROLLS, noAmount: true },
+  { value: "lessStaggerTaken", label: "Take less Stagger damage", targets: false, only: DAMAGE_WHENS },
+  { value: "moreStaggerTaken", label: "Take more Stagger damage", targets: false, only: DAMAGE_WHENS },
+  { value: "skipTurn", label: "Skip a turn", targets: true, noAmount: true },
   { value: "unpanic", label: "Recover from Panic", targets: true, noAmount: true },
 ];
 
 /** On Use actions that change some of the used Page's dice (which ones: Action.pick / count). */
-export const isPageDiceAction = (kind: ActionKind) => kind === "pagePower" || kind === "pageLowerPower" || kind === "pageRaiseMax";
+export const PAGE_DICE_ACTIONS: ActionKind[] = ["pagePower", "pageLowerPower", "pageRaiseMax", "pageLowerMax", "pageRaiseMin", "pageLowerMin"];
+export const isPageDiceAction = (kind: ActionKind) => PAGE_DICE_ACTIONS.includes(kind);
 
 /** Actions that can work in percent of the damage. */
-export const PERCENT_ACTIONS: ActionKind[] = ["extraDamage", "increaseDamage", "reduceDamage", "healthDamage", "lessHealthDamage", "staggerHit", "lessStaggerHit"];
+export const PERCENT_ACTIONS: ActionKind[] = ["extraDamage", "increaseDamage", "reduceDamage", "healthDamage", "lessHealthDamage", "staggerHit", "lessStaggerHit", "lessStaggerTaken", "moreStaggerTaken"];
 const DAMAGE_TYPE_OPTIONS = ["slash", "pierce", "blunt", "die", "random"] as const;
 
 /** How a status Effect's stacks go away on their own. */
@@ -670,7 +696,10 @@ export interface EffectDef {
   bySource?: boolean;
   /** Status effects: the picture on its icon (a download URL). Missing: a drawn glyph or its initials (shared/statusIcons.ts). */
   icon?: string;
-  /** Passives and Proficiencies: whoever has it can hold more (or fewer) stacks of this Effect (Triple-R Suit: up to 20 Charge). */
+  /**
+   * Passives, Proficiencies and status Effects: whoever has it can hold more (or fewer) stacks of this
+   * Effect (Triple-R Suit: up to 20 Charge). With several, the highest wins.
+   */
   cap?: { effectId: string; max: number };
   rules: Rule[];
   /** The player who made it, when the GM lets players make effects. Missing: the GM's. */
@@ -1055,6 +1084,7 @@ function cleanAction(raw: unknown): Action {
     a.which = r.which === "health" || r.which === "stagger" ? r.which : "both";
     a.until = r.until === "combat" || r.until === "nextRound" ? r.until : "round";
   }
+  if (kind === "ignorePower" && (r.ignore === "gains" || r.ignore === "losses")) a.ignore = r.ignore;
   if (isPageDiceAction(kind)) {
     a.pick = oneOf(r.pick, DICE_PICKS, "random");
     if (a.pick === "random") {
@@ -1161,7 +1191,7 @@ export function cleanEffect(raw: unknown): EffectDef {
   if (kind === "status" && r.bySource === true) def.bySource = true;
   const icon = kind === "status" ? cleanIcon(r.icon) : undefined;
   if (icon) def.icon = icon;
-  if ((kind === "passive" || kind === "proficiency") && r.cap && typeof r.cap === "object" && r.cap.effectId) {
+  if (r.cap && typeof r.cap === "object" && r.cap.effectId && kind !== "die") {
     def.cap = { effectId: id80(r.cap.effectId), max: int(r.cap.max, 1, MAX_STACKS, 20) };
   }
   if (kind === "proficiency") {
@@ -1441,6 +1471,16 @@ function actionText(a: Action, library: Record<string, EffectDef>, stats?: Recor
       return `I get ${amountText(a.amount, "fewer", stats, library)} Speed ${a.amount.kind === "number" && a.amount.n === 1 ? "Die" : "Dice"}`;
     case "raiseMin":
       return `the die's Min goes up by ${amount("")}`;
+    case "lowerMin":
+      return `the die's Min goes down by ${amount("")}`;
+    case "ignorePower":
+      return `the die ignores ${a.ignore === "gains" ? "anything that raises" : a.ignore === "losses" ? "anything that lowers" : "changes to"} its Power, Min and Max`;
+    case "lessStaggerTaken":
+      return `I take ${pct("less Stagger damage")}`;
+    case "moreStaggerTaken":
+      return `I take ${pct("more Stagger damage")}`;
+    case "skipTurn":
+      return `${who} skip ${!a.target || a.target.who === "me" ? "my" : "their"} next turn`;
     case "rollMax":
       return "the die rolls its Max";
     case "rerollMin":
@@ -1464,7 +1504,10 @@ function actionText(a: Action, library: Record<string, EffectDef>, stats?: Recor
       return `${who} lose next round's stacks of ${joinOr((a.effectIds ?? []).map((id) => nameOf(library, id)))} (one at random)`;
     case "pagePower":
     case "pageLowerPower":
-    case "pageRaiseMax": {
+    case "pageRaiseMax":
+    case "pageLowerMax":
+    case "pageRaiseMin":
+    case "pageLowerMin": {
       const sign = a.kind === "pageLowerPower" ? "−" : "+";
       const count = a.countBy ? 0 : (a.count ?? 1);
       const pick = a.pick ?? "random";
@@ -1472,6 +1515,9 @@ function actionText(a: Action, library: Record<string, EffectDef>, stats?: Recor
       const dice = pick === "random" && by ? `random dice (${/^\d/.test(by) ? by : `equal to ${by}`})` : pick === "random" ? (count === 1 ? "a random die" : `${count} random dice`) : pick === "all" ? "every die" : DICE_PICKS.find((d) => d.value === pick)!.label;
       const one = pick === "all" || pick === "first" || pick === "last" || (pick === "random" && count === 1);
       if (a.kind === "pageRaiseMax") return `the Max of ${dice} on the Page goes up by ${amount("")}`;
+      if (a.kind === "pageLowerMax") return `the Max of ${dice} on the Page goes down by ${amount("")}`;
+      if (a.kind === "pageRaiseMin") return `the Min of ${dice} on the Page goes up by ${amount("")}`;
+      if (a.kind === "pageLowerMin") return `the Min of ${dice} on the Page goes down by ${amount("")}`;
       return `${dice} on the Page ${one ? "gets" : "get"} ${sign}${amount("Power")}`;
     }
     case "unpanic":
@@ -1561,7 +1607,7 @@ export function describeEffect(def: EffectDef, library: Record<string, EffectDef
   if (def.maxStacks && def.maxStacks < MAX_STACKS) lines.push(`Up to ${def.maxStacks} ${plural(def.maxStacks, "stack")}.`);
   if (def.kind === "status" && def.holds) lines.push(`While this is on me, my ${nameOf(library, def.holds)} doesn't lose stacks on its own.`);
   if (def.kind === "status" && def.bySource) lines.push("Each character's stacks are kept apart.");
-  if (def.cap) lines.push(`I can have up to ${def.cap.max} ${nameOf(library, def.cap.effectId)}.`);
+  if (def.cap) lines.push(`${def.kind === "status" ? "While this is on me, I" : "I"} can have up to ${def.cap.max} ${nameOf(library, def.cap.effectId)}.`);
   if (def.reach?.n) lines.push(reachText(def));
   if (def.maxCopies) lines.push(`Up to ${def.maxCopies} ${plural(def.maxCopies, "copy", "copies")} of this work at once.`);
   if (def.note?.trim()) lines.push(def.note.trim());
@@ -1715,6 +1761,8 @@ export interface EffectOps<T extends EffectHolder> {
   speedDice(t: T, n: number): void;
   /** Whether b is on the other side from a. */
   enemies(a: T, b: T): boolean;
+  /** t's next turn is skipped: no Combat Actions (this turn, if it's t's turn start). */
+  skipTurn?(t: T): void;
 }
 
 /** What a trigger hands back: Power and damage to add, damage to take off, the die's Max, and advantage (+) or disadvantage (−). */
@@ -1738,8 +1786,54 @@ export interface TriggerResult {
   staggerPct: number;
   /** On Use: Power for dice of the Page being used, by die id, for when they roll. */
   pageDice: Record<string, number>;
-  /** On Use: how much higher the Max of dice of the Page being used goes, by die id. */
+  /** On Use: how much higher (or lower) the Max of dice of the Page being used goes, by die id. */
   pageMax: Record<string, number>;
+  /** On Use: how much higher (or lower) the Min of dice of the Page being used goes, by die id. */
+  pageMin: Record<string, number>;
+  /**
+   * How much of power, max and min came from lowering them (as a positive number), so a die that
+   * ignores only gains or only losses can tell them apart: the gains are power + powerDown.
+   */
+  powerDown: number;
+  maxDown: number;
+  minDown: number;
+  /** The die ignores changes to its Power, Min and Max: IGNORE_GAINS, IGNORE_LOSSES or both. */
+  ignore: number;
+  /** "Take less (or more) Stagger damage": Stagger damage about to be taken, in points and in percent. */
+  staggerTaken: number;
+  staggerTakenPct: number;
+}
+
+/** TriggerResult.ignore: changes that raise the die, and changes that lower it. */
+export const IGNORE_GAINS = 1;
+export const IGNORE_LOSSES = 2;
+
+/** One change to a die's Power, Min or Max, split into what raised it and what lowered it (both 0 or more). */
+export interface DieChange {
+  up: number;
+  down: number;
+}
+
+/** A trigger's change to a die's Power, Min or Max. */
+export const changeOf = (r: TriggerResult | undefined, what: "power" | "max" | "min"): DieChange => {
+  if (!r) return { up: 0, down: 0 };
+  const down = r[`${what}Down`];
+  return { up: r[what] + down, down };
+};
+
+/** A plain number as a change: positive raises, negative lowers. */
+export const changeBy = (n: number | undefined): DieChange => ({ up: Math.max(0, n ?? 0), down: Math.max(0, -(n ?? 0)) });
+
+/**
+ * Adds up changes to a die's Power, Min or Max, leaving out the ones it ignores ("Ignore changes to
+ * the die's Power, Min and Max"). `ignored` says whether anything was left out, for the log.
+ */
+export function sumChanges(changes: DieChange[], ignore: number): { total: number; ignored: boolean } {
+  const up = changes.reduce((n, c) => n + c.up, 0);
+  const down = changes.reduce((n, c) => n + c.down, 0);
+  const noUp = (ignore & IGNORE_GAINS) !== 0;
+  const noDown = (ignore & IGNORE_LOSSES) !== 0;
+  return { total: (noUp ? 0 : up) - (noDown ? 0 : down), ignored: (noUp && up > 0) || (noDown && down > 0) };
 }
 
 /** The number and details a trigger comes with: damage about to be taken, stacks given, the stacks an Effect fired with. */
@@ -1788,6 +1882,13 @@ export const noResult = (): TriggerResult => ({
   staggerPct: 0,
   pageDice: {},
   pageMax: {},
+  pageMin: {},
+  powerDown: 0,
+  maxDown: 0,
+  minDown: 0,
+  ignore: 0,
+  staggerTaken: 0,
+  staggerTakenPct: 0,
 });
 
 /** Applies a percent change: 50 is half again, −30 is 30% less. Never below 0. */
@@ -1833,8 +1934,9 @@ export function giveEffect<T extends EffectHolder>(ops: EffectOps<T>, t: T, defI
 
 /** The most stacks of an Effect a character can have: the Effect's own limit, unless one of their Passives changes it. */
 function maxStacksFor<T extends EffectHolder>(ops: EffectOps<T>, t: T, defId: string, def: EffectDef): number {
-  const caps = ops
-    .passives(t)
+  // A Passive or Proficiency's limit, or one from a status Effect on them ("while Bound, at most 3 Haste").
+  const statuses = (t.effects ?? []).filter((e) => e.count > 0 && e.defId && e.defId !== defId).map((e) => e.defId!);
+  const caps = [...ops.passives(t), ...statuses]
     .map((id) => ops.def(id)?.cap)
     .filter((c): c is NonNullable<EffectDef["cap"]> => !!c && c.effectId === defId)
     .map((c) => c.max);
@@ -2303,6 +2405,12 @@ function targets<T extends EffectHolder>(t: Target | undefined, s: Scope<T>): T[
   }
 }
 
+/** Raises (or, negative, lowers) a die's Power, Max or Min, keeping track of what lowered it. */
+function change(result: TriggerResult, what: "power" | "max" | "min", d: number) {
+  result[what] += d;
+  if (d < 0) result[`${what}Down`] -= d;
+}
+
 function act<T extends EffectHolder>(a: Action, s: Scope<T>, result: TriggerResult) {
   const n = amountOf(a.amount, s);
   const { ops, entry, def } = s;
@@ -2363,17 +2471,28 @@ function act<T extends EffectHolder>(a: Action, s: Scope<T>, result: TriggerResu
     case "pull":
       return each((t) => t !== s.holder && ops.push(s.holder, t, -n));
     case "addPower":
-      result.power += n;
-      return;
+      return change(result, "power", n);
     case "lowerPower":
-      result.power -= n;
-      return;
+      return change(result, "power", -n);
     case "raiseMax":
-      result.max += n;
-      return;
+      return change(result, "max", n);
     case "lowerMax":
-      result.max -= n;
+      return change(result, "max", -n);
+    case "ignorePower":
+      result.ignore |= a.ignore === "gains" ? IGNORE_GAINS : a.ignore === "losses" ? IGNORE_LOSSES : IGNORE_GAINS | IGNORE_LOSSES;
       return;
+    case "lessStaggerTaken":
+    case "moreStaggerTaken": {
+      // The one being hit's own rules: only Stagger damage changes ("When I'm about to take damage" runs for each kind).
+      if (s.event?.type === "health") return;
+      const d = a.kind === "moreStaggerTaken" ? n : -n;
+      if (a.percent) result.staggerTakenPct += d;
+      else result.staggerTaken += d;
+      if (n) ops.log(secretOf(s.holder, def, `  ${d > 0 ? "+" : "−"}${n}${a.percent ? "%" : ""} Stagger damage taken.`));
+      return;
+    }
+    case "skipTurn":
+      return each((t) => ops.skipTurn?.(t));
     case "advantage":
       result.advantage += 1;
       return;
@@ -2418,8 +2537,9 @@ function act<T extends EffectHolder>(a: Action, s: Scope<T>, result: TriggerResu
       return;
     }
     case "raiseMin":
-      result.min += n;
-      return;
+      return change(result, "min", n);
+    case "lowerMin":
+      return change(result, "min", -n);
     case "rollMax":
       result.rollMax = true;
       return;
@@ -2491,7 +2611,10 @@ function act<T extends EffectHolder>(a: Action, s: Scope<T>, result: TriggerResu
       return each((t) => ops.state(t, "panic") && ops.unpanic?.(t));
     case "pagePower":
     case "pageLowerPower":
-    case "pageRaiseMax": {
+    case "pageRaiseMax":
+    case "pageLowerMax":
+    case "pageRaiseMin":
+    case "pageLowerMin": {
       const page = s.page;
       if (!page || !n) return;
       const pick = a.pick ?? "random";
@@ -2508,10 +2631,13 @@ function act<T extends EffectHolder>(a: Action, s: Scope<T>, result: TriggerResu
                 : pick === "defensive"
                   ? all.filter((d) => !OFFENSIVE.includes(d.kind))
                   : all;
-      if (a.kind === "pageRaiseMax") {
+      if (a.kind !== "pagePower" && a.kind !== "pageLowerPower") {
+        const max = a.kind === "pageRaiseMax" || a.kind === "pageLowerMax";
+        const d = a.kind === "pageRaiseMax" || a.kind === "pageRaiseMin" ? n : -n;
+        const rec = max ? result.pageMax : result.pageMin;
         for (const die of dice) {
-          result.pageMax[die.id] = (result.pageMax[die.id] ?? 0) + n;
-          ops.log(secretOf(s.holder, def, `  ${page.name}'s ${ordinal(all.indexOf(die) + 1)} die gets +${n} Max.`));
+          rec[die.id] = (rec[die.id] ?? 0) + d;
+          ops.log(secretOf(s.holder, def, `  ${page.name}'s ${ordinal(all.indexOf(die) + 1)} die gets ${d > 0 ? "+" : "−"}${Math.abs(d)} ${max ? "Max" : "Min"}.`));
         }
         return;
       }

@@ -725,8 +725,10 @@ export interface SlottedPage {
   ammoSpent?: boolean;
   /** Power its dice gain (or lose) when they roll, by die id, from effects run when it was used. */
   power?: Record<string, number>;
-  /** How much higher its dice's Max goes, by die id, from effects run when it was used. */
+  /** How much higher (or lower) its dice's Max goes, by die id, from effects run when it was used. */
   max?: Record<string, number>;
+  /** How much higher (or lower) its dice's Min goes, by die id, from effects run when it was used. */
+  min?: Record<string, number>;
   /**
    * Its On Use effects haven't run yet: they run when it begins its Clash (or hits One-Sided), not when
    * it's slotted. Missing on Pages slotted before On Use moved there: theirs already ran when slotted.
@@ -831,6 +833,8 @@ export interface CombatState {
   procSeq?: number;
   /** Pages each character has used this round, by token id. */
   used?: Record<string, number>;
+  /** Token ids whose next turn is skipped ("Skip a turn"): no Combat Actions. Each comes off once its turn is skipped. */
+  skip?: string[];
   /** Where each character stood when their last turn's Movement started, by token id (tiles moved in a straight line). */
   turnFrom?: Record<string, { x: number; y: number }>;
   /** Enemy autopilot: how the GM's characters work together this fight. GM only: never sent to players. */
