@@ -169,6 +169,22 @@ export const SWITCHES: SettingSwitch[] = [
     defaultOn: false,
   },
   {
+    key: "crafting",
+    kind: "rules",
+    label: "Crafting",
+    hint: "Players craft from Schematics you write recipes on, once you approve.",
+    more: "Write a recipe on an item in the item library to make it a Schematic: what it makes (an item, a Weapon or Armor from the Equipment library, or a repair), the materials and Ahn, the Stats to roll, and what a Fail, a Mixed result, a Success and a Masterwork each do. Give the Schematic to a player like any item. They ask to craft from their phone; the request waits in your Popups menu until you approve it (with another target or a bonus if you like) or decline it. Then they roll, and their sheet is settled as the recipe says. Off: there's no crafting, and recipes do nothing.",
+    defaultOn: false,
+  },
+  {
+    key: "equipmentBreaks",
+    kind: "rules",
+    label: "Equipment can break",
+    hint: "Mark a Weapon or Armor Broken on a sheet: its Passives stop until it's repaired.",
+    more: "On: a Broken switch shows on each Weapon and Armor on players' sheets, for you alone. A Broken piece keeps its Pages, but its Passives do nothing until you clear the switch or the player repairs it with a repair recipe (with Crafting on). Off: nothing is Broken, whatever a sheet was marked.",
+    defaultOn: false,
+  },
+  {
     key: "lineOfSight",
     kind: "rules",
     label: "Line of sight",
@@ -317,6 +333,8 @@ export interface SettingsPreset {
  */
 export const PRESET_FREE: SwitchKey[] = [
   "approveTransfers",
+  "crafting",
+  "equipmentBreaks",
   "lineOfSight",
   "wallsBlockMovement",
   "playersUseMap",

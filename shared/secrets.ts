@@ -10,6 +10,7 @@ import { trackersForPlayers } from "./clocks.ts";
 import { encounterForPlayers } from "./encounters.ts";
 import { soundForPlayers } from "./sound.ts";
 import { scenesForPlayers } from "./scenes.ts";
+import { craftsFor } from "./recipe.ts";
 
 export type SheetPart = "hp" | "stagger" | "light" | "sanity" | "justice" | "effects" | "resistances" | "deck" | "gear";
 
@@ -202,9 +203,9 @@ function concealCombat(c: CombatState, tokens: Record<string, Token>): CombatSta
  * out what the GM hid on the map): the GM's other maps and map folders aren't sent, and nothing the GM keeps secret
  * about their characters is either.
  */
-export function tableForPlayers(full: TableState, opts: { calendar?: boolean; difficulty?: boolean; sound?: boolean } = {}): TableState {
+export function tableForPlayers(full: TableState, opts: { calendar?: boolean; difficulty?: boolean; sound?: boolean; viewer?: string } = {}): TableState {
   // Popups go only to the players they're for (shared/popups.ts), not in the shared table.
-  const { maps: _maps, mapFolders: _folders, popups: _popups, questsPaid: _paid, transfers: _transfers, ...table } = full;
+  const { maps: _maps, mapFolders: _folders, popups: _popups, questsPaid: _paid, transfers: _transfers, crafts: _crafts, ...table } = full;
   const tokens = table.tokens;
   const hidden = (id: string, part: SheetPart) => {
     const t = tokens[id];
@@ -217,6 +218,9 @@ export function tableForPlayers(full: TableState, opts: { calendar?: boolean; di
     log: table.log.map((l) => concealLine(l, hidden)).filter((l): l is string => l !== null),
   };
   if (table.combat) out.combat = concealCombat(table.combat, tokens);
+  // A phone gets its own player's crafting requests (shared/crafting.ts); the board gets none.
+  const crafts = craftsFor(full, opts.viewer);
+  if (crafts) out.crafts = crafts;
   // Clocks and timers the GM hasn't shown, and the calendar unless it's shown to players (shared/clocks.ts).
   trackersForPlayers(out, opts.calendar === true);
   // A placed encounter's plans are the GM's; its difficulty only with "Show encounter difficulty to players".

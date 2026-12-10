@@ -322,9 +322,12 @@ function EquipmentBox<T extends Weapon | Armor>({
   onChange,
   onDropPage,
   deck,
+  showBroken,
 }: {
   item: T;
   characterRank: number;
+  /** Game setting "Equipment can break": show a Broken badge. */
+  showBroken?: boolean;
   deck?: DeckHooks;
   /** A Page from another piece of equipment was dropped here: copy it in. */
   onDropPage: (fromEquipId: string, pageId: string) => void;
@@ -346,6 +349,7 @@ function EquipmentBox<T extends Weapon | Armor>({
       <button type="button" className="equip-head" aria-pressed={selected} aria-label={`Edit ${item.name || `this ${label.toLowerCase()}`}`} onClick={onSelect}>
         <span className="equip-kind">{label}</span>
         <strong className="equip-name">{item.name || "Unnamed"}</strong>
+        {showBroken && item.broken && <span className="chip static warn equip-broken">Broken</span>}
         <span className="muted small">Rank {item.rank ?? characterRank}</span>
       </button>
       <button type="button" className="equip-passives" onClick={onSelect}>
@@ -428,9 +432,15 @@ export function EquipmentStudio({
   weaponProperties,
   armorByRank,
   hideAdd,
+  breakable,
 }: {
   /** No + to add more equipment (the Equipment library edits one piece at a time). */
   hideAdd?: boolean;
+  /**
+   * Game setting "Equipment can break" (shared/crafting.ts): "gm" shows a Broken switch on each
+   * piece (the GM's), "view" only a Broken badge (the player's own sheet).
+   */
+  breakable?: "gm" | "view";
   /** With these, Pages can be added to the Combat Deck right from the studio. */
   deck?: DeckHooks;
   /** Game setting "Weapon properties". */
@@ -537,6 +547,13 @@ export function EquipmentStudio({
   return (
     <div className="equip-studio">
       <div className="equip-editor">
+        {owner && breakable === "gm" && (
+          <label className="inline check equip-broken-switch" title="Its Passives do nothing until it's repaired">
+            <input type="checkbox" checked={!!owner.broken} onChange={(e) => change({ ...owner, broken: e.target.checked || undefined })} />
+            Broken: its Passives do nothing until it's repaired
+          </label>
+        )}
+        {owner && breakable === "view" && owner.broken && <p className="warn-text small">Broken: its Passives do nothing until it's repaired.</p>}
         {owner ? (
           <EquipmentCardEditor key={owner.id} item={owner} characterRank={characterRank} weaponProperties={weaponProperties} armorByRank={armorByRank} onChange={change} onRemove={() => remove(owner)} />
         ) : (
@@ -557,6 +574,7 @@ export function EquipmentStudio({
               onChange={change}
               onDropPage={(from, pageId) => copyPage(from, pageId, item.id)}
               deck={deck}
+              showBroken={!!breakable}
             />
           ))}
           {all.length === 0 && <p className="muted">No equipment yet.</p>}

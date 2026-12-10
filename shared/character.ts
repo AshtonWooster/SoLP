@@ -5,6 +5,7 @@ import type { Behavior } from "./behavior.ts";
 import type { SheetSecrets } from "./secrets.ts";
 import type { TokenLook } from "./tokenLooks.ts";
 import type { PlayerEditKey } from "./types.ts";
+import type { Recipe } from "./recipe.ts";
 
 export type PrimaryStat = "fortitude" | "prudence" | "justice" | "temperance";
 
@@ -104,6 +105,11 @@ export interface Equipment {
   description: string;
   passives: Passive[];
   pages: Page[];
+  /**
+   * Game setting "Equipment can break" (shared/crafting.ts): the GM marked it Broken, so its Passives
+   * do nothing until it's repaired. Missing: not broken.
+   */
+  broken?: boolean;
 }
 
 /** Act 4, "Creating a Weapon": a Weapon is Melee or Ranged. */
@@ -202,6 +208,8 @@ export interface InventoryItem {
    * while the Trinket is in their Trinket Slot. No dice.
    */
   effectIds?: string[];
+  /** Set by the GM: what kind of Material it is ("Metal", "Rope"), so a recipe can ask for any item with the tag (shared/crafting.ts). */
+  tags?: string[];
 }
 
 /**
@@ -220,6 +228,11 @@ export type ItemTemplate = Omit<InventoryItem, "id" | "templateId" | "count" | "
   pending?: boolean;
   /** "From the Workshop, by …" on a copy added from the Workshop (shared/credit.ts). */
   credit?: string;
+  /**
+   * Makes this item a Schematic (Game setting "Crafting", shared/crafting.ts): holding it lets a
+   * character ask the GM to craft what the recipe makes. Only the GM's own items' recipes work.
+   */
+  recipe?: Recipe;
 };
 
 export interface Inventory {

@@ -26,6 +26,7 @@ import type { Prefs } from "./prefs.ts";
 import type { ThemeId } from "./account.ts";
 import type { DeckEntry, Dice, InventoryItem, NpcSide, Page, ResistanceSet } from "./character.ts";
 import type { Calendar, Clock, Timer, TimerOp } from "./clocks.ts";
+import type { CraftRequest } from "./recipe.ts";
 import type { Fog, FogRect } from "./fog.ts";
 import type { MapLight } from "./lighting.ts";
 import type { MapArea, MapSound, MapZone } from "./mapZones.ts";
@@ -228,6 +229,18 @@ export interface GameSettings {
    * unless the GM turns it on: then trades happen right away. Either way, each goes in the log.
    */
   approveTransfers?: boolean;
+  /**
+   * Crafting (shared/crafting.ts): the GM writes recipes on items, making them Schematics, and a
+   * player holding one asks to craft. The GM approves each request before the player rolls. Off
+   * unless the GM turns it on: then there's no crafting, and recipes do nothing.
+   */
+  crafting?: boolean;
+  /**
+   * Equipment can break (shared/crafting.ts): the GM marks a Weapon or Armor Broken on a sheet, and
+   * its Passives do nothing until it's repaired. Off unless the GM turns it on: then nothing is ever
+   * Broken, whatever a sheet holds.
+   */
+  equipmentBreaks?: boolean;
   /**
    * Posting to a Discord channel (shared/discord.ts): whether a webhook is connected and which events
    * post. Missing: nothing posts. The webhook URL itself is never here (games/{id}/secret/discord).
@@ -1033,6 +1046,8 @@ export interface TableState {
   popups?: GmPopup[];
   /** Item trades between players waiting for the GM's approval (shared/transfers.ts). GM only. */
   transfers?: PendingTransfer[];
+  /** Crafting requests (shared/crafting.ts). The GM's screens get them all; a phone only its player's own. */
+  crafts?: CraftRequest[];
   /** Quests whose reward the host paid, by quest id, with when (shared/quests.ts): none pays twice. */
   questsPaid?: Record<string, number>;
   /** The latest Story Roll, for screens to play its dice (shared/combat.ts). */
@@ -1362,6 +1377,15 @@ export type TableAction =
   | { type: "giveItem"; itemId: string; to: string; count?: number }
   /** GM: approve or decline an item trade waiting for them. */
   | { type: "settleTransfer"; transferId: string; approve: boolean }
+  /** Player: ask the GM to craft from a Schematic in their inventory (shared/crafting.ts). */
+  | { type: "requestCraft"; itemId: string; repairId?: string }
+  /** GM: approve a crafting request, with another target or a bonus, or decline it. */
+  | { type: "approveCraft"; craftId: string; need?: number; bonus?: number; note?: string }
+  | { type: "declineCraft"; craftId: string; note?: string }
+  /** Player: make the approved crafting roll. */
+  | { type: "rollCraft"; craftId: string; stat: string }
+  /** Take a finished crafting request away (a player their own; the GM any). */
+  | { type: "dismissCraft"; craftId: string }
   /** GM: set a player's Ahn (Game setting "Rewards and costs in popups"). */
   | { type: "setAhn"; uid: string; ahn: number }
   | { type: "setEffects"; tokenId: string; effects: Effect[] }

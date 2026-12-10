@@ -69,6 +69,7 @@ import { damageThing, noticeRoll, playerSetDoor, revealThing, setLocked, springT
 import { addPopup, clearPopups, closePopup, popupBuy, popupRoll, popupTakeLoot, removePopup, sendPopup } from "./popups.ts";
 import { lootPopup, lootSummary } from "./loot.ts";
 import { giveItem, settleTransfer } from "./transfers.ts";
+import { approveCraft, declineCraft, dismissCraft, requestCraft, rollCraft } from "./crafting.ts";
 import { payQuest } from "./quests.ts";
 import { postTableRoll } from "./randomTables.ts";
 import { importTableParts } from "./packageTable.ts";
@@ -742,6 +743,26 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       gmOnly();
       settleTransfer(table, action.transferId, action.approve === true, ctx);
       return true;
+    case "requestCraft":
+      if (isGm) throw new ActionError("Players ask to craft from their own Schematics.");
+      if (ctx?.crafting?.() !== true) throw new ActionError("Your GM hasn't turned on crafting.");
+      requestCraft(table, actor, action, ctx);
+      return true;
+    case "approveCraft":
+      gmOnly();
+      approveCraft(table, action);
+      return true;
+    case "declineCraft":
+      gmOnly();
+      declineCraft(table, action);
+      return true;
+    case "rollCraft":
+      if (isGm) throw new ActionError("Players roll for their own crafting.");
+      if (ctx?.crafting?.() !== true) throw new ActionError("Your GM hasn't turned on crafting.");
+      rollCraft(table, actor, action, ctx);
+      return true;
+    case "dismissCraft":
+      return dismissCraft(table, actor, action.craftId);
     case "takeLoot":
       if (isGm) throw new ActionError("Players take from the loot themselves.");
       popupTakeLoot(table, actor, action.popupId, action.itemId, ctx);

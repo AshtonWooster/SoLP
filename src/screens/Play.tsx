@@ -1,3 +1,4 @@
+import { craftingOn, equipmentBreaksOn } from "../../shared/recipe.ts";
 import { RulesTip } from "../components/RulesTip.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -38,10 +39,11 @@ import { useClient } from "../net/hooks.ts";
 import { TrackerStrip } from "../components/clocks/Clocks.tsx";
 import { PhoneSoundControls, SoundPlayer, useLocalVolume } from "../components/sound/SoundParts.tsx";
 import { PlayerTables } from "../components/library/PlayerTables.tsx";
+import { CraftingPanel } from "../components/player/CraftingPanel.tsx";
 import { ResourceTile, type HudResource } from "../components/player/Hud.tsx";
 import { buzz } from "../prefs.ts";
 import { useWakeLock } from "../components/player/wakeLock.ts";
-import { Check, Dices, Flag, Footprints, RefreshCw, Scroll, ScrollText } from "lucide-react";
+import { Check, Dices, Flag, Footprints, Hammer, RefreshCw, Scroll, ScrollText } from "lucide-react";
 import { MoveMap } from "../components/player/MoveMap.tsx";
 import { MapSounds } from "../components/sound/MapSounds.tsx";
 import { NearbyStrip } from "../components/player/NearbyStrip.tsx";
@@ -65,7 +67,7 @@ const sourceOf = (cat: Category) => CATEGORIES.find((x) => x.key === cat)!.sourc
 /** The buttons in the Character information popup, in order. */
 const INFO_BUTTONS: PanelKey[] = ["I", "S", "W", "A", "AU", "P"];
 
-type OverlayKey = "cycle" | "info" | "story" | "targets" | "quests" | "tables" | "log" | "move";
+type OverlayKey = "cycle" | "info" | "story" | "targets" | "quests" | "tables" | "log" | "move" | "crafting";
 
 /** A single-target Page about to be slotted, waiting on Clash or Unopposed (and which Speed Die). */
 /** How a Page is slotted: on which of the target's Speed Dice, Unopposed, and with which Ammo. */
@@ -375,6 +377,12 @@ export function Play() {
               <span className="act-label">{t("play.tables")}</span>
             </button>
           )}
+          {craftingOn(gameDoc.data) && (
+            <button type="button" className="act" aria-label={t("play.crafting")} onClick={() => setOverlay("crafting")}>
+              <Hammer aria-hidden="true" />
+              <span className="act-label">{t("play.crafting")}</span>
+            </button>
+          )}
           {questsOn && (
             <button type="button" className="act" aria-label={t("play.quests")} onClick={() => setOverlay("quests")}>
               <Flag aria-hidden="true" />
@@ -615,6 +623,11 @@ export function Play() {
           <PlayerTables gameId={id} uid={user?.id} table={table} act={act} />
         </Overlay>
       )}
+      {overlay === "crafting" && (
+        <Overlay title={t("play.crafting")} onClose={() => setOverlay(null)}>
+          {c ? <CraftingPanel c={c} library={library ?? {}} crafts={table?.crafts ?? []} online={!!client} act={act} /> : <p className="muted">{t("play.createCharacter")}</p>}
+        </Overlay>
+      )}
       {overlay === "quests" && (
         <Overlay title={t("play.quests")} onClose={() => setOverlay(null)}>
           {playerQuests.error ? (
@@ -674,7 +687,7 @@ export function Play() {
             // Only when the GM shows the target's Passives: the odds then use what this player can see.
             const target = table.tokens[pending.target];
             if (!mine || !c || !target || !isShown(target, "gear") || !playersSeeClashOddsOn(gameDoc.data)) return undefined;
-            const loadout = characterLoadout(c, effectLibrary, { weaponProperties: weaponPropertiesOn(gameDoc.data), massAttackWeaponRange: massAttackWeaponRangeOn(gameDoc.data) });
+            const loadout = characterLoadout(c, effectLibrary, { weaponProperties: weaponPropertiesOn(gameDoc.data), massAttackWeaponRange: massAttackWeaponRangeOn(gameDoc.data), equipmentBreaks: equipmentBreaksOn(gameDoc.data) });
             const ctx = contextFrom({ loadouts: { [mine.id]: loadout }, effects: effectLibrary, flags: {} });
             return simulatedOdds(table, { uid: user!.id, role: "player", displayName: "" }, mine.id, sourceOf(pending.category), pending.card.id, pending.target, targetDie, ctx, 30);
           }}

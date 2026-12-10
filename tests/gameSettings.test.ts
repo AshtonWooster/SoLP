@@ -68,6 +68,8 @@ test("one list of switches, each once, with the retired ones gone", () => {
     "endOfCombatRecovery",
     "clearEffectsAfterCombat",
     "rangedAmmo",
+    "crafting",
+    "equipmentBreaks",
     "lineOfSight",
     "wallsBlockMovement",
     "playersUseMap",

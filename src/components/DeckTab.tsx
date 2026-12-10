@@ -91,9 +91,12 @@ export function DeckTab({
   decksLocked,
   weaponProperties,
   armorByRank,
+  breakable,
 }: {
   /** With inventory details linked from the item library. */
   c: Character;
+  /** Game setting "Equipment can break": the GM's Broken switch, or the player's badge. */
+  breakable?: "gm" | "view";
   /** Game setting "Weapon properties". */
   weaponProperties?: boolean;
   /** Game setting "Armor follows its Rank". */
@@ -236,6 +239,7 @@ export function DeckTab({
             deck={{ copies: copiesOf, max: maxFor, set: setCopies, locked: decksLocked }}
             weaponProperties={weaponProperties}
             armorByRank={armorByRank}
+            breakable={breakable}
           />
         </Section>
 
