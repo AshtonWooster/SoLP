@@ -84,7 +84,7 @@ import type { Resources, Side, SpawnData, TableAction, TableState, Token, TokenG
 
 export { activeToken, canRecoverFromPanic, canRevive, ActionError, newId, type Actor, type EngineContext };
 export { ammoLoaded, canAttackUnopposed, clashableDice, egoLocked, gmAsksClash, gmChoosesClash, guardDice, pinnedBy, revivable, threatDice, unopposedDice, validTargets } from "./combat.ts";
-export type { Loadout } from "./combat.ts";
+export type { Loadout, RollPurpose } from "./combat.ts";
 
 const PLAYER_COLORS = ["#4fb3bf", "#e0b04f", "#9b7ede", "#6cc070", "#e07a9b", "#5c8fe0"];
 

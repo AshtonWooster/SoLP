@@ -145,6 +145,20 @@ export interface EngineContext {
   /** A player's roll on a random table that the host made for them: who it was (shared/randomTables.ts). */
   rollBy?: string;
   rollUid?: string;
+  /**
+   * Practice lessons only (shared/scenarios.ts): a fixed face for a roll, so a lesson's Draw or
+   * Stagger happens when its text says it will. Undefined rolls as usual. Real games never set it.
+   */
+  roll?(sides: number, ownerId: string, purpose: RollPurpose): number | undefined;
+}
+
+/** What a die is rolled for, so a lesson can fix one kind of roll and leave the rest random. */
+export type RollPurpose = "speed" | "die" | "story" | "panic";
+
+/** A lesson's fixed face for this roll, kept between 1 and the die's size; undefined: roll it. */
+function fixedRoll(sides: number, ownerId: string, purpose: RollPurpose): number | undefined {
+  const face = engineCtx?.roll?.(sides, ownerId, purpose);
+  return face === undefined || !Number.isFinite(face) ? undefined : Math.max(1, Math.min(Math.max(1, sides), Math.round(face)));
 }
 
 /**
@@ -188,7 +202,7 @@ export function gmTurnToken(table: TableState): Token | undefined {
 /** Speed: 1d6 + Justice, plus anything the character's effects add ("When I roll Speed"). */
 export function rollSpeed(table: TableState, token: Token, dice = SPEED_DICE): Combatant {
   const fx = trigger(table, "speed", token);
-  const roll = rollWith(table, token, SPEED_DIE + fx.max, fx);
+  const roll = rollWith(table, token, SPEED_DIE + fx.max, fx, "speed");
   const bonus = (token.justice ?? 0) + fx.power;
   // Effects can add Speed Dice (Speed, Speed II) or take one away.
   const total = Math.max(0, Math.min(10, dice + fx.dice));
@@ -504,7 +518,7 @@ export function panicType(t: Token | undefined): PanicType | undefined {
 
 /** On Panicking, a d4 says how. Sanity is held at its minimum until they recover. */
 function rollPanicType(table: TableState, t: Token) {
-  const type = rollDie(PANIC_DIE) as PanicType;
+  const type = (fixedRoll(PANIC_DIE, t.id, "panic") ?? rollDie(PANIC_DIE)) as PanicType;
   t.status = { ...t.status, panic: true, panicType: type, panicUpkeeps: 0 };
   t.resources.sanity = -t.resources.maxSanity;
   const { label, effect } = PANIC_TYPES[type];
@@ -884,7 +898,7 @@ type RollFx = Pick<TriggerResult, "advantage" | "min" | "rollMax" | "rerollMin">
  * and keeps the highest; Disadvantage the same, keeping the lowest (they cancel each other out
  * first). Effects can also make it roll its Max, or roll again once on its Min.
  */
-function rollWith(table: TableState, owner: Token, sides: number, fx: RollFx): number {
+function rollWith(table: TableState, owner: Token, sides: number, fx: RollFx, purpose: RollPurpose = "die"): number {
   const max = Math.max(1, sides);
   const min = Math.max(1, Math.min(max, 1 + fx.min));
   if (panicType(owner) === 1) {
@@ -896,7 +910,10 @@ function rollWith(table: TableState, owner: Token, sides: number, fx: RollFx): n
     return max;
   }
   const once = () => {
-    const one = () => min + rollDie(max - min + 1) - 1;
+    const one = () => {
+      const fixed = fixedRoll(max, owner.id, purpose);
+      return fixed !== undefined ? Math.max(min, fixed) : min + rollDie(max - min + 1) - 1;
+    };
     if (!fx.advantage) return one();
     const rolls = Array.from({ length: Math.min(10, Math.abs(fx.advantage)) + 1 }, one);
     const kept = fx.advantage > 0 ? Math.max(...rolls) : Math.min(...rolls);
@@ -1784,7 +1801,7 @@ function statRoll(token: Token, stat: string, ctx?: EngineContext) {
   const stats = token.side !== "player" ? { justice: token.justice ?? 0 } : (ctx?.loadout(token.id)?.stats ?? {});
   const key = String(stat).toLowerCase();
   const value = Math.round(Number(stats[key] ?? 0));
-  const roll = panicType(token) === 1 ? 1 : rollDie(STORY_DIE);
+  const roll = panicType(token) === 1 ? 1 : (fixedRoll(STORY_DIE, token.id, "story") ?? rollDie(STORY_DIE));
   const label = key.charAt(0).toUpperCase() + key.slice(1);
   return { key, label, value, roll };
 }

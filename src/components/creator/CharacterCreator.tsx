@@ -101,7 +101,7 @@ export function FixerLicense({ c, update, isGm, gameId, uid, readOnly }: Pick<Pr
         <span className="license-no">No. {number}</span>
       </div>
       <div className="license-body">
-        <PortraitPicker folder={`games/${gameId}/users/${uid}/portrait`} value={c.portrait} readOnly={readOnly} onChange={(url) => update((d) => void (url ? (d.portrait = url) : delete d.portrait))} />
+        <PortraitPicker folder={`games/${gameId}/users/${uid}/portrait`} value={c.portrait} readOnly={readOnly || !gameId} onChange={(url) => update((d) => void (url ? (d.portrait = url) : delete d.portrait))} />
         <div className="license-fields">
           <label className="license-field wide license-name">
             <span>Name</span>
@@ -136,13 +136,14 @@ export function FixerLicense({ c, update, isGm, gameId, uid, readOnly }: Pick<Pr
           <textarea aria-label="Appearance" value={c.details.appearance} placeholder="What people notice first" onChange={(e) => update((d) => void (d.details.appearance = e.target.value))} />
         )}
       </label>
-      <LooksEditor
+      {/* A Learn lesson's practice character has no game to upload pictures to. */}
+      {gameId && <LooksEditor
         folder={`games/${gameId}/users/${uid}/portrait`}
         looks={c.looks}
         portrait={c.portrait}
         readOnly={readOnly}
         onChange={(looks) => update((d) => void (looks.length ? (d.looks = looks) : delete d.looks))}
-      />
+      />}
       <div className="license-bottom" aria-hidden="true">
         <span className="license-barcode" />
         <span className="license-sign">{c.name}</span>

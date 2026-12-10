@@ -1,3 +1,4 @@
+import { RulesTip } from "../components/RulesTip.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { deleteField, doc, updateDoc } from "firebase/firestore";
@@ -332,6 +333,7 @@ export function Play() {
     <RulesProvider enabled={rulesOn} effects={effectLibrary} shell="overlay">
     <main className="player-screen">
       <RoundCard round={combat?.round} />
+      <RulesTip game={gameDoc.data} table={table} />
       {/* ---- Top: who you are, resources, actions ---- */}
       <section className="player-top" data-tour="phone-you">
         <button type="button" className="pt-who" aria-label={t("play.characterInfo")} onClick={() => setOverlay("info")}>

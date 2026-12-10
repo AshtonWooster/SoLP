@@ -1,3 +1,4 @@
+import { RulesTip } from "../components/RulesTip.tsx";
 import { combatSummary, type CombatSummary } from "../../shared/discord.ts";
 import { postToDiscord } from "../discord.ts";
 import { ArrowDown, ArrowUp, CalendarDays, KeyRound, Clapperboard, CloudFog, History, Shapes, Dices, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, PencilRuler, Play, ScrollText, Swords, Tent, Undo2, Users, X } from "lucide-react";
@@ -365,6 +366,7 @@ export function Gm() {
     <RulesProvider enabled={isGm} effects={rulesEffects} shell="float">
     <main className="gm gm-table">
       <RoundCard round={table?.combat?.round} />
+      <RulesTip game={game.data} table={mapTable} />
       {header}
       {hearHere && <SoundPlayer sound={table?.sound} offset={snapshot.hostOffset} />}
 

@@ -209,6 +209,14 @@ export const SWITCHES: SettingSwitch[] = [
     defaultOn: false,
   },
   {
+    key: "rulesTips",
+    kind: "players",
+    label: "Rules tips during play",
+    hint: "The first Clash, Mass Attack, Stagger or Panic shows a short tip and a link to its lesson.",
+    more: "On: the first time each of these happens at your table, every screen (yours and the players' phones) shows a short tip once, with a link to the practice lesson that teaches it on the Learn page. Each device remembers the tips it has shown, so nobody sees one twice. Nothing is saved in the game. Off: no tips.",
+    defaultOn: false,
+  },
+  {
     key: "spectatorLink",
     kind: "players",
     label: "Spectator link",
@@ -291,7 +299,7 @@ export interface SettingsPreset {
  * Switches no preset sets, so adding one never turns a game's preset into "Custom": the presets
  * leave it as the GM set it.
  */
-export const PRESET_FREE: SwitchKey[] = ["approveTransfers", "lineOfSight", "wallsBlockMovement", "playersUseMap", "lighting", "rememberExplored", "spectatorLink"];
+export const PRESET_FREE: SwitchKey[] = ["approveTransfers", "lineOfSight", "wallsBlockMovement", "playersUseMap", "lighting", "rememberExplored", "spectatorLink", "rulesTips"];
 
 const keysOf = (kind: "players" | "rules") => SWITCHES.filter((s) => s.kind === kind && !PRESET_FREE.includes(s.key)).map((s) => s.key);
 const all = (keys: SwitchKey[], on: (k: SwitchKey) => boolean) => Object.fromEntries(keys.map((k) => [k, on(k)])) as Partial<Record<SwitchKey, boolean>>;

@@ -205,7 +205,8 @@ function LibrarySelect({
             {automated(d) ? (isLive(d) ? " · automated" : " · waiting for approval") : ""}
           </option>
         ))}
-        <option value={NEW}>+ New {kindInfo(kind).label}…</option>
+        {/* A practice draft in a Learn lesson has no game to save a new entry to. */}
+        {lib.gameId && <option value={NEW}>+ New {kindInfo(kind).label}…</option>}
       </select>
       {making && <NewEffectPopup kind={kind} slot={slot} onCreated={onPick} onClose={() => setMaking(false)} />}
     </div>
@@ -528,9 +529,11 @@ export function ProficiencyPicker({
           </div>
         </div>
       )}
-      <button type="button" className="link tree-add" onClick={() => setMaking(true)}>
-        + Add a Proficiency to the tree
-      </button>
+      {lib.gameId && (
+        <button type="button" className="link tree-add" onClick={() => setMaking(true)}>
+          + Add a Proficiency to the tree
+        </button>
+      )}
       {making && <NewEffectPopup kind="proficiency" onCreated={(id) => setSelected(id)} onClose={() => setMaking(false)} />}
     </div>
   );
