@@ -570,7 +570,7 @@ export function Gm() {
                 />
               )}
             </ToolbarMenu>
-            <span className="rail-sep" aria-hidden="true" />
+            {/* Sound and Session share a group, so they share a row when the rail has two columns. */}
             <ToolbarMenu icon={CalendarDays} title="End the session" label="Session" wide>
               {() =>
                 host ? (

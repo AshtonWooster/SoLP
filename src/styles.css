@@ -3111,6 +3111,13 @@ svg.tool-icon { grid-row: 1 / span 2; width: 1.35rem; height: 1.35rem; margin-to
 .rail-btn.on > .rail-tip { opacity: 0; }
 .rail-tip .toolbar-map-name { width: auto; }
 .gm-toolbar .toolbar-dropdown { top: 0; left: calc(100% + 10px); }
+/* Too short for one column (most laptops): two columns, each group starting a new row. Tools keep
+   their size; a divider spans both columns. Phones keep the wrapping row below. */
+:is(.gm-main, .map-editor-screen) > .gm-toolbar > * { flex-shrink: 0; }
+@media (min-width: 801px) {
+  :is(.gm-main, .map-editor-screen) > .gm-toolbar.two-col { display: grid; grid-template-columns: repeat(2, auto); align-content: start; }
+  .gm-toolbar.two-col > .rail-sep { grid-column: 1 / -1; }
+}
 .gm-toolbar .fog-tools { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
 .gm-toolbar .fog-tools > .muted { display: none; }
 .gm-toolbar .fog-tools .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -3353,25 +3360,10 @@ svg.tool-icon { grid-row: 1 / span 2; width: 1.35rem; height: 1.35rem; margin-to
 .gm-toolbar.labelled .rail-tip .toolbar-map-name { display: none; }
 .gm-toolbar.labelled .toolbar-dropdown { left: calc(100% + 8px); }
 @media (max-width: 800px) { .gm-toolbar.labelled .rail-tip { display: block; } }
-/* The rail fits the window's height, so the GM screen never scrolls: shorter buttons on shorter screens. */
+/* The GM screen never scrolls: when the rail is taller than the window, it turns into two columns
+   (Rail in src/components/RailMenu.tsx) rather than shrinking its buttons. */
 @media (min-width: 801px) {
   .gm.gm-table, .gm.gm-edit { overflow: clip; }
-}
-@media (min-width: 801px) and (max-height: 860px) {
-  :is(.gm-main, .map-editor-screen) > .gm-toolbar { gap: 4px; }
-  .gm-toolbar .rail-btn { height: 36px; }
-  .gm-toolbar.labelled .rail-btn { height: 40px; }
-  .gm-toolbar.labelled .rail-btn > svg.lucide { width: 16px; height: 16px; }
-  .rail-sep { margin: 1px 4px; }
-}
-@media (min-width: 801px) and (max-height: 720px) {
-  :is(.gm-main, .map-editor-screen) > .gm-toolbar { gap: 3px; padding: 4px; }
-  .gm-toolbar .rail-btn { height: 31px; }
-  .gm-toolbar .rail-btn > svg.lucide { width: 18px; height: 18px; }
-  .gm-toolbar.labelled .rail-btn { height: 35px; }
-  .gm-toolbar.labelled .rail-btn > svg.lucide { width: 14px; height: 14px; }
-  .gm-toolbar.labelled .rail-btn > .rail-tip { font-size: 9px; }
-  .rail-sep { margin: 0 4px; }
 }
 
 /* Game settings: the game's GMs (owner and co-GMs, shared/gms.ts). */
