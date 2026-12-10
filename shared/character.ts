@@ -83,6 +83,17 @@ export interface Page {
   weaponStyle?: WeaponStyle;
   /** Set in combat: the library ids of its Weapon's Passives, for Passives that make that Weapon's Pages reach farther. */
   weaponEffects?: string[];
+  /** Set in combat on a Weapon's Pages: the Weapon it comes from, for Throwing a Weapon (rulebook, Act 8). */
+  weaponId?: string;
+  /** Set in combat with weaponId: the Weapon's name, for the log and the board. */
+  weaponName?: string;
+  /**
+   * Set in combat on a Weapon's Melee and Ranged Pages: how far it reaches when the Weapon is thrown,
+   * Fortitude + (10 − Rank) tiles (throwRange in shared/ruleset.ts). Missing: it can't be thrown.
+   */
+  throwRange?: number;
+  /** Set in combat on a Page slotted as a throw: it's Ranged, reaches throwRange, and every die rolls with disadvantage. */
+  thrown?: boolean;
 }
 
 export interface Equipment {

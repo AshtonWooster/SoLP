@@ -677,6 +677,9 @@ select { font: inherit; color: var(--text); background: var(--bg); border: 1px s
 .aim-box { border: 1px dashed var(--accent); border-radius: var(--r-panel); padding: 10px; display: flex; flex-direction: column; gap: 6px; }
 .aim-box button.picked { border-color: var(--hp); color: var(--hp); }
 .aim-box .aim-target { display: inline-flex; gap: 2px; }
+/* Non-Lethal Blow and Throw the Weapon: a checkbox beside its label, not stretched across the box. */
+.aim-box label.row { align-items: center; color: var(--text); }
+.aim-box label.row input { flex: none; width: auto; }
 .slot-list li { padding: 3px 0; }
 .clash-tag { margin-left: 6px; font-size: var(--fs-xs); font-weight: 700; color: var(--accent); border: 1px solid var(--accent); border-radius: var(--r-pill); padding: 0 6px; }
 .cover-tag { color: var(--p-light, #e0b84a); border-color: currentColor; }
@@ -715,6 +718,22 @@ select { font: inherit; color: var(--text); background: var(--bg); border: 1px s
 .button-like.disabled { opacity: 0.6; cursor: default; }
 .effect-edit { display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px dashed var(--line); border-radius: var(--r-ctl); }
 .token { background-clip: padding-box; }
+/* A thrown Weapon on its tile, under the tokens (Throwing a Weapon). Tinted with its owner's color. */
+.thrown-weapon {
+  position: relative;
+  z-index: 0;
+  place-self: center;
+  width: 62%;
+  height: 62%;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #000a;
+  border: calc(2px * var(--unzoom, 1)) dashed currentColor;
+  pointer-events: auto;
+}
+.thrown-weapon svg { width: 70%; height: 70%; transform: rotate(-35deg); filter: drop-shadow(0 0 2px #000); }
+.thrown-list li { gap: 8px; padding: 4px 0; }
 
 /* ---- Player screen ---- */
 :root { --p-stagger: #f5e042; --p-light: #f0a030; }

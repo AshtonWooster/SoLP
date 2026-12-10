@@ -14,7 +14,7 @@
 // Runs on the hosting GM screen only (in a Web Worker, src/net/planner.ts), from data already in
 // memory: no database reads or writes.
 import type { Page } from "./character.ts";
-import { clashableDice, effectOps, egoLocked, opposed, pinnedBy, resolveSlotNow, slot as slotPage, aim as aimPage, threatDice, unopposedDice, validTargets, withContext, type EngineContext } from "./combat.ts";
+import { clashableDice, effectOps, egoLocked, opposed, pinnedBy, resolveSlotNow, slot as slotPage, aim as aimPage, threatDice, unopposedDice, validTargets, weaponDown, withContext, type EngineContext } from "./combat.ts";
 import { checksHold, type Check, type EffectDef } from "./effects.ts";
 import { applyAction, reachableTiles } from "./engine.ts";
 import { fogMask } from "./fog.ts";
@@ -630,7 +630,7 @@ function playable(table: TableState, me: Token, mind: Mind): { source: PageSourc
   const add = (source: PageSource, cards: Card[]) => {
     for (const card of cards) {
       const page = c.pages[card.pageId];
-      if (!page || seen.has(`${source}:${page.id}`) || hints[page.id] === "never") continue;
+      if (!page || seen.has(`${source}:${page.id}`) || hints[page.id] === "never" || weaponDown(c, me.id, page)) continue;
       if (pageCost(table, card, page) > me.resources.light) continue;
       seen.add(`${source}:${page.id}`);
       out.push({ source, card, page });

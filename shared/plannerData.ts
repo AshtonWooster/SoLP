@@ -5,7 +5,7 @@ import type { Character } from "./character.ts";
 import type { EngineContext, Loadout } from "./combat.ts";
 import { PRESET_EFFECTS, type EffectDef } from "./effects.ts";
 import { proficiencyPages } from "./proficiencies.ts";
-import { auxiliaryDeck, cleanDeck, equipmentPages, linkedEffects, withWeaponRanges } from "./ruleset.ts";
+import { auxiliaryDeck, cleanDeck, equipmentPages, linkedEffects, throwRange, withWeaponRanges } from "./ruleset.ts";
 
 /** The Game settings the rules read while trying choices. */
 export interface PlanFlags {
@@ -26,13 +26,13 @@ export interface PlanData {
   flags: PlanFlags;
 }
 
-/** A player's character as the rules play it: its Pages, decks, stats, Passives and Armor. */
+/** A player's character as the rules play it: its Pages (each Weapon's with its throw range), decks, stats, Passives and Armor. */
 export function characterLoadout(c: Character, effects: Record<string, EffectDef>, opts: { weaponProperties?: boolean; massAttackWeaponRange?: boolean } = {}): Loadout {
   const aux = auxiliaryDeck(c);
   // Proficiencies that add a Page put one copy in the Auxiliary Deck (shared/proficiencies.ts).
   const profPages = proficiencyPages(c, effects);
   return {
-    pages: Object.fromEntries([...withWeaponRanges(c, equipmentPages(c).map((x) => x.page), opts), ...aux.map((x) => x.page), ...profPages.map((x) => x.page), ...(c.ego ?? [])].map((p) => [p.id, p])),
+    pages: Object.fromEntries([...withWeaponRanges(c, equipmentPages(c).map((x) => x.page), { ...opts, throwRange: throwRange(c.primary?.fortitude, c.rank) }), ...aux.map((x) => x.page), ...profPages.map((x) => x.page), ...(c.ego ?? [])].map((p) => [p.id, p])),
     ego: (c.ego ?? []).map((p) => p.id),
     stats: { ...c.primary, ...c.secondary },
     rank: c.rank,

@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Page } from "../../shared/character.ts";
 import { BEHAVIOR_PRESETS, stepActions, stepKey, type Behavior, type BehaviorPreset, type Fact, type PlannedSlot, type PlanStep, type TurnPlan } from "../../shared/autopilot.ts";
 import { pageOdds, percent } from "../../shared/clashOdds.ts";
-import { clashableDice, egoLocked, threatDice, unopposedDice, validTargets } from "../../shared/engine.ts";
+import { clashableDice, egoLocked, threatDice, unopposedDice, validTargets, weaponDown } from "../../shared/engine.ts";
 import { isMassAttack } from "../../shared/ruleset.ts";
 import type { PageSource, TableAction, TableState, Token } from "../../shared/types.ts";
 import { setPlanPreview, type PlanPreview } from "./autopilot/preview.ts";
@@ -47,7 +47,7 @@ function playableCards(table: TableState, token: Token): { source: PageSource; c
   for (const [source, cards] of piles) {
     for (const card of cards) {
       const page = c.pages[card.pageId];
-      if (!page || seen.has(`${source}:${page.id}`)) continue;
+      if (!page || seen.has(`${source}:${page.id}`) || weaponDown(c, token.id, page)) continue;
       seen.add(`${source}:${page.id}`);
       out.push({ source, cardId: card.id, page });
     }

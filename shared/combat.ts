@@ -52,6 +52,8 @@ import {
   pageRange,
   spendOne,
   asMeleeWithoutAmmo,
+  asThrown,
+  canThrow,
   PANIC_DIE,
   PANIC_TYPES,
   PANIC_UPKEEPS,
@@ -82,6 +84,7 @@ import type {
   Side,
   SlottedPage,
   TableState,
+  ThrownWeapon,
   Token,
 } from "./types.ts";
 
@@ -950,8 +953,8 @@ function rollPower(table: TableState, d: Dice, owner: Token, other?: Token, play
   const mine = trigger(table, "roll", owner, { other, die: d, ...page });
   const theirs = other ? trigger(table, "theyRoll", other, { other: owner, die: d, dieIsMine: false, ...page }) : undefined;
   const fx: RollFx = {
-    // A Ranged Page fired without Ammo, and a Non-Lethal Blow, roll every die with disadvantage.
-    advantage: mine.advantage + (theirs?.advantage ?? 0) - (play.page?.noAmmo ? 1 : 0) - (play.page?.nonLethal ? 1 : 0),
+    // A Ranged Page fired without Ammo, a Non-Lethal Blow and a thrown Weapon roll every die with disadvantage.
+    advantage: mine.advantage + (theirs?.advantage ?? 0) - (play.page?.noAmmo ? 1 : 0) - (play.page?.nonLethal ? 1 : 0) - (play.page?.thrown ? 1 : 0),
     min: mine.min + (theirs?.min ?? 0),
     rollMax: mine.rollMax || !!theirs?.rollMax,
     rerollMin: mine.rerollMin || !!theirs?.rerollMin,
@@ -1132,6 +1135,7 @@ function usePage(table: TableState, slot: SlottedPage | undefined, usedOn: Token
   const page = c.pages[slot.pageId];
   const token = table.tokens[slot.ownerId];
   if (!page || !token) return;
+  if (page.thrown) throwLands(table, slot, token, page, usedOn);
   const nth = slot.nth;
   // Power and Max for the Page's dice ("Dice on the Page gain Power", "Increase the Max…"), added up from every On Use rule.
   const power: Record<string, number> = { ...slot.power };
@@ -1684,6 +1688,8 @@ export function finishCombat(table: TableState, ctx?: EngineContext) {
   const tokens = c.order.map((x) => table.tokens[x.tokenId]).filter((t): t is Token => !!t);
   for (const t of tokens) if (!knockedOut(t)) trigger(table, "combatEnd", t);
   if (ctx?.endOfCombatRecovery?.()) for (const t of tokens) endOfCombat(table, t);
+  // Weapons still on the floor go back to their owners when the fight is over.
+  for (const w of c.thrown ?? []) if (table.tokens[w.tokenId]) log(table, `${table.tokens[w.tokenId].name} picks up their ${w.name} after the fight.`);
   delete table.combat;
   for (const t of tokens) {
     delete t.effectUses;
@@ -1805,6 +1811,10 @@ export function dropCombatant(table: TableState, tokenId: string) {
   if (i < 0) return;
   c.order.splice(i, 1);
   for (const s of c.slots.filter((x) => x.ownerId === tokenId)) removeSlot(c, s);
+  if (c.thrown?.some((w) => w.tokenId === tokenId)) {
+    c.thrown = c.thrown.filter((w) => w.tokenId !== tokenId);
+    if (!c.thrown.length) delete c.thrown;
+  }
   for (const s of c.slots) s.targets = s.targets.filter((t) => t.tokenId !== tokenId);
   delete c.decks[tokenId];
   delete c.counters[tokenId];
@@ -2086,6 +2096,7 @@ export function aim(table: TableState, actor: Actor, source: PageSource, cardId?
   const src: PageSource = source === "aux" || source === "ego" ? source : "hand";
   if (src === "aux" && panicType(token) === 4) throw new ActionError(`${token.name} is Panicking and can't use Auxiliary Pages.`);
   const { page, card } = pageFor(table, token, src, cardId);
+  checkWeaponInHand(table.combat!, token, page);
   if (die !== undefined && page.type !== "instant" && freeDie(table.combat!, token, die) === undefined) {
     throw new ActionError(`Speed Die ${die + 1} isn't free.`);
   }
@@ -2117,18 +2128,23 @@ function pageForAim(table: TableState, token: Token): Page {
  * Instant Pages resolve right away and never clash. A single-target Page can aim at any of the
  * target's Speed Dice (`targetDie`), or go in `unopposed`: a One-Sided attack that starts no Clash.
  */
-export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?: EngineContext, opts: { targetDie?: number; unopposed?: boolean; ammo?: string; resolveNow?: boolean; nonLethal?: boolean } = {}) {
+export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?: EngineContext, opts: { targetDie?: number; unopposed?: boolean; ammo?: string; resolveNow?: boolean; nonLethal?: boolean; thrown?: boolean } = {}) {
   const c = table.combat!;
   const token = actingToken(table, actor);
   const a = c.aim;
   if (!a || a.tokenId !== token.id) throw new ActionError("Pick a Page first.");
   if (a.source === "aux" && panicType(token) === 4) throw new ActionError(`${token.name} is Panicking and can't use Auxiliary Pages.`);
   const aimedPage = pageForAim(table, token);
+  checkWeaponInHand(c, token, aimedPage);
+  // Throwing a Weapon (rulebook, Act 8): the Page becomes Ranged, reaching Fortitude + (10 − Rank),
+  // every die at disadvantage. The Weapon lands by the target when the Page is used (throwLands).
+  const thrown = !!(opts.thrown || a.thrown);
+  if (thrown && !canThrow(aimedPage)) throw new ActionError(`${aimedPage.name} can't be thrown: only a Weapon's Melee and Ranged Pages can.`);
   // With "Ranged Pages use Ammo" on, a player's Ranged Page spends Ammo from their inventory; with
-  // none, it's used as a Melee Page and every die rolls with disadvantage.
-  const usesAmmo = aimedPage.type === "ranged" && token.side === "player" && !!ctx?.rangedAmmo?.();
+  // none, it's used as a Melee Page and every die rolls with disadvantage. A throw spends none.
+  const usesAmmo = !thrown && aimedPage.type === "ranged" && token.side === "player" && !!ctx?.rangedAmmo?.();
   const ammo = usesAmmo ? findAmmo(c, token, opts.ammo, ctx!) : undefined;
-  const loaded = usesAmmo && !ammo ? withoutAmmo(c, aimedPage) : ammo?.item.effectIds?.length ? withAmmoEffects(c, aimedPage, ammo.item) : aimedPage;
+  const loaded = thrown ? asThrownIn(c, aimedPage) : usesAmmo && !ammo ? withoutAmmo(c, aimedPage) : ammo?.item.effectIds?.length ? withAmmoEffects(c, aimedPage, ammo.item) : aimedPage;
   // Non-lethal blows (Game setting): the attacker can pull their punches, every die at disadvantage.
   const nonLethal = opts.nonLethal || a.nonLethal;
   if (nonLethal && !c.nonLethalBlows) throw new ActionError("Non-Lethal Blows are off in this game.");
@@ -2209,6 +2225,7 @@ export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?
   if (ammo) log(table, `${token.name} loads ${ammo.item.name || "Ammo"}${ammo.left > 1 ? ` (${ammo.left - 1} more to load)` : " (the last one)"}.`);
   if (page.noAmmo) log(table, `${token.name} has no Ammo: ${page.name} is used as a Melee Page, every die rolled with disadvantage.`);
   if (page.nonLethal) log(table, `${token.name} makes ${page.name} a Non-Lethal Blow: every die rolls with disadvantage.`);
+  if (page.thrown) log(table, `${token.name} will throw their ${page.weaponName ?? "Weapon"} with ${page.name}: Ranged, ${pageRange(page)} tiles, every die rolled with disadvantage.`);
 
   if (page.type === "instant") {
     log(table, `${token.name} uses ${page.name} (Instant) on ${names}.`);
@@ -2404,6 +2421,78 @@ function gmUseItem(table: TableState, tokenId: string | undefined, itemId: strin
 function withoutAmmo(c: CombatState, page: Page): Page {
   const id = `${page.id}~noammo`;
   return (c.pages[id] ??= { ...asMeleeWithoutAmmo(page), id });
+}
+
+/** The Page as a throw of its Weapon, kept in the combat's Pages under its own id (its range follows the Page's). */
+function asThrownIn(c: CombatState, page: Page): Page {
+  const id = `${page.id}~thrown`;
+  return (c.pages[id] = { ...asThrown(page), id });
+}
+
+// ---- Throwing a Weapon (rulebook, Act 8) ----
+
+/** The Weapon a Page comes from is lying on the floor: thrown by this character and not picked up yet. */
+export function weaponDown(c: CombatState | undefined, tokenId: string, page: Page | undefined): ThrownWeapon | undefined {
+  if (!c?.thrown?.length || !page?.weaponId) return undefined;
+  return c.thrown.find((w) => w.tokenId === tokenId && w.weaponId === page.weaponId);
+}
+
+function checkWeaponInHand(c: CombatState, token: Token, page: Page | undefined) {
+  const w = weaponDown(c, token.id, page);
+  if (w) throw new ActionError(`${token.name} threw their ${w.name}: pick it up before using its Pages.`);
+}
+
+/**
+ * Where a thrown Weapon lands: the tile next to the target that's closest to the thrower (on the map).
+ * Ties go to the straighter line, then to the top-left tile, so every screen agrees.
+ */
+export function throwLanding(table: TableState, thrower: Pick<Token, "x" | "y">, target: Pick<Token, "x" | "y">): { x: number; y: number } {
+  const { width, height } = table.map;
+  let best: { x: number; y: number; d: number; e: number } | undefined;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const x = target.x + dx;
+      const y = target.y + dy;
+      if (x < 0 || y < 0 || x >= width || y >= height) continue;
+      const d = moveCost({ x, y }, thrower);
+      const e = (x - thrower.x) ** 2 + (y - thrower.y) ** 2;
+      if (!best || d < best.d || (d === best.d && e < best.e)) best = { x, y, d, e };
+    }
+  }
+  return best ? { x: best.x, y: best.y } : { x: target.x, y: target.y };
+}
+
+/**
+ * The thrown Page is used: the Weapon leaves its owner's hands. Their other slotted Pages from that
+ * Weapon are Negated, and it lands next to whoever the Page was used on, on the side nearest the thrower.
+ */
+function throwLands(table: TableState, slot: SlottedPage, token: Token, page: Page, usedOn: Token | undefined) {
+  const c = table.combat!;
+  if (!page.weaponId || weaponDown(c, token.id, page)) return;
+  const name = page.weaponName ?? "Weapon";
+  for (const s of c.slots.filter((x) => x.id !== slot.id && x.ownerId === token.id && c.pages[x.pageId]?.weaponId === page.weaponId)) {
+    log(table, `  ${token.name}'s ${c.pages[s.pageId]?.name ?? "Page"} is Negated: the ${name} is in the air.`);
+    removeSlot(c, s);
+  }
+  const spot = throwLanding(table, token, usedOn ?? table.tokens[slot.targets[0]?.tokenId] ?? token);
+  (c.thrown ??= []).push({ tokenId: token.id, weaponId: page.weaponId, name, ...spot });
+  log(table, `${token.name} throws their ${name}! It lands at (${spot.x + 1}, ${spot.y + 1}).`);
+}
+
+/**
+ * The character picks up a Weapon they threw: free, on their own turn, standing on or next to its tile.
+ * Its Pages can be used again.
+ */
+export function pickUpWeapon(table: TableState, actor: Actor, weaponId: string) {
+  const token = actingToken(table, actor);
+  const c = table.combat!;
+  const w = c.thrown?.find((x) => x.tokenId === token.id && x.weaponId === weaponId);
+  if (!w) throw new ActionError(`${token.name} has no thrown Weapon to pick up.`);
+  if (moveCost(token, w) > 1) throw new ActionError(`${token.name} must stand next to the ${w.name} to pick it up.`);
+  c.thrown = c.thrown!.filter((x) => x !== w);
+  if (!c.thrown.length) delete c.thrown;
+  log(table, `${token.name} picks up their ${w.name}.`);
 }
 
 /** The Page as a Non-Lethal Blow, kept in the combat's Pages under its own id. */

@@ -95,7 +95,7 @@ export function pageFromLibrary(lp: LibraryPage): Page {
 
 /** A character's Page saved to the library (its id kept, so saving it twice updates one entry). */
 export function pageToLibrary(page: Page, now = Date.now()): LibraryPage {
-  const { range: _r, meleeRange: _m, noAmmo: _n, nonLethal: _nl, weaponStyle: _w, ...rest } = page;
+  const { range: _r, meleeRange: _m, noAmmo: _n, nonLethal: _nl, weaponStyle: _w, weaponId: _wi, weaponName: _wn, throwRange: _tr, thrown: _t, ...rest } = page;
   return cleanLibraryPage(rest, now);
 }
 
