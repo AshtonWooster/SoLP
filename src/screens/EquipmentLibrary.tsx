@@ -88,7 +88,8 @@ export function EquipmentLibrary({ initialTab }: { initialTab?: Tab }) {
   const pages = useCollection<LibraryPage>(isGm && tab !== "equipment" ? `games/${id}/pages` : null);
   // Dice effects and On Use effects are slotted from the effect library on both tabs that edit Pages.
   const effects = useLibraryValue(isGm && (tab === "equipment" || tab === "library") ? id : "", user?.id, isGm);
-  const [selected, setSelected] = useState<string | null>(null);
+  // ?open=<id> (from the Campaign library) opens that Page straight away.
+  const [selected, setSelected] = useState<string | null>(() => (tab === "library" ? new URLSearchParams(location.search).get("open") : null));
   const [search, setSearch] = useState("");
   const [missingArt, setMissingArt] = useState(false);
   const [message, setMessage] = useState("");

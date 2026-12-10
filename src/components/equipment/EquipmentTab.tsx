@@ -146,7 +146,8 @@ export function EquipmentTab({ gameId, game }: { gameId: string; game: GameDoc }
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState<EquipmentFilter>("all");
   const [where, setWhere] = useState<EquipmentWhere>("all");
-  const [selected, setSelected] = useState<string | null>(null);
+  // ?open=lib:<id> (from the Campaign library) opens that one straight away.
+  const [selected, setSelected] = useState<string | null>(() => new URLSearchParams(location.search).get("open"));
   const [message, setMessage] = useState("");
   const [opened, setOpened] = useState<Opened | null>(null);
   const [busy, setBusy] = useState("");
