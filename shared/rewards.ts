@@ -3,7 +3,7 @@
 // the popup's Story Roll (a reward is gained on a roll of at least `need`; a cost is lost below it),
 // or, for a reward, when the player pays its price in Ahn. The host keeps players' sheets, so it
 // reads and saves them through SheetAccess; the table only records how each deal turned out.
-import type { Inventory, InventoryItem, ItemTemplate } from "./character.ts";
+import type { Armor, Inventory, InventoryItem, ItemTemplate, Weapon } from "./character.ts";
 import type { EngineContext } from "./combat.ts";
 import { ActionError, type Actor } from "./core.ts";
 import { addFromLibrary } from "./ruleset.ts";
@@ -16,12 +16,15 @@ export const MAX_AHN = 9_999_999;
 export interface SheetAccess {
   /** The game's players (user ids). */
   players(): string[];
-  /** A player's Ahn and inventory (and the Ammo they switched to); undefined until they make a character. */
-  sheet(uid: string): { ahn: number; inventory: Inventory; loadedAmmo?: string } | undefined;
+  /**
+   * A player's Ahn and inventory (and the Ammo they switched to); undefined until they make a
+   * character. `gear`, their Weapons and Armor, is there for crafting (shared/crafting.ts).
+   */
+  sheet(uid: string): { ahn: number; inventory: Inventory; loadedAmmo?: string; gear?: { weapons: Weapon[]; armor: Armor | null } } | undefined;
   /** An item in the GM's item library (not one waiting for approval). */
   item(templateId: string): ItemTemplate | undefined;
-  /** Saves a player's new Ahn and/or inventory items. */
-  save(uid: string, change: { ahn?: number; items?: InventoryItem[] }): void;
+  /** Saves a player's new Ahn, inventory items, and (crafting) Weapons and Armor. */
+  save(uid: string, change: { ahn?: number; items?: InventoryItem[]; weapons?: Weapon[]; armor?: Armor | null }): void;
 }
 
 export const OUTCOME_LABELS: Record<DealOutcome, string> = {

@@ -4414,3 +4414,47 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .lib-filters-more { flex: 1 1 100%; }
 .lib-filters-more > summary { cursor: pointer; color: var(--muted); font-size: var(--fs-s); padding: 4px 0; }
 .lib-filters-more > .lib-toolbar { margin-top: 6px; }
+
+/* ---- Crafting (Game setting "Crafting", shared/crafting.ts) ---- */
+.recipe-editor { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--panel); }
+.recipe-editor h3 { margin: 0; }
+.recipe-editor p { margin: 0; }
+.recipe-group { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 8px 10px; margin: 0; }
+.recipe-group legend { padding: 0 4px; color: var(--muted); font-size: var(--fs-sm); text-transform: uppercase; letter-spacing: 0.08em; }
+.recipe-material input[aria-label$="tag"] { width: 9rem; }
+.recipe-band { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; border-left: 3px solid var(--line); border-radius: var(--r-sm); background: color-mix(in srgb, var(--bg) 60%, transparent); }
+.recipe-band.band-fail { border-left-color: var(--hp); }
+.recipe-band.band-mixed { border-left-color: var(--stagger); }
+.recipe-band.band-success { border-left-color: var(--ok); }
+.recipe-band.band-mw { border-left-color: var(--light); }
+.recipe-band.band-flawed { border-left-color: color-mix(in srgb, var(--hp) 50%, var(--line)); }
+.recipe-passive { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.recipe-passive input:first-child { width: 10rem; }
+.crafting-panel { display: flex; flex-direction: column; gap: 14px; }
+.crafting-panel h3 { margin: 0 0 6px; font-size: var(--fs-md); }
+.craft-requests, .craft-schematics { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.craft-request, .craft-schematic { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--panel); }
+.craft-schematic.ready { border-color: color-mix(in srgb, var(--ok) 60%, var(--line)); }
+.craft-request.state-approved { border-color: var(--accent); background: var(--accent-soft); }
+.craft-request.result-fail { border-left: 3px solid var(--hp); }
+.craft-request.result-mixed { border-left: 3px solid var(--stagger); }
+.craft-request.result-success, .craft-request.result-masterwork { border-left: 3px solid var(--ok); }
+.craft-request p, .craft-schematic p { margin: 0; }
+.craft-needs { gap: 4px; }
+.chip.have { border-color: color-mix(in srgb, var(--ok) 70%, transparent); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.chip.lack { border-color: color-mix(in srgb, var(--hp) 70%, transparent); background: color-mix(in srgb, var(--hp) 14%, transparent); }
+.gm-crafts { border: 1px solid var(--line); border-radius: var(--r-panel); padding: 8px 10px; margin-bottom: 10px; }
+.gm-crafts h4 { margin: 0 0 6px; }
+.gm-craft { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); }
+.gm-craft:first-child { border-top: 0; }
+.gm-craft-adjust input[aria-label="Note to the player"] { flex: 1 1 12rem; }
+.gm-craft-actions { justify-content: flex-end; gap: 6px; }
+.equip-broken { margin-left: 4px; }
+.equip-broken-switch { margin-bottom: 6px; }
+/* The recipe editor needs room: a wider editor column that scrolls with the page. */
+.items-studio:has(.recipe-editor) { grid-template-columns: minmax(380px, 520px) minmax(0, 1fr); }
+.items-studio:has(.recipe-editor) .equip-editor { position: static; }
+.recipe-material { display: grid; grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr) 4.5rem auto auto; gap: 6px; align-items: center; }
+.recipe-material > select, .recipe-material > input { width: 100%; min-width: 0; }
+.recipe-material input[aria-label$="tag"] { width: 100%; }
+.recipe-material input[type="number"], .recipe-band input[type="number"], .gm-craft-adjust input[type="number"], .recipe-editor label.inline input[type="number"] { width: 4.5rem; }

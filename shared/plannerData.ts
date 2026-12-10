@@ -5,6 +5,7 @@ import type { Character } from "./character.ts";
 import type { EngineContext, Loadout } from "./combat.ts";
 import { PRESET_EFFECTS, type EffectDef } from "./effects.ts";
 import { proficiencyPages } from "./proficiencies.ts";
+import { withoutBrokenPassives } from "./recipe.ts";
 import { auxiliaryDeck, cleanDeck, equipmentPages, linkedEffects, throwRange, withWeaponRanges } from "./ruleset.ts";
 
 /** The Game settings the rules read while trying choices. */
@@ -27,7 +28,9 @@ export interface PlanData {
 }
 
 /** A player's character as the rules play it: its Pages (each Weapon's with its throw range), decks, stats, Passives and Armor. */
-export function characterLoadout(c: Character, effects: Record<string, EffectDef>, opts: { weaponProperties?: boolean; massAttackWeaponRange?: boolean } = {}): Loadout {
+export function characterLoadout(sheet: Character, effects: Record<string, EffectDef>, opts: { weaponProperties?: boolean; massAttackWeaponRange?: boolean; equipmentBreaks?: boolean } = {}): Loadout {
+  // Game setting "Equipment can break": a Broken Weapon's or Armor's Passives do nothing (shared/crafting.ts).
+  const c = opts.equipmentBreaks ? withoutBrokenPassives(sheet) : sheet;
   const aux = auxiliaryDeck(c);
   // Proficiencies that add a Page put one copy in the Auxiliary Deck (shared/proficiencies.ts).
   const profPages = proficiencyPages(c, effects);

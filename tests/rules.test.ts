@@ -312,6 +312,14 @@ test("only the GM's hosting tab can save the table", async () => {
   );
   // So are the popups the GM sent players.
   await assertSucceeds(setDoc(doc(as("gm"), "games", GAME, "table", "state"), { ...table, popups: [{ id: "p", text: "A letter", sentAt: 1 }] }));
+  // And item trades and crafting requests waiting for the GM (shared/transfers.ts, shared/crafting.ts).
+  await assertSucceeds(
+    setDoc(doc(as("gm"), "games", GAME, "table", "state"), {
+      ...table,
+      transfers: [{ id: "t", from: "p1", to: "p2", itemId: "i", itemName: "Rope", count: 1, at: 1 }],
+      crafts: [{ id: "c", uid: "p1", who: "Mira", schematicId: "s", templateId: "plan", name: "Harpoon", state: "asked", at: 1 }],
+    }),
+  );
   // Autosave while combat is running.
   const combat = { round: 1, order: [], turn: 0, movementLeft: 3 };
   await assertSucceeds(setDoc(doc(as("gm"), "games", GAME, "table", "state"), { ...table, combat }));

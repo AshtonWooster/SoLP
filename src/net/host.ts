@@ -31,6 +31,7 @@ import {
 import { cleanEffect, type EffectDef } from "../../shared/effects.ts";
 import { playerView } from "../../shared/maps.ts";
 import { popupsFor } from "../../shared/popups.ts";
+import { craftingOn, equipmentBreaksOn } from "../../shared/recipe.ts";
 import { tableForGm, tableForPlayers } from "../../shared/secrets.ts";
 import { MAX_ROLL_DEPTH, rollLines, rollOn, type RollTable } from "../../shared/randomTables.ts";
 import { sharedWithPlayer, type LibraryEntry } from "../../shared/library.ts";
@@ -639,7 +640,7 @@ export class Host {
       const ownerId = this.table?.tokens[tokenId]?.ownerId;
       const c = ownerId ? this.character(ownerId) : undefined;
       if (!c) return undefined;
-      return characterLoadout(c, this.effects, { weaponProperties: weaponPropertiesOn(this.game), massAttackWeaponRange: massAttackWeaponRangeOn(this.game) });
+      return characterLoadout(c, this.effects, { weaponProperties: weaponPropertiesOn(this.game), massAttackWeaponRange: massAttackWeaponRangeOn(this.game), equipmentBreaks: equipmentBreaksOn(this.game) });
     },
     effectDef: (id: string) => this.effects[id],
     clearEffectsAfterCombat: () => effectsClearAfterCombat(this.game),
@@ -656,12 +657,13 @@ export class Host {
     endOfCombatRecovery: () => endOfCombatRecoveryOn(this.game),
     playersStoryRoll: () => playersCanStoryRoll(this.game),
     approveTransfers: () => transfersNeedApproval(this.game),
+    crafting: () => craftingOn(this.game),
     // Popups that hand out or take items and Ahn read and save players' sheets here.
     sheets: {
       players: () => Object.entries(this.game.members).filter(([, m]) => m.role === "player").map(([uid]) => uid),
       sheet: (uid) => {
         const c = this.characters.get(uid);
-        return c ? { ahn: c.ahn ?? 0, inventory: c.inventory, loadedAmmo: c.loadedAmmo } : undefined;
+        return c ? { ahn: c.ahn ?? 0, inventory: c.inventory, loadedAmmo: c.loadedAmmo, gear: { weapons: c.weapons ?? [], armor: c.armor ?? null } } : undefined;
       },
       item: (templateId) => {
         const t = this.library?.[templateId];
@@ -671,10 +673,19 @@ export class Host {
         const c = this.characters.get(uid);
         if (!c) return;
         // Kept here right away, so a second deal before Firestore echoes the first sees the new sheet.
-        this.characters.set(uid, { ...c, ...(change.ahn !== undefined ? { ahn: change.ahn } : {}), ...(change.items ? { inventory: { ...c.inventory, items: change.items } } : {}) });
+        this.characters.set(uid, {
+          ...c,
+          ...(change.ahn !== undefined ? { ahn: change.ahn } : {}),
+          ...(change.items ? { inventory: { ...c.inventory, items: change.items } } : {}),
+          ...(change.weapons ? { weapons: change.weapons } : {}),
+          ...(change.armor !== undefined ? { armor: change.armor } : {}),
+        });
         const fields: Record<string, unknown> = { updatedAt: Date.now() };
         if (change.ahn !== undefined) fields.ahn = change.ahn;
         if (change.items) fields["inventory.items"] = change.items;
+        // Crafting (shared/crafting.ts): a made Weapon or Armor, or a repair.
+        if (change.weapons) fields.weapons = change.weapons;
+        if (change.armor !== undefined) fields.armor = change.armor;
         updateDoc(doc(db, "games", this.gameId, "characters", uid), fields).catch((err) => console.error("Couldn't save the reward", err));
       },
     },
@@ -774,7 +785,7 @@ export class Host {
 
   /** A table as players see it: the board's ("") or one player's phone. */
   private forPlayers(table: TableState, viewerId: string): TableState {
-    return tableForPlayers(playerView(table, viewerId || undefined, this.sight()), { calendar: playersCanSeeCalendar(this.game), difficulty: playersCanSeeDifficulty(this.game), sound: !viewerId || playersCanHearMusic(this.game) });
+    return tableForPlayers(playerView(table, viewerId || undefined, this.sight()), { calendar: playersCanSeeCalendar(this.game), difficulty: playersCanSeeDifficulty(this.game), sound: !viewerId || playersCanHearMusic(this.game), viewer: viewerId || undefined });
   }
 
   /** Marks the table unsaved and schedules an autosave. */

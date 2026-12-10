@@ -23,6 +23,7 @@ import { gameStatFormulas } from "../../shared/formulas.ts";
 import { db, friendlyError } from "../firebase.ts";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 import { isGameGm } from "../../shared/gms.ts";
+import { equipmentBreaksOn } from "../../shared/recipe.ts";
 import { TourStop } from "../tours.tsx";
 import { useLibraryCollection } from "../hiddenLibrary.ts";
 
@@ -347,7 +348,7 @@ export function CharacterSheet() {
         {tab === "decks" && (
           <fieldset disabled={!canEdit} className="sheet-body">
             {approvalNote("equipment")}
-            <DeckTab c={linkInventory(sheet, library)} update={update} gameId={id} uid={uid} decksLocked={decksLocked} weaponProperties={weaponPropertiesOn(game.data)} armorByRank={armorByRankOn(game.data)} />
+            <DeckTab c={linkInventory(sheet, library)} update={update} gameId={id} uid={uid} decksLocked={decksLocked} weaponProperties={weaponPropertiesOn(game.data)} armorByRank={armorByRankOn(game.data)} breakable={equipmentBreaksOn(game.data) ? (isGm ? "gm" : "view") : undefined} />
           </fieldset>
         )}
       </main>

@@ -6,6 +6,8 @@ import { blankTemplate, cleanTemplate, ITEM_KINDS } from "../../shared/ruleset.t
 import { type GameDoc, playersCanCreateEffects, playersCanCreateItems, proficienciesNeedApproval } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { ItemCard, ItemCardEditor } from "../components/items/ItemCard.tsx";
+import { RecipeEditor } from "../components/items/RecipeEditor.tsx";
+import { craftingOn, recipeOf } from "../../shared/crafting.ts";
 import { EffectLibraryContext, useLibraryValue } from "../components/effects/library.tsx";
 import { TopBar } from "../components/TopBar.tsx";
 import { db, friendlyError } from "../firebase.ts";
@@ -28,6 +30,7 @@ function TemplateEditor({
   needsApproval,
   mayDelete,
   hidden,
+  craftLibrary,
 }: {
   gameId: string;
   id: string;
@@ -38,6 +41,8 @@ function TemplateEditor({
   /** A player's change waits for the GM's approval ("Players can create items" is off). */
   needsApproval: boolean;
   mayDelete: boolean;
+  /** With the Game setting "Crafting" on, the GM's item library: the GM writes recipes and tags (shared/crafting.ts). */
+  craftLibrary?: Record<string, ItemTemplate>;
 }) {
   const [t, setT] = useState(template);
   const [status, setStatus] = useState("");
@@ -84,6 +89,7 @@ function TemplateEditor({
             : undefined
         }
       />
+      {craftLibrary && <RecipeEditor gameId={gameId} itemId={id} item={t} library={craftLibrary} onChange={update} />}
     </div>
   );
 }
@@ -263,6 +269,7 @@ export function Items() {
                   onDeleted={() => setSelected(null)}
                   needsApproval={needsApproval}
                   mayDelete={!needsApproval || items![current].pending === true}
+                  craftLibrary={isGm && craftingOn(game.data) ? items! : undefined}
                 />
                 {items![current].pending && (
                   <div className="row wrap approval-row">
@@ -300,7 +307,7 @@ export function Items() {
                 + New item
               </button>
               {list.map(([tid, t]) => (
-                <ItemCard key={tid} item={t} size="thumb" selected={tid === current} note={t.pending ? "Waiting for approval" : isHidden(t) ? "Hidden from players" : undefined} onClick={() => setSelected(tid)} />
+                <ItemCard key={tid} item={t} size="thumb" selected={tid === current} note={t.pending ? "Waiting for approval" : isHidden(t) ? "Hidden from players" : recipeOf(t) && craftingOn(game.data) ? "Schematic" : undefined} onClick={() => setSelected(tid)} />
               ))}
             </div>
             {items && list.length === 0 && Object.keys(items).length > 0 && <p className="muted">No items match.</p>}

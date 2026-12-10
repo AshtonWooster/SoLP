@@ -7,6 +7,7 @@ import { STORY_SUCCESS_AT_LEAST } from "../../shared/ruleset.ts";
 import type { GmPopup, PopupDeal, TableAction, TableState } from "../../shared/types.ts";
 import { useCollection } from "../api.ts";
 import { ConfirmButton } from "./ConfirmButton.tsx";
+import { GmCrafts } from "./GmCrafts.tsx";
 import { NumberInput } from "./Fields.tsx";
 import { ImageUpload } from "./ImageUpload.tsx";
 import { useLibraryCollection } from "../hiddenLibrary.ts";
@@ -126,6 +127,7 @@ export function GmPopups({
           </ul>
         </section>
       )}
+      <GmCrafts crafts={table.crafts ?? []} library={library ?? {}} characters={characters} act={act} />
       <p className="muted small">Shows on players' phones until they close it, then takes itself down. Use any mix of text, an image, a Story Roll and a reward or cost.</p>
       <label className="field">
         <span>Title</span>

@@ -146,6 +146,8 @@ export interface EngineContext {
   playersStoryRoll?(): boolean;
   /** The Game setting "Approve item trades": a trade between players waits for the GM (shared/transfers.ts). */
   approveTransfers?(): boolean;
+  /** The Game setting "Crafting" (shared/crafting.ts). Missing: off. */
+  crafting?(): boolean;
   /** Players' Ahn and inventories, for popups that hand out or take away items and Ahn (shared/rewards.ts). */
   sheets?: SheetAccess;
   /** The host's clock, for timers (shared/clocks.ts). Missing: Date.now(). */
