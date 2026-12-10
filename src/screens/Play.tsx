@@ -7,7 +7,7 @@ import type { Character, InventoryItem, ItemTemplate, Page } from "../../shared/
 import { activeToken, ammoLoaded, canRecoverFromPanic, canRevive, egoLocked, revivable, validTargets } from "../../shared/engine.ts";
 import { blankCharacter, linkInventory, loadedAmmo, moveCost, pageRange, PANIC_TYPES, PANIC_UPKEEPS, STAGGER_UPKEEPS, STAGGERED_RESISTANCE, asMeleeWithoutAmmo, isAmmo, isMassAttack, PRIMARY_STATS, SECONDARY_STATS, STORY_DIE, usedAtTable, useItemIn, weaponOfPage } from "../../shared/ruleset.ts";
 import { partsNeedingApproval, proposeEdits, withProposals } from "../../shared/permissions.ts";
-import { ammoSwitchedFromInventory, playersCanOpenRules, playersCanSeeQuests, playersCanRollTables, playersCanStoryRoll, rangedPagesUseAmmo, transfersNeedApproval, wallsBlockMovementOn, playersUseMapOn, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
+import { ammoSwitchedFromInventory, playersCanOpenRules, playersCanSeeQuests, playersCanRollTables, playersCanStoryRoll, rangedPagesUseAmmo, transfersNeedApproval, wallsBlockMovementOn, playersUseMapOn, playersSeeClashOddsOn, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
 import { QuestLog, usePlayerQuests } from "../components/quests/QuestParts.tsx";
 import { RulesButton, RulesProvider } from "../components/rules/RulesRef.tsx";
 import { useAuth, useCollection, useDoc } from "../api.ts";
@@ -438,7 +438,7 @@ export function Play() {
       {/* ---- Middle: your slotted Pages, with a clash preview for each clash (like Cycle characters) ---- */}
       {combat && mine && myDice > 0 && (
         <section className="player-slots" aria-label={t("play.yourSlotted")}>
-          <SpeedDiceRows table={table} tokenId={mine.id} onOpenPage={(p) => setViewing({ page: p })} preview />
+          <SpeedDiceRows table={table} tokenId={mine.id} onOpenPage={(p) => setViewing({ page: p })} preview odds={playersSeeClashOddsOn(gameDoc.data)} />
         </section>
       )}
 
@@ -626,6 +626,7 @@ export function Play() {
           page={combat.pages[pending.card.pageId]}
           meId={mine?.id}
           targetId={pending.target}
+          odds={playersSeeClashOddsOn(gameDoc.data)}
           onClose={() => setPending(null)}
           onPick={(how) => {
             setPending(null);

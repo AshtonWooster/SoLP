@@ -354,7 +354,9 @@ Next: [[Run combat]].`,
     blurb: "Start a fight, play the enemies' turns, and end it.",
     body: `1. Press **Start combat**, tick who's in the fight, and **Roll Speed and start**.
 2. Turns run in Speed order. Phases pass on their own; players act from their phones on their turns.
-3. **Enemy turns are yours.** Their hands show on the GM screen: pick a Page and a target, just like a player would. Press **Next turn** when they're done.
+3. **Enemy turns are yours.** Their hands show on the GM screen: pick a Page and a target, just like a player would. Press **Next turn** when they're done. When you slot a Page against one, the clash preview shows each die's **chance to win**.
+   - **Enemy autopilot** (Game setting, off by default): the turn popup suggests a whole turn, step by step, from the character's **Autopilot behaviour** (on its sheet: Balanced, Aggressive, Guardian and more), its Pages, Light, Passives and effects. Press **Do it**, **Change** the Page, target or how it lands, try the **Next idea**, or **Skip**. Nothing plays without your click, and it never looks at players' hands.
+   - Click a player's token in combat to see **their hand**.
 4. You can always step in: move any token, change any number, add or remove combatants, re-roll Speed, or swap tied neighbours with **↑** and **↓**.
 5. **End combat** when the fight is over. Rewards (Ahn and items) can go straight to the party.
 

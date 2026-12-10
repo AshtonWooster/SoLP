@@ -19,9 +19,11 @@ import { useSpeedRollPlayback } from "../components/SpeedRollFx.tsx";
 import { useStoryRollPlayback } from "../components/StoryRollFx.tsx";
 import type { SpeedStep } from "../components/speedRoll.ts";
 import { ActionPanel, PHASE_LABELS } from "../components/ActionPanel.tsx";
+import { Autopilot } from "../components/Autopilot.tsx";
+import type { Behavior, PlanOptions, TurnPlan } from "../../shared/autopilot.ts";
 import { isMassAttack, MAX_REST_HOURS, normalizeNpc, NPC_SIDES, npcSpawnData, restPerHour } from "../../shared/ruleset.ts";
 import { NumberInput } from "../components/Fields.tsx";
-import type { Character, NpcTemplate } from "../../shared/character.ts";
+import type { Character, NpcTemplate, Page } from "../../shared/character.ts";
 import { playerList } from "../../shared/players.ts";
 import { tokenGear } from "../../shared/tokenPreview.ts";
 import { PlayerPreview } from "../components/PlayerPreview.tsx";
@@ -44,7 +46,7 @@ import { useGmTable } from "../net/hooks.ts";
 import type { HostSeed } from "../net/host.ts";
 import { useStandby } from "../net/standby.ts";
 import { partyCombatants } from "../../shared/encounters.ts";
-import { playersUseMapOn, standbyHostOn } from "../../shared/types.ts";
+import { enemyAutopilotOn, playersUseMapOn, standbyHostOn } from "../../shared/types.ts";
 import { isGameGm } from "../../shared/gms.ts";
 import { useDrag } from "../components/drag.ts";
 import { egoLocked, gmTurnToken } from "../../shared/combat.ts";
@@ -652,7 +654,16 @@ export function Gm() {
               </MapView>
             </div>
           )}
-          {table?.combat && !(speed?.whole && speed.stage === "roll") && <EnemyTurnPopup table={table} act={act} onTarget={target} />}
+          {table?.combat && !(speed?.whole && speed.stage === "roll") && (
+            <EnemyTurnPopup
+              table={table}
+              act={act}
+              onTarget={target}
+              autopilot={enemyAutopilotOn(game.data)}
+              behaviorOf={(t) => (t.templateId && templates?.[t.templateId] ? normalizeNpc(templates[t.templateId]).behavior : undefined)}
+              plan={host ? (tokenId, behavior, opts) => host.planTurn(tokenId, behavior, opts) : undefined}
+            />
+          )}
           {choosing && choiceAim && choicePage && table?.tokens[choosing] && (
             <SlotChoice
               gm
@@ -677,7 +688,10 @@ export function Gm() {
                 ...(() => {
                   // E.G.O. Pages, locked in combat until the GM unlocks them (5 December rulebook).
                   const c = snapshot.table?.combat;
-                  return c?.egoLocked && c.decks[selected.id]?.ego?.length ? { egoUnlocked: !egoLocked(c, selected.id) } : {};
+                  const deck = c?.decks[selected.id];
+                  // A player's hand, in combat: the GM sees it.
+                  const hand = c && deck && selected.side === "player" ? { hand: deck.hand.map((card) => c.pages[card.pageId]).filter((p): p is Page => !!p) } : {};
+                  return { ...(c?.egoLocked && deck?.ego?.length ? { egoUnlocked: !egoLocked(c, selected.id) } : {}), ...hand };
                 })(),
               }}
               onClose={() => setSelectedId(null)}
@@ -836,7 +850,23 @@ function RestMenu({ table, characters, act, onDone }: { table: TableState; chara
  * On a GM character's turn, their Combat Actions pop up over the map, so the side panel never has
  * to scroll. Closing it hides it for this turn; the next GM character's turn brings it back.
  */
-function EnemyTurnPopup({ table, act, onTarget }: { table: TableState; act: (action: TableAction) => boolean; onTarget: (tokenId: string) => void }) {
+function EnemyTurnPopup({
+  table,
+  act,
+  onTarget,
+  autopilot,
+  behaviorOf,
+  plan,
+}: {
+  table: TableState;
+  act: (action: TableAction) => boolean;
+  onTarget: (tokenId: string) => void;
+  /** The Game setting "Enemy autopilot". */
+  autopilot: boolean;
+  behaviorOf: (t: Token) => Behavior | undefined;
+  /** The hosting screen works out the plan; a joined one can't. */
+  plan?: (tokenId: string, behavior: Behavior | undefined, opts: PlanOptions) => TurnPlan | undefined;
+}) {
   const token = gmTurnToken(table);
   const combat = table.combat!;
   const turnKey = `${combat.round}:${combat.turn}:${token?.id}`;
@@ -860,6 +890,7 @@ function EnemyTurnPopup({ table, act, onTarget }: { table: TableState; act: (act
         </button>
       </header>
       <div className="popup-body">
+        {autopilot && <Autopilot key={token.id} table={table} token={token} behavior={behaviorOf(token)} act={act} plan={plan ? (opts) => plan(token.id, behaviorOf(token), opts) : undefined} />}
         <ActionPanel table={table} token={token} canAct send={(a) => void act(a)} onTarget={onTarget} />
       </div>
     </aside>

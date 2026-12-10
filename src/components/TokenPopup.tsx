@@ -33,6 +33,8 @@ export interface GmControls {
   others?: Token[];
   /** In a combat where E.G.O. Pages start locked and this character has some: whether they're unlocked. */
   egoUnlocked?: boolean;
+  /** In combat, a player's hand: the GM sees it (the Enemy autopilot never does). */
+  hand?: Page[];
 }
 
 /**
@@ -210,6 +212,26 @@ export function TokenPopup({ token, gear, gm, onClose }: { token: Token; gear?: 
                   <span className="muted small">No Pages in the deck.</span>
                 )}
               </>
+            )}
+          </section>
+        )}
+
+        {gm?.hand && (
+          <section className="tp-gear tp-hand" aria-label={`${token.name}'s hand`}>
+            <div className="tp-gear-kind">
+              Hand ({gm.hand.length} {gm.hand.length === 1 ? "Page" : "Pages"})
+            </div>
+            <span className="muted small">Only you see it. The Enemy autopilot never uses it.</span>
+            {gm.hand.length ? (
+              <div className="tp-deck">
+                {gm.hand.map((page, i) => (
+                  <span className="tp-deck-card" key={`${page.id}-${i}`}>
+                    <PageCard page={page} size="small" onClick={() => setViewing(page)} />
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <span className="muted small">Empty hand.</span>
             )}
           </section>
         )}

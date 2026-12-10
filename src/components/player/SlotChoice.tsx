@@ -3,6 +3,7 @@ import { guardDice, threatDice, unopposedDice } from "../../../shared/engine.ts"
 import { isMassAttack, moveCost, pageRange } from "../../../shared/ruleset.ts";
 import type { TableState } from "../../../shared/types.ts";
 import { DiceIcon, dieRange } from "./DiceIcon.tsx";
+import { pageOdds, percent } from "../../../shared/clashOdds.ts";
 import { Overlay } from "./Overlay.tsx";
 import { useT } from "../../i18n/index.ts";
 
@@ -12,11 +13,12 @@ const isOffensive = (d: Dice) => d.kind !== "block" && d.kind !== "evade";
  * Die by die, how your Page would clash with theirs: each pair's Power ranges side by side, with
  * unpaired dice marked as hitting One-Sided or held as a Counter.
  */
-export function ClashPreview({ mine, theirs, theirName }: { mine: Page; theirs: Page; theirName: string }) {
+export function ClashPreview({ mine, theirs, theirName, odds = false }: { mine: Page; theirs: Page; theirName: string; odds?: boolean }) {
   const a = mine.dice.filter((d) => !d.counter);
   const b = theirs.dice.filter((d) => !d.counter);
   const rows = Math.max(a.length, b.length);
   const t = useT();
+  const chances = odds ? pageOdds(mine, theirs) : [];
   return (
     <div className="clash-preview" aria-label={t("slot.previewLabel", { page: theirs.name })}>
       <div className="cp-head muted small">
@@ -30,13 +32,14 @@ export function ClashPreview({ mine, theirs, theirName }: { mine: Page; theirs: 
         return (
           <div className="cp-row" key={i}>
             <span className="cp-die">{x ? <><DiceIcon dice={x} size={20} /> {dieRange(x)}</> : <span className="muted">—</span>}</span>
-            <span className="cp-odds">
-              {x && y ? t("watch.clash") : x ? (isOffensive(x) ? t("slot.hits") : t("slot.counter")) : y && isOffensive(y) ? t("slot.hitsYou") : "—"}
+            <span className="cp-odds" title={chances[i] ? t("slot.oddsTitle", { win: percent(chances[i]!.win), draw: percent(chances[i]!.draw), lose: percent(chances[i]!.lose) }) : undefined}>
+              {x && y ? (chances[i] ? t("slot.oddsWin", { win: percent(chances[i]!.win) }) : t("watch.clash")) : x ? (isOffensive(x) ? t("slot.hits") : t("slot.counter")) : y && isOffensive(y) ? t("slot.hitsYou") : "—"}
             </span>
             <span className="cp-die theirs">{y ? <>{dieRange(y)} <DiceIcon dice={y} size={20} /></> : <span className="muted">—</span>}</span>
           </div>
         );
       })}
+      {odds && chances.some(Boolean) && <span className="muted small cp-note">{t("slot.oddsNote")}</span>}
     </div>
   );
 }
@@ -57,6 +60,7 @@ export function SlotChoice({
   onPick,
   onClose,
   gm = false,
+  odds = gm,
 }: {
   table: TableState;
   page: Page;
@@ -66,6 +70,8 @@ export function SlotChoice({
   onClose: () => void;
   /** The GM choosing for their own character: Clash or Unopposed onto any die, even one aimed at it. */
   gm?: boolean;
+  /** Show each die's chance to win: always for the GM, for players with the Game setting "Players see clash odds". */
+  odds?: boolean;
 }) {
   const c = table.combat!;
   const t = useT();
@@ -120,7 +126,7 @@ export function SlotChoice({
           <span className="muted small">{describe(i)}</span>
           {note && <span className="muted small">{note}</span>}
         </div>
-        {theirs && <ClashPreview mine={page} theirs={theirs} theirName={target?.name ?? t("dice.them")} />}
+        {theirs && <ClashPreview mine={page} theirs={theirs} theirName={target?.name ?? t("dice.them")} odds={odds} />}
         <div className="die-card-actions">
           <button type="button" disabled={blocked} onClick={() => onPick({ targetDie: i })}>
             {theirs ? t("watch.clash") : t("slot.attack")}
