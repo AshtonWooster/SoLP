@@ -247,6 +247,7 @@ export function DeckTab({
                   key={p.id}
                   page={p}
                   artFolder={`games/${gameId}/users/${uid}/art`}
+                  context={{ chips: ["E.G.O. Page", "Once per combat"] }}
                   onChange={(np) => update((d) => void (d.ego[i] = np))}
                   onRemove={() => update((d) => void d.ego.splice(i, 1))}
                 />

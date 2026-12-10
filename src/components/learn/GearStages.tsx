@@ -166,7 +166,7 @@ export function PageStage({ world, setWorld, emit }: GearProps) {
   return (
     <PracticeLibrary>
       <div className="learn-gear">
-        <PageEditor page={special} onChange={setPage} />
+        <PageEditor page={special} context={{ weapon: w, characterRank: 9, chips: ["Practice draft"] }} onChange={setPage} />
         <div className="row wrap">
           <button
             type="button"

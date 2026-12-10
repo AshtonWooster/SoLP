@@ -106,6 +106,8 @@ try {
   }
   await pageBench.locator('input[aria-label="Limit how many targets"]').uncheck();
   await eventually(async () => assert.equal((await saved("games", gameId, "pages", "sweep")).maxTargets, undefined));
+  // An open Page takes the whole tab; go back to the grid for the next one.
+  await gm.click("text=Back to all Pages");
   await gm.click('button[aria-label^="Signal Flare"]');
   pageBench = gm.locator(".page-bench");
   await pageBench.locator("text=0: only its user").waitFor();

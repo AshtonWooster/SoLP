@@ -1,7 +1,7 @@
 // The game's effect library as character sheets and Page editors use it: Passives, Proficiencies and
 // Dice effects are picked from menus of the shared library instead of typed on each sheet.
 import { X } from "lucide-react";
-import { createContext, Fragment, useContext, useMemo, useRef, useState } from "react";
+import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { EffectTip } from "./EffectTip.tsx";
 import { collection, doc, setDoc } from "firebase/firestore";
 import type { Character, Dice, Page, Passive, Proficiency } from "../../../shared/character.ts";
@@ -38,6 +38,7 @@ import { type NodeState, ProficiencyTree, StatFilterBar, TreeLegend } from "./Pr
 import { StableLabel } from "../StableLabel.tsx";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 import { useLibraryCollection } from "../../hiddenLibrary.ts";
+import { effectsByWhen, matchesSearch } from "../../../shared/pageDesigner.ts";
 
 export interface LibraryValue {
   gameId: string;
@@ -209,6 +210,77 @@ function LibrarySelect({
         {lib.gameId && <option value={NEW}>+ New {kindInfo(kind).label}…</option>}
       </select>
       {making && <NewEffectPopup kind={kind} slot={slot} onCreated={onPick} onClose={() => setMaking(false)} />}
+    </div>
+  );
+}
+
+/**
+ * "+ Effect": a searchable menu of the library's Dice effects, grouped by when they fire, with "Make a
+ * new one" at the bottom (it opens the effect editor right here, then slots what it makes). Used on a
+ * Page's dice and On Use, where the list is long enough that a plain menu is hard to read.
+ */
+export function EffectPicker({ label, exclude = [], onPick }: { label: string; exclude?: string[]; onPick: (id: string, library: Record<string, EffectDef>) => void }) {
+  const lib = useLibrary()!;
+  const [open, setOpen] = useState(false);
+  const [making, setMaking] = useState(false);
+  const [search, setSearch] = useState("");
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+  const list = entriesOf(lib.library, "die").filter(([id, d]) => !exclude.includes(id) && !d.pending && matchesSearch(d, search));
+  const groups = effectsByWhen(list);
+  const pick = (id: string) => {
+    onPick(id, lib.library);
+    setOpen(false);
+    setSearch("");
+  };
+  return (
+    <div className="effect-picker" ref={box} onKeyDown={(e) => e.key === "Escape" && open && (e.stopPropagation(), setOpen(false))}>
+      <button type="button" className="chip add" aria-label={label} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
+        + Effect
+      </button>
+      {open && (
+        <div className="effect-picker-pop" role="dialog" aria-label={label}>
+          <input type="search" autoFocus aria-label="Search Dice effects" placeholder="Search Dice effects…" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <div className="effect-picker-list">
+            {groups.map((g) => (
+              <div key={g.label} role="group" aria-label={g.label}>
+                <div className="effect-picker-group">{g.label}</div>
+                {g.items.map(([id, d]) => (
+                  <button key={id} type="button" className="effect-picker-opt" onClick={() => pick(id)} title={effectText(d, lib.library) || d.note || undefined}>
+                    <span>{d.name || "Unnamed"}</span>
+                    <small className="muted">{automated(d) ? (isLive(d) ? effectText(d, lib.library) : "Waiting for approval") : d.note || "Written only"}</small>
+                  </button>
+                ))}
+              </div>
+            ))}
+            {groups.length === 0 && <p className="muted small">{search ? "Nothing matches." : "No Dice effects in the library yet."}</p>}
+          </div>
+          {/* A practice draft in a Learn lesson has no game to save a new entry to. */}
+          {lib.gameId && (
+            <div className="effect-picker-foot">
+              <button type="button" className="small" onClick={() => setMaking(true)}>
+                Make a new one
+              </button>
+              <span className="muted small">It's slotted here once it's saved.</span>
+            </div>
+          )}
+        </div>
+      )}
+      {making && (
+        <NewEffectPopup
+          kind="die"
+          onCreated={(id, library) => {
+            onPick(id, library);
+            setOpen(false);
+          }}
+          onClose={() => setMaking(false)}
+        />
+      )}
     </div>
   );
 }
@@ -590,7 +662,7 @@ export function DieEffectSlots({ dice, onChange }: { dice: Dice; onChange: (d: D
           </button>
         </span>
       ))}
-      {ids.length < 3 && <LibrarySelect kind="die" label="+ Slot a Dice effect…" exclude={ids} onPick={(id) => set([...ids, id])} />}
+      {ids.length < 3 && <EffectPicker label="Slot a Dice effect on this die" exclude={ids} onPick={(id) => set([...ids, id])} />}
     </div>
   );
 }
@@ -626,7 +698,7 @@ export function PageEffectSlots({ page, onChange }: { page: Page; onChange: (p: 
           </span>
         );
       })}
-      {ids.length < MAX_PAGE_EFFECTS && <LibrarySelect kind="die" label="+ Slot an On Use effect…" exclude={ids} onPick={(id) => set([...ids, id])} />}
+      {ids.length < MAX_PAGE_EFFECTS && <EffectPicker label="Slot an On Use effect" exclude={ids} onPick={(id) => set([...ids, id])} />}
     </div>
   );
 }

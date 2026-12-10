@@ -1163,7 +1163,7 @@ function ProficiencyFields({ def, library, selfId, onChange }: { def: EffectDef;
       </div>
       {def.page && (
         <div className="prof-page">
-          <PageCardEditor page={def.page} onChange={(page) => onChange({ ...def, page })} />
+          <PageCardEditor page={def.page} context={{ chips: [`Proficiency: ${def.name.trim() || "Unnamed"}`, "1 copy in the Auxiliary Deck"] }} onChange={(page) => onChange({ ...def, page })} />
           <p className="muted small">Whoever has this Proficiency gets one copy of this Page in their Auxiliary Deck in combat.</p>
         </div>
       )}

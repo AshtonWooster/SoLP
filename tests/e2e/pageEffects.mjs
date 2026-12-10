@@ -85,7 +85,8 @@ try {
   assert.equal(await gm.inputValue('textarea[aria-label="Page description"]'), "On Use: Gain 1 Light\nDie 1: On Hit: Inflict 2 Bleed");
 
   // An On Use effect on the Page itself.
-  await gm.selectOption('select[aria-label="+ Slot an On Use effect…"]', "focus");
+  await gm.click('button[aria-label="Slot an On Use effect"]');
+  await gm.click('.effect-picker-pop .effect-picker-opt:has-text("Focus")');
   await gm.waitForSelector(".page-effects >> text=Focus");
   await eventually(async () => {
     const saved = (await getDoc(doc(db, "games", gameId, "pages", "rend"))).data();

@@ -184,6 +184,48 @@ try {
     await gm.screenshot({ path: join(SHOTS, "4-weapon-editor.png"), fullPage: true });
   }
 
+  // The Page designer from a Weapon: it takes the whole studio, names the Weapon and its rules, shows
+  // Page Points, flags dice that break the Offensive Type, switches Pages from its ribbon, slots an
+  // effect from the searchable menu, and goes back to the Weapon.
+  await plate.locator('[aria-label="Offensive Type"] >> text=Slash').click();
+  await gm.click('.equip-box button[aria-label^="Hack"]');
+  const designer = gm.locator(".page-designer");
+  await designer.waitFor();
+  await designer.locator(".pd-chip.main", { hasText: "Cinder Blade" }).waitFor();
+  await designer.locator(".pd-chip", { hasText: "Offensive Type Slash" }).waitFor();
+  await designer.locator('[aria-label="Page Points"]').waitFor();
+  assert.equal(await gm.locator(".equip-list").count(), 0, "the Page list gives way to the designer");
+  await designer.locator('button[aria-label="Add a Pierce die"]').click();
+  await designer.locator(".pd-warn", { hasText: "Die 2 breaks Cinder Blade's Offensive Type (Slash)" }).waitFor();
+  await eventually(async () => {
+    const w = await saved(["games", gameId, "equipment", "blade"]);
+    const hack = w.pages.find((p) => p.id === "h1");
+    assert.deepEqual(hack.dice.map((d) => d.kind), ["slash", "pierce"]);
+    // A new die rolls the Weapon owner's Rank range (Rank 8: 2-5).
+    assert.deepEqual([hack.dice[1].basePower + 1, hack.dice[1].sides + hack.dice[1].basePower], [2, 5]);
+  });
+  // Tapping the name on the card jumps to the name field.
+  await designer.locator('.bench-card button[aria-label="Edit the name"]').click();
+  assert.equal(await gm.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Page name");
+  // Slot a Dice effect from the searchable menu on the new die.
+  await designer.locator(".die-row").nth(1).locator('button[aria-label="Slot a Dice effect on this die"]').click();
+  await designer.locator('.effect-picker-pop input[type="search"]').fill("sear");
+  await designer.locator(".effect-picker-pop .effect-picker-group", { hasText: "When it hits" }).waitFor();
+  await designer.locator('.effect-picker-pop .effect-picker-opt:has-text("Searing")').click();
+  await eventually(async () => assert.deepEqual((await saved(["games", gameId, "equipment", "blade"])).pages.find((p) => p.id === "h1").dice[1].effectIds, ["searing"]));
+  await designer.locator(".pd-autolines", { hasText: "Pierce 2:" }).waitFor();
+  console.log("Page designer: context, Page Points, Offensive Type, tap to jump, effect menu");
+  if (SHOTS) {
+    await gm.waitForTimeout(500);
+    await gm.screenshot({ path: join(SHOTS, "7-page-designer-weapon.png"), fullPage: true });
+  }
+  await designer.locator('.pd-ribbon [role="tab"]', { hasText: "Parry" }).click();
+  await gm.locator('.page-designer input[aria-label="Page name"]').waitFor();
+  assert.equal(await gm.locator('.page-designer input[aria-label="Page name"]').inputValue(), "Parry");
+  await gm.click("text=Back to Cinder Blade");
+  await plate.waitFor();
+  console.log("Page designer: ribbon and back to the Weapon");
+
   // The armor: Rank stepper.
   await gm.click(".equipment-card >> text=Gilded Plate");
   const armor = gm.locator(".equip-bench.armor");
