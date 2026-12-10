@@ -4,7 +4,7 @@ import { deleteField, doc, updateDoc } from "firebase/firestore";
 import { RoundCard } from "../motion/RoundCard.tsx";
 import type { Character, InventoryItem, ItemTemplate, Page } from "../../shared/character.ts";
 import { activeToken, ammoLoaded, canRecoverFromPanic, canRevive, egoLocked, revivable, validTargets } from "../../shared/engine.ts";
-import { blankCharacter, linkInventory, loadedAmmo, moveCost, pageRange, PANIC_TYPES, PANIC_UPKEEPS, STAGGER_UPKEEPS, STAGGERED_RESISTANCE, asMeleeWithoutAmmo, isAmmo, isMassAttack, PRIMARY_STATS, SECONDARY_STATS, STORY_DIE, usedAtTable, useItemIn } from "../../shared/ruleset.ts";
+import { blankCharacter, linkInventory, loadedAmmo, moveCost, pageRange, PANIC_TYPES, PANIC_UPKEEPS, STAGGER_UPKEEPS, STAGGERED_RESISTANCE, asMeleeWithoutAmmo, isAmmo, isMassAttack, PRIMARY_STATS, SECONDARY_STATS, STORY_DIE, usedAtTable, useItemIn, weaponOfPage } from "../../shared/ruleset.ts";
 import { partsNeedingApproval, proposeEdits, withProposals } from "../../shared/permissions.ts";
 import { ammoSwitchedFromInventory, playersCanOpenRules, playersCanSeeQuests, playersCanRollTables, playersCanStoryRoll, rangedPagesUseAmmo, transfersNeedApproval, wallsBlockMovementOn, playersUseMapOn, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
 import { QuestLog, usePlayerQuests } from "../components/quests/QuestParts.tsx";
@@ -45,6 +45,7 @@ import { phoneLog, phoneTurnOrder } from "../../shared/usability.ts";
 import { InlineLoader } from "../components/feedback/Loader.tsx";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { TourStop } from "../tours.tsx";
+import { LookSwitcher } from "../components/TokenLooks.tsx";
 import { useT } from "../i18n/index.ts";
 
 type Category = "combat" | "ego" | "aux";
@@ -347,28 +348,28 @@ export function Play() {
           {canStoryRoll && (
             <button type="button" className="act" disabled={!mine} aria-label={t("play.storyRoll")} onClick={() => setOverlay("story")}>
               <Dices aria-hidden="true" />
-              {t("play.storyRoll")}
+              <span className="act-label">{t("play.storyRoll")}</span>
             </button>
           )}
           <button type="button" className="act" aria-label={t("play.cycleCharacters")} onClick={() => setOverlay("cycle")}>
             <RefreshCw aria-hidden="true" />
-            {t("play.cycle")}
+            <span className="act-label">{t("play.cycle")}</span>
           </button>
           {tablesOn && (
             <button type="button" className="act" aria-label={t("play.tables")} onClick={() => setOverlay("tables")}>
               <Scroll aria-hidden="true" />
-              {t("play.tables")}
+              <span className="act-label">{t("play.tables")}</span>
             </button>
           )}
           {questsOn && (
             <button type="button" className="act" aria-label={t("play.quests")} onClick={() => setOverlay("quests")}>
               <Flag aria-hidden="true" />
-              {t("play.quests")}
+              <span className="act-label">{t("play.quests")}</span>
             </button>
           )}
           <button type="button" className="act" aria-label={t("play.tableLog")} onClick={() => setOverlay("log")}>
             <ScrollText aria-hidden="true" />
-            {t("play.log")}
+            <span className="act-label">{t("play.log")}</span>
           </button>
           {user && gameDoc.data && <PhoneMessages gameId={id} game={gameDoc.data} uid={user.id} />}
           <RulesButton className="act" icon />
@@ -478,7 +479,7 @@ export function Play() {
                   if (!p) return null;
                   return (
                     <div role="listitem" key={card.id}>
-                      <PvCard page={p} size="hand" selected={selected[category] === card.id} dim={p.cost > (r?.light ?? 0)} onClick={() => setViewing({ page: p, card, category })} />
+                      <PvCard page={p} size="hand" from={weaponOfPage(c, p.id)} selected={selected[category] === card.id} dim={p.cost > (r?.light ?? 0)} onClick={() => setViewing({ page: p, card, category })} />
                     </div>
                   );
                 })
@@ -587,6 +588,12 @@ export function Play() {
             <Link className="small" to={sheetUrl}>
               {t("play.openSheet")}
             </Link>
+            {mine?.looks && mine.looks.length > 1 && (
+              <div className="info-looks">
+                <span className="small muted">{t("play.tokenLook")}</span>
+                <LookSwitcher looks={mine.looks} current={mine.look} color={mine.color} disabled={!client} onPick={(look) => void act({ type: "setLook", tokenId: mine.id, look })} />
+              </div>
+            )}
             <div className="info-grid">
               {INFO_BUTTONS.map((key) => (
                 <button type="button" key={key} className="info-tile" onClick={() => (setPanel(key), setOverlay(null))}>
@@ -782,6 +789,7 @@ export function Play() {
       {viewing && (
         <PageView
           page={viewing.page}
+          from={weaponOfPage(c, viewing.page.id)}
           onClose={() => setViewing(null)}
           action={
             viewing.card && viewing.category

@@ -31,6 +31,7 @@ import type {
 } from "./character.ts";
 import { passiveFits, type EffectDef, type PassiveSlot } from "./effects.ts";
 import { cleanSecrets } from "./secrets.ts";
+import { cleanLooks } from "./tokenLooks.ts";
 import type { PanicType, Resources, SpawnData, TokenGearInfo } from "./types.ts";
 import { computeMaxResources, type StatFormulas } from "./formulas.ts";
 
@@ -264,18 +265,21 @@ export function weaponRange(w: Pick<Weapon, "meleeRange" | "rangedRange">, type:
  * Armor, or of other types are left as they are (the defaults).
  */
 export function withWeaponRanges(c: Pick<Character, "weapons">, pages: Page[], opts: { weaponProperties?: boolean; massAttackWeaponRange?: boolean } = {}): Page[] {
-  const ranges = new Map<string, Partial<Pick<Page, "range" | "meleeRange" | "weaponStyle">>>();
+  const ranges = new Map<string, Partial<Pick<Page, "range" | "meleeRange" | "weaponStyle" | "weaponEffects">>>();
   for (const w of c.weapons ?? []) {
     for (const p of w.pages) {
       // With "Weapon properties" on, every Page of an Offensive or Defensive Weapon carries its type.
-      const style = opts.weaponProperties && (w.style === "offensive" || w.style === "defensive") ? { weaponStyle: w.style } : {};
+      const styled = opts.weaponProperties && (w.style === "offensive" || w.style === "defensive") ? { weaponStyle: w.style } : {};
+      // Its Weapon's Passives go with it, for Passives that make the Weapon's Pages reach farther.
+      const passives = (w.passives ?? []).map((x) => x.effectId).filter((id): id is string => !!id);
+      const style: Partial<Pick<Page, "weaponStyle" | "weaponEffects">> = { ...styled, ...(passives.length ? { weaponEffects: passives } : {}) };
       if (p.type !== "melee" && p.type !== "ranged") {
-        // "Mass Attack Pages by default, have the same range as their Weapon" (Game setting, 5 December rulebook).
+        // "Mass Attack Pages by default, have the same range as their Weapon" (5 December rulebook).
         const mass = opts.massAttackWeaponRange && isMassAttack(p.type) ? { range: weaponReach(w) } : {};
-        if (style.weaponStyle || mass.range !== undefined) ranges.set(p.id, { ...style, ...mass });
+        if (Object.keys(style).length || mass.range !== undefined) ranges.set(p.id, { ...style, ...mass });
         continue;
       }
-      const r: Partial<Pick<Page, "range" | "meleeRange" | "weaponStyle">> = { ...style };
+      const r: Partial<Pick<Page, "range" | "meleeRange" | "weaponStyle" | "weaponEffects">> = { ...style };
       if ((p.type === "melee" ? w.meleeRange : w.rangedRange) !== undefined) r.range = weaponRange(w, p.type);
       // A Ranged Page fired without Ammo becomes a Melee Page, reaching the Weapon's Melee range.
       if (p.type === "ranged" && w.meleeRange !== undefined) r.meleeRange = weaponRange(w, "melee");
@@ -348,6 +352,16 @@ export interface DeckSource {
  */
 export function equipmentPages(c: Pick<Character, "weapons">): DeckSource[] {
   return (c.weapons ?? []).flatMap((e) => e.pages.map((page) => ({ page, from: e.name.trim() || "Unnamed equipment" })));
+}
+
+/**
+ * Which Weapon a Page comes from, for its preview: only when the character has more than one Weapon
+ * equipped, since a Weapon's effects apply only to its own Pages. Undefined for any other Page.
+ */
+export function weaponOfPage(c: Pick<Character, "weapons"> | undefined, pageId: string): string | undefined {
+  if (!c || (c.weapons ?? []).length < 2) return undefined;
+  const w = c.weapons.find((e) => e.pages.some((p) => p.id === pageId));
+  return w ? w.name.trim() || "Unnamed equipment" : undefined;
 }
 
 /** Basic Pages can be copied any number of times; Special Pages are unique. */
@@ -761,6 +775,9 @@ export function normalizeNpc(raw: unknown): NpcTemplate {
   };
   if (typeof r.portrait === "string" && r.portrait) t.portrait = r.portrait;
   else delete t.portrait;
+  const looks = cleanLooks(r.looks);
+  if (looks.length) t.looks = looks;
+  else delete t.looks;
   if (typeof r.folder === "string" && r.folder) t.folder = r.folder;
   else delete t.folder;
   keepCredit(t, r);
@@ -876,6 +893,8 @@ export function npcSpawnData(t: NpcTemplate, formulas: StatFormulas, library?: R
     deck: t.deck.filter((e) => npcPages(t).some((x) => x.page.id === e.pageId)),
   };
   if (t.portrait) data.portrait = t.portrait;
+  const looks = cleanLooks(t.looks);
+  if (looks.length) data.looks = looks;
   const passiveEffects = linkedEffects(t);
   if (passiveEffects.length) data.passiveEffects = passiveEffects;
   const secret = cleanSecrets(t.secret);

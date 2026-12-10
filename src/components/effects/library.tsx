@@ -1,7 +1,8 @@
 // The game's effect library as character sheets and Page editors use it: Passives, Proficiencies and
 // Dice effects are picked from menus of the shared library instead of typed on each sheet.
 import { X } from "lucide-react";
-import { createContext, useContext, useMemo, useRef, useState } from "react";
+import { createContext, Fragment, useContext, useMemo, useRef, useState } from "react";
+import { EffectTip } from "./EffectTip.tsx";
 import { collection, doc, setDoc } from "firebase/firestore";
 import type { Character, Dice, Page, Passive, Proficiency } from "../../../shared/character.ts";
 import { MAX_PAGE_EFFECTS } from "../../../shared/ruleset.ts";
@@ -268,6 +269,15 @@ function SlotRow({
 }
 
 /** A Passive made for other gear than where it sits: why it does nothing there. */
+/** A copy of a Passive past the most copies of it that work: it does nothing. */
+function extraCopy(passives: Passive[], i: number, library: Record<string, EffectDef> | undefined): string[] | undefined {
+  const id = passives[i].effectId;
+  const max = id ? library?.[id]?.maxCopies : undefined;
+  if (!id || !max) return undefined;
+  const nth = passives.slice(0, i + 1).filter((p) => p.effectId === id).length;
+  return nth > max ? [`Only ${max} ${max === 1 ? "copy" : "copies"} of this work at once: this one does nothing. Remove it.`] : undefined;
+}
+
 function wrongSlot(def: EffectDef | undefined, slot: PassiveSlot): string[] | undefined {
   if (!def || passiveFits(def, slot)) return undefined;
   return [`Made for ${PASSIVE_SLOTS.find((s) => s.value === def.slot)!.plural}: it does nothing on ${slot === "augment" ? "an Augment" : slot === "armor" ? "Armor" : "a Weapon"}. Remove it.`];
@@ -327,7 +337,7 @@ export function PassiveSlots({
           cost={p.cost}
           text={p.description}
           def={p.effectId ? lib?.library[p.effectId] : undefined}
-          unmet={wrongSlot(p.effectId ? lib?.library[p.effectId] : undefined, slot)}
+          unmet={wrongSlot(p.effectId ? lib?.library[p.effectId] : undefined, slot) ?? extraCopy(passives, i, lib?.library)}
           disabled={disabled}
           onRemove={() => onChange(passives.filter((_, j) => j !== i))}
           onSave={
@@ -621,12 +631,31 @@ export function PageEffectSlots({ page, onChange }: { page: Page; onChange: (p: 
 /** The names of a Page's On Use effects, for showing on its card. */
 export function PageEffectNames({ page }: { page: Page }) {
   const lib = useLibrary();
-  const names = (page.effectIds ?? []).map((id) => lib?.library[id]?.name).filter((n): n is string => !!n);
-  return names.length ? (
+  const defs = effectDefs(page.effectIds, lib?.library);
+  return defs.length ? (
     <p className="pv-page-effect page-effect-names">
-      <span className="label">On Use:</span> {names.join(", ")}.
+      <span className="label">On Use:</span> <EffectTips defs={defs} library={lib!.library} />.
     </p>
   ) : null;
+}
+
+/** The automated effects with these ids that are still in the library, in order. */
+function effectDefs(ids: string[] | undefined, library: Record<string, EffectDef> | undefined): EffectDef[] {
+  return (ids ?? []).map((id) => library?.[id]).filter((d): d is EffectDef => !!d?.name);
+}
+
+/** Effect names, comma separated; hover or tap one for what it does. */
+export function EffectTips({ defs, library }: { defs: EffectDef[]; library: Record<string, EffectDef> }) {
+  return (
+    <>
+      {defs.map((d, i) => (
+        <Fragment key={i}>
+          {i > 0 && ", "}
+          <EffectTip def={d} library={library} />
+        </Fragment>
+      ))}
+    </>
+  );
 }
 
 /**
@@ -687,6 +716,12 @@ export function useDieEffectNames(dice: Dice): string[] {
 
 /** The Dice effects on a die, as text on its card. */
 export function DieEffectNames({ dice }: { dice: Dice }) {
-  const names = useDieEffectNames(dice);
-  return names.length ? <span className="die-effect-names"> {names.join(", ")}.</span> : null;
+  const lib = useLibrary();
+  const defs = effectDefs(dice.effectIds, lib?.library);
+  return defs.length ? (
+    <span className="die-effect-names">
+      {" "}
+      <EffectTips defs={defs} library={lib!.library} />.
+    </span>
+  ) : null;
 }

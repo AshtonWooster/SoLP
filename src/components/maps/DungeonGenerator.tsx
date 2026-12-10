@@ -1,4 +1,5 @@
 import { Castle, ChevronLeft, ChevronRight, Dices, Lock, Plus, X } from "lucide-react";
+import { RangeInput } from "../RangeInput.tsx";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cleanDungeonOptions, DEFAULT_DUNGEON, DUNGEON_LAYOUTS, dungeonDoors, dungeonTilePixels, furthestRoom, generateDungeon, secretDoorFlags, type Dungeon, MAX_KEPT_ROOMS, PROP_PLACES, type DungeonLayout, type DungeonOptions, type PropPlace, type Room } from "../../../shared/dungeon.ts";
@@ -285,7 +286,7 @@ export function DungeonDialog({ gameId, table, act, onClose, onCreated, remake }
       <span>
         {label} <span className="muted small">{Math.round(value * 100)}%</span>
       </span>
-      <input type="range" min={0} max={1} step={0.05} value={value} aria-label={label} onChange={(e) => onChange(Number(e.target.value))} />
+      <RangeInput min={0} max={1} step={0.05} value={value} aria-label={label} onChange={(e) => onChange(Number(e.target.value))} />
     </label>
   );
   const layout = opts.layout ?? "rooms";

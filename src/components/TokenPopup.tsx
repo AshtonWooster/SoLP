@@ -13,6 +13,7 @@ import { useEffectLibrary } from "./effects/library.tsx";
 import { EffectsBar } from "./effects/StatusIcons.tsx";
 import { RESOURCES, ResourceIcon } from "./LorIcons.tsx";
 import { ConfirmButton } from "./ConfirmButton.tsx";
+import { LookSwitcher } from "./TokenLooks.tsx";
 import { NumberField } from "./NumberField.tsx";
 import { Portrait } from "./player/CombatViews.tsx";
 import { PageCard } from "./player/PageCard.tsx";
@@ -94,6 +95,9 @@ export function TokenPopup({ token, gear, gm, onClose }: { token: Token; gear?: 
 
       {/* Only this part scrolls, so the header and its close button stay in view. */}
       <div className="tp-body">
+        {gm && token.looks && token.looks.length > 1 && (
+          <LookSwitcher looks={token.looks} current={token.look} color={token.color} onPick={(look) => gm.act({ type: "setLook", tokenId: token.id, look })} />
+        )}
         {(gm || shown("effects")) && <EffectsBar className="tp-effects" effects={token.effects ?? []} library={library} size={34} />}
         <div className="tp-resources">
           {RESOURCES.map(({ key, max, label }) => (

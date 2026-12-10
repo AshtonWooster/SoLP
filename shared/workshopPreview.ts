@@ -61,6 +61,17 @@ export interface PreviewCharacter {
   pages: PreviewPage[];
 }
 
+/** A Weapon or Armor (an "equipment" listing): its plate and first Pages. */
+export interface PreviewGear {
+  name: string;
+  kind: "weapon" | "armor";
+  rank?: number;
+  hands?: 1 | 2;
+  category?: Weapon["category"];
+  resistances?: ResistanceSet;
+  pages: PreviewPage[];
+}
+
 export interface PreviewTable {
   name: string;
   die: TableDie;
@@ -87,6 +98,7 @@ export type ListingPreview =
   | { kind: "effects"; effects: PreviewEffect[] }
   | { kind: "vfx"; vfx: VfxDef }
   | { kind: "characters"; characters: PreviewCharacter[] }
+  | { kind: "equipment"; gear: PreviewGear[] }
   | { kind: "table"; table: PreviewTable }
   | { kind: "encounter"; encounter: PreviewEncounter }
   | { kind: "map"; map: PreviewMap };
@@ -175,6 +187,27 @@ function build(pkg: SolpPackage, type: WorkshopType, n: number): ListingPreview 
         }),
       };
     }
+    case "equipment": {
+      const gear = Object.values(c.equipment ?? {}).slice(0, n);
+      if (!gear.length) return undefined;
+      return {
+        kind: "equipment",
+        gear: gear.map((g) => {
+          const armor = g.kind === "armor";
+          const w = g as Partial<Weapon>;
+          const a = g as Partial<Armor>;
+          return {
+            name: cut(g.name, NAME_MAX) || "Unnamed",
+            kind: armor ? "armor" : "weapon",
+            ...(typeof g.rank === "number" ? { rank: g.rank } : {}),
+            ...(!armor ? { hands: w.hands === 2 ? 2 : 1 } : {}),
+            ...(!armor && w.category ? { category: w.category } : {}),
+            ...(armor && a.resistances ? { resistances: { slash: num(a.resistances.slash, 1), pierce: num(a.resistances.pierce, 1), blunt: num(a.resistances.blunt, 1) } } : {}),
+            pages: (Array.isArray(g.pages) ? g.pages : []).slice(0, 2).map(previewPage),
+          } satisfies PreviewGear;
+        }),
+      };
+    }
     case "vfx": {
       const first = Object.values(c.vfx ?? {})[0];
       if (!first) return undefined;
@@ -255,6 +288,8 @@ export function readPreview(raw: unknown): ListingPreview | undefined {
       return list("effects") ? (raw as ListingPreview) : undefined;
     case "characters":
       return list("characters") ? (raw as ListingPreview) : undefined;
+    case "equipment":
+      return list("gear") ? (raw as ListingPreview) : undefined;
     case "vfx":
       return p.vfx && typeof p.vfx === "object" ? { kind: "vfx", vfx: cleanVfx(p.vfx) } : undefined;
     case "table":

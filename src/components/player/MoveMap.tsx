@@ -1,16 +1,29 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
+import { ArrowDown, ArrowDownLeft, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, type LucideIcon } from "lucide-react";
 import type { TableAction, TableState, Token } from "../../../shared/types.ts";
 import { reachableTiles } from "../../../shared/engine.ts";
 import { Grid } from "../Grid.tsx";
 import { MapView } from "../maps/MapView.tsx";
-import { RulerButton, RulerDraw } from "../maps/Areas.tsx";
+import { Portrait } from "./CombatViews.tsx";
 import { Overlay } from "./Overlay.tsx";
+import { padSteps } from "./movePad.ts";
 import { useT } from "../../i18n/index.ts";
 
+const ARROWS: Record<string, { Icon: LucideIcon; key: string }> = {
+  "-1,-1": { Icon: ArrowUpLeft, key: "move.dir.upLeft" },
+  "0,-1": { Icon: ArrowUp, key: "move.dir.up" },
+  "1,-1": { Icon: ArrowUpRight, key: "move.dir.upRight" },
+  "-1,0": { Icon: ArrowLeft, key: "move.dir.left" },
+  "1,0": { Icon: ArrowRight, key: "move.dir.right" },
+  "-1,1": { Icon: ArrowDownLeft, key: "move.dir.downLeft" },
+  "0,1": { Icon: ArrowDown, key: "move.dir.down" },
+  "1,1": { Icon: ArrowDownRight, key: "move.dir.downRight" },
+};
+
 /**
- * Moving from the phone, for players without the board in front of them: the table's map as players
- * see it (fog and all). On your turn the tiles you can reach light up; outside combat, tap any tile.
- * Pinch to zoom, the same as on the board.
+ * Moving from the phone: eight arrows around your character, one tile a tap. A map on a phone is too
+ * small to aim at, and the board shows where everyone is. On your turn in combat only the steps your
+ * Movement reaches light up. The map (fog and all) is still a tap away for players without a board.
  */
 export function MoveMap({
   table,
@@ -34,37 +47,60 @@ export function MoveMap({
 }) {
   const combat = table.combat;
   const [busy, setBusy] = useState(false);
-  const [measuring, setMeasuring] = useState(false);
+  const [showMap, setShowMap] = useState(false);
   const reachable = useMemo(() => (combat && myTurn ? reachableTiles(table, mine, combat.movementLeft, { walls }) : undefined), [table, mine, combat, myTurn, walls]);
   const canMove = !combat || myTurn;
   const t = useT();
-  const hint = !canMove ? t("move.onYourTurn") : combat ? t("move.left", { n: combat.movementLeft }) : t("move.tapTile");
+  const steps = useMemo(() => padSteps(table, mine, reachable ?? (combat ? new Set() : undefined)), [table, mine, reachable, combat]);
+  const hint = !canMove ? t("move.onYourTurn") : combat ? t("move.leftPad", { n: combat.movementLeft }) : t("move.tapArrow");
+  const go = (x: number, y: number) => {
+    if (!canMove || busy) return;
+    setBusy(true);
+    void act(combat ? { type: "turnMove", x, y } : { type: "move", tokenId: mine.id, x, y }).finally(() => setBusy(false));
+  };
   return (
     <Overlay title={t("move.title")} onClose={onClose}>
-      <p className="muted small move-hint row" role="status">
-        {measuring ? t("ruler.hint") : hint}
-        <RulerButton on={measuring} onChange={setMeasuring} />
+      <p className="muted small move-hint" role="status">
+        {hint}
       </p>
-      <div className="move-map">
-        <MapView key={table.map.id ?? ""}>
-          <Grid
-            state={table}
-            selectedId={mine.id}
-            activeId={activeId}
-            reachable={reachable}
-            fog="players"
-            onTokenClick={() => {}}
-            onCellClick={(x, y) => {
-              if (!canMove || busy) return;
-              if (combat && !reachable?.has(`${x},${y}`)) return;
-              setBusy(true);
-              void act(combat ? { type: "turnMove", x, y } : { type: "move", tokenId: mine.id, x, y }).finally(() => setBusy(false));
-            }}
-          >
-            {measuring && <RulerDraw map={table.map} />}
-          </Grid>
-        </MapView>
+      <div className="move-pad" role="group" aria-label={t("move.arrows")}>
+        {steps.map((s, i) => {
+          const { Icon, key } = ARROWS[`${s.dx},${s.dy}`];
+          return (
+            <Fragment key={key}>
+              {i === 4 && (
+                <span className="move-pad-me" aria-hidden="true">
+                  <Portrait token={mine} size={56} />
+                </span>
+              )}
+              <button type="button" className="move-pad-arrow" aria-label={t(key)} disabled={!canMove || busy || !s.ok} onClick={() => go(s.x, s.y)}>
+                <Icon aria-hidden="true" />
+              </button>
+            </Fragment>
+          );
+        })}
       </div>
+      <button type="button" className="link small move-map-toggle" aria-expanded={showMap} onClick={() => setShowMap((v) => !v)}>
+        {showMap ? t("move.hideMap") : t("move.showMap")}
+      </button>
+      {showMap && (
+        <div className="move-map">
+          <MapView key={table.map.id ?? ""}>
+            <Grid
+              state={table}
+              selectedId={mine.id}
+              activeId={activeId}
+              reachable={reachable}
+              fog="players"
+              onTokenClick={() => {}}
+              onCellClick={(x, y) => {
+                if (combat && !reachable?.has(`${x},${y}`)) return;
+                go(x, y);
+              }}
+            />
+          </MapView>
+        </div>
+      )}
     </Overlay>
   );
 }

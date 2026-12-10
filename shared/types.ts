@@ -42,6 +42,7 @@ import type { Playlist, SoundLayer, SoundOp, SoundState, Track } from "./sound.t
 import type { Difficulty, EncounterReward, EncounterSpawn, PlacedEncounter, RewardTables } from "./encounters.ts";
 import type { StatFormulas } from "./formulas.ts";
 import type { SheetSecrets } from "./secrets.ts";
+import type { TokenLook } from "./tokenLooks.ts";
 
 // ---- Accounts and games ----
 
@@ -488,8 +489,15 @@ export interface Token {
   templateId?: string;
   /** A GM character's Rank (9 to 1), copied from its template, for Contests. Players' come from their character. */
   rank?: number;
-  /** Portrait image URL (players' from their character, enemies' from their template). */
+  /** Portrait image URL (players' from their character, enemies' from their template): the look it shows now. */
   portrait?: string;
+  /**
+   * The pictures the token can switch between (shared/tokenLooks.ts): the usual portrait first,
+   * then the character's extra looks. Missing when the character has no extra looks.
+   */
+  looks?: TokenLook[];
+  /** Which of `looks` it shows; missing: the first (the usual portrait). */
+  look?: number;
   /** Effects on the character: set by the GM, or given by automated effects. */
   effects?: Effect[];
   /** An enemy's automated Passives (library effect ids); players' come from their character sheet. */
@@ -662,6 +670,8 @@ export interface SlottedPage {
   ammoId?: string;
   /** Set once the Page has fired and its Ammo was spent. */
   ammoSpent?: boolean;
+  /** Power its dice gain (or lose) when they roll, by die id, from effects run when it was used. */
+  power?: Record<string, number>;
 }
 
 /** How much Cover the target of a Ranged Page is in (ruleset, "Cover"). */
@@ -744,6 +754,8 @@ export interface CombatState {
   procSeq?: number;
   /** Pages each character has used this round, by token id. */
   used?: Record<string, number>;
+  /** Where each character stood when their last turn's Movement started, by token id (tiles moved in a straight line). */
+  turnFrom?: Record<string, { x: number; y: number }>;
   /** Each character's Clashes won, damage dealt and best roll this combat, by token id, for the Discord combat summary (shared/discord.ts). */
   tally?: Record<string, CombatTally>;
 }
@@ -1102,6 +1114,8 @@ export interface SpawnData {
   pages: Page[];
   deck: DeckEntry[];
   portrait?: string;
+  /** Extra pictures its token can switch to (shared/tokenLooks.ts). */
+  looks?: TokenLook[];
   /** Library ids of the automated effects its Passives and Proficiencies link to. */
   passiveEffects?: string[];
   /** Parts of its sheet players can't see. */
@@ -1129,6 +1143,8 @@ export type TableAction =
   | { type: "setJustice"; tokenId: string; justice: number }
   /** Rename one copy of a GM character on the map (players' tokens follow their sheets). */
   | { type: "renameToken"; tokenId: string; name: string }
+  /** Switch a token's picture to one of its looks (0: the usual portrait). The GM any token; a player their own. */
+  | { type: "setLook"; tokenId: string; look: number }
   /** Which parts of a GM character's sheet players can't see (shared/secrets.ts). */
   | { type: "setSecret"; tokenId: string; secret: SheetSecrets }
   | { type: "setResistances"; tokenId: string; resistances: ResistanceSet; staggerResistances?: ResistanceSet }

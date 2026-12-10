@@ -45,7 +45,10 @@ export type When =
   | "recovered"
   | "healed"
   | "lost"
-  | "discard";
+  | "discard"
+  | "rolled"
+  | "rollMax"
+  | "nearby";
 
 export const WHEN_OPTIONS: { value: When; label: string; hint: string }[] = [
   { value: "turnEnd", label: "At the end of my turn", hint: "After Combat Actions" },
@@ -76,12 +79,17 @@ export const WHEN_OPTIONS: { value: When; label: string; hint: string }[] = [
   { value: "recovered", label: "When I recover from Stagger", hint: "My Stagger Resist comes back" },
   { value: "healed", label: "When I recover Health", hint: "\"That many\" is how much" },
   { value: "discard", label: "When I discard a Page", hint: "A rule makes me discard one from my hand" },
+  { value: "rolled", label: "When I've rolled a die", hint: "Its Power can still change; \"That many\" and \"What the die rolled\" are the roll" },
+  { value: "rollMax", label: "When a die of mine rolls its Max", hint: "Its Power can still change" },
+  { value: "nearby", label: "When something happens near…", hint: "Someone moves, is hit, gains an Effect… within some tiles; they are \"they\"" },
 ];
 
 /** A Dice effect's When, worded for the die it's on. Only these make sense for a die. */
 export const DIE_WHEN_OPTIONS: { value: When; label: string; hint: string }[] = [
   { value: "use", label: "When this die's Page is used", hint: "On Use: right after paying its Light (on an item: when the item is used)" },
   { value: "roll", label: "When this die is rolled", hint: "Change its Power here" },
+  { value: "rolled", label: "When this die has rolled", hint: "Its Power can still change; \"That many\" and \"What the die rolled\" are the roll" },
+  { value: "rollMax", label: "When this die rolls its Max", hint: "Its Power can still change" },
   { value: "hit", label: "When this die hits", hint: "It lands on someone; add damage here" },
   { value: "clashWin", label: "When this die wins a Clash", hint: "It beats the other die" },
   { value: "clashLose", label: "When this die loses a Clash", hint: "The other die beats it" },
@@ -133,17 +141,49 @@ const HAS_OTHER: Record<When, boolean> = {
   recovered: false,
   healed: false,
   discard: false,
+  rolled: true,
+  rollMax: true,
+  nearby: true,
 };
 /** Triggers that involve one of the dice, so "the die" checks and amounts make sense. */
-const HAS_DIE: Record<When, boolean> = { ...HAS_OTHER, use: false, takingDamage: false, knockOut: false, gained: false, gave: false, lost: false, someoneDown: false, effectFires: false, effectFiresOnThem: false };
+const HAS_DIE: Record<When, boolean> = { ...HAS_OTHER, use: false, takingDamage: false, knockOut: false, gained: false, gave: false, lost: false, someoneDown: false, effectFires: false, effectFiresOnThem: false, nearby: false };
 /** Triggers that come with the Page being used, so "the Page" checks make sense. */
-const HAS_PAGE: When[] = ["use", "roll", "theyRoll", "hit", "wasHit", "takingHit", "clashWin", "clashLose"];
+const HAS_PAGE: When[] = ["use", "roll", "theyRoll", "hit", "wasHit", "takingHit", "clashWin", "clashLose", "rolled", "rollMax"];
 /** Triggers that change a die roll (Power, Max, advantage). */
 const ROLLS: When[] = ["roll", "theyRoll", "speed"];
+/** Triggers after a die is rolled, where its Power can still change and the roll is known. */
+const AFTER_ROLLS: When[] = ["rolled", "rollMax"];
 /** Triggers where incoming damage can be raised or lowered. */
 const DAMAGE_WHENS: When[] = ["takingHit", "takingDamage"];
 /** Triggers that carry a number, for "That many". */
-const HAS_EVENT: When[] = ["takingHit", "takingDamage", "effectFires", "effectFiresOnThem", "gained", "gave", "lost", "healed"];
+const HAS_EVENT: When[] = ["takingHit", "takingDamage", "effectFires", "effectFiresOnThem", "gained", "gave", "lost", "healed", "rolled", "rollMax"];
+
+/** "When something happens near…": what happens, to someone other than me. */
+export type NearEvent = "moves" | "uses" | "hit" | "effect" | "gains" | "down" | "staggered" | "panics";
+
+export const NEAR_EVENTS: { value: NearEvent; label: string }[] = [
+  { value: "moves", label: "moves" },
+  { value: "uses", label: "uses a Page" },
+  { value: "hit", label: "is hit" },
+  { value: "effect", label: "has an Effect trigger" },
+  { value: "gains", label: "gains an Effect" },
+  { value: "down", label: "is Knocked Out" },
+  { value: "staggered", label: "is Staggered" },
+  { value: "panics", label: "Panics" },
+];
+
+/** Near whom: me, or any of my allies or enemies. */
+export type NearOf = "me" | "ally" | "enemy";
+
+export interface Near {
+  event: NearEvent;
+  /** Within this many tiles. */
+  range: number;
+  of: NearOf;
+}
+
+/** Near events about one Effect in particular: the rule can name it (missing = any). */
+const NEAR_EFFECT_EVENTS: NearEvent[] = ["effect", "gains"];
 
 /** How much: picked from a list, never typed as a formula. */
 export type AmountKind =
@@ -160,9 +200,15 @@ export type AmountKind =
   | "maxHealth"
   | "maxStagger"
   | "speed"
-  | "speedDiff";
+  | "speedDiff"
+  | "percent"
+  | "moved";
 
 export type Whose = "me" | "them";
+/** Whose stacks an amount counts: mine, theirs, or all my allies' or enemies' together. */
+export type Pool = Whose | "allies" | "enemies";
+/** Which of a character's gauges, in percent. */
+export type Gauge = "health" | "stagger" | "sanity";
 
 export interface Amount {
   kind: AmountKind;
@@ -174,9 +220,15 @@ export interface Amount {
   stat?: string;
   /** effectStacks / rolls: whose stacks of which Effect (rolls without one: this Effect's stacks). speed: whose Speed. */
   effectId?: string;
-  whose?: Whose;
+  /** effectStacks: also "allies" or "enemies" (all of theirs added up). */
+  whose?: Pool;
+  /** percent: which gauge, and whether it's the percent left (missing) or lost. */
+  gauge?: Gauge;
+  lost?: boolean;
   /** Divided by this, rounded down (rolls: fewer dice). Missing or 1: not divided. */
   per?: number;
+  /** Rounding after dividing: "up", or missing for down (as it always was). */
+  round?: "up";
   /** Added after dividing (can be negative). */
   plus?: number;
   /** At most this much. Missing or 0: no limit. */
@@ -187,7 +239,7 @@ export const AMOUNT_OPTIONS: { value: AmountKind; label: string }[] = [
   { value: "number", label: "A number" },
   { value: "perStack", label: "Per stack" },
   { value: "halfStacks", label: "Half the stacks" },
-  { value: "effectStacks", label: "Stacks of an Effect" },
+  { value: "effectStacks", label: "For every X stacks of an Effect" },
   { value: "roll", label: "A die roll" },
   { value: "rolls", label: "A die roll per stack" },
   { value: "dieRoll", label: "Another roll of this die" },
@@ -197,6 +249,8 @@ export const AMOUNT_OPTIONS: { value: AmountKind; label: string }[] = [
   { value: "maxStagger", label: "% of my max Stagger Resist" },
   { value: "speed", label: "A Speed" },
   { value: "speedDiff", label: "How much faster I am than them" },
+  { value: "percent", label: "% Health, Stagger or Sanity" },
+  { value: "moved", label: "Tiles moved in a straight line this turn" },
   { value: "event", label: "That many (from the trigger)" },
 ];
 
@@ -239,7 +293,10 @@ export type CheckKind =
   | "lethal"
   | "resist"
   | "side"
-  | "oneSided";
+  | "oneSided"
+  | "rolled"
+  | "unique"
+  | "moved";
 
 /** What a "the Page" check asks about the Page being used. */
 export type PageIs = "melee" | "ranged" | "mass" | "first" | "firstDie" | "cost" | "dice" | "kinds" | "named" | "gives";
@@ -305,6 +362,12 @@ export interface Check {
   pageIs?: PageIs;
   /** page "named": the words its name contains. */
   text?: string;
+  /** health: which gauge, in percent (missing: Health). */
+  gauge?: "stagger" | "sanity";
+  /** unique: count every deck (Combat, Auxiliary, E.G.O.), not only the Combat Deck. */
+  all?: boolean;
+  /** Joined to the check before it with OR instead of AND. Checks joined by AND go together first. */
+  or?: boolean;
 }
 
 export const CHECK_OPTIONS: { value: CheckKind; label: string }[] = [
@@ -312,7 +375,7 @@ export const CHECK_OPTIONS: { value: CheckKind; label: string }[] = [
   { value: "stacks", label: "My stacks" },
   { value: "effect", label: "Stacks of an Effect" },
   { value: "die", label: "The kind of die" },
-  { value: "health", label: "Health" },
+  { value: "health", label: "Health, Stagger or Sanity %" },
   { value: "sanity", label: "Sanity" },
   { value: "state", label: "Staggered or Panicking" },
   { value: "round", label: "The round" },
@@ -327,6 +390,9 @@ export const CHECK_OPTIONS: { value: CheckKind; label: string }[] = [
   { value: "resist", label: "Their Resistance to the die" },
   { value: "side", label: "They're an ally or an enemy" },
   { value: "oneSided", label: "One-Sided or Clash" },
+  { value: "rolled", label: "What the die rolled" },
+  { value: "unique", label: "Different Pages in my decks" },
+  { value: "moved", label: "Tiles moved in a straight line" },
 ];
 
 export type ActionKind =
@@ -375,7 +441,22 @@ export type ActionKind =
   | "counterDie"
   | "resist"
   | "giveRandom"
-  | "cancelNext";
+  | "cancelNext"
+  | "pagePower"
+  | "pageLowerPower"
+  | "unpanic";
+
+/** Which dice on the Page being used. */
+export type DicePick = "all" | "random" | "first" | "last" | "offensive" | "defensive";
+
+export const DICE_PICKS: { value: DicePick; label: string }[] = [
+  { value: "random", label: "random dice" },
+  { value: "all", label: "every die" },
+  { value: "first", label: "the first die" },
+  { value: "last", label: "the last die" },
+  { value: "offensive", label: "the Offensive dice" },
+  { value: "defensive", label: "the Defensive dice" },
+];
 
 /** One thing a rule does. */
 export interface Action {
@@ -401,6 +482,9 @@ export interface Action {
   level?: number;
   which?: "health" | "stagger" | "both";
   until?: "round" | "nextRound" | "combat";
+  /** pagePower / pageLowerPower: which dice on the Page, and how many when random. */
+  pick?: DicePick;
+  count?: number;
 }
 
 /** Every action, its menu label, and which When it makes sense with (missing = any). */
@@ -421,8 +505,8 @@ export const ACTION_OPTIONS: { value: ActionKind; label: string; targets: boolea
   { value: "loseMovement", label: "Lose Movement this turn", targets: true },
   { value: "push", label: "Get pushed away from me", targets: true },
   { value: "pull", label: "Get pulled toward me", targets: true },
-  { value: "addPower", label: "Add Power to the die", targets: false, only: ROLLS },
-  { value: "lowerPower", label: "Lower the die's Power", targets: false, only: ROLLS },
+  { value: "addPower", label: "Add Power to the die", targets: false, only: [...ROLLS, ...AFTER_ROLLS] },
+  { value: "lowerPower", label: "Lower the die's Power", targets: false, only: [...ROLLS, ...AFTER_ROLLS] },
   { value: "raiseMax", label: "Raise the die's Max", targets: false, only: ROLLS },
   { value: "lowerMax", label: "Lower the die's Max", targets: false, only: ROLLS },
   { value: "advantage", label: "Roll it with advantage", targets: false, only: ROLLS, noAmount: true },
@@ -451,6 +535,9 @@ export const ACTION_OPTIONS: { value: ActionKind; label: string; targets: boolea
   { value: "raiseMin", label: "Raise the die's Min", targets: false, only: ROLLS },
   { value: "rollMax", label: "It rolls its Max", targets: false, only: ROLLS, noAmount: true },
   { value: "rerollMin", label: "Reroll it once if it rolls its Min", targets: false, only: ROLLS, noAmount: true },
+  { value: "pagePower", label: "Dice on the Page gain Power", targets: false, only: ["use"] },
+  { value: "pageLowerPower", label: "Dice on the Page lose Power", targets: false, only: ["use"] },
+  { value: "unpanic", label: "Recover from Panic", targets: true, noAmount: true },
 ];
 
 /** Actions that can work in percent of the damage. */
@@ -504,6 +591,8 @@ export interface Rule {
   every?: number;
   /** When it fires, the effect's later rules don't run this time ("one of the following"). */
   stop?: boolean;
+  /** nearby: what happens, and within how many tiles of whom. */
+  near?: Near;
   checks: Check[];
   actions: Action[];
 }
@@ -560,6 +649,14 @@ export interface EffectDef {
   decay: Decay;
   /** Stacks can't go above this (missing: 99). */
   maxStacks?: number;
+  /** Passives: at most this many copies slotted on one character work (missing: every copy). */
+  maxCopies?: number;
+  /**
+   * Passives and Proficiencies: Pages reach this many tiles farther (or nearer). A Passive made for a
+   * Weapon reaches with that Weapon's Pages only. Optionally only Melee or Ranged Pages, or Pages
+   * whose name has `text` in it.
+   */
+  reach?: Reach;
   /** Status effects: while this is on a character, that Effect of theirs doesn't lose stacks on its own (Renewed Blaze). */
   holds?: string;
   /** Status effects: each character's stacks are kept apart, so rules can ask for "the ones I gave" (Marks). */
@@ -590,7 +687,15 @@ export interface EffectDef {
   updatedAt?: number;
 }
 
+export interface Reach {
+  n: number;
+  type?: "melee" | "ranged";
+  text?: string;
+}
+
 export const MAX_STACKS = 99;
+/** The most copies of one Passive a Passive can say work. */
+export const MAX_COPIES = 20;
 /** Die sizes for rolls in rules: d2 and d3 make "1-2" and "2-3" (1d2 + 1). */
 export const DIE_SIZES = [2, 3, 4, 6, 8, 10, 12, 20];
 /** Effects can set off other effects (Burn given on hit…), but only this many deep. */
@@ -691,6 +796,7 @@ export const blankAction = (kind: ActionKind = "damage"): Action => {
   if (kind === "addPage") a.text = "";
   if (kind === "counterDie") Object.assign(a, { dieKind: "block", base: 0, amount: { kind: "number", n: 6 } });
   if (kind === "resist") Object.assign(a, { target: { who: "me" }, dmgType: "die", level: 50, which: "both", until: "round" });
+  if (kind === "pagePower" || kind === "pageLowerPower") Object.assign(a, { pick: "random", count: 1 });
   return a;
 };
 
@@ -734,13 +840,22 @@ export function blankCheck(kind: CheckKind = "roll"): Check {
       return { kind, side: "allies" };
     case "oneSided":
       return { kind };
+    case "rolled":
+      return { kind, cmp: "atLeast", n: 4 };
+    case "unique":
+      return { kind, cmp: "atLeast", n: 6 };
+    case "moved":
+      return { kind, cmp: "atLeast", n: 3 };
   }
 }
 
 /** The first action a new rule (or "+ Do something else") gets, picked to fit its When. */
-export const blankActionFor = (when: When): Action => blankAction(when === "hit" ? "extraDamage" : ROLLS.includes(when) ? "addPower" : DAMAGE_WHENS.includes(when) ? "reduceDamage" : "damage");
+export const blankActionFor = (when: When): Action =>
+  blankAction(when === "hit" ? "extraDamage" : ROLLS.includes(when) || AFTER_ROLLS.includes(when) ? "addPower" : DAMAGE_WHENS.includes(when) ? "reduceDamage" : "damage");
 
-export const blankRule = (when: When = "turnEnd"): Rule => ({ id: newId(), when, checks: [], actions: [blankActionFor(when)] });
+export const blankNear = (): Near => ({ event: "moves", range: 2, of: "me" });
+
+export const blankRule = (when: When = "turnEnd"): Rule => ({ id: newId(), when, checks: [], actions: [blankActionFor(when)], ...(when === "nearby" ? { near: blankNear() } : {}) });
 
 /** A new library entry. Passives and Proficiencies start as plain text; add rules to automate them. */
 export function blankEffect(kind: EffectKind = "status", slot?: PassiveSlot): EffectDef {
@@ -777,7 +892,11 @@ function cleanAmount(raw: unknown): Amount {
   else if (kind === "perStack") a = { kind, n: int(r.n, 1, 20, 1) };
   else if (kind === "roll") a = { kind, sides: DIE_SIZES.includes(Number(r.sides)) ? Number(r.sides) : 6 };
   else if (kind === "stat") a = { kind, stat: String(r.stat ?? "justice").slice(0, 40) };
-  else if (kind === "effectStacks") a = { kind, n: int(r.n, 1, 20, 1), effectId: id80(r.effectId, "preset:burn"), whose: r.whose === "them" ? "them" : "me" };
+  else if (kind === "effectStacks") a = { kind, n: int(r.n, 1, 20, 1), effectId: id80(r.effectId, "preset:burn"), whose: r.whose === "them" || r.whose === "allies" || r.whose === "enemies" ? r.whose : "me" };
+  else if (kind === "percent") {
+    a = { kind, gauge: r.gauge === "stagger" || r.gauge === "sanity" ? r.gauge : "health", whose: r.whose === "them" ? "them" : "me" };
+    if (r.lost === true) a.lost = true;
+  } else if (kind === "moved") a = { kind, whose: r.whose === "them" ? "them" : "me" };
   else if (kind === "maxHealth" || kind === "maxStagger") a = { kind, n: int(r.n, 1, 100, 10) };
   else if (kind === "speed") a = { kind, whose: r.whose === "them" ? "them" : "me" };
   else if (kind === "rolls") {
@@ -788,9 +907,15 @@ function cleanAmount(raw: unknown): Amount {
   const plus = int(r.plus, -99, 99, 0);
   const max = int(r.max, 0, 999, 0);
   if (per > 1) a.per = per;
+  if (per > 1 && r.round === "up") a.round = "up";
   if (plus) a.plus = plus;
   if (max) a.max = max;
   return a;
+}
+
+function cleanNear(raw: unknown): Near {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Partial<Near>;
+  return { event: oneOf(r.event, NEAR_EVENTS, "moves"), range: int(r.range, 0, 20, 2), of: r.of === "ally" || r.of === "enemy" ? r.of : "me" };
 }
 
 function cleanTarget(raw: unknown): Target {
@@ -816,8 +941,10 @@ function cleanCheck(raw: unknown): Check {
       return { kind: "stacks", cmp, n: int(r.n, 0, MAX_STACKS, 3) };
     case "effect":
       return { kind: "effect", ...WHOSE(r), effectId: id80(r.effectId, "preset:burn"), cmp, n: int(r.n, 0, MAX_STACKS, 1), ...(r.mine === true ? { mine: true } : {}) };
-    case "health":
-      return { kind: "health", ...WHOSE(r), cmp, n: int(r.n, 0, 100, 50) };
+    case "health": {
+      const gauge = r.gauge === "stagger" || r.gauge === "sanity" ? r.gauge : undefined;
+      return { kind: "health", ...WHOSE(r), cmp, n: int(r.n, gauge === "sanity" ? -100 : 0, 100, 50), ...(gauge ? { gauge } : {}) };
+    }
     case "sanity":
       return { kind: "sanity", ...WHOSE(r), cmp, n: int(r.n, -99, 99, 0) };
     case "state":
@@ -861,6 +988,12 @@ function cleanCheck(raw: unknown): Check {
       return { kind: "side", side: r.side === "enemies" ? "enemies" : "allies" };
     case "oneSided":
       return { kind: "oneSided", ...(r.is === false ? { is: false } : {}) };
+    case "rolled":
+      return { kind: "rolled", cmp, n: int(r.n, 0, 99, 4) };
+    case "unique":
+      return { kind: "unique", cmp, n: int(r.n, 0, 99, 6), ...(r.all === true ? { all: true } : {}) };
+    case "moved":
+      return { kind: "moved", ...WHOSE(r), cmp, n: int(r.n, 0, 99, 3) };
   }
 }
 
@@ -884,6 +1017,10 @@ function cleanAction(raw: unknown): Action {
     a.level = level(r.level, 100);
     a.which = r.which === "health" || r.which === "stagger" ? r.which : "both";
     a.until = r.until === "combat" || r.until === "nextRound" ? r.until : "round";
+  }
+  if (kind === "pagePower" || kind === "pageLowerPower") {
+    a.pick = oneOf(r.pick, DICE_PICKS, "random");
+    if (a.pick === "random") a.count = int(r.count, 1, 6, 1);
   }
   return a;
 }
@@ -953,12 +1090,17 @@ export function cleanEffect(raw: unknown): EffectDef {
     rules: (Array.isArray(r.rules) ? r.rules : []).map(withoutEmotion).filter((rule): rule is Rule => !!rule).slice(0, 8).map((rule) => {
       const when = oneOf(rule?.when, whenOptions(kind), kind === "die" ? "hit" : "turnEnd");
       const out: Rule = { id: String(rule?.id || newId()).slice(0, 40), when, checks: [], actions: [] };
-      if (EFFECT_WHENS.includes(when) && rule?.effectId) out.effectId = id80(rule.effectId);
+      if (when === "nearby") out.near = cleanNear(rule?.near);
+      if ((EFFECT_WHENS.includes(when) || (out.near && NEAR_EFFECT_EVENTS.includes(out.near.event))) && rule?.effectId) out.effectId = id80(rule.effectId);
       if (rule?.limit === "round" || rule?.limit === "combat" || rule?.limit === "roundTarget") out.limit = rule.limit;
       const every = int(rule?.every, 1, 20, 1);
       if (every > 1) out.every = every;
       if (rule?.stop === true) out.stop = true;
-      out.checks = (Array.isArray(rule?.checks) ? rule.checks : []).slice(0, 4).map(cleanCheck);
+      out.checks = (Array.isArray(rule?.checks) ? rule.checks : []).slice(0, 4).map((c: unknown, i: number) => {
+        const check = cleanCheck(c);
+        // The first check has nothing before it to OR with.
+        return i > 0 && (c as Partial<Check> | undefined)?.or === true ? { ...check, or: true } : check;
+      });
       out.actions = (Array.isArray(rule?.actions) ? rule.actions : []).slice(0, 6).map(cleanAction);
       return out;
     }),
@@ -966,6 +1108,14 @@ export function cleanEffect(raw: unknown): EffectDef {
   if (kind === "passive") def.cost = int(r.cost, -20, 20, 1);
   if (kind === "passive" && PASSIVE_SLOTS.some((x) => x.value === r.slot)) def.slot = r.slot;
   if (r.note) def.note = String(r.note).slice(0, 1000);
+  if (kind === "passive" && r.maxCopies != null && Number(r.maxCopies) >= 1) def.maxCopies = int(r.maxCopies, 1, MAX_COPIES, 1);
+  if ((kind === "passive" || kind === "proficiency") && r.reach && typeof r.reach === "object") {
+    const reach: Reach = { n: int(r.reach.n, -10, 10, 0) };
+    if (r.reach.type === "melee" || r.reach.type === "ranged") reach.type = r.reach.type;
+    const text = String(r.reach.text ?? "").trim().slice(0, 60);
+    if (text) reach.text = text;
+    if (reach.n) def.reach = reach;
+  }
   if (kind === "status" && r.maxStacks != null && r.maxStacks !== ("" as unknown)) def.maxStacks = int(r.maxStacks, 1, MAX_STACKS, MAX_STACKS);
   if (kind === "status" && r.holds) def.holds = id80(r.holds);
   if (kind === "status" && r.bySource === true) def.bySource = true;
@@ -1001,7 +1151,7 @@ const nameOf = (library: Record<string, EffectDef>, id: string | undefined, d = 
 function amountText(a: Amount, unit: string, stats: Record<string, string> = {}, library: Record<string, EffectDef> = PRESET_EFFECTS): string {
   const u = unit ? ` ${unit}` : "";
   const equal = (what: string) => (unit ? `${unit} equal to ${what}` : what);
-  const whose = a.whose === "them" ? "their" : "my";
+  const whose = a.whose === "them" ? "their" : a.whose === "allies" ? "my allies'" : a.whose === "enemies" ? "my enemies'" : "my";
   let text: string;
   switch (a.kind) {
     case "number":
@@ -1028,7 +1178,22 @@ function amountText(a: Amount, unit: string, stats: Record<string, string> = {},
       text = equal(`my ${stats[a.stat ?? ""] ?? a.stat}`);
       break;
     case "effectStacks":
+      if (a.per && a.per > 1) {
+        const on = a.whose === "them" ? "them" : a.whose === "allies" ? "my allies" : a.whose === "enemies" ? "my enemies" : "me";
+        text = `${a.n ?? 1}${u} for every ${a.per} ${nameOf(library, a.effectId)} on ${on}${a.round === "up" ? " (rounded up)" : ""}`;
+        if (a.plus) text += ` ${a.plus > 0 ? "+" : "−"} ${Math.abs(a.plus)}`;
+        if (a.max) text += ` (at most ${a.max})`;
+        return text;
+      }
       text = equal(`${(a.n ?? 1) > 1 ? `${a.n} × ` : ""}${whose} ${nameOf(library, a.effectId)}`);
+      break;
+    case "percent": {
+      const gauge = a.gauge === "stagger" ? "Stagger Resist" : a.gauge === "sanity" ? "Sanity" : "Health";
+      text = equal(a.lost ? `the % of ${whose} ${gauge} lost` : `${whose} ${gauge} %`);
+      break;
+    }
+    case "moved":
+      text = equal(`the tiles ${a.whose === "them" ? "they" : "I"} moved in a straight line this turn`);
       break;
     case "event":
       text = equal("that amount");
@@ -1049,7 +1214,7 @@ function amountText(a: Amount, unit: string, stats: Record<string, string> = {},
       text = equal("how much faster I am than them");
       break;
   }
-  if (a.per && a.per > 1 && a.kind !== "rolls") text += ` ÷ ${a.per}`;
+  if (a.per && a.per > 1 && a.kind !== "rolls") text += ` ÷ ${a.per}${a.round === "up" ? " (rounded up)" : ""}`;
   if (a.plus) text += ` ${a.plus > 0 ? "+" : "−"} ${Math.abs(a.plus)}`;
   if (a.max) text += ` (at most ${a.max})`;
   return text;
@@ -1100,7 +1265,7 @@ function checkText(c: Check, library: Record<string, EffectDef>): string {
     case "die":
       return `the die is ${DIE_KIND_TEXT[c.dieKind ?? "offensive"]}`;
     case "health":
-      return `${them ? "their" : "my"} Health is ${cmp} ${c.n}%`;
+      return `${them ? "their" : "my"} ${c.gauge === "stagger" ? "Stagger Resist" : c.gauge === "sanity" ? "Sanity" : "Health"} is ${cmp} ${c.n}%`;
     case "sanity":
       return `${them ? "their" : "my"} Sanity is ${cmp} ${c.n}`;
     case "state":
@@ -1148,6 +1313,12 @@ function checkText(c: Check, library: Record<string, EffectDef>): string {
       return `they're ${c.side === "enemies" ? "an enemy" : "an ally"}`;
     case "oneSided":
       return c.is === false ? "it's a Clash" : "it's a One-Sided attack";
+    case "rolled":
+      return `the die rolled ${cmp} ${c.n}`;
+    case "unique":
+      return `I have ${cmp} ${c.n} different ${plural(c.n ?? 0, "Page")} ${c.all ? "across my decks" : "in my Combat Deck"}`;
+    case "moved":
+      return `${them ? "they" : "I"} moved ${cmp} ${c.n} ${plural(c.n ?? 0, "tile")} in a straight line this turn`;
   }
 }
 
@@ -1250,6 +1421,17 @@ function actionText(a: Action, library: Record<string, EffectDef>, stats?: Recor
       return `${who} gain ${amount(`of ${joinOr((a.effectIds ?? []).map((id) => nameOf(library, id)))}`)} (one at random)${a.later ? " next round" : ""}`;
     case "cancelNext":
       return `${who} lose next round's stacks of ${joinOr((a.effectIds ?? []).map((id) => nameOf(library, id)))} (one at random)`;
+    case "pagePower":
+    case "pageLowerPower": {
+      const sign = a.kind === "pagePower" ? "+" : "−";
+      const count = a.count ?? 1;
+      const pick = a.pick ?? "random";
+      const dice = pick === "random" ? (count === 1 ? "a random die" : `${count} random dice`) : pick === "all" ? "every die" : DICE_PICKS.find((d) => d.value === pick)!.label;
+      const one = pick === "all" || pick === "first" || pick === "last" || (pick === "random" && count === 1);
+      return `${dice} on the Page ${one ? "gets" : "get"} ${sign}${amount("Power")}`;
+    }
+    case "unpanic":
+      return `${who} recover from Panic`;
     case "resist": {
       const type = a.dmgType === "die" ? "the die's damage type" : a.dmgType === "random" ? "a random damage type" : capital(a.dmgType ?? "slash");
       const which = a.which === "health" ? "" : a.which === "stagger" ? "Stagger " : "and Stagger ";
@@ -1267,10 +1449,18 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** A rule's When as words, naming its Effect when it has one: "When I set off their Rupture". */
 const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
 
-export function whenText(rule: Pick<Rule, "when" | "effectId" | "limit" | "every">, library: Record<string, EffectDef> = PRESET_EFFECTS, kind: EffectKind = "status"): string {
+function nearText(near: Near, effect: string): string {
+  const of = near.of === "ally" ? "one of my allies" : near.of === "enemy" ? "one of my enemies" : "me";
+  const what =
+    near.event === "effect" && effect ? `has their ${effect} trigger` : near.event === "gains" && effect ? `gains ${effect}` : NEAR_EVENTS.find((e) => e.value === near.event)?.label ?? near.event;
+  return `When someone within ${near.range} ${plural(near.range, "tile")} of ${of} ${what}`;
+}
+
+export function whenText(rule: Pick<Rule, "when" | "effectId" | "limit" | "every" | "near">, library: Record<string, EffectDef> = PRESET_EFFECTS, kind: EffectKind = "status"): string {
   const die = kind === "die";
   const x = rule.effectId ? nameOf(library, rule.effectId) : "";
   let text = whenOptions(kind).find((o) => o.value === rule.when)?.label ?? WHEN_OPTIONS.find((o) => o.value === rule.when)?.label ?? rule.when;
+  if (rule.when === "nearby") text = nearText(rule.near ?? blankNear(), x);
   if (x && rule.when === "effectFires") text = die ? `When this die sets off my ${x}` : `When my ${x} triggers`;
   if (x && rule.when === "effectFiresOnThem") text = die ? `When this die sets off their ${x}` : `When I set off their ${x}`;
   if (x && rule.when === "gained") text = `When I gain ${x}`;
@@ -1281,9 +1471,20 @@ export function whenText(rule: Pick<Rule, "when" | "effectId" | "limit" | "every
   return text;
 }
 
+/** Checks split at each OR: a rule's checks pass when every check of any one group passes. */
+export function checkGroups(checks: Check[]): Check[][] {
+  const groups: Check[][] = [];
+  for (const [i, c] of checks.entries()) {
+    if (i === 0 || c.or) groups.push([c]);
+    else groups[groups.length - 1].push(c);
+  }
+  return groups;
+}
+
 /** One rule as a sentence: "At the end of my turn, I take 1 damage per stack." */
 export function describeRule(rule: Rule, library: Record<string, EffectDef> = PRESET_EFFECTS, stats?: Record<string, string>, kind: EffectKind = "status"): string {
-  const checks = rule.checks.length ? `, if ${joinAnd(rule.checks.map((c) => checkText(c, library)))}` : "";
+  const groups = checkGroups(rule.checks).map((g) => joinAnd(g.map((c) => checkText(c, library))));
+  const checks = groups.length ? `, ${groups.map((g) => `if ${g}`).join(", or ")}` : "";
   const actions = rule.actions.length ? joinAnd(rule.actions.map((a) => actionText(a, library, stats))) : "nothing happens";
   return `${whenText(rule, library, kind)}${checks}, ${actions}.${rule.stop ? " Then skip the rules below." : ""}`;
 }
@@ -1301,6 +1502,14 @@ const DECAY_TEXT: Record<Decay, string> = {
   oneAfterTrigger: "Lose 1 stack after it triggers.",
 };
 
+function reachText(def: EffectDef): string {
+  const r = def.reach!;
+  const type = r.type === "melee" ? "Melee " : r.type === "ranged" ? "Ranged " : "";
+  const whose = def.kind === "passive" && def.slot === "weapon" ? "this Weapon's" : "my";
+  const named = r.text ? ` with "${r.text}" in their name` : "";
+  return `${capital(whose)} ${type}Pages${named} reach ${Math.abs(r.n)} ${plural(Math.abs(r.n), "tile")} ${r.n > 0 ? "farther" : "less far"}.`;
+}
+
 /** The effect's card text, written from its pieces. */
 export function describeEffect(def: EffectDef, library: Record<string, EffectDef> = PRESET_EFFECTS, stats?: Record<string, string>): string {
   const lines = def.rules.map((r) => describeRule(r, library, stats, def.kind));
@@ -1309,6 +1518,8 @@ export function describeEffect(def: EffectDef, library: Record<string, EffectDef
   if (def.kind === "status" && def.holds) lines.push(`While this is on me, my ${nameOf(library, def.holds)} doesn't lose stacks on its own.`);
   if (def.kind === "status" && def.bySource) lines.push("Each character's stacks are kept apart.");
   if (def.cap) lines.push(`I can have up to ${def.cap.max} ${nameOf(library, def.cap.effectId)}.`);
+  if (def.reach?.n) lines.push(reachText(def));
+  if (def.maxCopies) lines.push(`Up to ${def.maxCopies} ${plural(def.maxCopies, "copy", "copies")} of this work at once.`);
   if (def.note?.trim()) lines.push(def.note.trim());
   return lines.map(capital).join(" ");
 }
@@ -1348,6 +1559,7 @@ export function effectWarnings(def: EffectDef): string[] {
       if (c.kind === "resist" && !HAS_DIE[r.when]) out.push(`${n}there's no die to check a Resistance against here.`);
       if ((c.kind === "side" || c.kind === "speed") && !HAS_OTHER[r.when] && (c.kind === "side" || c.whose === "them")) out.push(`${n}there's no "they" to check ${label(r.when).toLowerCase()}.`);
       if (c.kind === "oneSided" && !["hit", "wasHit", "takingHit"].includes(r.when)) out.push(`${n}"One-Sided or Clash" only works when a die hits.`);
+      if (c.kind === "rolled" && !AFTER_ROLLS.includes(r.when)) out.push(`${n}"What the die rolled" only works with "${label("rolled")}" or "${label("rollMax")}".`);
     }
     for (const a of r.actions) {
       if (a.kind === "addPage" && !(a.text ?? "").trim()) out.push(`${n}name the Page to add.`);
@@ -1431,7 +1643,17 @@ export interface EffectOps<T extends EffectHolder> {
   proc?(t: T, defId: string, die?: { other?: T }): void;
   /** Speed this round (0 out of combat). */
   speed(t: T): number;
-  resource(t: T, key: "light" | "hp" | "maxHp" | "maxStagger"): number;
+  resource(t: T, key: "light" | "hp" | "maxHp" | "stagger" | "maxStagger" | "sanity" | "maxSanity"): number;
+  /** Tiles t moved in a straight line this turn: from where their last turn started to where they are. */
+  moved?(t: T): number;
+  /** How many different Pages t has: in their Combat Deck, or in every deck. */
+  uniquePages?(t: T, all: boolean): number;
+  /** Tiles between two characters, measured like movement. */
+  distance?(a: T, b: T): number;
+  /** t is out of Panic (Sanity back to 0). */
+  unpanic?(t: T): void;
+  /** Something happened to t that "When something happens near…" rules listen for. */
+  nearby?(event: NearEvent, t: T, ev?: TriggerEvent): void;
   /** Pages in hand, and Pages used (slotted) this round. */
   hand(t: T): number;
   used(t: T): number;
@@ -1470,6 +1692,8 @@ export interface TriggerResult {
   healthPct: number;
   stagger: number;
   staggerPct: number;
+  /** On Use: Power for dice of the Page being used, by die id, for when they roll. */
+  pageDice: Record<string, number>;
 }
 
 /** The number and details a trigger comes with: damage about to be taken, stacks given, the stacks an Effect fired with. */
@@ -1497,6 +1721,8 @@ export interface TriggerOptions<T> {
   oneSided?: boolean;
   /** Dice effects on an item being used (a medkit): they run like Dice effects, with no die. */
   itemEffects?: string[];
+  /** "When something happens near…": what happened to "they". */
+  near?: NearEvent;
 }
 
 export const noResult = (): TriggerResult => ({
@@ -1514,6 +1740,7 @@ export const noResult = (): TriggerResult => ({
   healthPct: 0,
   stagger: 0,
   staggerPct: 0,
+  pageDice: {},
 });
 
 /** Applies a percent change: 50 is half again, −30 is 30% less. Never below 0. */
@@ -1583,6 +1810,41 @@ function held<T extends EffectHolder>(ops: EffectOps<T>, holder: T, defId: strin
   return (holder.effects ?? []).some((e) => e.count > 0 && e.defId && ops.def(e.defId)?.holds === defId);
 }
 
+/** A character's Passives and Proficiencies, leaving out copies past a Passive's "at most N copies work". */
+export function workingPassives<T extends EffectHolder>(ops: EffectOps<T>, holder: T): string[] {
+  const seen = new Map<string, number>();
+  return ops.passives(holder).filter((defId) => {
+    const n = (seen.get(defId) ?? 0) + 1;
+    seen.set(defId, n);
+    const cap = ops.def(defId)?.maxCopies;
+    return !cap || n <= cap;
+  });
+}
+
+/**
+ * "When something happens near…": runs those rules for everyone (but t) in `everyone`. A rule
+ * that sets off the same thing near the same character again doesn't run a second time.
+ */
+export function runNearby<T extends EffectHolder>(ops: EffectOps<T>, event: NearEvent, t: T, everyone: T[], ev?: TriggerEvent) {
+  const key = `near:${event}:${t.id}`;
+  if (busy.has(key)) return;
+  busy.add(key);
+  try {
+    for (const holder of everyone) if (holder.id !== t.id) runTrigger(ops, "nearby", holder, { other: t, near: event, event: ev });
+  } finally {
+    busy.delete(key);
+  }
+}
+
+/** Whether a "When something happens near…" rule hears this: the right thing, close enough. */
+function hears<T extends EffectHolder>(ops: EffectOps<T>, near: Near, holder: T, opts: TriggerOptions<T>): boolean {
+  const t = opts.other;
+  if (!t || near.event !== opts.near || !ops.distance) return false;
+  const close = (x: T) => x.id !== t.id && ops.distance!(x, t) <= near.range;
+  if (near.of === "me") return close(holder);
+  return ops.near(holder, 999, near.of === "enemy").some(close);
+}
+
 /**
  * Runs every rule listening for this moment on a character: their status Effects (with their
  * stacks), then their Passives, then the die's Dice effects. Returns any Power or damage changes.
@@ -1596,7 +1858,7 @@ export function runTrigger<T extends EffectHolder>(ops: EffectOps<T>, when: When
     const sources: Source[] = [];
     if (opts.only !== "die") {
       sources.push(...(holder.effects ?? []).filter((e) => e.defId).map((e) => ({ defId: e.defId!, entry: e, kinds: ["status" as EffectKind] })));
-      sources.push(...ops.passives(holder).map((defId) => ({ defId, kinds: ["passive", "proficiency"] as EffectKind[] })));
+      sources.push(...workingPassives(ops, holder).map((defId) => ({ defId, kinds: ["passive", "proficiency"] as EffectKind[] })));
     }
     // Dice effects run for the die they're slotted on, when it's the holder's own die.
     if (opts.only !== "character" && dieIsMine) sources.push(...(opts.die?.effectIds ?? []).map((defId) => ({ defId, kinds: ["die" as EffectKind] })));
@@ -1619,6 +1881,7 @@ function fire<T extends EffectHolder>(ops: EffectOps<T>, holder: T, src: Source,
   const dieIsMine = opts.dieIsMine ?? true;
   let firedWith = 0;
   for (const rule of rules) {
+    if (rule.when === "nearby" && !hears(ops, rule.near ?? blankNear(), holder, opts)) continue;
     if (rule.effectId && rule.effectId !== opts.event?.effectId) continue;
     const base = `${src.defId}:${rule.id}`;
     const key = rule.limit === "roundTarget" ? `${base}@${opts.other?.id ?? ""}` : base;
@@ -1643,7 +1906,7 @@ function fire<T extends EffectHolder>(ops: EffectOps<T>, holder: T, src: Source,
       oneSided: opts.oneSided,
       when: rule.when,
     };
-    if (!rule.checks.every((c) => passes(c, scope))) continue;
+    if (rule.checks.length && !checkGroups(rule.checks).some((g) => g.every((c) => passes(c, scope)))) continue;
     // "Every 3rd time": count the times it would have fired, and fire on every Nth.
     if (rule.every && rule.every > 1) {
       const uses = (holder.effectUses ??= {});
@@ -1669,6 +1932,7 @@ function fire<T extends EffectHolder>(ops: EffectOps<T>, holder: T, src: Source,
   // A Critical Hit, a Burst: rules can listen for this Effect going off, on either side.
   const event: TriggerEvent = { amount: firedWith, effectId: src.defId };
   announce(ops, "effectFires", holder, { other: opts.other, die: opts.die, dieIsMine, event });
+  ops.nearby?.("effect", holder, event);
   if (opts.other) announce(ops, "effectFiresOnThem", opts.other, { other: holder, die: opts.die, dieIsMine: !dieIsMine, event });
 }
 
@@ -1758,6 +2022,13 @@ interface Scope<T extends EffectHolder> {
 
 const whom = <T extends EffectHolder>(whose: Whose | undefined, s: Scope<T>) => (whose === "them" ? s.other : s.holder);
 
+/** A gauge in percent: Health and Stagger Resist of their max (0 to 100), Sanity of its max (−100 to 100). */
+function gaugePercent<T extends EffectHolder>(ops: EffectOps<T>, t: T, gauge: Gauge): number {
+  if (gauge === "health") return ops.healthPercent(t);
+  const max = ops.resource(t, gauge === "stagger" ? "maxStagger" : "maxSanity");
+  return max ? (100 * ops.resource(t, gauge)) / max : 0;
+}
+
 function amountOf<T extends EffectHolder>(a: Amount, s: Scope<T>): number {
   let n: number;
   switch (a.kind) {
@@ -1774,7 +2045,9 @@ function amountOf<T extends EffectHolder>(a: Amount, s: Scope<T>): number {
       n = rollDie(a.sides ?? 6);
       break;
     case "rolls": {
-      const count = Math.min(50, Math.floor((a.effectId ? stacksOf(whom(a.whose, s), a.effectId) : s.stacks) / Math.max(1, a.per ?? 1)));
+      const stacks = a.effectId ? stacksOf(whom(a.whose as Whose, s), a.effectId) : s.stacks;
+      const per = Math.max(1, a.per ?? 1);
+      const count = Math.min(50, a.round === "up" ? Math.ceil(stacks / per) : Math.floor(stacks / per));
       n = 0;
       for (let i = 0; i < count; i++) n += rollDie(a.sides ?? 10);
       break;
@@ -1785,9 +2058,22 @@ function amountOf<T extends EffectHolder>(a: Amount, s: Scope<T>): number {
     case "stat":
       n = s.ops.stat(s.holder, a.stat ?? "");
       break;
-    case "effectStacks":
-      n = (a.n ?? 1) * stacksOf(whom(a.whose, s), a.effectId);
+    case "effectStacks": {
+      const pool = a.whose === "allies" || a.whose === "enemies" ? s.ops.near(s.holder, 999, a.whose === "enemies") : [whom(a.whose as Whose, s)];
+      n = (a.n ?? 1) * pool.reduce((sum, t) => sum + stacksOf(t, a.effectId), 0);
       break;
+    }
+    case "percent": {
+      const who = whom(a.whose as Whose, s);
+      const pct = who ? gaugePercent(s.ops, who, a.gauge ?? "health") : 0;
+      n = a.lost ? 100 - pct : pct;
+      break;
+    }
+    case "moved": {
+      const who = whom(a.whose as Whose, s);
+      n = who ? (s.ops.moved?.(who) ?? 0) : 0;
+      break;
+    }
     case "event":
       n = s.event?.amount ?? 0;
       break;
@@ -1801,7 +2087,7 @@ function amountOf<T extends EffectHolder>(a: Amount, s: Scope<T>): number {
       n = Math.floor((s.ops.resource(s.holder, "maxStagger") * (a.n ?? 10)) / 100);
       break;
     case "speed": {
-      const who = whom(a.whose, s);
+      const who = whom(a.whose as Whose, s);
       n = who ? s.ops.speed(who) : 0;
       break;
     }
@@ -1809,7 +2095,7 @@ function amountOf<T extends EffectHolder>(a: Amount, s: Scope<T>): number {
       n = s.other ? s.ops.speed(s.holder) - s.ops.speed(s.other) : 0;
       break;
   }
-  if (a.per && a.per > 1 && a.kind !== "rolls") n = Math.floor(n / a.per);
+  if (a.per && a.per > 1 && a.kind !== "rolls") n = a.round === "up" ? Math.ceil(n / a.per) : Math.floor(n / a.per);
   n += a.plus ?? 0;
   if (a.max) n = Math.min(a.max, n);
   return Math.max(0, Math.min(999, Math.floor(n)));
@@ -1831,7 +2117,7 @@ function passes<T extends EffectHolder>(c: Check, s: Scope<T>): boolean {
     case "effect":
       return !!who && cmp(stacksOf(who, c.effectId, c.mine ? s.holder.id : undefined), c.n ?? 0);
     case "health":
-      return !!who && cmp(s.ops.healthPercent(who), c.n ?? 50);
+      return !!who && cmp(gaugePercent(s.ops, who, c.gauge ?? "health"), c.n ?? 50);
     case "sanity":
       return !!who && cmp(s.ops.sanityOf(who), c.n ?? 0);
     case "state":
@@ -1878,6 +2164,12 @@ function passes<T extends EffectHolder>(c: Check, s: Scope<T>): boolean {
       return !!s.other && s.ops.enemies(s.holder, s.other) === (c.side === "enemies");
     case "oneSided":
       return s.oneSided !== undefined && s.oneSided === (c.is !== false);
+    case "rolled":
+      return !!s.when && AFTER_ROLLS.includes(s.when) && !!s.event && cmp(s.event.amount, c.n ?? 0);
+    case "unique":
+      return cmp(s.ops.uniquePages?.(s.holder, !!c.all) ?? 0, c.n ?? 0);
+    case "moved":
+      return !!who && cmp(s.ops.moved?.(who) ?? 0, c.n ?? 0);
   }
 }
 
@@ -1983,6 +2275,7 @@ function act<T extends EffectHolder>(a: Action, s: Scope<T>, result: TriggerResu
         ops.log(secret(t, "effects", `  ${t.name} gains ${n} ${given.name}${a.later ? " next round" : ""}.`));
         const event: TriggerEvent = { amount: n, effectId: a.effectId };
         announce(ops, "gained", t, { other: t === s.holder ? undefined : s.holder, event });
+        ops.nearby?.("gains", t, event);
         announce(ops, "gave", s.holder, { other: t === s.holder ? undefined : t, die: s.die, dieIsMine: s.dieIsMine, event });
       });
     case "take":
@@ -2136,6 +2429,34 @@ function act<T extends EffectHolder>(a: Action, s: Scope<T>, result: TriggerResu
       return;
     case "draw":
       return ops.draw(s.holder, n);
+    case "unpanic":
+      return each((t) => ops.state(t, "panic") && ops.unpanic?.(t));
+    case "pagePower":
+    case "pageLowerPower": {
+      const page = s.page;
+      if (!page || !n) return;
+      const pick = a.pick ?? "random";
+      const all = page.dice;
+      const dice =
+        pick === "random"
+          ? shuffled(all).slice(0, a.count ?? 1)
+          : pick === "first"
+            ? all.slice(0, 1)
+            : pick === "last"
+              ? all.slice(-1)
+              : pick === "offensive"
+                ? all.filter((d) => OFFENSIVE.includes(d.kind))
+                : pick === "defensive"
+                  ? all.filter((d) => !OFFENSIVE.includes(d.kind))
+                  : all;
+      const d = a.kind === "pagePower" ? n : -n;
+      for (const die of dice) {
+        result.pageDice[die.id] = (result.pageDice[die.id] ?? 0) + d;
+        const at = all.indexOf(die) + 1;
+        ops.log(secretOf(s.holder, def, `  ${page.name}'s ${ordinal(at)} die gets ${d > 0 ? "+" : "−"}${Math.abs(d)} Power.`));
+      }
+      return;
+    }
   }
 }
 

@@ -15,8 +15,11 @@ export function PageView({
   page,
   onClose,
   action,
+  from,
 }: {
   page: Page;
+  /** The Weapon it comes from, when the character has more than one. */
+  from?: string;
   onClose: () => void;
   /** e.g. "Select this Page", when it can be selected from here. */
   action?: { label: string; run: () => void; disabled?: boolean };
@@ -24,7 +27,7 @@ export function PageView({
   const t = useT();
   return (
     <Overlay title={page.name || t("dice.page")} onClose={onClose}>
-      <PageDetail page={page} />
+      <PageDetail page={page} from={from} />
       <div className="row pv-actions">
         {action && (
           <button type="button" className="big-button" disabled={action.disabled} onClick={action.run}>
@@ -40,11 +43,11 @@ export function PageView({
 }
 
 /** The enlarged Page itself (card and dice), without the popup around it. */
-export function PageDetail({ page }: { page: Page }) {
+export function PageDetail({ page, from }: { page: Page; from?: string }) {
   const t = useT();
   return (
     <div className={"page-view" + (page.kind === "special" ? " special" : "")}>
-      <PvCard page={page} />
+      <PvCard page={page} from={from} />
 
       <div className="pv-detail">
         {page.effect && (

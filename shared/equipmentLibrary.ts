@@ -232,12 +232,19 @@ export function equipmentInPackage(pkg: SolpPackage, now = Date.now()): FoundEqu
   const seen = new Set<string>();
   const credit = pkg.credit;
   const characters = [...Object.values(pkg.contents.npcs ?? {}), ...Object.values(pkg.contents.characters ?? {})] as Partial<CharacterLike>[];
+  // A package's own Weapons and Armor (from the Equipment library, or a Workshop listing) first.
+  add(Object.values(pkg.contents.equipment ?? {}), pkg.name);
   for (const c of characters) {
     if (!c || typeof c !== "object") continue;
     const from = str(c.name, 80).trim() || pkg.name;
     const all = [...(Array.isArray(c.weapons) ? c.weapons : []), ...(c.armor && typeof c.armor === "object" ? [c.armor] : [])];
+    add(all, from);
+  }
+  return out;
+
+  function add(all: unknown[], from: string) {
     for (const e of all) {
-      const item = cleanLibraryEquipment({ ...(credit ? { credit } : {}), ...e }, now, { fileRefs: true });
+      const item = cleanLibraryEquipment({ ...(credit ? { credit } : {}), ...(e as object) }, now, { fileRefs: true });
       // The same thing on two characters counts once: ids don't matter, only what's in it.
       const sig = JSON.stringify(item, (k, x) => (k === "id" || k === "updatedAt" ? undefined : x));
       if (seen.has(sig)) continue;
@@ -245,7 +252,6 @@ export function equipmentInPackage(pkg: SolpPackage, now = Date.now()): FoundEqu
       out.push({ item, from });
     }
   }
-  return out;
 }
 
 /**

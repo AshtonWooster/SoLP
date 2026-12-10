@@ -8,6 +8,7 @@ import { IMAGE_ACCEPT, useImageUpload } from "../ImageUpload.tsx";
 import { SecondaryStatIcon, StatIcon } from "../LorIcons.tsx";
 import { StableLabel } from "../StableLabel.tsx";
 import { HouseRule } from "../HouseRule.tsx";
+import { LooksEditor } from "../TokenLooks.tsx";
 
 export type CreatorStep = "intro" | "license" | "stats" | "story" | "summary";
 export type SheetTab = "sheet" | "augment" | "proficiencies" | "inventory" | "decks";
@@ -135,6 +136,13 @@ export function FixerLicense({ c, update, isGm, gameId, uid, readOnly }: Pick<Pr
           <textarea aria-label="Appearance" value={c.details.appearance} placeholder="What people notice first" onChange={(e) => update((d) => void (d.details.appearance = e.target.value))} />
         )}
       </label>
+      <LooksEditor
+        folder={`games/${gameId}/users/${uid}/portrait`}
+        looks={c.looks}
+        portrait={c.portrait}
+        readOnly={readOnly}
+        onChange={(looks) => update((d) => void (looks.length ? (d.looks = looks) : delete d.looks))}
+      />
       <div className="license-bottom" aria-hidden="true">
         <span className="license-barcode" />
         <span className="license-sign">{c.name}</span>

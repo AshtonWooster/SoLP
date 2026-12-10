@@ -446,7 +446,7 @@ test("card text for the new pieces reads as sentences", () => {
   );
   assert.equal(
     text,
-    "When this die sets off their Rupture, they gain Fragile equal to that amount ÷ 3 next round. When this die is rolled (once a combat), if they have at least 2 Burn, the die gets +Power equal to my Burn ÷ 3 (at most 3).",
+    "When this die sets off their Rupture, they gain Fragile equal to that amount ÷ 3 next round. When this die is rolled (once a combat), if they have at least 2 Burn, the die gets +1 Power for every 3 Burn on me (at most 3).",
   );
   const status = describeEffect(def("Blaze", "status", [], { decay: "allAtRoundEnd", holds: "preset:burn", bySource: true }), library);
   assert.equal(status, "At the end of the round, lose all the stacks. While this is on me, my Burn doesn't lose stacks on its own. Each character's stacks are kept apart.");

@@ -574,6 +574,7 @@ export class Host {
           resistances: c.armor?.resistances,
           staggerResistances: c.armor?.staggerResistances,
           portrait: c.portrait,
+          looks: c.looks,
         }
       : undefined;
   }
