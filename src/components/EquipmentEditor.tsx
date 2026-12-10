@@ -8,6 +8,7 @@ import { NumberInput, Stepper, TextField } from "./Fields.tsx";
 import { ResistanceGrid } from "./LorIcons.tsx";
 import { PageCardEditor, PvCard } from "./player/LorCard.tsx";
 import { ConfirmButton } from "./ConfirmButton.tsx";
+import { dragSource, dropTarget } from "./dragDrop.ts";
 
 export const PAGE_TYPES: { value: PageType; label: string }[] = [
   { value: "melee", label: "Melee" },
@@ -298,8 +299,9 @@ function WeaponPointsGuide({ weapon, characterRank }: { weapon: Weapon; characte
   );
 }
 
-/** Drag data type for a Page being dragged between pieces of equipment. */
-const PAGE_DRAG = "application/x-solp-page";
+/** The drag kind for a Page dragged onto another weapon, which copies it there. */
+const PAGE_DRAG = "equipment-page";
+type PageDrag = { from: string; pageId: string };
 
 /** Lets the studio add Pages to the Combat Deck: copies of each, the most allowed, and whether decks are locked (combat). */
 export interface DeckHooks {
@@ -337,29 +339,10 @@ function EquipmentBox<T extends Weapon | Armor>({
   const label = isWeapon ? "Weapon" : "Armor";
   const max = equipmentMaxCost(item, characterRank);
   const passiveCost = item.passives.reduce((a, p) => a + p.cost, 0);
-  const [dropping, setDropping] = useState(false);
-  // Armor has no Pages, so nothing can be dropped on it.
-  const accepts = (e: React.DragEvent) => isWeapon && e.dataTransfer.types.includes(PAGE_DRAG) && !e.dataTransfer.types.includes(`${PAGE_DRAG}-from-${item.id}`.toLowerCase());
+  // Armor has no Pages, so nothing can be dropped on it, and a Page dropped back where it came from does nothing.
+  const drop = isWeapon ? dropTarget<PageDrag>(PAGE_DRAG, ({ from, pageId }) => onDropPage(from, pageId), ({ from }) => from !== item.id) : {};
   return (
-    <section
-      className={`equip-box ${isWeapon ? "weapon" : "armor"}${selected ? " selected" : ""}${dropping ? " drop-target" : ""}`}
-      onDragOver={(e) => {
-        if (!accepts(e)) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = "copy";
-        setDropping(true);
-      }}
-      onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
-      }}
-      onDrop={(e) => {
-        setDropping(false);
-        if (!accepts(e)) return;
-        e.preventDefault();
-        const { from, pageId } = JSON.parse(e.dataTransfer.getData(PAGE_DRAG)) as { from: string; pageId: string };
-        onDropPage(from, pageId);
-      }}
-    >
+    <section className={`equip-box ${isWeapon ? "weapon" : "armor"}${selected ? " selected" : ""}`} {...drop}>
       <button type="button" className="equip-head" aria-pressed={selected} aria-label={`Edit ${item.name || `this ${label.toLowerCase()}`}`} onClick={onSelect}>
         <span className="equip-kind">{label}</span>
         <strong className="equip-name">{item.name || "Unnamed"}</strong>
@@ -382,18 +365,12 @@ function EquipmentBox<T extends Weapon | Armor>({
           <div
             key={p.id}
             className={"thumb-wrap" + (deck?.copies(p.id) ? " in-deck" : "")}
-            draggable
-            title="Drag onto another weapon to copy it there"
-            onDragStart={(e) => {
-              e.dataTransfer.setData(PAGE_DRAG, JSON.stringify({ from: item.id, pageId: p.id }));
-              // Lets other boxes tell, while dragging, that the Page came from here.
-              e.dataTransfer.setData(`${PAGE_DRAG}-from-${item.id}`.toLowerCase(), "");
-              e.dataTransfer.effectAllowed = "copy";
-            }}
+            title="Drag onto another weapon to copy it there (press and hold on a touchscreen)"
+            {...dragSource<PageDrag>(PAGE_DRAG, { from: item.id, pageId: p.id })}
           >
             <PvCard page={p} size="thumb" selected={p.id === selectedPageId} onClick={() => onSelectPage(p.id)} />
             {deck && (
-              <fieldset className="thumb-deck" disabled={deck.locked} title="Copies in the Combat Deck">
+              <fieldset className="thumb-deck" data-no-drag disabled={deck.locked} title="Copies in the Combat Deck">
                 <Stepper label={`copies of ${p.name || "page"}`} value={deck.copies(p.id)} max={deck.max(p)} onChange={(n) => deck.set(p.id, n)} />
               </fieldset>
             )}

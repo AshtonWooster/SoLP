@@ -8,6 +8,7 @@ import { ARCHETYPES, type Archetype, enemyFromTemplate } from "../../shared/enem
 import { addNpcFolder, cleanNpcFolders, editNpcFolder, groupNpcs, inFolder, MAX_NPC_FOLDERS, type NpcFolders, removeNpcFolder } from "../../shared/npcFolders.ts";
 import { newId } from "../../shared/id.ts";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
+import { dragSource, dropTarget } from "../components/dragDrop.ts";
 import { FolderName } from "../components/maps/MapsList.tsx";
 import type { GameDoc } from "../../shared/types.ts";
 import { gameStatFormulas, type StatFormulas } from "../../shared/formulas.ts";
@@ -45,7 +46,7 @@ function fromElsewhere(raw: unknown): NpcTemplate {
   return { ...t, updatedAt: Date.now() };
 }
 
-const NPC_DRAG_TYPE = "application/x-solp-npc";
+const NPC_DRAG = "npc";
 
 async function addAll(gameId: string, list: NpcTemplate[]) {
   for (let i = 0; i < list.length; i += 400) {
@@ -59,7 +60,7 @@ async function addAll(gameId: string, list: NpcTemplate[]) {
  * A character in the list on the left: portrait, name, Rank and Health. Characters made before the
  * GM stopped picking sides keep a badge when they're an ally or neutral, since that still counts in combat.
  */
-function NpcPreview({ t, formulas, active, onClick, draggable }: { t: NpcTemplate; formulas: StatFormulas; active: boolean; onClick: () => void; draggable?: (e: React.DragEvent) => void }) {
+function NpcPreview({ t, formulas, active, onClick, drag }: { t: NpcTemplate; formulas: StatFormulas; active: boolean; onClick: () => void; drag?: ReturnType<typeof dragSource> }) {
   const side = t.side !== "enemy" ? NPC_SIDES.find((s) => s.value === t.side) : undefined;
   return (
     <button
@@ -67,9 +68,8 @@ function NpcPreview({ t, formulas, active, onClick, draggable }: { t: NpcTemplat
       className={"npc-preview" + (active ? " active" : "")}
       onClick={onClick}
       style={{ "--npc-color": t.color } as React.CSSProperties}
-      draggable={!!draggable}
-      onDragStart={draggable}
-      title={draggable ? "Click to edit, or drag into a folder" : undefined}
+      {...drag}
+      title={drag ? "Click to edit, or drag into a folder (press and hold on a touchscreen)" : undefined}
     >
       <span className="npc-portrait">{t.portrait ? <img src={t.portrait} alt="" /> : <span>{(t.name.trim() || "?")[0].toUpperCase()}</span>}</span>
       <span className="npc-preview-text">
@@ -110,31 +110,15 @@ function NpcFolderList({
 }) {
   const [closed, setClosed] = useState<Set<string>>(() => new Set());
   const [renaming, setRenaming] = useState<string | null>(null);
-  // Where a dragged character would land: a folder's id, or "" for the top level.
-  const [over, setOver] = useState<string | null>(null);
   const grouped = groupNpcs(list, folders, ([, t]) => inFolder(t, folders));
   const toggle = (fid: string) => setClosed((c) => (c.has(fid) ? new Set([...c].filter((x) => x !== fid)) : new Set([...c, fid])));
 
-  const dropZone = (folderId: string) => ({
-    onDragOver: (e: React.DragEvent) => {
-      if (!e.dataTransfer.types.includes(NPC_DRAG_TYPE)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      e.dataTransfer.dropEffect = "move";
-      setOver(folderId);
-    },
-    onDragLeave: (e: React.DragEvent) => {
-      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver((o) => (o === folderId ? null : o));
-    },
-    onDrop: (e: React.DragEvent) => {
-      if (!e.dataTransfer.types.includes(NPC_DRAG_TYPE)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      setOver(null);
-      onMove(e.dataTransfer.getData(NPC_DRAG_TYPE), folderId || null);
+  // A folder, or the top level. Characters are picked up with a mouse, or a finger by pressing and holding.
+  const dropZone = (folderId: string) =>
+    dropTarget<string>(NPC_DRAG, (tid) => {
+      onMove(tid, folderId || null);
       if (folderId && closed.has(folderId)) toggle(folderId);
-    },
-  });
+    });
 
   const preview = ([tid, t]: [string, NpcTemplate]) => (
     <NpcPreview
@@ -143,16 +127,13 @@ function NpcFolderList({
       formulas={formulas}
       active={tid === current}
       onClick={() => onPick(tid)}
-      draggable={(e) => {
-        e.dataTransfer.setData(NPC_DRAG_TYPE, tid);
-        e.dataTransfer.effectAllowed = "move";
-      }}
+      drag={dragSource(NPC_DRAG, tid)}
     />
   );
 
   const count = Object.keys(folders).length;
   return (
-    <div className={"npc-folder-list" + (over === "" ? " drop-here" : "")} {...dropZone("")} onDragEnd={() => setOver(null)}>
+    <div className="npc-folder-list" {...dropZone("")}>
       <button
         type="button"
         className="map-folder-new"
@@ -172,7 +153,7 @@ function NpcFolderList({
           return (
             <section
               key={fid}
-              className={"npc-folder" + (over === fid ? " drop-here" : "")}
+              className="npc-folder"
               style={{ "--folder-color": folder.color } as React.CSSProperties}
               aria-label={`Folder ${folder.name}`}
               {...dropZone(fid)}
