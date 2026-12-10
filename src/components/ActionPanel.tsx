@@ -76,7 +76,7 @@ export function ActionPanel({ table, token, canAct, send, onTarget }: Props) {
       {/* Its Speed Dice, as a player sees their own: the Page on each, its targets and their response. */}
       {dice > 0 && (
         <section className="player-slots gm-slots" aria-label={`${token.name}'s slotted Pages`}>
-          <SpeedDiceRows table={table} tokenId={token.id} onOpenPage={setViewing} preview />
+          <SpeedDiceRows table={table} tokenId={token.id} onOpenPage={setViewing} preview odds />
         </section>
       )}
 

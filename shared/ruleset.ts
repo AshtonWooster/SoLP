@@ -3,6 +3,7 @@
 // Values marked PLACEHOLDER below stand in for numbers the ruleset doesn't give yet; replace them
 // here when it does and the whole app follows.
 import { armorFitsRank, armorLevels, describeLevels } from "./armorRank.ts";
+import { cleanBehavior } from "./behavior.ts";
 import { keepCredit } from "./credit.ts";
 import { newId } from "./id.ts";
 import type {
@@ -780,6 +781,9 @@ export function normalizeNpc(raw: unknown): NpcTemplate {
   else delete t.looks;
   if (typeof r.folder === "string" && r.folder) t.folder = r.folder;
   else delete t.folder;
+  const behavior = cleanBehavior(r.behavior);
+  if (behavior) t.behavior = behavior;
+  else delete t.behavior;
   keepCredit(t, r);
   const o = (r.overrides && typeof r.overrides === "object" ? r.overrides : {}) as Record<string, unknown>;
   for (const k of ["maxHp", "maxStagger", "maxSanity", "maxLight"] as const) {

@@ -209,6 +209,22 @@ export const SWITCHES: SettingSwitch[] = [
     defaultOn: false,
   },
   {
+    key: "enemyAutopilot",
+    kind: "rules",
+    label: "Enemy autopilot",
+    hint: "Your characters' turn popup suggests a whole turn that you step through and change.",
+    more: "On: on your characters' turns, the turn popup on the GM screen that hosts the table has an Autopilot. It works out a turn from the character's behaviour (set on its sheet in the character editor: Balanced, Aggressive, Defensive and more), its Pages, Light, Passives and effects, by trying each choice with the real rules a few dozen times. You step through it one action at a time: do it, skip it, or change its Page, target or how it lands. Nothing happens without your click, and Undo works as usual. It never looks at players' hands or draw piles, only at what's on the table and their sheets. Off: you play your characters by hand.",
+    defaultOn: false,
+  },
+  {
+    key: "playersSeeClashOdds",
+    kind: "players",
+    label: "Players see clash odds",
+    hint: "When players slot a Page against one, they see each die's chance to win the Clash.",
+    more: "You always see clash odds when you slot a Page for your characters. On: players see them too, on their phone's clash preview: the chance each of their dice wins, draws or loses against the die it meets, worked out from the dice alone (Effects and Passives that change Power aren't in it). Off: players see only the dice.",
+    defaultOn: false,
+  },
+  {
     key: "spectatorLink",
     kind: "players",
     label: "Spectator link",
@@ -291,7 +307,17 @@ export interface SettingsPreset {
  * Switches no preset sets, so adding one never turns a game's preset into "Custom": the presets
  * leave it as the GM set it.
  */
-export const PRESET_FREE: SwitchKey[] = ["approveTransfers", "lineOfSight", "wallsBlockMovement", "playersUseMap", "lighting", "rememberExplored", "spectatorLink"];
+export const PRESET_FREE: SwitchKey[] = [
+  "approveTransfers",
+  "lineOfSight",
+  "wallsBlockMovement",
+  "playersUseMap",
+  "lighting",
+  "rememberExplored",
+  "enemyAutopilot",
+  "playersSeeClashOdds",
+  "spectatorLink",
+];
 
 const keysOf = (kind: "players" | "rules") => SWITCHES.filter((s) => s.kind === kind && !PRESET_FREE.includes(s.key)).map((s) => s.key);
 const all = (keys: SwitchKey[], on: (k: SwitchKey) => boolean) => Object.fromEntries(keys.map((k) => [k, on(k)])) as Partial<Record<SwitchKey, boolean>>;

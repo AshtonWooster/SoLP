@@ -148,11 +148,14 @@ export function SpeedDiceRows({
   tokenId,
   onOpenPage,
   preview = false,
+  odds = false,
 }: {
   table: TableState;
   tokenId: string;
   onOpenPage: (p: Page) => void;
   preview?: boolean;
+  /** Clash previews show each die's chance to win. */
+  odds?: boolean;
 }) {
   const t = useT();
   return (
@@ -179,7 +182,7 @@ export function SpeedDiceRows({
                       <span className="small">{target?.name}</span>
                     </span>
                     <span className="sd-resp">{rp ? <PageCard page={rp} size="small" onClick={() => onOpenPage(rp)} /> : <span className="muted small">{t("dice.oneSided")}</span>}</span>
-                    {preview && page && rp && <ClashPreview mine={page} theirs={rp} theirName={target?.name ?? t("dice.them")} />}
+                    {preview && page && rp && <ClashPreview mine={page} theirs={rp} theirName={target?.name ?? t("dice.them")} odds={odds} />}
                   </div>
                 );
               })}
