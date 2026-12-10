@@ -10,6 +10,7 @@ import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import { strFromU8, unzipSync, zipSync } from "fflate";
 import { newId } from "../../shared/id.ts";
+import { builtInEffectsOn } from "../../shared/effects.ts";
 import { listingPreview } from "../../shared/workshopPreview.ts";
 import { FILE_REF, findClashes, packageFiles, packageSummary, planImport, swapStrings, upgradePackage, type ClashChoice, type GameAssets, type SolpPackage } from "../../shared/packages.ts";
 import type { Character } from "../../shared/character.ts";
@@ -615,7 +616,7 @@ export async function addToGame(db: Firestore, files: WorkshopFiles, caller: Cal
   const swapped = { ...pkg, contents: swapStrings(pkg.contents, to) };
   // A player doesn't choose: what the game has by that name already is used.
   const choices = isGm ? (data.choices ?? {}) : Object.fromEntries(clashes.map((c) => [c.id, "skip" as const]));
-  const plan = planImport(swapped, assets, choices, { newId, now, by: caller.uid });
+  const plan = planImport(swapped, assets, choices, { newId, now, by: caller.uid, builtIns: builtInEffectsOn(game) });
 
   let batch = db.batch();
   let n = 0;

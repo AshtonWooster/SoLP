@@ -706,7 +706,12 @@ const MAX_DEPTH = 4;
 const amt = (kind: AmountKind, extra: Partial<Amount> = {}): Amount => ({ kind, ...extra });
 const me: Target = { who: "me" };
 
-/** Ready-made effects every game has. Copy one ("Make a variant") to change it. */
+/**
+ * The built-in statuses older games have in their library. Copy one ("Make a variant") to change it.
+ * Games made since December 2026 start without them (their statuses come from the Workshop), but an
+ * id like "preset:burn" still works everywhere: tokens, Pages and packages saved with one keep their
+ * Burn, so nothing saved breaks (see builtInEffectsOn).
+ */
 export const PRESET_EFFECTS: Record<string, EffectDef> = {
   "preset:burn": {
     name: "Burn",
@@ -773,11 +778,36 @@ export function isLive(def: EffectDef | undefined): def is EffectDef {
   return !!def && (!def.createdBy || (def.approved === true && def.pending !== true));
 }
 
-/** The built-in effects plus a game's own, by id. */
-export function effectLibrary(game: Record<string, EffectDef> | undefined): Record<string, EffectDef> {
+/**
+ * Whether a game lists the built-in statuses in its effect library. New games are saved with
+ * builtInEffects false (shared/newGame.ts); a game from before has none saved and keeps them.
+ */
+export const builtInEffectsOn = (game: { settings?: { builtInEffects?: boolean } } | undefined): boolean => game?.settings?.builtInEffects !== false;
+
+/** A game's own effects, by id, plus the built-in ones unless the game has none (builtInEffectsOn). */
+export function effectLibrary(game: Record<string, EffectDef> | undefined, builtIns = true): Record<string, EffectDef> {
   // Cleaned on the way in too, so a hand-edited or older entry can't break the editor or the table.
   const own = Object.fromEntries(Object.entries(game ?? {}).map(([id, d]) => [id, cleanEffect(d)]));
-  return { ...PRESET_EFFECTS, ...own };
+  return builtIns ? { ...PRESET_EFFECTS, ...own } : own;
+}
+
+/**
+ * A new piece for the effect builder, pointed at this library's statuses. Blank pieces name a
+ * built-in status ("preset:burn"); in a library without that one, the first status it has (by
+ * name) is used instead, and a list drops what isn't there. With no statuses at all it's unchanged.
+ */
+export function withLibraryStatuses<T extends { effectId?: string; effectIds?: string[] }>(piece: T, library: Record<string, EffectDef>): T {
+  const statuses = Object.entries(library)
+    .filter(([, d]) => d.kind === "status")
+    .sort((a, b) => a[1].name.localeCompare(b[1].name));
+  if (!statuses.length) return piece;
+  const out = { ...piece };
+  if (out.effectId && isPreset(out.effectId) && !library[out.effectId]) out.effectId = statuses[0][0];
+  if (out.effectIds) {
+    const kept = out.effectIds.filter((id) => !isPreset(id) || library[id]);
+    out.effectIds = kept.length ? kept : [statuses[0][0]];
+  }
+  return out;
 }
 
 // ---- Blank pieces, for the editor ----
@@ -1146,7 +1176,8 @@ export function cleanEffect(raw: unknown): EffectDef {
 // ---- Card text ----
 
 const plural = (n: number, one: string, many = one + "s") => (n === 1 ? one : many);
-const nameOf = (library: Record<string, EffectDef>, id: string | undefined, d = "an Effect") => (id && library[id]?.name) || d;
+// A built-in status a game no longer lists (builtInEffectsOn) still reads by its name.
+const nameOf = (library: Record<string, EffectDef>, id: string | undefined, d = "an Effect") => (id && (library[id]?.name ?? PRESET_EFFECTS[id]?.name)) || d;
 
 function amountText(a: Amount, unit: string, stats: Record<string, string> = {}, library: Record<string, EffectDef> = PRESET_EFFECTS): string {
   const u = unit ? ` ${unit}` : "";

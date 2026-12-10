@@ -9,6 +9,7 @@ import {
   effectLibrary,
   isLive,
   isPreset,
+  builtInEffectsOn,
   PASSIVE_SLOTS,
   passiveSlotLabel,
   type EffectDef,
@@ -160,7 +161,9 @@ export function Effects() {
   const setKind = (k: EffectKind) => setParams({ kind: k }, { replace: true });
   // The GM's list includes the entries hidden from players (shared/hiddenLibrary.ts).
   const own = useLibraryCollection<EffectDef>(member ? id : null, "effects", isGm);
-  const library = useMemo(() => effectLibrary(own), [own]);
+  // A game made since the built-ins were taken out lists only its own (and the Workshop's) effects.
+  const builtIns = builtInEffectsOn(game.data);
+  const library = useMemo(() => effectLibrary(own, builtIns), [own, builtIns]);
   const hiddenIds = useMemo(() => new Set(Object.entries(own ?? {}).filter(([, d]) => isHidden(d)).map(([k]) => k)), [own]);
   const where = (key: string) => libraryCollection("effects", hiddenIds.has(key));
   // The GM picks status effects' VFX here too (src/screens/Vfx.tsx).
@@ -294,13 +297,17 @@ export function Effects() {
                 requestAnimationFrame(() => document.querySelector(".effects-studio .equip-editor")?.scrollIntoView({ behavior: "smooth", block: "start" }));
               }}
               empty={
-                isGm ? (
+                isGm && builtIns ? (
                   <>
                     <p>No Proficiencies yet.</p>
                     <button type="button" className="chip go" onClick={addPlaceholders}>
                       Add placeholder Proficiencies
                     </button>
                   </>
+                ) : isGm ? (
+                  <p>
+                    No Proficiencies yet. Add the first one, or find a tree in the <Link to="/workshop">Workshop</Link>.
+                  </p>
                 ) : (
                   "No Proficiencies yet. Add the first one."
                 )
@@ -311,7 +318,7 @@ export function Effects() {
               <button type="button" className="chip go" onClick={() => create()}>
                 + New Proficiency
               </button>
-              {isGm && list.length > 0 && (
+              {isGm && builtIns && list.length > 0 && (
                 <button type="button" onClick={addPlaceholders}>
                   Add placeholder Proficiencies
                 </button>
@@ -464,7 +471,17 @@ export function Effects() {
                 </li>
               ))}
             </ul>
-            {list.length === 0 && <p className="muted">No {info.plural.toLowerCase()} {search.trim() ? "match" : "yet"}.</p>}
+            {list.length === 0 && (
+              <p className="muted">
+                No {info.plural.toLowerCase()} {search.trim() ? "match" : "yet"}.
+                {!search.trim() && !builtIns && isGm && (
+                  <>
+                    {" "}
+                    Make one, or add some from the <Link to="/workshop">Workshop</Link>.
+                  </>
+                )}
+              </p>
+            )}
           </div>
           )}
         </div>

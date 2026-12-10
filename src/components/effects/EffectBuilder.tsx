@@ -10,6 +10,7 @@ import {
   blankActionFor,
   blankCheck,
   blankRule,
+  withLibraryStatuses,
   blankNear,
   CHECK_OPTIONS,
   DECAY_OPTIONS,
@@ -170,7 +171,7 @@ function AmountPicker({ amount, onChange, label, library }: { amount: Amount; on
     else if (kind === "roll") onChange({ kind, sides: 6, ...keep });
     else if (kind === "rolls") onChange({ kind, sides: 10, ...keep });
     else if (kind === "stat") onChange({ kind, stat: "justice", ...keep });
-    else if (kind === "effectStacks") onChange({ kind, n: 1, effectId: "preset:burn", whose: "me", ...keep });
+    else if (kind === "effectStacks") onChange(withLibraryStatuses({ kind, n: 1, effectId: "preset:burn", whose: "me", ...keep }, library));
     else if (kind === "maxHealth" || kind === "maxStagger") onChange({ kind, n: 10, ...keep });
     else if (kind === "speed") onChange({ kind, whose: "them", ...keep });
     else if (kind === "percent") onChange({ kind, gauge: "health", whose: "them", ...keep });
@@ -444,7 +445,7 @@ function CheckPiece({ check, index, library, onChange, onRemove }: { check: Chec
             options={alphabetical(PAGE_IS_OPTIONS)}
             onChange={(pageIs) => {
               const { n: _n, cmp: _c, text: _t, effectId: _e, ...rest } = check;
-              onChange({ ...rest, pageIs, ...(pageIs === "cost" || pageIs === "dice" || pageIs === "kinds" ? { cmp: "atLeast" as const, n: pageIs === "cost" ? 3 : 1 } : {}), ...(pageIs === "named" ? { text: "" } : {}), ...(pageIs === "gives" ? { effectId: "preset:burn" } : {}) });
+              onChange({ ...rest, pageIs, ...(pageIs === "cost" || pageIs === "dice" || pageIs === "kinds" ? { cmp: "atLeast" as const, n: pageIs === "cost" ? 3 : 1 } : {}), ...(pageIs === "named" ? { text: "" } : {}), ...(pageIs === "gives" ? withLibraryStatuses({ effectId: "preset:burn" }, library) : {}) });
             }}
           />{" "}
           {(check.pageIs === "cost" || check.pageIs === "dice" || check.pageIs === "kinds") && (
@@ -620,7 +621,7 @@ function ActionPiece({
             )}
           </>
         )}{" "}
-        <Select label="Action" value={action.kind} options={alphabetical(options.map((o) => ({ value: o.value, label: o.label })))} onChange={(kind: ActionKind) => onChange({ ...blankAction(kind), ...(ACTION_OPTIONS.find((o) => o.value === kind)!.targets ? { target: action.target ?? { who: "me" } } : {}) })} />{" "}
+        <Select label="Action" value={action.kind} options={alphabetical(options.map((o) => ({ value: o.value, label: o.label })))} onChange={(kind: ActionKind) => onChange({ ...withLibraryStatuses(blankAction(kind), library), ...(ACTION_OPTIONS.find((o) => o.value === kind)!.targets ? { target: action.target ?? { who: "me" } } : {}) })} />{" "}
         {opt.effect && <Select label="Effect given" value={action.effectId ?? ""} options={statuses} onChange={(effectId) => onChange({ ...action, effectId })} />}{" "}
         {!opt.noAmount && <AmountPicker label="Amount" library={library} amount={action.amount} onChange={(amount) => onChange({ ...action, amount })} />}
         {PERCENT_ACTIONS.includes(action.kind) && (
@@ -792,7 +793,7 @@ function RuleCard({
         />
       ))}
       <div className="row wrap rule-add">
-        <select aria-label="Add a check" className="piece add" value="" disabled={rule.checks.length >= 4} onChange={(e) => onChange({ ...rule, checks: [...rule.checks, blankCheck(e.target.value as CheckKind)] })}>
+        <select aria-label="Add a check" className="piece add" value="" disabled={rule.checks.length >= 4} onChange={(e) => onChange({ ...rule, checks: [...rule.checks, withLibraryStatuses(blankCheck(e.target.value as CheckKind), library)] })}>
           <option value="">+ Only if…</option>
           {alphabetical(CHECK_OPTIONS).map((o) => (
             <option key={o.value} value={o.value}>

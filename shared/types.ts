@@ -206,6 +206,13 @@ export interface GameSettings {
    */
   statFormulas?: Partial<StatFormulas>;
   /**
+   * Whether the built-in statuses (Burn, Bleed, Strength…, shared/effects.ts PRESET_EFFECTS) are in
+   * the game's effect library. Not a toggle: games made since December 2026 are saved with false
+   * and get their statuses from the Workshop; an older game has none saved and keeps them. Ids like
+   * "preset:burn" already saved on Pages and tokens work either way.
+   */
+  builtInEffects?: boolean;
+  /**
    * When the GM last cleared the table log (ms since 1970), from the Clear log button. Not a toggle:
    * a game that never cleared its log has none (shared/clearLog.ts).
    */
