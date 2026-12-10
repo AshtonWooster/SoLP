@@ -15,6 +15,7 @@ import {
   CHECK_OPTIONS,
   DECAY_OPTIONS,
   DICE_PICKS,
+  isPageDiceAction,
   MAX_COPIES,
   NEAR_EVENTS,
   DIE_SIZES,
@@ -637,17 +638,28 @@ function ActionPiece({
             <Select label="When it arrives" value={action.later ? "later" : "now"} options={[{ value: "now", label: "now" }, { value: "later", label: "next round" }]} onChange={(v) => onChange({ ...action, later: v === "later" || undefined })} />
           </>
         )}
-        {(action.kind === "pagePower" || action.kind === "pageLowerPower") && (
+        {isPageDiceAction(action.kind) && (
           <>
             {" "}to{" "}
-            {(action.pick ?? "random") === "random" && <Num label="How many dice" value={action.count ?? 1} min={1} max={6} onChange={(count) => onChange({ ...action, count })} />}{" "}
+            {(action.pick ?? "random") === "random" && (
+              // How many dice: a number, or an amount (1 per stack, their Bleed…).
+              <AmountPicker
+                label="How many dice"
+                library={library}
+                amount={action.countBy ?? { kind: "number", n: action.count ?? 1 }}
+                onChange={(by) => {
+                  const { count: _c, countBy: _b, ...rest } = action;
+                  onChange(by.kind === "number" ? { ...rest, count: Math.max(1, Math.min(6, by.n ?? 1)) } : { ...rest, countBy: by });
+                }}
+              />
+            )}{" "}
             <Select
               label="Which dice"
               value={action.pick ?? "random"}
               options={DICE_PICKS}
               onChange={(pick) => {
-                const { count: _c, ...rest } = action;
-                onChange(pick === "random" ? { ...rest, pick, count: action.count ?? 1 } : { ...rest, pick });
+                const { count: _c, countBy: _b, ...rest } = action;
+                onChange(pick === "random" ? { ...rest, pick, ...(action.countBy ? { countBy: action.countBy } : { count: action.count ?? 1 }) } : { ...rest, pick });
               }}
             />
           </>

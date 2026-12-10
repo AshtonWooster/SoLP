@@ -706,6 +706,13 @@ export interface SlottedPage {
   ammoSpent?: boolean;
   /** Power its dice gain (or lose) when they roll, by die id, from effects run when it was used. */
   power?: Record<string, number>;
+  /** How much higher its dice's Max goes, by die id, from effects run when it was used. */
+  max?: Record<string, number>;
+  /**
+   * Its On Use effects haven't run yet: they run when it begins its Clash (or hits One-Sided), not when
+   * it's slotted. Missing on Pages slotted before On Use moved there: theirs already ran when slotted.
+   */
+  onUse?: boolean;
 }
 
 /** How much Cover the target of a Ranged Page is in (ruleset, "Cover"). */
@@ -716,6 +723,8 @@ export interface CounterDie {
   id: string;
   die: Dice;
   pageId: string;
+  /** The slotted Page it came from, while that Page's On Use effects are still to run (they add to it). */
+  slotId?: string;
 }
 
 /** The Page a player is picking targets for, so the board can light up valid targets. */

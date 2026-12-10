@@ -173,7 +173,10 @@ test("the Page: Overbreathing restores Light only for a Page costing 4 or more, 
   const s = setup({ ...lib({ over }), page: big });
   s.t("roland").resources.light = 5;
   s.attack("big");
-  assert.equal(s.t("roland").resources.light, 3, "paid 4, got 2 back");
+  assert.equal(s.t("roland").resources.light, 1, "paid 4");
+  s.act({ type: "endTurn" }, p1);
+  s.act({ type: "endTurn" }, gm);
+  assert.equal(s.t("roland").resources.light, 4, "got 2 back as the Page began, then 1 at Upkeep");
   const carver = passive("Carver", [{ when: "hit", checks: [{ kind: "page", pageIs: "first" }], actions: [{ kind: "give", target: them, amount: num(2), effectId: "preset:bleed" }] }]);
   const s2 = setup({ ...lib({ carver }) });
   s2.hit();
@@ -326,6 +329,8 @@ test("When I lose an Effect: Force Field gives Protection after spending Charge"
   const field = passive("Force Field", [{ when: "lost", effectId: "charge", checks: [], actions: [{ kind: "give", target: me, amount: num(1), effectId: "protection", later: true }], limit: "round" }]);
   const s = setup({ ...lib({ spend, field }), roland: { effects: [status("charge", 5)] } });
   s.attack();
+  s.act({ type: "endTurn" }, p1);
+  s.act({ type: "endTurn" }, gm);
   assert.equal(s.stacks("roland", "charge"), 2);
   assert.equal(s.t("roland").effects?.find((e) => e.defId === "protection")?.pending, 1);
 });

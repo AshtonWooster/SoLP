@@ -62,6 +62,18 @@ await setDoc(doc(db, "games", gameId, "effects", "bloodletter"), {
       checks: [],
       actions: [{ kind: "give", target: { who: "them" }, amount: { kind: "number", n: 2 }, effectId: "preset:bleed" }],
     },
+    {
+      id: "r4",
+      when: "use",
+      checks: [],
+      actions: [{ kind: "pageRaiseMax", amount: { kind: "number", n: 1 }, pick: "all" }],
+    },
+    {
+      id: "r5",
+      when: "use",
+      checks: [],
+      actions: [{ kind: "pageLowerPower", amount: { kind: "number", n: 1 }, pick: "random", countBy: { kind: "effectStacks", n: 1, effectId: "preset:bleed", whose: "me" } }],
+    },
   ],
 });
 
@@ -102,6 +114,12 @@ try {
   await gm.locator("text=a random die on the Page gets +1 Power for every 3 Bleed on them").first().waitFor();
   await gm.locator("text=When someone within 2 tiles of me is hit").first().waitFor();
   await gm.locator("text=Up to 5 copies of this work at once").first().waitFor();
+  // "Increase the Max of dice on the Page" (a 2-10 die becomes 2-11), with its dice picker.
+  await gm.locator("text=the Max of every die on the Page goes up by 1").first().waitFor();
+  const rule4 = gm.locator('section[aria-label="Rule 4"]');
+  assert.equal(await rule4.locator('select[aria-label="Which dice"]').inputValue(), "all");
+  // How many random dice, as an amount instead of a number.
+  await gm.locator("text=random dice (equal to my Bleed) on the Page get −1 Power").first().waitFor();
 
   // AND → OR between the two checks, and "rounded up".
   await rule1.locator('select[aria-label="And or or"]').selectOption("or");
@@ -122,6 +140,8 @@ try {
     await gm.screenshot({ path: join(SHOTS, "1-effect-options.png"), fullPage: true });
     await rule1.screenshot({ path: join(SHOTS, "2-rule-or-page-power.png") });
     await gm.locator('section[aria-label="Rule 2"]').screenshot({ path: join(SHOTS, "3-rule-nearby.png") });
+    await gm.locator('section[aria-label="Rule 4"]').screenshot({ path: join(SHOTS, "4-rule-increase-max.png") });
+    await gm.locator('section[aria-label="Rule 5"]').screenshot({ path: join(SHOTS, "5-rule-dice-by-amount.png") });
   }
   assert.deepEqual(errors, []);
 } finally {

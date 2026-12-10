@@ -379,6 +379,8 @@ interface PagePlay {
   cover?: boolean;
   /** Power its dice gained or lost when the Page was used, by die id (SlottedPage.power). */
   power?: Record<string, number>;
+  /** How much higher its dice's Max went when the Page was used, by die id (SlottedPage.max). */
+  max?: Record<string, number>;
 }
 
 /**
@@ -688,6 +690,8 @@ function removeSlot(c: CombatState, slot: SlottedPage) {
   if (!c.slots.some((s) => s.id === slot.id)) return;
   c.slots = c.slots.filter((s) => s.id !== slot.id);
   for (const s of c.slots) if (s.clashWith === slot.id) delete s.clashWith;
+  // Its Counter Dice stop waiting on its On Use (a Page that never began never runs it).
+  for (const counter of c.counters[slot.ownerId] ?? []) if (counter.slotId === slot.id) delete counter.slotId;
   discard(c, slot);
 }
 
@@ -952,7 +956,8 @@ function rollPower(table: TableState, d: Dice, owner: Token, other?: Token, play
     rollMax: mine.rollMax || !!theirs?.rollMax,
     rerollMin: mine.rerollMin || !!theirs?.rerollMin,
   };
-  const sides = d.sides + mine.max + (theirs?.max ?? 0);
+  // "Increase the Max of dice on the Page", from when the Page was used: 2-10 becomes 2-11.
+  const sides = d.sides + mine.max + (theirs?.max ?? 0) + (play.max?.[d.id] ?? 0);
   const roll = rollWith(table, owner, sides, fx);
   const power = roll + d.basePower;
   // After the roll: "After I roll a die" and "When a die of mine rolls its Max" can still change its Power.
@@ -1107,8 +1112,52 @@ export function recordProc(c: CombatState, tokenId: string, defId: string, dieFx
 }
 
 /** Unused Defensive Dice become Counter Dice on their owner. */
-function storeCounter(c: CombatState, owner: Token, die: Dice, pageId: string) {
-  (c.counters[owner.id] ??= []).push({ id: newId(), die: { ...die, counter: true }, pageId });
+function storeCounter(c: CombatState, owner: Token, die: Dice, pageId: string, slotId?: string) {
+  (c.counters[owner.id] ??= []).push({ id: newId(), die: { ...die, counter: true }, pageId, ...(slotId ? { slotId } : {}) });
+}
+
+/** What a slotted Page's dice got On Use, for rolling them. */
+const usedFx = (s: SlottedPage): Pick<PagePlay, "power" | "max"> => ({ ...(s.power ? { power: s.power } : {}), ...(s.max ? { max: s.max } : {}) });
+
+/**
+ * "On Use": a slotted Page's On Use effects run once, as it begins its Clash (or hits One-Sided, or an
+ * Instant Page goes off), not when its Light is paid at slotting. The character's effects run first,
+ * then the Page's own On Use effects, then each of its dice's Dice effects. "They" is who it's used on.
+ * A Page that never begins (Negated, its owner down, no target left) never runs them.
+ */
+function usePage(table: TableState, slot: SlottedPage | undefined, usedOn: Token | undefined) {
+  const c = table.combat!;
+  if (!slot?.onUse) return;
+  delete slot.onUse;
+  const page = c.pages[slot.pageId];
+  const token = table.tokens[slot.ownerId];
+  if (!page || !token) return;
+  const nth = slot.nth;
+  // Power and Max for the Page's dice ("Dice on the Page gain Power", "Increase the Max…"), added up from every On Use rule.
+  const power: Record<string, number> = { ...slot.power };
+  const max: Record<string, number> = { ...slot.max };
+  const add = (r: TriggerResult) => {
+    for (const [id, n] of Object.entries(r.pageDice)) power[id] = (power[id] ?? 0) + n;
+    for (const [id, n] of Object.entries(r.pageMax)) max[id] = (max[id] ?? 0) + n;
+  };
+  add(trigger(table, "use", token, { other: usedOn, page, nth }));
+  if (page.effectIds?.length) add(trigger(table, "use", token, { other: usedOn, only: "die", itemEffects: page.effectIds, page, nth }));
+  // The Page's own VFX play once as it's used, like a Dice effect's: on its user, or on its target.
+  for (const vfxId of page.vfxIds ?? []) recordProc(c, token.id, directVfxKey(vfxId), { die: true, otherId: usedOn?.id });
+  for (const d of page.dice) add(trigger(table, "use", token, { other: usedOn, die: d, only: "die", page, nth }));
+  for (const rec of [power, max]) for (const id of Object.keys(rec)) if (!rec[id]) delete rec[id];
+  if (Object.keys(power).length) slot.power = power;
+  else delete slot.power;
+  if (Object.keys(max).length) slot.max = max;
+  else delete slot.max;
+  // Its Counter Dice went onto the character when it was slotted: those still waiting get the same.
+  for (const counter of c.counters[token.id] ?? []) {
+    if (counter.slotId !== slot.id) continue;
+    delete counter.slotId;
+    const id = counter.die.id;
+    if (power[id] || max[id]) counter.die = { ...counter.die, basePower: counter.die.basePower + (power[id] ?? 0), sides: counter.die.sides + (max[id] ?? 0) };
+  }
+  nearby(table, "uses", token);
 }
 
 // ---- Resolving Pages (Act 8, "Resolve Slotted Pages") ----
@@ -1153,14 +1202,14 @@ function spendCounters(c: CombatState, target: Token, used: Set<string>) {
  * A One-Sided Attack: each die hits the target top to bottom. The target's Counter Dice answer
  * automatically, in the order they were made; any used are lost when the page finishes.
  */
-function oneSided(table: TableState, attacker: Token, target: Token, page: Page, dice: Dice[], nth?: number, cover?: boolean, power?: Record<string, number>) {
+function oneSided(table: TableState, attacker: Token, target: Token, page: Page, dice: Dice[], nth?: number, cover?: boolean, fx: Pick<PagePlay, "power" | "max"> = {}) {
   const c = table.combat!;
   const used = new Set<string>();
   const rounds: FxRound[] = [];
   const before = fxState(attacker, target);
   for (const die of dice) {
     if (knockedOut(target) || down(attacker)) break;
-    const play: PagePlay = { page, nth, ...(cover ? { cover } : {}), ...(power ? { power } : {}) };
+    const play: PagePlay = { page, nth, ...(cover ? { cover } : {}), ...fx };
     const fp = rollPower(table, die, attacker, target, play);
     const round = oneSidedDie(table, attacker, target, page, die, fp, play, used);
     if (round) rounds.push({ ...round, after: fxState(attacker, target) });
@@ -1181,7 +1230,7 @@ function clashPages(table: TableState, a: SlottedPage, b: SlottedPage) {
   fireAmmo(table, a);
   fireAmmo(table, b);
   // A Ranged Page whose target the GM marked in Partial Cover rolls 2 lower.
-  const playOf = (s: SlottedPage, p: Page): PagePlay => ({ page: p, nth: s.nth, ...(p.type === "ranged" && s.cover === "partial" ? { cover: true } : {}), ...(s.power ? { power: s.power } : {}) });
+  const playOf = (s: SlottedPage, p: Page): PagePlay => ({ page: p, nth: s.nth, ...(p.type === "ranged" && s.cover === "partial" ? { cover: true } : {}), ...usedFx(s) });
   const qa: LiveDie[] = pa.dice.filter((d) => !d.counter).map((die) => ({ die, owner: ta, pageType: pa.type, play: playOf(a, pa) }));
   const qb: LiveDie[] = pb.dice.filter((d) => !d.counter).map((die) => ({ die, owner: tb, pageType: pb.type, play: playOf(b, pb) }));
   const rounds: FxRound[] = [];
@@ -1266,7 +1315,8 @@ function resolveMass(table: TableState, slot: SlottedPage) {
   log(table, `${owner.name} unleashes ${page.name} (${page.type === "massSummation" ? "Summation" : "Individual"}) on ${[...targets.map((t) => t.token), ...downed].map((t) => t.name).join(", ")}.`);
   // Knocked Out targets (under the Knocked Out rules) take nothing, but an Offensive Die brings their Death closer.
   if (dice.some((d) => isOffensive(d.kind))) for (const t of downed) koTick(table, t, `${page.name} lands on ${t.name}, who is Knocked Out`);
-  const play: PagePlay = { page, nth: slot.nth, ...(slot.power ? { power: slot.power } : {}) };
+  usePage(table, slot, targets[0]?.token ?? downed[0]);
+  const play: PagePlay = { page, nth: slot.nth, ...usedFx(slot) };
   const tokens = [owner, ...targets.map((t) => t.token)];
   const before = fxState(...tokens);
   const rounds: FxRound[] = [];
@@ -1305,6 +1355,7 @@ function resolveMass(table: TableState, slot: SlottedPage) {
     for (const { ref, token } of targets) {
       const defence = defendingPage(c, slot, token.id, ref.die);
       if (defence) fireAmmo(table, defence);
+      usePage(table, defence, owner);
       if (!defence) {
         hit.push(token);
         check[token.id] = { result: "hit" };
@@ -1313,7 +1364,7 @@ function resolveMass(table: TableState, slot: SlottedPage) {
       const dp = c.pages[defence.pageId];
       pages[token.id] = dp.name;
       const theirDice = dp.dice.filter((d) => !d.counter);
-      const theirPowers = theirDice.map((d) => rollPower(table, d, token, owner, { page: dp, nth: defence.nth }));
+      const theirPowers = theirDice.map((d) => rollPower(table, d, token, owner, { page: dp, nth: defence.nth, ...usedFx(defence) }));
       const theirs = theirPowers.reduce((x, y) => x + y, 0);
       const fx = theirDice.map((d, i) => fxDie(d, theirPowers[i]));
       log(table, ` Summation: ${owner.name} ${total} vs ${token.name}'s ${dp.name} ${theirs}.`);
@@ -1343,6 +1394,7 @@ function resolveMass(table: TableState, slot: SlottedPage) {
       targets.map(({ ref, token }) => {
         const defence = defendingPage(c, slot, token.id, ref.die);
         if (defence) fireAmmo(table, defence);
+        usePage(table, defence, owner);
         if (defence) pages[token.id] = c.pages[defence.pageId].name;
         return [token.id, { defence, dice: defence ? c.pages[defence.pageId].dice.filter((d) => !d.counter) : [] }];
       }),
@@ -1360,7 +1412,7 @@ function resolveMass(table: TableState, slot: SlottedPage) {
           unopposed.push(token);
           continue;
         }
-        const tf = rollPower(table, theirs, token, owner, { page: q.defence ? c.pages[q.defence.pageId] : undefined, nth: q.defence?.nth, ...(q.defence?.power ? { power: q.defence.power } : {}) });
+        const tf = rollPower(table, theirs, token, owner, { page: q.defence ? c.pages[q.defence.pageId] : undefined, nth: q.defence?.nth, ...(q.defence ? usedFx(q.defence) : {}) });
         log(table, ` ${owner.name}'s ${diceText(die)} (${fp}) vs ${token.name}'s ${diceText(theirs)} (${tf}).`);
         if (tf >= fp) {
           vs[token.id] = { die: fxDie(theirs, tf), result: tf === fp ? "draw" : "b" };
@@ -1421,19 +1473,25 @@ function resolveSlot(table: TableState, slot: SlottedPage): boolean {
     partner = undefined;
   }
   if (partner) {
+    usePage(table, slot, table.tokens[partner.ownerId]);
+    usePage(table, partner, owner);
     clashPages(table, slot, partner);
     removeSlot(c, partner);
     removeSlot(c, slot);
     return true;
   }
   const target = table.tokens[slot.targets[0]?.tokenId];
-  if (revivable(table, target)) resolveOnDown(table, owner, target!, page, page.dice.filter((d) => !d.counter));
+  if (revivable(table, target)) {
+    usePage(table, slot, target);
+    resolveOnDown(table, owner, target!, page, page.dice.filter((d) => !d.counter));
+  }
   else if (!target || knockedOut(target)) {
     log(table, `${owner.name}'s ${page.name} has no target left.`);
   } else {
     log(table, `${owner.name} uses ${page.name} on ${target.name}.`);
+    usePage(table, slot, target);
     fireAmmo(table, slot);
-    oneSided(table, owner, target, page, page.dice.filter((d) => !d.counter), slot.nth, page.type === "ranged" && slot.cover === "partial", slot.power);
+    oneSided(table, owner, target, page, page.dice.filter((d) => !d.counter), slot.nth, page.type === "ranged" && slot.cover === "partial", usedFx(slot));
   }
   removeSlot(c, slot);
   return true;
@@ -2132,20 +2190,6 @@ export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?
   // Count it, for "the first Page I use this round" and "if I haven't used a Page".
   const nth = ((c.used ??= {})[token.id] ?? 0) + 1;
   c.used[token.id] = nth;
-  // "On Use": the character's effects, then the Page's own On Use effects, then each of its dice's Dice effects.
-  const usedOn = table.tokens[ids[0]];
-  // Power for the Page's dice ("Dice on the Page gain Power"), added up from every On Use rule.
-  const power: Record<string, number> = {};
-  const addPower = (r: TriggerResult) => {
-    for (const [id, n] of Object.entries(r.pageDice)) power[id] = (power[id] ?? 0) + n;
-  };
-  addPower(trigger(table, "use", token, { other: usedOn, page, nth }));
-  if (page.effectIds?.length) addPower(trigger(table, "use", token, { other: usedOn, only: "die", itemEffects: page.effectIds, page, nth }));
-  // The Page's own VFX play once as it's used, like a Dice effect's: on its user, or on its target.
-  for (const vfxId of page.vfxIds ?? []) recordProc(c, token.id, directVfxKey(vfxId), { die: true, otherId: usedOn?.id });
-  for (const d of page.dice) addPower(trigger(table, "use", token, { other: usedOn, die: d, only: "die", page, nth }));
-  for (const id of Object.keys(power)) if (!power[id]) delete power[id];
-  nearby(table, "uses", token);
   const entry: SlottedPage = {
     id: newId(),
     ownerId: token.id,
@@ -2156,7 +2200,8 @@ export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?
     fromEgo: a.source === "ego",
     targets: ids.map((tokenId) => ({ tokenId, die: targetDie })),
     nth,
-    ...(Object.keys(power).length ? { power } : {}),
+    // On Use runs when it begins its Clash (usePage), not now.
+    onUse: true,
     // The Ammo is loaded now and spent when the Page resolves (fires); a Page that never fires spends none.
     ...(ammo ? { ammo: ammo.item.name || "Ammo", ammoId: ammo.item.id } : {}),
   };
@@ -2173,7 +2218,7 @@ export function slot(table: TableState, actor: Actor, targetIds?: string[], ctx?
   }
 
   // Counter Dice on the Page wait on the character until the end of their next Upkeep.
-  for (const d of page.dice.filter((x) => x.counter)) storeCounter(c, token, power[d.id] ? { ...d, basePower: d.basePower + power[d.id] } : d, page.id);
+  for (const d of page.dice.filter((x) => x.counter)) storeCounter(c, token, d, page.id, entry.id);
   c.slots.push(entry);
 
   if (!mass && opts.unopposed) {
