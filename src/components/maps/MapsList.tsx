@@ -8,6 +8,7 @@ import { MapPicture } from "./MapLayers.tsx";
 import { editedMap } from "./MapEditor.tsx";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 import { useDrag } from "../drag.ts";
+import { dragSource, dropTarget } from "../dragDrop.ts";
 import { useBackdropClose } from "../player/Overlay.tsx";
 
 type Act = (a: TableAction) => boolean;
@@ -18,8 +19,8 @@ export function allMaps(table: TableState) {
   return [{ ...table.map, id: table.map.id ?? "" }, ...others];
 }
 
-/** The drag type for a map dragged into a folder. */
-const MAP_DRAG_TYPE = "application/x-solp-map";
+/** The drag kind for a map dragged into a folder. */
+const MAP_DRAG = "map";
 
 /**
  * The game's maps as small pictures, sorted into the GM's folders. Picking one opens its preview.
@@ -28,33 +29,17 @@ const MAP_DRAG_TYPE = "application/x-solp-map";
 export function MapList({ table, editingId, onPick, act }: { table: TableState; editingId?: string; onPick: (mapId: string) => void; act?: Act }) {
   const [closed, setClosed] = useState<Set<string>>(() => new Set());
   const [renaming, setRenaming] = useState<string | null>(null);
-  // Where a dragged map would land: a folder's id, or "" for the top level.
-  const [over, setOver] = useState<string | null>(null);
   const { folders, loose } = groupMaps(allMaps(table), table.mapFolders);
   const toggle = (id: string) => setClosed((c) => (c.has(id) ? new Set([...c].filter((x) => x !== id)) : new Set([...c, id])));
 
-  // Drop targets: a folder, or the top level.
+  // Drop targets: a folder, or the top level. Maps are picked up with a mouse, or a finger by pressing and holding.
   const dropZone = (folderId: string) =>
-    act && {
-      onDragOver: (e: React.DragEvent) => {
-        if (!e.dataTransfer.types.includes(MAP_DRAG_TYPE)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        e.dataTransfer.dropEffect = "move";
-        setOver(folderId);
-      },
-      onDragLeave: (e: React.DragEvent) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver((o) => (o === folderId ? null : o));
-      },
-      onDrop: (e: React.DragEvent) => {
-        const mapId = e.dataTransfer.getData(MAP_DRAG_TYPE);
-        e.preventDefault();
-        e.stopPropagation();
-        setOver(null);
-        if (e.dataTransfer.types.includes(MAP_DRAG_TYPE)) act({ type: "setMapFolder", mapId, folderId: folderId || null });
-        if (folderId && closed.has(folderId)) toggle(folderId);
-      },
-    };
+    act
+      ? dropTarget<string>(MAP_DRAG, (mapId) => {
+          act({ type: "setMapFolder", mapId, folderId: folderId || null });
+          if (folderId && closed.has(folderId)) toggle(folderId);
+        })
+      : {};
 
   const thumb = (m: ReturnType<typeof allMaps>[number]) => {
     const scope = editedMap(table, m.id);
@@ -62,12 +47,7 @@ export function MapList({ table, editingId, onPick, act }: { table: TableState; 
     return (
       <li
         key={m.id}
-        draggable={!!act}
-        onDragStart={(e) => {
-          e.dataTransfer.setData(MAP_DRAG_TYPE, m.id);
-          e.dataTransfer.effectAllowed = "move";
-        }}
-        onDragEnd={() => setOver(null)}
+        {...dragSource(MAP_DRAG, m.id, !!act)}
       >
         <button
           className={"map-thumb" + (m.id === editingId ? " editing" : "")}
@@ -93,7 +73,7 @@ export function MapList({ table, editingId, onPick, act }: { table: TableState; 
   };
 
   return (
-    <div className={"map-list" + (over === "" ? " drop-here" : "")} {...dropZone("")}>
+    <div className="map-list" {...dropZone("")}>
       {act && (
         <button
           className="map-folder-new"
@@ -110,7 +90,7 @@ export function MapList({ table, editingId, onPick, act }: { table: TableState; 
           {folders.map((f) => {
             const open = !closed.has(f.id);
             return (
-              <li key={f.id} className={"map-folder" + (over === f.id ? " drop-here" : "")} {...dropZone(f.id)}>
+              <li key={f.id} className="map-folder" {...dropZone(f.id)}>
                 <div className="map-folder-head">
                   {renaming === f.id && act ? (
                     <FolderName

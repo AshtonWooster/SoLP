@@ -9,10 +9,12 @@ import { ConfirmButton } from "../ConfirmButton.tsx";
 import { IMAGE_ACCEPT, useImageUpload } from "../ImageUpload.tsx";
 import { StableLabel } from "../StableLabel.tsx";
 
-/** The drag type for an image dragged from the library onto the map. */
 import { STARTER_PACK, starterUrl } from "../../../shared/starterPack.ts";
+import { dragSource } from "../dragDrop.ts";
 
-export const ASSET_DRAG_TYPE = "application/x-solp-asset";
+/** The drag kind for an image dragged from the library onto the map. */
+export const ASSET_DRAG = "map-asset";
+export type AssetDrag = { url: string; name: string };
 
 /** Save a new upload to the game's library, so it can be placed again later. */
 export function saveToLibrary(gameId: string, url: string, fileName: string): Promise<void> {
@@ -128,11 +130,7 @@ export function AssetLibrary({
             <button
               className="me-library-thumb"
               onClick={() => onPlace(e.url, e.name)}
-              draggable
-              onDragStart={(ev) => {
-                ev.dataTransfer.setData(ASSET_DRAG_TYPE, JSON.stringify({ url: e.url, name: e.name }));
-                ev.dataTransfer.effectAllowed = "copy";
-              }}
+              {...dragSource<AssetDrag>(ASSET_DRAG, { url: e.url, name: e.name })}
               title={`${e.name}: click to place on this map, or drag it where you want it`}
               aria-label={`Place ${e.name} on this map`}
             >
@@ -159,7 +157,7 @@ export function AssetLibrary({
           </li>
         ))}
       </ul>
-      {entries.length > 0 && <p className="muted small me-help">Click to place in the middle of your view, or drag onto the map.</p>}
+      {entries.length > 0 && <p className="muted small me-help">Click to place in the middle of your view, or drag onto the map (press and hold on a touchscreen).</p>}
       <details className="me-starter">
         <summary className="small">Starter pack (free to use)</summary>
         <ul className="plain me-library-grid">
@@ -170,11 +168,7 @@ export function AssetLibrary({
                 <button
                   className="me-library-thumb"
                   onClick={() => onPlace(url, p.name)}
-                  draggable
-                  onDragStart={(ev) => {
-                    ev.dataTransfer.setData(ASSET_DRAG_TYPE, JSON.stringify({ url, name: p.name }));
-                    ev.dataTransfer.effectAllowed = "copy";
-                  }}
+                  {...dragSource<AssetDrag>(ASSET_DRAG, { url, name: p.name })}
                   title={`${p.name}: click to place on this map, or drag it where you want it`}
                   aria-label={`Place ${p.name} on this map`}
                 >

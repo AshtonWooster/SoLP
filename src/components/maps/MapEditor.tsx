@@ -25,7 +25,8 @@ import { useStatusVfx } from "../vfx/useVfx.ts";
 import { DungeonDialog } from "./DungeonGenerator.tsx";
 import { fogMask, itemInView, tokenInView } from "../../../shared/fog.ts";
 import { assetName } from "../../../shared/mapAssets.ts";
-import { ASSET_DRAG_TYPE, AssetLibrary, saveToLibrary } from "./AssetLibrary.tsx";
+import { ASSET_DRAG, type AssetDrag, AssetLibrary, saveToLibrary } from "./AssetLibrary.tsx";
+import { dropTarget } from "../dragDrop.ts";
 import { Rail, RailButton, ToolbarMenu } from "../RailMenu.tsx";
 import { EDITOR_CELL, fitZoom } from "../gmScreen.ts";
 import { StampDraw, StampTools, useBrush } from "./StampBrush.tsx";
@@ -234,6 +235,18 @@ export function MapEditor({
       setSel({ type: "item", id: item.id! });
       setLayers((l) => ({ ...l, assets: { ...l.assets, show: true } }));
     }
+  };
+  // An asset dragged from the library (with a mouse, or a finger by pressing and holding) lands where it's let go.
+  const assetTarget = dropTarget<AssetDrag>(ASSET_DRAG, ({ url, name }, at) => {
+    const r = canvasRef.current!.getBoundingClientRect();
+    addImage(url, name, { x: (at.x - r.left) / cell, y: (at.y - r.top) / cell });
+  });
+  const assetDrop = {
+    ...assetTarget,
+    ref: (el: HTMLDivElement | null) => {
+      canvasRef.current = el;
+      assetTarget.ref(el);
+    },
   };
 
   // Keyboard: Delete, arrows to nudge, Ctrl+Z / Ctrl+Shift+Z, Ctrl+D, H to hide, Escape.
@@ -518,22 +531,9 @@ export function MapEditor({
             }}
           >
             <div
-              ref={canvasRef}
+              {...assetDrop}
               className={"me-canvas" + (tool === "pin" ? " placing" : "") + (drag ? " dragging" : "")}
               style={{ width: px(map.width), height: px(map.height) }}
-              onDragOver={(e) => {
-                if (!e.dataTransfer.types.includes(ASSET_DRAG_TYPE)) return;
-                e.preventDefault();
-                e.dataTransfer.dropEffect = "copy";
-              }}
-              onDrop={(e) => {
-                const raw = e.dataTransfer.getData(ASSET_DRAG_TYPE);
-                if (!raw) return;
-                e.preventDefault();
-                const { url, name } = JSON.parse(raw) as { url: string; name: string };
-                const r = canvasRef.current!.getBoundingClientRect();
-                addImage(url, name, { x: (e.clientX - r.left) / cell, y: (e.clientY - r.top) / cell });
-              }}
               onPointerDown={(e) => {
                 if (e.button !== 0) return;
                 if (tool !== "pin") return setSel(null);

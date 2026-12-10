@@ -31,6 +31,7 @@ import { auth, db, friendlyError, storage } from "../../firebase.ts";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 import { IMAGE_CACHE_CONTROL, uploadImage } from "../ImageUpload.tsx";
 import { Markdown } from "./Markdown.tsx";
+import { dragSource, dropTarget } from "../dragDrop.ts";
 import { formatDateTime } from "../../../shared/clocks.ts";
 import { audioLink, linkKind, linkSite } from "../../../shared/sound.ts";
 import type { TableState } from "../../../shared/types.ts";
@@ -160,6 +161,9 @@ function sizeLabel(bytes?: number): string {
   return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
+/** The drag kind for a library entry dropped into a folder. */
+const LIBRARY_DRAG = "library-entry";
+
 /**
  * The folder tree. Folders open and close; dragging an entry onto a folder (or onto "Top level")
  * moves it there. `onMove` is left out where entries can't be moved (players, the GM screen).
@@ -182,22 +186,8 @@ export function LibraryTree({
   /** Player names, to show who an entry is shared with. */
   names?: Record<string, string>;
 }) {
-  const [dropOn, setDropOn] = useState<string | null>(null);
-  const drop = (folderId: string) =>
-    onMove && {
-      onDragOver: (e: React.DragEvent) => {
-        if (!e.dataTransfer.types.includes("text/x-library-entry")) return;
-        e.preventDefault();
-        setDropOn(folderId);
-      },
-      onDragLeave: () => setDropOn((d) => (d === folderId ? null : d)),
-      onDrop: (e: React.DragEvent) => {
-        e.preventDefault();
-        setDropOn(null);
-        const id = e.dataTransfer.getData("text/x-library-entry");
-        if (id) onMove(id, folderId);
-      },
-    };
+  // Rows are picked up with a mouse or finger (press and hold) and dropped on a folder.
+  const drop = (folderId: string) => (onMove ? dropTarget<string>(LIBRARY_DRAG, (id) => onMove(id, folderId), (id) => id !== folderId) : {});
   const toggle = (id: string) => {
     const next = new Set(open);
     if (next.has(id)) next.delete(id);
@@ -211,13 +201,9 @@ export function LibraryTree({
       return (
         <li key={id}>
           <div
-            className={"lib-row" + (selected === id ? " on" : "") + (dropOn === id ? " drop" : "")}
+            className={"lib-row" + (selected === id ? " on" : "")}
             style={{ paddingLeft: `${0.4 + depth * 1}rem` }}
-            draggable={!!onMove}
-            onDragStart={(ev) => {
-              ev.dataTransfer.setData("text/x-library-entry", id);
-              ev.dataTransfer.effectAllowed = "move";
-            }}
+            {...dragSource(LIBRARY_DRAG, id, !!onMove)}
             {...(isFolder ? drop(id) : {})}
           >
             {isFolder ? (
@@ -243,7 +229,7 @@ export function LibraryTree({
   return (
     <div className="lib-tree">
       {onMove && (
-        <div className={"lib-row lib-top" + (dropOn === "" ? " drop" : "")} {...drop("")}>
+        <div className="lib-row lib-top" {...drop("")}>
           <span className="muted small">Drop here for the top level</span>
         </div>
       )}
