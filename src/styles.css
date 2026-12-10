@@ -3699,7 +3699,7 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .page-bench { container-type: inline-size; min-width: 0; }
 .bench-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
 .bench-preview { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.bench-preview .bench-card { width: min(320px, 100%); }
+.bench-preview .bench-card { width: min(260px, 100%); align-self: center; }
 .bench-card { border: 2px solid var(--pv-frame); border-radius: var(--r-ctl); box-shadow: 0 0 14px color-mix(in srgb, var(--pv-frame) 28%, transparent); padding: 10px; gap: 8px; }
 .bench-card .pv-art { width: 100%; }
 .bench-text { display: flex; flex-direction: column; gap: 3px; border-top: 1px solid color-mix(in srgb, var(--pv-frame) 30%, transparent); padding-top: 6px; font-size: var(--fs-s); }
@@ -3741,7 +3741,7 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .die-kind .dice-icon { border-width: 1.5px; }
 .die-kind:hover { opacity: 0.75; }
 .die-kind.on { opacity: 1; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--die-c); }
-.die-row .pv-range-edit { gap: 6px; min-width: 0; flex: 1 1 150px; }
+.die-row .pv-range-edit { gap: 6px; min-width: 0; flex: 1 1 100px; }
 .die-row .die-remove { margin-left: auto; }
 .die-row .die-effect-old { flex-basis: 100%; }
 .die-row .pv-range-edit input { color: var(--die-c); font-size: var(--fs-base); }
@@ -3771,6 +3771,9 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .page-designer { display: flex; flex-direction: column; gap: 14px; }
 .equip-studio.designer-open { display: block; }
 .library-pages { display: flex; flex-direction: column; gap: 10px; }
+/* A Page open from the Equipment library's Weapons tab gets the whole width: the list of gear steps aside. */
+.equipment-layout:has(.page-designer) { grid-template-columns: minmax(0, 1fr); }
+.equipment-layout:has(.page-designer) > .equipment-list { display: none; }
 .pd-head { display: flex; flex-direction: column; gap: 10px; }
 .pd-context { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .pd-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--line); border-radius: var(--r-pill, 999px); font-size: var(--fs-s); color: var(--muted); background: var(--t-input, var(--bg)); }
@@ -3826,7 +3829,7 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
   .die-row .die-remove { order: 6; margin-left: 0; }
   .die-row .die-effect-old { order: 7; }
 }
-.pd-actions { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-panel); background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(4px); }
+.pd-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--t-panel, var(--panel)); }
 .pd-actions .save-state { display: inline-flex; gap: 4px; align-items: center; }
 .pd-actions .save-state svg { width: 14px; height: 14px; }
 .pd-actions-host { flex: 1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
