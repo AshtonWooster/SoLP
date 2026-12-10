@@ -56,8 +56,19 @@ export function describeLevels(levels: number[]): string {
   return [...counts].map(([v, n]) => `${n} ${word(v)}`).join(", ");
 }
 
-const sorted = (r: ResistanceSet) =>
-  TYPES.map((t) => r[t]).sort((a, b) => b - a);
+/**
+ * A resistance set as saved, with anything missing read as Normal. Armor saved before it had Stagger
+ * resistances (or copied in without them) has no set at all, so this never reads into undefined.
+ */
+export function resistancesOrNormal(r: Partial<ResistanceSet> | undefined | null): ResistanceSet {
+  const one = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : NORMAL);
+  return { slash: one(r?.slash), pierce: one(r?.pierce), blunt: one(r?.blunt) };
+}
+
+const sorted = (r: ResistanceSet | undefined) => {
+  const set = resistancesOrNormal(r);
+  return TYPES.map((t) => set[t]).sort((a, b) => b - a);
+};
 const same = (a: number[], b: number[]) =>
   a.length === b.length && a.every((v, i) => v === b[i]);
 
@@ -82,7 +93,8 @@ export function armorFitsRank(
 export function fitArmorToRank<
   T extends Pick<Armor, "resistances" | "staggerResistances">,
 >(armor: T, rank: number): T {
-  const fit = (r: ResistanceSet, levels: number[]): ResistanceSet => {
+  const fit = (saved: ResistanceSet | undefined, levels: number[]): ResistanceSet => {
+    const r = resistancesOrNormal(saved);
     const order = [...TYPES].sort(
       (a, b) => r[b] - r[a] || TYPES.indexOf(a) - TYPES.indexOf(b),
     );

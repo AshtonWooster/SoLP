@@ -7,7 +7,7 @@ import {
   describeLevels,
   fitArmorToRank,
 } from "../shared/armorRank.ts";
-import { blankCharacter, characterChecks } from "../shared/ruleset.ts";
+import { blankArmor, blankCharacter, characterChecks } from "../shared/ruleset.ts";
 import {
   armorByRankOn,
   sheetCheckOptions,
@@ -108,4 +108,29 @@ test("armor by Rank: every game since the 5 December rulebook; Still to do check
     [true, true],
     "Rank 5 armor is all Normal",
   );
+});
+
+// Regression: loading a game crashed with "Cannot read properties of undefined (reading 'slash')"
+// when "Armor follows its Rank" was on and a character's armor was saved without Stagger (or Health)
+// resistances. The game page runs these checks for every character on load.
+test("armor saved without resistances reads as Normal and doesn't crash the checks", () => {
+  const c = blankCharacter("uid", "Old save");
+  const armor = { ...blankArmor(), name: "Old coat" } as Record<string, unknown>;
+  delete armor.staggerResistances;
+  c.armor = armor as unknown as typeof c.armor;
+  assert.doesNotThrow(() => characterChecks(c, { armorByRank: true }));
+  delete armor.resistances;
+  assert.doesNotThrow(() => characterChecks(c, { armorByRank: true }));
+  const fits = armorFitsRank(c.armor!, 5);
+  assert.deepEqual(fits, { hp: true, stagger: true }, "missing sets count as all Normal");
+  const fitted = fitArmorToRank(c.armor!, 9);
+  assert.deepEqual(armorFitsRank(fitted, 9), { hp: true, stagger: true }, "fitting fills the missing sets");
+});
+
+test("equipmentSummary handles armor without resistances", async () => {
+  const { equipmentSummary } = await import("../shared/equipmentLibrary.ts");
+  const c = blankCharacter("uid", "Old save");
+  const armor = { ...blankArmor(), name: "Old coat" } as Record<string, unknown>;
+  delete armor.resistances;
+  assert.match(equipmentSummary(armor as never), /^Resist S1 P1 B1/);
 });

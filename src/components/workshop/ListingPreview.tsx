@@ -14,6 +14,7 @@ import { LibraryStatusIcon } from "../effects/StatusIcons.tsx";
 import { ItemCard } from "../items/ItemCard.tsx";
 import { PvCard } from "../player/LorCard.tsx";
 import { motionStyle, VfxView } from "../vfx/VfxView.tsx";
+import { resistancesOrNormal } from "../../../shared/armorRank.ts";
 
 const KIND_ICONS: Record<PackageKind, LucideIcon> = {
   maps: MapIcon,
@@ -134,7 +135,7 @@ function Characters({ p }: { p: Extract<Preview, { kind: "characters" }> }) {
             </span>
           ))}
           {c.armor && (
-            <span className="wp-plate" title={`Slash ×${c.armor.resistances.slash}, Pierce ×${c.armor.resistances.pierce}, Blunt ×${c.armor.resistances.blunt}`}>
+            <span className="wp-plate" title={((r) => `Slash ×${r.slash}, Pierce ×${r.pierce}, Blunt ×${r.blunt}`)(resistancesOrNormal(c.armor.resistances))}>
               <Shield aria-hidden="true" /> {c.armor.name}
             </span>
           )}
