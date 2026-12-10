@@ -16,7 +16,7 @@
 // Left out on purpose: player accounts, invite codes, the table log and tokens on maps. A player's
 // own character goes in a package only when they publish it to the Workshop (shared/workshop.ts);
 // the GM's export never takes one.
-import { cleanEffect, type EffectDef } from "./effects.ts";
+import { cleanEffect, PRESET_EFFECTS, type EffectDef } from "./effects.ts";
 import type { Character, ItemTemplate, NpcTemplate } from "./character.ts";
 import { cleanCredit } from "./credit.ts";
 import type { LibraryEntry } from "./library.ts";
@@ -255,6 +255,22 @@ export interface ImportPlan {
   characters: { id: string; doc: Character }[];
 }
 
+/**
+ * The built-in statuses a package names ("preset:burn" on a Page from an older game), which a game
+ * without them needs as effects of its own to show them in its library.
+ */
+export function builtInsNamed(pkg: SolpPackage): [string, EffectDef][] {
+  const found = new Set<string>();
+  const walk = (v: unknown): void => {
+    if (typeof v === "string") {
+      if (Object.prototype.hasOwnProperty.call(PRESET_EFFECTS, v)) found.add(v);
+    } else if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object") Object.values(v).forEach(walk);
+  };
+  walk(pkg.contents);
+  return [...found].sort().map((id) => [id, PRESET_EFFECTS[id]]);
+}
+
 /** Swaps every string that is an old id for its new one, anywhere in a value. */
 export function remapIds<T>(value: T, ids: Record<string, string>): T {
   const walk = (v: unknown): unknown => {
@@ -276,8 +292,14 @@ const stripOwner = <T extends object>(doc: T, keys: string[]): T => {
  * What importing a package writes, with the GM's choice for each clash (Keep both when missing).
  * Everything is cleaned the same way the editors clean it, and gets a fresh id unless it replaces or
  * skips something already in the game. `by` is the importer, who becomes the owner of what's added.
+ * `builtIns` false is a game without the built-in statuses (shared/effects.ts builtInEffectsOn).
  */
-export function planImport(pkg: SolpPackage, game: GameAssets, choices: Record<string, ClashChoice>, opts: { newId: () => string; now: number; by: string }): ImportPlan {
+export function planImport(
+  pkg: SolpPackage,
+  game: GameAssets,
+  choices: Record<string, ClashChoice>,
+  opts: { newId: () => string; now: number; by: string; builtIns?: boolean },
+): ImportPlan {
   const clashes = new Map(findClashes(pkg, game).map((c) => [c.id, c]));
   const ids: Record<string, string> = {};
   const skip = new Set<string>();
@@ -303,6 +325,22 @@ export function planImport(pkg: SolpPackage, game: GameAssets, choices: Record<s
     }
   }
   const writes: ImportWrite[] = [];
+  if (opts.builtIns === false) {
+    for (const [presetId, def] of builtInsNamed(pkg)) {
+      // The status of that name the game or package has (the Workshop's Burn), or else a copy.
+      const name = def.name.toLowerCase();
+      const same = (all: Record<string, EffectDef> | undefined) => Object.entries(all ?? {}).find(([, d]) => d.kind === "status" && String(d.name ?? "").trim().toLowerCase() === name)?.[0];
+      const inPkg = same(pkg.contents.effects);
+      const inGame = same(game.effects);
+      if (inPkg && !skip.has(inPkg)) ids[presetId] = ids[inPkg];
+      else if (inGame) ids[presetId] = inGame;
+      else {
+        ids[presetId] = opts.newId();
+        writes.push({ kind: "effects", id: ids[presetId], doc: cleanEffect({ ...structuredClone(def), updatedAt: opts.now }) as unknown as Record<string, unknown> });
+        counts.added++;
+      }
+    }
+  }
   const table: TableParts = {};
   // Each kept thing as [old id, new id, its doc with every pointer remapped].
   // A package with a credit line ("From the Workshop, by …") stamps it on everything that has none.

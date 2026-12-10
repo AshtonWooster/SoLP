@@ -10,6 +10,7 @@ import { uploadFile } from "../verify.ts";
 import { noteFullExport } from "../exportReminder.ts";
 import { coversEverything, everyPick } from "../../shared/exportReminder.ts";
 import { newId } from "../../shared/id.ts";
+import { builtInEffectsOn } from "../../shared/effects.ts";
 import {
   assetName,
   buildPackage,
@@ -133,7 +134,7 @@ export function Packages() {
         {error && <p className="error">{error}</p>}
         {!assets && !error && <p className="muted">Loading your game…</p>}
         {assets && tab === "export" && <ExportPanel gameId={id} uid={user!.id} game={game.data!} assets={assets} />}
-        {assets && tab === "import" && <ImportPanel gameId={id} uid={user!.id} assets={assets} onDone={reload} />}
+        {assets && tab === "import" && <ImportPanel gameId={id} uid={user!.id} assets={assets} builtIns={builtInEffectsOn(game.data)} onDone={reload} />}
       </main>
     </>
   );
@@ -299,7 +300,7 @@ const CHOICES: { key: ClashChoice; label: string }[] = [
   { key: "skip", label: "Skip" },
 ];
 
-function ImportPanel({ gameId, uid, assets, onDone }: { gameId: string; uid: string; assets: GameAssets; onDone: () => void }) {
+function ImportPanel({ gameId, uid, assets, builtIns, onDone }: { gameId: string; uid: string; assets: GameAssets; builtIns: boolean; onDone: () => void }) {
   const [opened, setOpened] = useState<{ pkg: SolpPackage; files: Record<string, PackedFile>; fileName: string } | null>(null);
   const [choices, setChoices] = useState<Record<string, ClashChoice>>({});
   const [busy, setBusy] = useState("");
@@ -340,7 +341,7 @@ function ImportPanel({ gameId, uid, assets, onDone }: { gameId: string; uid: str
       for (const r of refs) to[r] ??= "";
       const pkg = { ...opened.pkg, contents: swapStrings(opened.pkg.contents, to) };
       setBusy("Saving…");
-      const plan = planImport(pkg, assets, choices, { newId, now: Date.now(), by: uid });
+      const plan = planImport(pkg, assets, choices, { newId, now: Date.now(), by: uid, builtIns });
       for (let i = 0; i < plan.writes.length; i += 400) {
         const batch = writeBatch(db);
         for (const w of plan.writes.slice(i, i + 400)) batch.set(doc(db, "games", gameId, COLLECTION[w.kind]!, w.id), w.doc);

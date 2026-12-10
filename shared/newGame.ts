@@ -30,5 +30,6 @@ export function parseNewGame(data: unknown): { name: string; description?: strin
   const d = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
   const name = String(d.name ?? "").trim().slice(0, GAME_NAME_MAX).trim();
   const description = cleanDescription(d.description);
-  return { name, ...(description ? { description } : {}), settings: newGameSettings(d.switches) };
+  // New games start without the built-in statuses: the Workshop has the dev team's (shared/effects.ts).
+  return { name, ...(description ? { description } : {}), settings: { ...newGameSettings(d.switches), builtInEffects: false } };
 }

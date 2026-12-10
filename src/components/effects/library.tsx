@@ -6,6 +6,7 @@ import { EffectTip } from "./EffectTip.tsx";
 import { collection, doc, setDoc } from "firebase/firestore";
 import type { Character, Dice, Page, Passive, Proficiency } from "../../../shared/character.ts";
 import { MAX_PAGE_EFFECTS } from "../../../shared/ruleset.ts";
+import type { GameDoc } from "../../../shared/types.ts";
 import {
   canPick,
   emptyStatFilter,
@@ -18,6 +19,7 @@ import {
 } from "../../../shared/proficiencies.ts";
 import {
   blankEffect,
+  builtInEffectsOn,
   cleanEffect,
   effectLibrary,
   EFFECT_KINDS,
@@ -30,7 +32,7 @@ import {
   type EffectKind,
   type PassiveSlot,
 } from "../../../shared/effects.ts";
-import { useCollection } from "../../api.ts";
+import { useCollection, useDoc } from "../../api.ts";
 import { db, friendlyError } from "../../firebase.ts";
 import { Overlay } from "../player/Overlay.tsx";
 import { EffectBuilder, effectText } from "./EffectBuilder.tsx";
@@ -57,12 +59,16 @@ export const EffectLibraryContext = createContext<LibraryValue | null>(null);
 export const useLibrary = () => useContext(EffectLibraryContext);
 
 /**
- * A game's effect library: the built-in effects plus the game's own, by id. The GM's also has the
- * entries hidden from players (shared/hiddenLibrary.ts).
+ * A game's effect library: the game's own effects by id, plus the built-in ones in a game from before
+ * they were taken out (builtInEffectsOn). The GM's also has the entries hidden from players
+ * (shared/hiddenLibrary.ts). The game doc is one every screen here already listens to, so the
+ * Firestore SDK shares that listener: no extra reads.
  */
 export function useEffectLibrary(gameId: string | null, isGm = false): Record<string, EffectDef> {
-  const game = useLibraryCollection<EffectDef>(gameId, "effects", isGm);
-  return useMemo(() => effectLibrary(game), [game]);
+  const own = useLibraryCollection<EffectDef>(gameId, "effects", isGm);
+  const game = useDoc<GameDoc>(gameId ? `games/${gameId}` : null);
+  const builtIns = builtInEffectsOn(game.data);
+  return useMemo(() => effectLibrary(own, builtIns), [own, builtIns]);
 }
 
 /** The context value for a screen: the library, and who's using it. */
