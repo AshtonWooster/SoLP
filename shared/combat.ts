@@ -722,7 +722,7 @@ function uniquePages(t: Token, all: boolean): number {
   return new Set(ids).size;
 }
 
-function effectOps(table: TableState): EffectOps<Token> {
+export function effectOps(table: TableState): EffectOps<Token> {
   return {
     def: liveDef,
     passives: passivesOf,

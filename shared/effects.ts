@@ -930,7 +930,7 @@ const WHOSE = (r: Partial<Check>) => (r.whose === "them" ? { whose: "them" as co
 const DAMAGE_TYPES = [{ value: "any" as const }, { value: "health" as const }, { value: "stagger" as const }];
 const SOURCES = [{ value: "any" as const }, { value: "attack" as const }, { value: "effect" as const }];
 
-function cleanCheck(raw: unknown): Check {
+export function cleanCheck(raw: unknown): Check {
   const r = (raw && typeof raw === "object" ? raw : {}) as Partial<Check>;
   const c = blankCheck(oneOf(r.kind, CHECK_OPTIONS, "roll"));
   const cmp = r.cmp === "atLeast" || r.cmp === "atMost" ? r.cmp : c.cmp;
@@ -2099,6 +2099,17 @@ function amountOf<T extends EffectHolder>(a: Amount, s: Scope<T>): number {
   n += a.plus ?? 0;
   if (a.max) n = Math.min(a.max, n);
   return Math.max(0, Math.min(999, Math.floor(n)));
+}
+
+/**
+ * Whether a list of checks holds for `holder` right now (with `other` as "them"), outside any rule:
+ * the Enemy autopilot's tactics (shared/behavior.ts) use the effect builder's checks this way. Checks
+ * about a die, a Page or an event have nothing to look at here, so they don't pass.
+ */
+export function checksHold<T extends EffectHolder>(ops: EffectOps<T>, holder: T, checks: Check[], other?: T): boolean {
+  if (!checks.length) return true;
+  const scope: Scope<T> = { ops, holder, other, dieIsMine: true, stacks: 0, def: { name: "", kind: "passive", decay: "none", rules: [] }, defId: "" };
+  return checkGroups(checks).some((g) => g.every((c) => passes(c, scope)));
 }
 
 function passes<T extends EffectHolder>(c: Check, s: Scope<T>): boolean {

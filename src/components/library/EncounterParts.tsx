@@ -29,7 +29,9 @@ import {
 } from "../../../shared/encounters.ts";
 import type { StatFormulas } from "../../../shared/formulas.ts";
 import type { LibraryEntry } from "../../../shared/library.ts";
-import { normalizeNpc, npcSpawnData } from "../../../shared/ruleset.ts";
+import { linkInventory, maxResources, normalizeNpc, npcSpawnData } from "../../../shared/ruleset.ts";
+import { BEHAVIOR_PRESETS, type Behavior, type BehaviorPreset } from "../../../shared/behavior.ts";
+import { DryRunPanel } from "./DryRunPanel.tsx";
 import type { TableAction, TableState } from "../../../shared/types.ts";
 import { useCollection, useStatFormulas } from "../../api.ts";
 import { db, friendlyError } from "../../firebase.ts";
@@ -40,6 +42,9 @@ import { RewardTargets } from "../rewards/RewardTargets.tsx";
 import { libraryLookup } from "./RollTableParts.tsx";
 import { useLibraryCollection } from "../../hiddenLibrary.ts";
 
+/** A template's preset, for a group that sets only its Difficulty. */
+const normalizeNpcBehaviorPreset = (t: NpcTemplate | undefined): BehaviorPreset => (t ? normalizeNpc(t).behavior?.preset : undefined) ?? "balanced";
+
 /** Colors that tell the groups apart on the map picker. */
 const GROUP_COLORS = ["#d9534f", "#e0a34f", "#5bc0de", "#9b59b6", "#5cb85c", "#e67e22", "#1abc9c", "#c0392b"];
 
@@ -48,7 +53,7 @@ export function placeable(templates: Record<string, NpcTemplate> | undefined, fo
   return Object.fromEntries(
     Object.entries(templates ?? {}).map(([id, raw]) => {
       const t = normalizeNpc(raw);
-      return [id, { rank: t.rank, spawn: npcSpawnData(t, formulas), passiveCost: characterCombatant(t).passiveCost }];
+      return [id, { rank: t.rank, spawn: npcSpawnData(t, formulas), passiveCost: characterCombatant(t).passiveCost, ...(t.behavior ? { behavior: t.behavior } : {}) }];
     }),
   );
 }
@@ -196,6 +201,33 @@ export function EncounterEditor({
                   Arrives on round
                   <NumberInput label="Round" value={g.round ?? 1} min={1} max={MAX_ROUND} onChange={(n) => setGroup(g.id, { round: Math.round(n) >= 2 ? Math.min(MAX_ROUND, Math.round(n)) : undefined })} />
                 </label>
+                <label className="inline small" title="How the Enemy autopilot plays this group in this encounter">
+                  Plays like
+                  <select aria-label="How this group plays" value={g.behavior?.preset ?? ""} onChange={(e) => setGroup(g.id, { behavior: e.target.value ? { ...(g.behavior ?? {}), preset: e.target.value as BehaviorPreset } : undefined })}>
+                    <option value="">Its template's way</option>
+                    {BEHAVIOR_PRESETS.map((p) => (
+                      <option key={p.value} value={p.value}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="inline small" title="How often the autopilot picks a lesser idea on purpose for this group">
+                  Difficulty
+                  <select aria-label="This group's Difficulty" value={g.behavior?.difficulty ?? ""} onChange={(e) => {
+                    const d = e.target.value === "" ? undefined : Number(e.target.value);
+                    const base: Behavior = { ...(g.behavior ?? { preset: normalizeNpcBehaviorPreset(t) }) };
+                    if (d === undefined) delete base.difficulty;
+                    else base.difficulty = d;
+                    const empty = !g.behavior?.preset && d === undefined;
+                    setGroup(g.id, { behavior: empty ? undefined : base });
+                  }}>
+                    <option value="">Its template's</option>
+                    <option value={10}>Sharp</option>
+                    <option value={7}>Fair</option>
+                    <option value={4}>Gentle</option>
+                  </select>
+                </label>
                 <label className="inline small" title="Only you see them until they join combat">
                   <input type="checkbox" checked={!!g.hidden} onChange={(e) => setGroup(g.id, { hidden: e.target.checked || undefined })} />
                   Hidden
@@ -333,6 +365,16 @@ export function EncounterEditor({
           You can change who gets it, and how, when you place it from the GM screen.
         </p>
       </section>
+
+      <DryRunPanel
+        gameId={gameId}
+        enc={enc}
+        ready={ready}
+        party={Object.entries(characters ?? {}).map(([uid, c]) => ({ uid, c: linkInventory(c, items) }))}
+        effects={effects}
+        profile={(c) => ({ name: c.name || "Player", max: maxResources(c, formulas), justice: c.primary.justice, resistances: c.armor?.resistances, staggerResistances: c.armor?.staggerResistances })}
+        table={table ?? undefined}
+      />
 
       <label className="enc-notes">
         <span className="small muted">Notes for you: tactics, what they want</span>

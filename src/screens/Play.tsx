@@ -7,7 +7,7 @@ import type { Character, InventoryItem, ItemTemplate, Page } from "../../shared/
 import { activeToken, ammoLoaded, canRecoverFromPanic, canRevive, egoLocked, revivable, validTargets } from "../../shared/engine.ts";
 import { blankCharacter, linkInventory, loadedAmmo, moveCost, pageRange, PANIC_TYPES, PANIC_UPKEEPS, STAGGER_UPKEEPS, STAGGERED_RESISTANCE, asMeleeWithoutAmmo, isAmmo, isMassAttack, PRIMARY_STATS, SECONDARY_STATS, STORY_DIE, usedAtTable, useItemIn, weaponOfPage } from "../../shared/ruleset.ts";
 import { partsNeedingApproval, proposeEdits, withProposals } from "../../shared/permissions.ts";
-import { ammoSwitchedFromInventory, playersCanOpenRules, playersCanSeeQuests, playersCanRollTables, playersCanStoryRoll, rangedPagesUseAmmo, transfersNeedApproval, wallsBlockMovementOn, playersUseMapOn, playersSeeClashOddsOn, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
+import { ammoSwitchedFromInventory, playersCanOpenRules, playersCanSeeQuests, playersCanRollTables, playersCanStoryRoll, rangedPagesUseAmmo, transfersNeedApproval, wallsBlockMovementOn, playersUseMapOn, playersSeeClashOddsOn, weaponPropertiesOn, massAttackWeaponRangeOn, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
 import { QuestLog, usePlayerQuests } from "../components/quests/QuestParts.tsx";
 import { RulesButton, RulesProvider } from "../components/rules/RulesRef.tsx";
 import { useAuth, useCollection, useDoc } from "../api.ts";
@@ -19,6 +19,9 @@ import { StoryRollCard, useStoryRollPlayback } from "../components/StoryRollFx.t
 import { CycleCharacters, Portrait, SpeedDiceRows } from "../components/player/CombatViews.tsx";
 import { EffectsBar } from "../components/effects/StatusIcons.tsx";
 import { useEffectLibrary } from "../components/effects/library.tsx";
+import { simulatedOdds } from "../../shared/autopilot.ts";
+import { characterLoadout, contextFrom } from "../../shared/plannerData.ts";
+import { isShown } from "../../shared/secrets.ts";
 import { InfoPanel, type PanelKey } from "../components/player/InfoPanels.tsx";
 import { AnyStatIcon } from "../components/LorIcons.tsx";
 import { Overlay } from "../components/player/Overlay.tsx";
@@ -627,6 +630,14 @@ export function Play() {
           meId={mine?.id}
           targetId={pending.target}
           odds={playersSeeClashOddsOn(gameDoc.data)}
+          simOdds={(targetDie) => {
+            // Only when the GM shows the target's Passives: the odds then use what this player can see.
+            const target = table.tokens[pending.target];
+            if (!mine || !c || !target || !isShown(target, "gear") || !playersSeeClashOddsOn(gameDoc.data)) return undefined;
+            const loadout = characterLoadout(c, effectLibrary, { weaponProperties: weaponPropertiesOn(gameDoc.data), massAttackWeaponRange: massAttackWeaponRangeOn(gameDoc.data) });
+            const ctx = contextFrom({ loadouts: { [mine.id]: loadout }, effects: effectLibrary, flags: {} });
+            return simulatedOdds(table, { uid: user!.id, role: "player", displayName: "" }, mine.id, sourceOf(pending.category), pending.card.id, pending.target, targetDie, ctx, 30);
+          }}
           onClose={() => setPending(null)}
           onPick={(how) => {
             setPending(null);

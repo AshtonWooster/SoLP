@@ -42,6 +42,7 @@ import type { Playlist, SoundLayer, SoundOp, SoundState, Track } from "./sound.t
 import type { Difficulty, EncounterReward, EncounterSpawn, PlacedEncounter, RewardTables } from "./encounters.ts";
 import type { StatFormulas } from "./formulas.ts";
 import type { SheetSecrets } from "./secrets.ts";
+import type { Behavior } from "./behavior.ts";
 import type { TokenLook } from "./tokenLooks.ts";
 
 // ---- Accounts and games ----
@@ -540,6 +541,13 @@ export interface Token {
   secret?: SheetSecrets;
   /** Set on the copy players get, which leaves out what `secret` hides. */
   concealed?: boolean;
+  /**
+   * The GM's characters: how the Enemy autopilot plays this copy, over its template's (switched for
+   * one fight, or set by its encounter group). Never sent to players.
+   */
+  behavior?: Behavior;
+  /** The GM's characters: whom the autopilot lets it see whatever the walls say (the GM's call). Never sent to players. */
+  sees?: string[];
   /** The GM's characters: the gear it was placed with, so players can see it if the GM shows it. */
   gear?: TokenGearInfo;
   /**
@@ -636,6 +644,17 @@ export interface Combatant {
  * pass automatically; only Combat Actions waits for them.
  */
 export type TurnPhase = "resolve" | "upkeep" | "actions" | "endstep";
+
+/**
+ * Enemy autopilot: how the GM's characters plan together. focus: pile onto one target but never past
+ * a Knock Out; spread: share the hits out; protect: guard the side's leaders first.
+ */
+export type TeamTactics = "focus" | "spread" | "protect";
+export const TEAM_TACTICS: { value: TeamTactics; label: string; hint: string }[] = [
+  { value: "focus", label: "Focus fire, no overkill", hint: "Pile onto one target, but stop once it's expected to drop" },
+  { value: "spread", label: "Spread out", hint: "Share the hits out between targets" },
+  { value: "protect", label: "Protect the leader", hint: "Clash Pages aimed at a leader first" },
+];
 
 /** One copy of a Page in a deck, hand or discard pile. */
 export interface Card {
@@ -783,6 +802,8 @@ export interface CombatState {
   used?: Record<string, number>;
   /** Where each character stood when their last turn's Movement started, by token id (tiles moved in a straight line). */
   turnFrom?: Record<string, { x: number; y: number }>;
+  /** Enemy autopilot: how the GM's characters work together this fight. GM only: never sent to players. */
+  teamTactics?: TeamTactics;
   /** Each character's Clashes won, damage dealt and best roll this combat, by token id, for the Discord combat summary (shared/discord.ts). */
   tally?: Record<string, CombatTally>;
 }
@@ -1150,6 +1171,8 @@ export interface SpawnData {
   gear?: TokenGearInfo;
   /** Its Tools and Usable Items (npcItems in shared/ruleset.ts). */
   items?: InventoryItem[];
+  /** How the Enemy autopilot plays this copy, when its encounter group sets one. */
+  behavior?: Behavior;
 }
 
 /** Partial resource edits the GM can apply to any token. */
@@ -1174,6 +1197,14 @@ export type TableAction =
   | { type: "setLook"; tokenId: string; look: number }
   /** Which parts of a GM character's sheet players can't see (shared/secrets.ts). */
   | { type: "setSecret"; tokenId: string; secret: SheetSecrets }
+  /** Enemy autopilot (shared/autopilot.ts): how one placed GM character plays, this fight; null: back to its template's. */
+  | { type: "setBehavior"; tokenId: string; behavior: Behavior | null }
+  /** Enemy autopilot: let a GM character see someone whatever the walls say, or stop. */
+  | { type: "setSees"; tokenId: string; targetId: string; on: boolean }
+  /** Enemy autopilot: how the GM's characters work together this fight; null: each on its own. */
+  | { type: "teamTactics"; tactics: TeamTactics | null }
+  /** A line the GM wrote for one of their characters, said in the log. */
+  | { type: "bark"; tokenId: string; text: string }
   | { type: "setResistances"; tokenId: string; resistances: ResistanceSet; staggerResistances?: ResistanceSet }
   /** Replace an enemy token's Pages and deck. */
   | { type: "setEnemyDeck"; tokenId: string; pages: Page[]; deck: DeckEntry[] }

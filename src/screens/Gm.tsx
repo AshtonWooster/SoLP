@@ -20,7 +20,11 @@ import { useStoryRollPlayback } from "../components/StoryRollFx.tsx";
 import type { SpeedStep } from "../components/speedRoll.ts";
 import { ActionPanel, PHASE_LABELS } from "../components/ActionPanel.tsx";
 import { Autopilot } from "../components/Autopilot.tsx";
-import type { Behavior, PlanOptions, TurnPlan } from "../../shared/autopilot.ts";
+import type { Behavior, TurnPlan } from "../../shared/autopilot.ts";
+import type { JobOptions } from "../../shared/plannerJobs.ts";
+import { planRoundAsync, planTurnAsync } from "../net/planner.ts";
+import { PlanOverlay } from "../components/autopilot/PlanOverlay.tsx";
+import { RoundPlans } from "../components/autopilot/RoundPlans.tsx";
 import { isMassAttack, MAX_REST_HOURS, normalizeNpc, NPC_SIDES, npcSpawnData, restPerHour } from "../../shared/ruleset.ts";
 import { NumberInput } from "../components/Fields.tsx";
 import type { Character, NpcTemplate, Page } from "../../shared/character.ts";
@@ -355,6 +359,10 @@ export function Gm() {
 
   const sheetHref = (t: Token) =>
     (t.side === "player" ? t.ownerId && `/games/${id}/characters/${t.ownerId}` : t.templateId && `/games/${id}/npcs`) || undefined;
+  // How the Enemy autopilot plays each GM character: its own (this fight, or its encounter group's) over its template's.
+  const templateBehaviorOf = (t: Token): Behavior | undefined => (t.templateId && templates?.[t.templateId] ? normalizeNpc(templates[t.templateId]).behavior : undefined);
+  const behaviorOf = (t: Token): Behavior | undefined => t.behavior ?? templateBehaviorOf(t);
+  const behaviorsOf = (tb: TableState): Record<string, Behavior | undefined> => Object.fromEntries(Object.values(tb.tokens).filter((t) => t.side !== "player").map((t) => [t.id, behaviorOf(t)]));
   const gearSource = (t: Token) =>
     t.side === "player"
       ? t.ownerId
@@ -649,6 +657,7 @@ export function Gm() {
                 >
                   {fogMode && <FogDraw map={table.map} mode={fogMode} onDraw={(r) => act(boxAction(table.map, fogMode, r))} />}
                   {measuring && !fogMode && <RulerDraw map={table.map} />}
+                  {table.combat && enemyAutopilotOn(game.data) && <PlanOverlay table={table} />}
                   {drawingArea && !fogMode && !measuring && <AreaDraw map={table.map} draft={areaDraft} onPlace={(area) => act({ type: "placeArea", area })} />}
                 </Grid>
               </MapView>
@@ -660,8 +669,17 @@ export function Gm() {
               act={act}
               onTarget={target}
               autopilot={enemyAutopilotOn(game.data)}
-              behaviorOf={(t) => (t.templateId && templates?.[t.templateId] ? normalizeNpc(templates[t.templateId]).behavior : undefined)}
-              plan={host ? (tokenId, behavior, opts) => host.planTurn(tokenId, behavior, opts) : undefined}
+              behaviorOf={behaviorOf}
+              templateBehaviorOf={templateBehaviorOf}
+              plan={
+                host
+                  ? async (tokenId, opts) => {
+                      const d = host.planData();
+                      if (!d) return undefined;
+                      return planTurnAsync({ kind: "turn", table: d.table, data: d.data, tokenId, behaviors: behaviorsOf(d.table), opts });
+                    }
+                  : undefined
+              }
             />
           )}
           {choosing && choiceAim && choicePage && table?.tokens[choosing] && (
@@ -670,6 +688,7 @@ export function Gm() {
               table={table}
               page={choicePage}
               meId={choiceAim.tokenId}
+              simOdds={host && choiceAim.cardId ? (targetDie) => host.simulatedOdds(choiceAim.tokenId, choiceAim.source, choiceAim.cardId!, choosing, targetDie) : undefined}
               targetId={choosing}
               onClose={() => setChoosing(null)}
               onPick={(how) => {
@@ -717,6 +736,18 @@ export function Gm() {
       </section>
 
       <section className="gm-side">
+        {table?.combat && host && enemyAutopilotOn(game.data) && (
+          <RoundPlans
+            table={table}
+            act={act}
+            behaviorOf={behaviorOf}
+            templateBehaviorOf={templateBehaviorOf}
+            plan={async () => {
+              const d = host.planData();
+              return d ? planRoundAsync({ kind: "round", table: d.table, data: d.data, behaviors: behaviorsOf(d.table), opts: {} }) : undefined;
+            }}
+          />
+        )}
         {table?.combat && (
           <CombatPanel
             table={table}
@@ -856,6 +887,7 @@ function EnemyTurnPopup({
   onTarget,
   autopilot,
   behaviorOf,
+  templateBehaviorOf,
   plan,
 }: {
   table: TableState;
@@ -864,8 +896,9 @@ function EnemyTurnPopup({
   /** The Game setting "Enemy autopilot". */
   autopilot: boolean;
   behaviorOf: (t: Token) => Behavior | undefined;
-  /** The hosting screen works out the plan; a joined one can't. */
-  plan?: (tokenId: string, behavior: Behavior | undefined, opts: PlanOptions) => TurnPlan | undefined;
+  templateBehaviorOf: (t: Token) => Behavior | undefined;
+  /** The hosting screen works out the plan (in a Web Worker); a joined one can't. */
+  plan?: (tokenId: string, opts: JobOptions) => Promise<TurnPlan | undefined>;
 }) {
   const token = gmTurnToken(table);
   const combat = table.combat!;
@@ -890,7 +923,7 @@ function EnemyTurnPopup({
         </button>
       </header>
       <div className="popup-body">
-        {autopilot && <Autopilot key={token.id} table={table} token={token} behavior={behaviorOf(token)} act={act} plan={plan ? (opts) => plan(token.id, behaviorOf(token), opts) : undefined} />}
+        {autopilot && <Autopilot key={token.id} table={table} token={token} behavior={behaviorOf(token)} templateBehavior={templateBehaviorOf(token)} act={act} plan={plan ? (opts) => plan(token.id, opts) : undefined} />}
         <ActionPanel table={table} token={token} canAct send={(a) => void act(a)} onTarget={onTarget} />
       </div>
     </aside>

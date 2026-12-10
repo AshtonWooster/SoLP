@@ -15,6 +15,7 @@
 import { addCombatant, type EngineContext } from "./combat.ts";
 import { log } from "./core.ts";
 import { newId } from "./id.ts";
+import { cleanBehavior, mergeBehavior, type Behavior } from "./behavior.ts";
 import { rollLines, rollLoot, rollOn, tablesReached, type RollTable } from "./randomTables.ts";
 import { MAX_AHN, MAX_DEAL_COUNT } from "./rewards.ts";
 import type { Effect, SpawnData, TableAction, TableState } from "./types.ts";
@@ -42,6 +43,8 @@ export interface EncounterGroup {
   effects?: EncounterEffect[];
   /** Reinforcements: they arrive at the start of this round of combat (2 or later). Missing: placed with the rest. */
   round?: number;
+  /** How the Enemy autopilot plays this group in this encounter, over the template's. Missing: the template's. */
+  behavior?: Behavior;
 }
 
 export interface EncounterReward {
@@ -73,6 +76,8 @@ export interface EncounterSpawn {
   effects?: EncounterEffect[];
   /** Reinforcements: the round it arrives on. */
   round?: number;
+  /** How the Enemy autopilot plays these copies, over their template's. */
+  behavior?: Behavior;
 }
 
 /** A random table, as the GM's tab sends it for a reward roll (the table and any it leads to). */
@@ -148,6 +153,7 @@ export function cleanGroup(raw: unknown): EncounterGroup | undefined {
     .slice(0, count);
   const round = whole(r.round, 0, MAX_ROUND);
   const effects = cleanEffects(r.effects);
+  const behavior = cleanBehavior(r.behavior);
   return {
     id: idOf(r.id) || newId(),
     templateId,
@@ -157,6 +163,7 @@ export function cleanGroup(raw: unknown): EncounterGroup | undefined {
     ...(r.hidden === true ? { hidden: true } : {}),
     ...(effects.length ? { effects } : {}),
     ...(round >= 2 ? { round } : {}),
+    ...(behavior ? { behavior } : {}),
   };
 }
 
@@ -466,6 +473,8 @@ export function encounterForPlayers(table: TableState, showDifficulty: boolean):
 export interface PlaceableTemplate {
   rank: number;
   spawn: SpawnData;
+  /** How the Enemy autopilot plays it, for an encounter group's own behaviour to go on top of. */
+  behavior?: Behavior;
   /** Its Passives' total Passive Cost, for the difficulty guide. */
   passiveCost?: number;
 }
@@ -523,7 +532,7 @@ export function encounterPlacement(
   groups.forEach((g, gi) => {
     templates[g.templateId] = a.templates[g.templateId]!.spawn;
     for (const spot of spots[gi]) {
-      spawns.push({ templateId: g.templateId, ...spot, ...(g.hidden ? { hidden: true } : {}), ...(g.effects?.length ? { effects: g.effects } : {}), ...(g.round ? { round: g.round } : {}) });
+      spawns.push({ templateId: g.templateId, ...spot, ...(g.hidden ? { hidden: true } : {}), ...(g.effects?.length ? { effects: g.effects } : {}), ...(g.round ? { round: g.round } : {}), ...(g.behavior ? { behavior: mergeBehavior(a.templates[g.templateId]!.behavior, g.behavior) } : {}) });
     }
   });
   let rewardTables: RewardTables | undefined;
