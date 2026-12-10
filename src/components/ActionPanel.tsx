@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Page } from "../../shared/character.ts";
-import { egoLocked, pinnedBy, validTargets } from "../../shared/engine.ts";
-import { isMassAttack, pageRange, usableItems, usesLeft } from "../../shared/ruleset.ts";
+import { egoLocked, pinnedBy, validTargets, weaponDown } from "../../shared/engine.ts";
+import { asThrown, canThrow, isMassAttack, pageRange, usableItems, usesLeft } from "../../shared/ruleset.ts";
 import type { Card, PageSource, TableAction, TableState, Token } from "../../shared/types.ts";
 import { PageSummary } from "./PageSummary.tsx";
 import { SpeedDiceRows } from "./player/CombatViews.tsx";
@@ -47,8 +47,11 @@ export function ActionPanel({ table, token, canAct, send, onTarget }: Props) {
   const deck = c.decks[token.id];
   const aim = c.aim?.tokenId === token.id ? c.aim : undefined;
   const light = token.resources.light;
-  const aimedPage = aim && c.pages[aim.pageId];
+  const basePage = aim && c.pages[aim.pageId];
+  // Throwing a Weapon: the Page as thrown (Ranged, the throw's reach).
+  const aimedPage = basePage && aim.thrown && canThrow(basePage) ? asThrown(basePage) : basePage;
   const targets = aimedPage ? validTargets(table, token, aimedPage) : [];
+  const onFloor = (c.thrown ?? []).filter((w) => w.tokenId === token.id);
   const mass = aimedPage && isMassAttack(aimedPage.type);
   const pinned = pinnedBy(table, token);
   const dice = c.order.find((x) => x.tokenId === token.id)?.dice ?? 0;
@@ -94,7 +97,7 @@ export function ActionPanel({ table, token, canAct, send, onTarget }: Props) {
                 if (!p) return null;
                 return (
                   <div role="listitem" key={card.id}>
-                    <PvCard page={p} size="hand" selected={aim?.cardId === card.id} dim={p.cost > light} onClick={() => (live ? pick(category, card) : setViewing(p))} />
+                    <PvCard page={p} size="hand" selected={aim?.cardId === card.id} dim={p.cost > light || !!weaponDown(c, token.id, p)} onClick={() => (live ? pick(category, card) : setViewing(p))} />
                   </div>
                 );
               })}
@@ -166,6 +169,11 @@ export function ActionPanel({ table, token, canAct, send, onTarget }: Props) {
               <input type="checkbox" checked={!!aim.nonLethal} onChange={(e) => send({ type: "aimNonLethal", on: e.target.checked })} /> Non-Lethal Blow
             </label>
           )}
+          {basePage && canThrow(basePage) && !isMassAttack(basePage.type) && (
+            <label className="row small" title={`Ranged, ${basePage.throwRange} tiles, every die with disadvantage. The ${basePage.weaponName ?? "Weapon"} lands next to the target, and its Pages can't be used until it's picked up.`}>
+              <input type="checkbox" checked={!!aim.thrown} onChange={(e) => send({ type: "aimThrow", on: e.target.checked })} /> Throw the {basePage.weaponName ?? "Weapon"} ({basePage.throwRange} tiles)
+            </label>
+          )}
           <span className="muted small">Tap one here, or tap a lit token on the board.</span>
           <div className="row wrap">
             {targets.length === 0 && <span className="muted small">No one in range ({aimedPage.type}, {pageRange(aimedPage)} tiles).</span>}
@@ -199,6 +207,24 @@ export function ActionPanel({ table, token, canAct, send, onTarget }: Props) {
         <p className="muted small">
           Counter Dice ready: {counters.map((x) => `${x.die.kind} 1d${x.die.sides}+${x.die.basePower}`).join(", ")}
         </p>
+      )}
+
+      {onFloor.length > 0 && (
+        <ul className="plain thrown-list" aria-label="Thrown Weapons">
+          {onFloor.map((w) => {
+            const near = Math.max(Math.abs(token.x - w.x), Math.abs(token.y - w.y)) <= 1;
+            return (
+              <li key={w.weaponId} className="row-between small">
+                <span>
+                  <strong>{w.name}</strong> <span className="muted">is on the floor at ({w.x + 1}, {w.y + 1})</span>
+                </span>
+                <button type="button" disabled={!live || !near} title={near ? "Free, on your turn" : "Stand next to it first"} onClick={() => send({ type: "pickUpWeapon", weaponId: w.weaponId })}>
+                  Pick up
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       )}
 
       {live && (

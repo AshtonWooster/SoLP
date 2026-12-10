@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Sword } from "lucide-react";
 import { validTargets } from "../../shared/engine.ts";
+import { asThrown, canThrow } from "../../shared/ruleset.ts";
 import { withheld } from "../../shared/secrets.ts";
 import { dragItemTo, type TableLayer } from "../../shared/maps.ts";
 import type { MapItem, TableState, Token } from "../../shared/types.ts";
@@ -68,7 +70,8 @@ export function aimTargets(table: TableState): { targetable: Set<string>; picked
   const user = aim && table.tokens[aim.tokenId];
   const page = aim && (c.pages[aim.pageId] ?? user?.pages?.find((p) => p.id === aim.pageId));
   if (!aim || !user || !page) return { targetable: new Set(), picked: new Set() };
-  return { targetable: new Set(validTargets(table, user, page).map((t) => t.id)), picked: new Set(aim.targets) };
+  const used = aim.thrown && canThrow(page) ? asThrown(page) : page;
+  return { targetable: new Set(validTargets(table, user, used).map((t) => t.id)), picked: new Set(aim.targets) };
 }
 
 /**
@@ -205,6 +208,18 @@ export function Grid({ state, selectedId, activeId, reachable, onTokenClick, onC
       {fog && <FogLayer map={state.map} gm={fog === "gm"} />}
       {fog === "gm" && <MapAreaLayer map={state.map} />}
       <WallLayer map={state.map} gm={fog === "gm"} onDoor={onDoor} />
+      {/* Thrown Weapons lie where they landed until their owners pick them up (Throwing a Weapon). */}
+      {(state.combat?.thrown ?? []).map((w) => (
+        <span
+          key={`${w.tokenId}-${w.weaponId}`}
+          className="thrown-weapon"
+          style={{ gridColumn: w.x + 1, gridRow: w.y + 1, color: state.tokens[w.tokenId]?.color }}
+          title={`${state.tokens[w.tokenId]?.name ?? "Someone"}'s ${w.name}, thrown`}
+          aria-label={`${state.tokens[w.tokenId]?.name ?? "Someone"}'s ${w.name}, thrown`}
+        >
+          <Sword aria-hidden="true" />
+        </span>
+      ))}
       {Object.values(state.tokens).map((t) => {
         const st = t.status ?? {};
         const classes = [

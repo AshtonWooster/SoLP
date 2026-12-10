@@ -45,7 +45,7 @@ import type { TableParts } from "../../shared/packages.ts";
 import { autosaveWrites, loadedNotes, saveDelay, type LastSaved } from "../../shared/autosave.ts";
 import { upgradeTable } from "../../shared/mapEditor.ts";
 import { proficiencyPages } from "../../shared/proficiencies.ts";
-import { auxiliaryDeck, cleanDeck, equipmentPages, linkedEffects, linkInventory, maxResources, migratedSecondary, useItemIn, withWeaponRanges } from "../../shared/ruleset.ts";
+import { auxiliaryDeck, cleanDeck, equipmentPages, linkedEffects, linkInventory, maxResources, migratedSecondary, throwRange, useItemIn, withWeaponRanges } from "../../shared/ruleset.ts";
 import type {
   GameDoc,
   GmNotes,
@@ -600,7 +600,7 @@ export class Host {
       const profPages = proficiencyPages(c, this.effects);
       return {
         pages: Object.fromEntries(
-          [...withWeaponRanges(c, equipmentPages(c).map((x) => x.page), { weaponProperties: weaponPropertiesOn(this.game), massAttackWeaponRange: massAttackWeaponRangeOn(this.game) }), ...aux.map((x) => x.page), ...profPages.map((x) => x.page), ...(c.ego ?? [])].map((p) => [p.id, p]),
+          [...withWeaponRanges(c, equipmentPages(c).map((x) => x.page), { weaponProperties: weaponPropertiesOn(this.game), massAttackWeaponRange: massAttackWeaponRangeOn(this.game), throwRange: throwRange(c.primary.fortitude, c.rank) }), ...aux.map((x) => x.page), ...profPages.map((x) => x.page), ...(c.ego ?? [])].map((p) => [p.id, p]),
         ),
         ego: (c.ego ?? []).map((p) => p.id),
         stats: { ...c.primary, ...c.secondary },

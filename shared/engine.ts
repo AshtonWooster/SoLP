@@ -21,6 +21,7 @@ import {
   koRecovery,
   rest,
   pinnedBy,
+  pickUpWeapon,
   rollSpeed,
   slot,
   useItem,
@@ -77,13 +78,13 @@ import { afterAction as encounterAfterAction, MAX_SPAWNS, placedRecord, starting
 import { moveCalendar, removeClock, removeTimer, saveClock, saveTimer, setCalendar, tickClock, timerControl } from "./clocks.ts";
 import { setAhn } from "./rewards.ts";
 import { createMapFolder, deleteMapFolder, renameMapFolder, setMapFolder } from "./mapFolders.ts";
-import { cleanTokenItems, linkItem, moveCost } from "./ruleset.ts";
+import { canThrow, cleanTokenItems, linkItem, moveCost } from "./ruleset.ts";
 import { cleanSecrets } from "./secrets.ts";
 import { currentLook, setTokenLooks, showLook, tokenLooks, type TokenLook } from "./tokenLooks.ts";
 import type { Resources, Side, SpawnData, TableAction, TableState, Token, TokenGearInfo } from "./types.ts";
 
 export { activeToken, canRecoverFromPanic, canRevive, ActionError, newId, type Actor, type EngineContext };
-export { ammoLoaded, canAttackUnopposed, clashableDice, egoLocked, gmAsksClash, gmChoosesClash, guardDice, pinnedBy, revivable, threatDice, unopposedDice, validTargets } from "./combat.ts";
+export { ammoLoaded, canAttackUnopposed, clashableDice, egoLocked, throwLanding, weaponDown, gmAsksClash, gmChoosesClash, guardDice, pinnedBy, revivable, threatDice, unopposedDice, validTargets } from "./combat.ts";
 export type { Loadout, RollPurpose } from "./combat.ts";
 
 const PLAYER_COLORS = ["#4fb3bf", "#e0b04f", "#9b7ede", "#6cc070", "#e07a9b", "#5c8fe0"];
@@ -746,6 +747,23 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       else delete c.aim.nonLethal;
       return true;
     }
+    case "aimThrow": {
+      const c = inCombat();
+      const token = actingToken(table, actor);
+      if (!c.aim || c.aim.tokenId !== token.id) throw new ActionError("Pick a Page first.");
+      const page = c.pages[c.aim.pageId];
+      if (action.on === true) {
+        if (!canThrow(page)) throw new ActionError(`${page?.name ?? "That Page"} can't be thrown: only a Weapon's Melee and Ranged Pages can.`);
+        c.aim.thrown = true;
+        // Targets picked for the Page as it was may be out of the throw's reach.
+        c.aim.targets = [];
+      } else delete c.aim.thrown;
+      return true;
+    }
+    case "pickUpWeapon":
+      inCombat();
+      pickUpWeapon(table, actor, String(action.weaponId).slice(0, 80));
+      return true;
     case "slot":
       slot(table, actor, action.targets?.map(String), ctx, {
         targetDie: action.targetDie === undefined ? undefined : clamp(Math.round(Number(action.targetDie) || 0), 0, 20),
@@ -753,6 +771,7 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
         ...(action.ammo ? { ammo: String(action.ammo).slice(0, 80) } : {}),
         resolveNow: action.resolveNow === true,
         nonLethal: action.nonLethal === true,
+        thrown: action.thrown === true,
       });
       return true;
     case "useItem":

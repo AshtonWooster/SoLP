@@ -9,7 +9,7 @@
 //
 // Runs on the hosting GM screen only, from data already in memory: no database reads or writes.
 import type { Page } from "./character.ts";
-import { clashableDice, egoLocked, opposed, pinnedBy, resolveSlotNow, slot as slotPage, aim as aimPage, threatDice, unopposedDice, validTargets, withContext, type EngineContext } from "./combat.ts";
+import { clashableDice, egoLocked, opposed, pinnedBy, resolveSlotNow, slot as slotPage, aim as aimPage, threatDice, unopposedDice, validTargets, weaponDown, withContext, type EngineContext } from "./combat.ts";
 import type { EffectDef } from "./effects.ts";
 import { reachableTiles } from "./engine.ts";
 import { withRolls } from "./id.ts";
@@ -308,7 +308,7 @@ function playable(table: TableState, me: Token, hints: Record<string, PageHint>)
   const add = (source: PageSource, cards: Card[]) => {
     for (const card of cards) {
       const page = c.pages[card.pageId];
-      if (!page || seen.has(`${source}:${page.id}`) || hints[page.id] === "never") continue;
+      if (!page || seen.has(`${source}:${page.id}`) || hints[page.id] === "never" || weaponDown(c, me.id, page)) continue;
       const cost = Math.max(0, page.cost - (card.discount?.round === c.round ? card.discount.n : 0));
       if (cost > me.resources.light) continue;
       seen.add(`${source}:${page.id}`);

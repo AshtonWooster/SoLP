@@ -739,6 +739,19 @@ export interface Aim {
   targets: string[];
   /** Game setting "Non-lethal blows": the Page will be slotted as a Non-Lethal Blow. */
   nonLethal?: boolean;
+  /** The Page will be slotted as a throw of its Weapon (Throwing a Weapon). */
+  thrown?: boolean;
+}
+
+/** A Weapon thrown in this combat (Throwing a Weapon), lying where it landed until its owner picks it up. */
+export interface ThrownWeapon {
+  /** Who threw it. */
+  tokenId: string;
+  weaponId: string;
+  name: string;
+  /** The tile it landed on. */
+  x: number;
+  y: number;
 }
 
 /** Where a Page being used comes from: the hand, the Auxiliary Deck, or E.G.O. Pages. */
@@ -785,6 +798,8 @@ export interface CombatState {
   egoLocked?: boolean;
   /** With egoLocked: the token ids whose E.G.O. Pages the GM unlocked. */
   egoUnlocked?: string[];
+  /** Weapons thrown and not picked up yet (Throwing a Weapon). Their owners can't use their Pages until they do. */
+  thrown?: ThrownWeapon[];
   /** The latest Page resolutions, die by die, so screens can animate them. Newest last. */
   fx?: ClashFx[];
   /** Id of the newest entry in fx. */
@@ -1322,6 +1337,8 @@ export type TableAction =
   | { type: "clearAim" }
   /** Game setting "Non-lethal blows": make the Page being aimed a Non-Lethal Blow, or not. */
   | { type: "aimNonLethal"; on: boolean }
+  | { type: "aimThrow"; on: boolean }
+  | { type: "pickUpWeapon"; weaponId: string }
   /** GM: unlock (or lock again) a character's E.G.O. Pages for this combat. */
   | { type: "unlockEgo"; tokenId: string; on: boolean }
   /**
@@ -1331,7 +1348,7 @@ export type TableAction =
    * `ammo` is the inventory item a player's Ranged Page spends (Game setting "Ranged Pages use Ammo").
    * `resolveNow`: a Page from an Offensive Weapon that starts a Clash resolves it right away (Game setting "Weapon properties").
    */
-  | { type: "slot"; targets?: string[]; targetDie?: number; unopposed?: boolean; ammo?: string; resolveNow?: boolean; nonLethal?: boolean }
+  | { type: "slot"; targets?: string[]; targetDie?: number; unopposed?: boolean; ammo?: string; resolveNow?: boolean; nonLethal?: boolean; thrown?: boolean }
   /**
    * A player uses a Usable Item from their inventory (not a Tool: those are Auxiliary Pages). Its uses
    * count down, and its automated effects' "When … used" rules run on their character (a medkit heals).

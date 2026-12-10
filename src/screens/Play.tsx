@@ -4,8 +4,8 @@ import { Link, useParams } from "react-router-dom";
 import { deleteField, doc, updateDoc } from "firebase/firestore";
 import { RoundCard } from "../motion/RoundCard.tsx";
 import type { Character, InventoryItem, ItemTemplate, Page } from "../../shared/character.ts";
-import { activeToken, ammoLoaded, canRecoverFromPanic, canRevive, egoLocked, revivable, validTargets } from "../../shared/engine.ts";
-import { blankCharacter, linkInventory, loadedAmmo, moveCost, pageRange, PANIC_TYPES, PANIC_UPKEEPS, STAGGER_UPKEEPS, STAGGERED_RESISTANCE, asMeleeWithoutAmmo, isAmmo, isMassAttack, PRIMARY_STATS, SECONDARY_STATS, STORY_DIE, usedAtTable, useItemIn, weaponOfPage } from "../../shared/ruleset.ts";
+import { activeToken, ammoLoaded, canRecoverFromPanic, canRevive, egoLocked, revivable, validTargets, weaponDown } from "../../shared/engine.ts";
+import { blankCharacter, linkInventory, loadedAmmo, moveCost, pageRange, PANIC_TYPES, PANIC_UPKEEPS, STAGGER_UPKEEPS, STAGGERED_RESISTANCE, asMeleeWithoutAmmo, asThrown, canThrow, isAmmo, isMassAttack, PRIMARY_STATS, SECONDARY_STATS, STORY_DIE, usedAtTable, useItemIn, weaponOfPage } from "../../shared/ruleset.ts";
 import { partsNeedingApproval, proposeEdits, withProposals } from "../../shared/permissions.ts";
 import { ammoSwitchedFromInventory, playersCanOpenRules, playersCanSeeQuests, playersCanRollTables, playersCanStoryRoll, rangedPagesUseAmmo, transfersNeedApproval, wallsBlockMovementOn, playersUseMapOn, playersSeeClashOddsOn, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
 import { QuestLog, usePlayerQuests } from "../components/quests/QuestParts.tsx";
@@ -109,6 +109,8 @@ export function Play() {
   const [target, setTarget] = useState<string | undefined>(undefined);
   /** Game setting "Non-lethal blows": slot the next Page as a Non-Lethal Blow. */
   const [nonLethal, setNonLethal] = useState(false);
+  /** Throwing a Weapon: slot the next Page as a throw of its Weapon. */
+  const [throwing, setThrowing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   // GM popups this player just closed, hidden before the host confirms.
@@ -160,7 +162,11 @@ export function Play() {
   const source = sourceOf(category);
   const mass = !!page && isMassAttack(page.type);
   // A Ranged Page with no Ammo to fire (Game setting "Ranged Pages use Ammo") reaches only as far as a Melee Page.
-  const reach = page && useAmmo && page.type === "ranged" && ammo.length === 0 ? asMeleeWithoutAmmo(page) : page;
+  // A thrown Weapon's Page is Ranged and reaches Fortitude + (10 − Rank).
+  const throwIt = throwing && canThrow(page) && !mass;
+  const reach = page && throwIt ? asThrown(page) : page && useAmmo && page.type === "ranged" && ammo.length === 0 ? asMeleeWithoutAmmo(page) : page;
+  const down = combat && mine && page ? weaponDown(combat, mine.id, page) : undefined;
+  const myThrown = (combat?.thrown ?? []).filter((w) => w.tokenId === mine?.id);
   const inRange = useMemo(() => new Set(reach && mine && table ? validTargets(table, mine, reach).map((t) => t.id) : []), [reach, mine, table]);
   const freeDice = Array.from({ length: myDice }, (_, i) => i).filter((i) => !combat?.slots?.some((s) => s.ownerId === mine?.id && s.die === i));
   // Mass Attack targets live on the host (so the board shows them too); a single target is local.
@@ -219,6 +225,7 @@ export function Play() {
     if (!canAct) return myTurn ? t("play.problem.waitActions") : t("play.problem.waitingFor", { name: active?.name ?? t("play.problem.theNextTurn") });
     if (!page) return t("play.problem.pickPage");
     if (category === "aux" && panic === 4) return t("play.problem.panicAux");
+    if (down) return t("play.problem.weaponDown", { name: down.name });
     if ((r?.light ?? 0) < page.cost) return t("play.problem.needsLight", { n: page.cost });
     if (page.type !== "instant" && freeDice.length === 0) return t("play.problem.noDie");
     if (targets.length === 0) return mass ? t("play.problem.pickTargets") : t("play.problem.pickTarget");
@@ -231,16 +238,17 @@ export function Play() {
     setSelected((s) => ({ ...s, [cat]: undefined }));
     setTarget(undefined);
     setNonLethal(false);
+    setThrowing(false);
   };
 
   /** Pay and slot a Page on the first free Speed Die against the chosen target(s). Ranged Pages may ask for Ammo first. */
   const place = async (cat: Category, card: Card, withTargets?: string[], how: SlotHow = {}) => {
     // With Ammo switched from the inventory, only running out asks (the host fires the loaded Ammo).
-    if (useAmmo && combat?.pages[card.pageId]?.type === "ranged" && !how.ammo && !how.noAmmo && !loaded) return setLoading({ cat, card, targets: withTargets, how });
+    if (useAmmo && !throwIt && combat?.pages[card.pageId]?.type === "ranged" && !how.ammo && !how.noAmmo && !loaded) return setLoading({ cat, card, targets: withTargets, how });
     if (!(await act({ type: "aim", source: sourceOf(cat), cardId: card.id }))) return;
     // With no Ammo, the host uses it as a Melee Page on its own: nothing extra to send.
     const { noAmmo: _none, ...send } = how;
-    if (await act({ type: "slot", targets: withTargets, ...send, ...(nonLethal && combat?.nonLethalBlows ? { nonLethal: true } : {}) })) clearSelection(cat);
+    if (await act({ type: "slot", targets: withTargets, ...send, ...(nonLethal && combat?.nonLethalBlows ? { nonLethal: true } : {}), ...(throwIt ? { thrown: true } : {}) })) clearSelection(cat);
   };
 
   /** Single-target Pages ask first: Clash (on which of the target's Speed Dice) or attack Unopposed. */
@@ -254,6 +262,7 @@ export function Play() {
     setCategory(cat);
     setSelected((s) => ({ ...s, [cat]: card.id }));
     setViewing(null);
+    setThrowing(false);
     // Picking a Page goes straight to picking its target.
     setTarget(undefined);
     if (combat && mine) setOverlay("targets");
@@ -464,6 +473,37 @@ export function Play() {
                 {t("play.nonLethal")}
               </button>
             )}
+            {page && selectedCard && canThrow(page) && !mass && !down && (
+              <button
+                type="button"
+                className={"chip" + (throwing ? " active" : "")}
+                aria-pressed={throwing}
+                title={t("play.throwHint", { name: page.weaponName ?? t("play.yourWeapon"), n: page.throwRange ?? 0 })}
+                onClick={() => {
+                  setThrowing((v) => !v);
+                  // A target picked for the Page as it was may be out of the throw's reach.
+                  setTarget(undefined);
+                }}
+              >
+                {t("play.throw")}
+              </button>
+            )}
+            {!page &&
+              myThrown.map((w) => {
+                const near = !!mine && Math.max(Math.abs(mine.x - w.x), Math.abs(mine.y - w.y)) <= 1;
+                return (
+                  <button
+                    type="button"
+                    key={w.weaponId}
+                    className="chip"
+                    disabled={!canAct || !near}
+                    title={near ? t("play.pickUpHint") : t("play.pickUpFar", { name: w.name })}
+                    onClick={() => void act({ type: "pickUpWeapon", weaponId: w.weaponId })}
+                  >
+                    {t("play.pickUp", { name: w.name })}
+                  </button>
+                );
+              })}
             {page && selectedCard && !problem && (
               <button type="button" className="chip go" onClick={() => use(category, selectedCard, targets)}>
                 {mass ? t("play.useOn", { n: targets.length }) : t("play.use")}

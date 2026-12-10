@@ -265,22 +265,25 @@ export function weaponRange(w: Pick<Weapon, "meleeRange" | "rangedRange">, type:
  * when it's fired without Ammo). Pages on Weapons with no range set, on
  * Armor, or of other types are left as they are (the defaults).
  */
-export function withWeaponRanges(c: Pick<Character, "weapons">, pages: Page[], opts: { weaponProperties?: boolean; massAttackWeaponRange?: boolean } = {}): Page[] {
-  const ranges = new Map<string, Partial<Pick<Page, "range" | "meleeRange" | "weaponStyle" | "weaponEffects">>>();
+export function withWeaponRanges(c: Pick<Character, "weapons">, pages: Page[], opts: { weaponProperties?: boolean; massAttackWeaponRange?: boolean; throwRange?: number } = {}): Page[] {
+  type Extra = Partial<Pick<Page, "range" | "meleeRange" | "weaponStyle" | "weaponEffects" | "weaponId" | "weaponName" | "throwRange">>;
+  const ranges = new Map<string, Extra>();
   for (const w of c.weapons ?? []) {
     for (const p of w.pages) {
       // With "Weapon properties" on, every Page of an Offensive or Defensive Weapon carries its type.
       const styled = opts.weaponProperties && (w.style === "offensive" || w.style === "defensive") ? { weaponStyle: w.style } : {};
       // Its Weapon's Passives go with it, for Passives that make the Weapon's Pages reach farther.
       const passives = (w.passives ?? []).map((x) => x.effectId).filter((id): id is string => !!id);
-      const style: Partial<Pick<Page, "weaponStyle" | "weaponEffects">> = { ...styled, ...(passives.length ? { weaponEffects: passives } : {}) };
+      // Which Weapon it is, for Throwing a Weapon: a thrown Weapon's Pages can't be used until it's picked up.
+      const weapon: Extra = opts.throwRange !== undefined ? { weaponId: w.id, weaponName: (w.name || "Weapon").slice(0, 60) } : {};
+      const style: Extra = { ...styled, ...(passives.length ? { weaponEffects: passives } : {}), ...weapon };
       if (p.type !== "melee" && p.type !== "ranged") {
         // "Mass Attack Pages by default, have the same range as their Weapon" (5 December rulebook).
         const mass = opts.massAttackWeaponRange && isMassAttack(p.type) ? { range: weaponReach(w) } : {};
         if (Object.keys(style).length || mass.range !== undefined) ranges.set(p.id, { ...style, ...mass });
         continue;
       }
-      const r: Partial<Pick<Page, "range" | "meleeRange" | "weaponStyle" | "weaponEffects">> = { ...style };
+      const r: Extra = { ...style, ...(opts.throwRange !== undefined ? { throwRange: opts.throwRange } : {}) };
       if ((p.type === "melee" ? w.meleeRange : w.rangedRange) !== undefined) r.range = weaponRange(w, p.type);
       // A Ranged Page fired without Ammo becomes a Melee Page, reaching the Weapon's Melee range.
       if (p.type === "ranged" && w.meleeRange !== undefined) r.meleeRange = weaponRange(w, "melee");
@@ -297,6 +300,31 @@ export function withWeaponRanges(c: Pick<Character, "weapons">, pages: Page[], o
 export function asMeleeWithoutAmmo(page: Page): Page {
   const { meleeRange, ...rest } = page;
   return { ...rest, type: "melee", range: meleeRange ?? WEAPON_RANGE.melee, noAmmo: true };
+}
+
+/**
+ * Throwing a Weapon (rulebook, Act 8): the thrown Page reaches Fortitude + (10 − Rank) tiles. The
+ * rulebook says Fortitude + Rank; Ashton ruled (9 December) that a stronger character (a lower Rank)
+ * throws farther. A missing Rank counts as 9, where characters start. Never below 1.
+ */
+export function throwRange(fortitude: number | undefined, rank: number | undefined): number {
+  const r = typeof rank === "number" && Number.isFinite(rank) ? Math.max(1, Math.min(9, Math.round(rank))) : 9;
+  const f = typeof fortitude === "number" && Number.isFinite(fortitude) ? Math.round(fortitude) : 0;
+  return Math.max(1, Math.min(MAX_WEAPON_RANGE, f + (10 - r)));
+}
+
+/** Whether a Page can be thrown: a Melee or Ranged Page that came from a Weapon. */
+export function canThrow(page: Page | undefined): boolean {
+  return !!page && page.throwRange !== undefined && !!page.weaponId && (page.type === "melee" || page.type === "ranged");
+}
+
+/**
+ * The Page as a throw of its Weapon: it becomes Ranged, reaches its throw range, and every die rolls
+ * with disadvantage. It spends no Ammo (the Weapon itself is what flies).
+ */
+export function asThrown(page: Page): Page {
+  const { meleeRange: _m, noAmmo: _n, ...rest } = page;
+  return { ...rest, type: "ranged", range: page.throwRange ?? WEAPON_RANGE.melee, thrown: true };
 }
 
 /** Partial Cover: Ranged Pages get Final Power - 2 against the character (never below 1 from it). */
@@ -892,7 +920,7 @@ export function npcSpawnData(t: NpcTemplate, formulas: StatFormulas, library?: R
     rank: t.rank,
     resistances: s.resistances,
     staggerResistances: s.staggerResistances,
-    pages: withWeaponRanges(t, npcPages(t).map((x) => x.page)),
+    pages: withWeaponRanges(t, npcPages(t).map((x) => x.page), { throwRange: throwRange(t.primary?.fortitude, t.rank) }),
     // Deck entries for Pages it no longer has (Pages saved on Armor) are left out.
     deck: t.deck.filter((e) => npcPages(t).some((x) => x.page.id === e.pageId)),
   };
