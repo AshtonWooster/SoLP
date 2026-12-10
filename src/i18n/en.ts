@@ -86,6 +86,7 @@ export const en = {
   "play.handLabel": "{category} Pages",
   "play.noPagesInHand": "No Pages in hand.",
   "play.noneAvailable": "None available.",
+  "play.egoLocked": "Locked until your GM unlocks them, once their condition is met.",
   "play.handAtStart": "Your hand is drawn when combat starts.",
   "play.editDecks": "Edit decks",
   "play.egoReady_one": "{n} E.G.O. Page ready for combat.",
@@ -105,6 +106,8 @@ export const en = {
   "play.aPlayer": "A player",
   "play.pickAmmo": "Pick your Ammo",
   "play.noAmmo": "No Ammo",
+  "play.nonLethal": "Non-lethal",
+  "play.nonLethalHint": "A Non-Lethal Blow: every die rolls with disadvantage, and an enemy brought to 0 Health is knocked Unconscious instead of killed.",
   "play.noAmmoText": "You have no Ammo, so {page} is used as a Melee Page and every die rolls with disadvantage.",
   "play.thisRanged": "this Ranged Page",
   "play.useAsMelee": "Use it as a Melee Page",
@@ -174,7 +177,7 @@ export const en = {
   "cycle.knockedOut_one": "Knocked Out: Dead in {n} more Upkeep unless revived.",
   "cycle.knockedOut_other": "Knocked Out: Dead in {n} more Upkeeps unless revived.",
   "cycle.revive": "Revive",
-  "cycle.reviveHint": "Use your action: a Temperance Story Roll{bonus}. {need} or more and {name} is back up with a quarter of their Health.",
+  "cycle.reviveHint": "Use your action: a {stat} Story Roll{bonus}. {need} or more and {name} is back up with a quarter of their Health.",
   "cycle.notInOrder": "Not in the turn order.",
 
   // ---- Targeting a Speed Die (components/player/SlotChoice.tsx) ----

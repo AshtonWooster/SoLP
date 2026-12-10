@@ -278,6 +278,17 @@ export function PageCardEditor({
   artFolder?: string;
 }) {
   const set = (patch: Partial<Page>) => onChange({ ...page, ...patch });
+  /** A new type drops the fields only the old type uses (a Mass Attack's target limit, an Instant Page's range). */
+  const setType = (type: Page["type"]) => {
+    const { maxTargets, instantRange, ...rest } = page;
+    const mass = type === "massSummation" || type === "massIndividual";
+    onChange({ ...rest, type, ...(mass && maxTargets ? { maxTargets } : {}), ...(type === "instant" && instantRange !== undefined ? { instantRange } : {}) });
+  };
+  const withoutKey = <K extends keyof Page>(k: K) => {
+    const next = { ...page };
+    delete next[k];
+    onChange(next);
+  };
   const setDice = (dice: Dice[]) => set({ dice });
   return (
     <div className={`page-bench ${page.kind}`}>
@@ -337,7 +348,7 @@ export function PageCardEditor({
               <span className="bench-label">Type</span>
               <span className="seg-tiles" role="radiogroup" aria-label="Page type">
                 {TYPES.map((t) => (
-                  <button key={t} type="button" role="radio" aria-checked={page.type === t} title={TYPE_LABELS[t]} className={page.type === t ? "on" : ""} onClick={() => set({ type: t })}>
+                  <button key={t} type="button" role="radio" aria-checked={page.type === t} title={TYPE_LABELS[t]} className={page.type === t ? "on" : ""} onClick={() => setType(t)}>
                     <TypeIcon type={t} />
                     {SHORT_TYPE[t]}
                   </button>
@@ -355,6 +366,39 @@ export function PageCardEditor({
               </span>
             </div>
           </div>
+          {(page.type === "massSummation" || page.type === "massIndividual") && (
+            <div className="bench-row">
+              <label className="bench-field">
+                <span className="bench-label">Targets</span>
+                <span className="bench-inline">
+                  <input
+                    type="checkbox"
+                    aria-label="Limit how many targets"
+                    checked={!!page.maxTargets}
+                    onChange={(e) => (e.target.checked ? set({ maxTargets: 2 }) : withoutKey("maxTargets"))}
+                  />
+                  {page.maxTargets ? (
+                    <>
+                      at most <NumberInput label="Most targets" value={page.maxTargets} min={1} max={20} onChange={(n) => set({ maxTargets: Math.min(20, Math.max(1, Math.round(n))) })} />
+                    </>
+                  ) : (
+                    <span className="muted small">Any number in range</span>
+                  )}
+                </span>
+              </label>
+            </div>
+          )}
+          {page.type === "instant" && (
+            <div className="bench-row">
+              <label className="bench-field">
+                <span className="bench-label">Range</span>
+                <span className="bench-inline">
+                  <NumberInput label="Instant range" value={page.instantRange ?? 0} min={0} max={50} onChange={(n) => (Math.round(n) > 0 ? set({ instantRange: Math.min(50, Math.round(n)) }) : withoutKey("instantRange"))} />
+                  <span className="muted small">{page.instantRange ? "tiles" : "tiles (0: only its user)"}</span>
+                </span>
+              </label>
+            </div>
+          )}
         </section>
 
         <section className="bench-sec" aria-label="Dice">

@@ -558,7 +558,7 @@ service cloud.firestore {
       match /pages/{pageId} {
         allow read, delete: if isGm(gameId);
         allow create, update: if isGm(gameId)
-          && request.resource.data.keys().hasOnly(["id", "name", "kind", "cost", "type", "dice", "effect", "effectIds", "vfxIds", "image", "updatedAt", "credit"])
+          && request.resource.data.keys().hasOnly(["id", "name", "kind", "cost", "type", "dice", "effect", "effectIds", "vfxIds", "image", "maxTargets", "instantRange", "updatedAt", "credit"])
           && request.resource.data.get("effectIds", []) is list && request.resource.data.get("effectIds", []).size() <= 3
           && request.resource.data.get("vfxIds", []) is list && request.resource.data.get("vfxIds", []).size() <= 4
           && request.resource.data.id == pageId
@@ -577,7 +577,7 @@ service cloud.firestore {
       match /equipment/{equipmentId} {
         allow read, delete: if isGm(gameId);
         allow create, update: if isGm(gameId)
-          && request.resource.data.keys().hasOnly(["id", "kind", "name", "rank", "description", "passives", "pages", "hands", "category", "property", "style", "meleeRange", "rangedRange", "resistances", "staggerResistances", "updatedAt", "credit"])
+          && request.resource.data.keys().hasOnly(["id", "kind", "name", "rank", "description", "passives", "pages", "hands", "category", "property", "style", "offensiveType", "meleeRange", "rangedRange", "resistances", "staggerResistances", "updatedAt", "credit"])
           && request.resource.data.id == equipmentId
           && request.resource.data.kind in ["weapon", "armor"]
           && request.resource.data.name is string && request.resource.data.name.size() <= 120

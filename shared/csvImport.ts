@@ -93,6 +93,12 @@ const COLUMNS: Record<CsvKind, Record<string, string[]>> = {
     justice: ["justice", "jus"],
     temperance: ["temperance", "tem"],
     insight: ["insight"],
+    thievery: ["thievery"],
+    endurance: ["endurance"],
+    intelligence: ["intelligence", "int"],
+    charisma: ["charisma", "cha"],
+    medicine: ["medicine", "med"],
+    smithing: ["smithing"],
     maxHp: ["maxhp", "hp", "health", "maxhealth"],
     maxStagger: ["maxstagger", "stagger", "staggerresist"],
     maxSanity: ["maxsanity", "sanity"],
@@ -234,7 +240,7 @@ function enemyRow(get: Get, pages: PagesByName): NpcTemplate {
   if (tmpl && !arch) throw new Error(`"${get("template")}" isn't a template (${ARCHETYPES.map((a) => a.label).join(", ")}).`);
   const t = arch ? enemyFromTemplate(rank, arch, get("name")) : { ...blankNpc(), name: (get("name") ?? "").slice(0, 120), rank };
   for (const s of ["fortitude", "prudence", "justice", "temperance"] as const) if (get(s)) t.primary[s] = Math.round(numOr(get(s), t.primary[s]));
-  if (get("insight")) t.secondary.insight = Math.round(numOr(get("insight"), 0));
+  for (const s of ["insight", "thievery", "endurance", "intelligence", "charisma", "medicine", "smithing"] as const) if (get(s)) t.secondary[s] = Math.round(numOr(get(s), 0));
   for (const f of ["maxHp", "maxStagger", "maxSanity", "maxLight"] as const) if (get(f)) t.overrides[f] = Math.max(1, Math.round(numOr(get(f), 1)));
   if (get("slash") || get("pierce") || get("blunt")) {
     t.overrides.resistances = { slash: numOr(get("slash"), 1), pierce: numOr(get("pierce"), 1), blunt: numOr(get("blunt"), 1) };

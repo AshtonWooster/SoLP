@@ -62,6 +62,11 @@ export const RETIRED_SETTINGS: Record<string, boolean> = {
   playersOpenRules: true,
   playerStoryRolls: true,
   statusVfx: true,
+  // The 5 December rulebook: every game plays these rules.
+  knockOutRules: true,
+  weaponProperties: true,
+  armorByRank: true,
+  // ammoFromInventory has no switch either: switching Ammo from the inventory comes with Ranged Pages use Ammo.
 };
 
 export interface SettingSwitch {
@@ -140,14 +145,6 @@ export const SWITCHES: SettingSwitch[] = [
     defaultOn: false,
   },
   {
-    key: "knockOutRules",
-    kind: "rules",
-    label: "Knocked Out rules",
-    hint: "Allies revive with a Story Roll; three Upkeeps down and they're Dead.",
-    more: "On: a player's character at 0 Health can be revived by an ally's Temperance Story Roll of 12 or more (+1 for each failed attempt), coming back with a quarter of their Health, 3 + Prudence Sanity and full Stagger Resist; the ally gains 3 + Prudence Sanity too. After 3 of their Upkeeps without a revive they're Dead. Pages can still target them: they do nothing, but one with an Offensive Die brings Death an Upkeep closer. Takes effect from the next combat. Off: a Knocked Out character stays down until you set their Health.",
-    defaultOn: false,
-  },
-  {
     key: "endOfCombatRecovery",
     kind: "rules",
     label: "Recover when combat ends",
@@ -164,36 +161,11 @@ export const SWITCHES: SettingSwitch[] = [
     defaultOn: false,
   },
   {
-    key: "weaponProperties",
-    kind: "rules",
-    label: "Weapon properties",
-    hint: "Melee or Ranged sizes set hands and range; Offensive or Defensive.",
-    more: "On: each Weapon is Melee (Small, Medium or Heavy) or Ranged (Low Caliber, 6 range; High Caliber, 10 range), which sets its hands and range, and Offensive (a Clash it starts can resolve right away) or Defensive (it can Clash with an attack aimed at an ally within its range). Melee Weapons can't carry Ranged Pages. Takes effect from the next combat. Off: Weapons are just hands and ranges.",
-    defaultOn: false,
-  },
-  {
-    key: "armorByRank",
-    kind: "rules",
-    label: "Armor follows its Rank",
-    hint: "Armor's resistances match the rulebook's table for its Rank.",
-    more: "On: each Armor's resistances should match Act 4's table for its Rank (Rank 9: 1 Fatal and 1 Weak for Health, 2 Fatal for Stagger; Rank 5: all Normal; Rank 1: 2 Endured and 1 Ineffective). Sheets list a mismatch under Still to do, and the armor editor has a button to fit it, keeping which Damage Types are weak. Off: armor can have any resistances.",
-    defaultOn: false,
-  },
-  {
     key: "rangedAmmo",
     kind: "rules",
     label: "Ranged Pages use Ammo",
     hint: "Each shot spends one Ammo; without any, the Page rolls at disadvantage.",
-    more: "On: when a player fires a Ranged Page, they pick which Ammo from their inventory to load, and one is spent when the Page fires (a Page that never fires spends none). Ammo with automated effects adds them to the shot. With none, the Page is used as a Melee Page and every die rolls with disadvantage. Mark an Item as Ammo in the item library. Off: Ranged Pages need no Ammo.",
-    defaultOn: false,
-  },
-  {
-    key: "ammoFromInventory",
-    kind: "rules",
-    label: "Switch Ammo from the inventory",
-    hint: "Players pick their Ammo once in the inventory instead of every shot.",
-    more: "On: players switch which Ammo they fire by clicking it in their inventory, and their Ranged Pages fire it without asking each time (their first Ammo until they switch, or once the one they picked runs out). Off: players pick the Ammo every time they fire a Ranged Page.",
-    parent: "rangedAmmo",
+    more: "On: players switch which Ammo they fire by clicking it in their inventory (their first Ammo until they switch), and one is spent when a Ranged Page fires (a Page that never fires spends none). Ammo with automated effects adds them to the shot. With none, the Page is used as a Melee Page and every die rolls with disadvantage. Mark an Item as Ammo in the item library. Off: Ranged Pages need no Ammo.",
     defaultOn: false,
   },
   {
@@ -357,7 +329,7 @@ export const SETTINGS_PRESETS: SettingsPreset[] = [
     id: "latest",
     kind: "rules",
     label: "Latest ruleset",
-    hint: "Every combat rule from the latest ruleset, with Ammo picked from the inventory.",
+    hint: "Every optional combat rule: Ammo, recovery when combat ends, and Effects wearing off.",
     values: all(keysOf("rules"), () => true),
   },
 ];

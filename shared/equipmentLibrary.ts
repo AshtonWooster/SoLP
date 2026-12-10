@@ -85,6 +85,7 @@ export function cleanEquipment(raw: unknown, opts: { fileRefs?: boolean } = {}):
   if (r.category === "melee" || r.category === "ranged") w.category = r.category as WeaponCategory;
   if (typeof r.property === "string" && r.property in WEAPON_PROPERTIES) w.property = r.property as WeaponProperty;
   if (typeof r.style === "string" && r.style in WEAPON_STYLES) w.style = r.style as WeaponStyle;
+  if (r.offensiveType === "slash" || r.offensiveType === "pierce" || r.offensiveType === "blunt") w.offensiveType = r.offensiveType;
   if (r.meleeRange !== undefined) w.meleeRange = int(r.meleeRange, 1, MAX_WEAPON_RANGE, 1);
   if (r.rangedRange !== undefined) w.rangedRange = int(r.rangedRange, 1, MAX_WEAPON_RANGE, 6);
   return w;

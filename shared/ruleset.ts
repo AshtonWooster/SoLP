@@ -23,6 +23,7 @@ import type {
   PageType,
   Passive,
   PrimaryStat,
+  OffensiveType,
   Weapon,
   WeaponCategory,
   WeaponProperty,
@@ -46,12 +47,50 @@ export const PRIMARY_STATS: { key: PrimaryStat; label: string; effect: string }[
   { key: "temperance", label: "Temperance", effect: "Raises max Stagger Resist" },
 ];
 
-/** Act 2 lists Insight plus two unnamed placeholders. Rename them here when the ruleset does. */
-export const SECONDARY_STATS: { key: string; label: string; effect: string; houseRule?: true }[] = [
+/** Act 2's Secondary Stats (5 December rulebook): Insight and six more, each added to its kind of Story Roll. */
+export const SECONDARY_STATS: { key: string; label: string; effect: string; houseRule?: true; retired?: true }[] = [
   { key: "insight", label: "Insight", effect: "Added to Perception Story Rolls" },
-  { key: "other", label: "Other", effect: "Not yet defined in the ruleset", houseRule: true },
-  { key: "placeholder", label: "Placeholder", effect: "Not yet defined in the ruleset", houseRule: true },
+  { key: "thievery", label: "Thievery", effect: "Added to Stealth and Sleight of Hand Story Rolls" },
+  { key: "endurance", label: "Endurance", effect: "Added to Endurance Story Rolls" },
+  { key: "intelligence", label: "Intelligence", effect: "Added to Recalling Information Story Rolls" },
+  { key: "charisma", label: "Charisma", effect: "Added to Charm Story Rolls" },
+  { key: "medicine", label: "Medicine", effect: "Added to Recover Story Rolls, such as reviving a Knocked Out ally" },
+  { key: "smithing", label: "Smithing", effect: "Added to crafting, upgrading and repairing Equipment" },
 ];
+
+/**
+ * The two unnamed Secondary Stats from before the 5 December rulebook. Saved characters keep any
+ * points in them (no migration): sheets show them, marked retired, only while they hold points, so
+ * players can move the points to the new stats.
+ */
+export const RETIRED_SECONDARY_STATS: { key: string; label: string; effect: string; houseRule?: true; retired?: true }[] = [
+  { key: "other", label: "Other (retired)", effect: "No longer in the ruleset: move these points to another Secondary Stat", retired: true },
+  { key: "placeholder", label: "Placeholder (retired)", effect: "No longer in the ruleset: move these points to another Secondary Stat", retired: true },
+];
+
+/**
+ * Where the retired stats' points go (Ashton, 9 December): Other to Endurance, Placeholder to
+ * Intelligence. The GM's screen moves them on saved sheets when it loads the game (src/net/host.ts).
+ */
+export const SECONDARY_MIGRATION: Record<string, string> = { other: "endurance", placeholder: "intelligence" };
+
+/** A Secondary Stats map with the retired stats' points moved over, or undefined when there's nothing to move. */
+export function migratedSecondary(secondary: Record<string, number> | undefined): Record<string, number> | undefined {
+  if (!secondary || !Object.keys(SECONDARY_MIGRATION).some((k) => k in secondary)) return undefined;
+  const out = { ...secondary };
+  for (const [from, to] of Object.entries(SECONDARY_MIGRATION)) {
+    if (!(from in out)) continue;
+    const n = Number(out[from]) || 0;
+    delete out[from];
+    if (n) out[to] = (Number(out[to]) || 0) + n;
+  }
+  return out;
+}
+
+/** The Secondary Stats a sheet shows: the ruleset's, plus a retired one only while it holds points (until it's moved). */
+export function secondaryStatsFor(secondary: Record<string, number> | undefined) {
+  return [...SECONDARY_STATS, ...RETIRED_SECONDARY_STATS.filter((s) => (secondary?.[s.key] ?? 0) !== 0)];
+}
 
 export interface RankTable {
   primaryPoints: number;
@@ -121,15 +160,27 @@ export const PANIC_TYPES: Record<PanicType, { label: string; effect: string }> =
   4: { label: "Confusion", effect: "no Auxiliary Pages" },
 };
 
-/** Knocked Out (Game setting "Knocked Out rules"): an ally's Temperance Story Roll of at least this revives them. */
+/**
+ * Knocked Out (Game setting "Knocked Out rules"): an ally's Story Roll of at least this revives
+ * them: Temperance, or Medicine with "Revive with Medicine" (5 December rulebook).
+ */
 export const KO_RECOVERY_ROLL = 12;
 /** Knocked Out rules: this many Upkeeps without a revive and the character is Dead. */
 export const KO_UPKEEPS = 3;
 
-/** Health a revived character comes back with: "(Max Health/4) Rounded Down" (at least 1). */
-export function reviveHealth(maxHp: number): number {
-  return Math.max(1, Math.floor(maxHp / 4));
+/**
+ * Health a revived character comes back with: a quarter of max Health (at least 1), rounded down as
+ * the 2 December rulebook said, or up as the 5 December one says ("Revive with Medicine").
+ */
+export function reviveHealth(maxHp: number, roundUp = false): number {
+  return Math.max(1, (roundUp ? Math.ceil : Math.floor)(maxHp / 4));
 }
+
+/** The Story Roll stat that revives a Knocked Out ally. */
+export const reviveStat = (medicine: boolean | undefined) => (medicine ? "medicine" : "temperance");
+
+/** Force Damage (5 December rulebook): pushed into something immovable, 1d8 for each tile of the push left. */
+export const FORCE_DIE = 8;
 
 /** Sanity recovered on a revive (by both characters) and at End of Combat: `3 + Prudence`. */
 export function recoverySanity(prudence: number): number {
@@ -153,8 +204,8 @@ export const SPEED_DICE = 1;
 
 /**
  * Weapon Range in tiles, measured like movement. Act 4 gives Melee Weapons 1 and Ranged Weapons 6
- * (Low Caliber) or 10 (High Caliber). PLACEHOLDER: Mass Attack and Instant Pages have no range of
- * their own in the ruleset yet.
+ * (Low Caliber) or 10 (High Caliber). Mass Attacks take their Weapon's; PLACEHOLDER: 3 for one with no
+ * Weapon. Instant Pages use their own range (pageRange); the 6 here is only the editor's suggestion.
  */
 export const WEAPON_RANGE: Record<PageType, number> = {
   melee: 1,
@@ -167,8 +218,10 @@ export const WEAPON_RANGE: Record<PageType, number> = {
 /** The longest Weapon Range a weapon can be given, in tiles. */
 export const MAX_WEAPON_RANGE = 50;
 
-/** How far a Page reaches: its Weapon's range when it came with one, otherwise the default for its type. */
-export const pageRange = (page: Pick<Page, "type" | "range">): number => page.range ?? WEAPON_RANGE[page.type];
+/** How far a Page reaches: its Weapon's range when it came with one, otherwise the default for its type (an Instant Page: its own range, or only its user). */
+export const pageRange = (page: Pick<Page, "type" | "range" | "instantRange">): number =>
+  // 5 December rulebook: an Instant Page reaches only as far as it says; with no range it targets its user alone.
+  page.type === "instant" ? (page.instantRange ?? 0) : (page.range ?? WEAPON_RANGE[page.type]);
 
 // ---- Creating a Weapon (Act 4; Game setting "Weapon properties") ----
 
@@ -191,6 +244,14 @@ export function withWeaponProperty(w: Weapon, property: WeaponProperty): Weapon 
   return { ...w, property, category: p.category, hands: p.hands, meleeRange: WEAPON_RANGE.melee, ...(p.category === "ranged" ? { rangedRange: p.range } : {}) };
 }
 
+/**
+ * How far the Weapon itself reaches, for its Mass Attacks: its Ranged range if it's a Ranged Weapon
+ * (by property, or by carrying a Ranged range), otherwise its Melee range.
+ */
+export function weaponReach(w: Pick<Weapon, "meleeRange" | "rangedRange" | "category">): number {
+  return weaponRange(w, w.category === "ranged" || (w.category === undefined && w.rangedRange !== undefined) ? "ranged" : "melee");
+}
+
 /** A Weapon's range for Melee or Ranged Pages: what the player set, or the default. */
 export function weaponRange(w: Pick<Weapon, "meleeRange" | "rangedRange">, type: "melee" | "ranged"): number {
   const set = type === "melee" ? w.meleeRange : w.rangedRange;
@@ -203,7 +264,7 @@ export function weaponRange(w: Pick<Weapon, "meleeRange" | "rangedRange">, type:
  * when it's fired without Ammo). Pages on Weapons with no range set, on
  * Armor, or of other types are left as they are (the defaults).
  */
-export function withWeaponRanges(c: Pick<Character, "weapons">, pages: Page[], opts: { weaponProperties?: boolean } = {}): Page[] {
+export function withWeaponRanges(c: Pick<Character, "weapons">, pages: Page[], opts: { weaponProperties?: boolean; massAttackWeaponRange?: boolean } = {}): Page[] {
   const ranges = new Map<string, Partial<Pick<Page, "range" | "meleeRange" | "weaponStyle" | "weaponEffects">>>();
   for (const w of c.weapons ?? []) {
     for (const p of w.pages) {
@@ -213,7 +274,9 @@ export function withWeaponRanges(c: Pick<Character, "weapons">, pages: Page[], o
       const passives = (w.passives ?? []).map((x) => x.effectId).filter((id): id is string => !!id);
       const style: Partial<Pick<Page, "weaponStyle" | "weaponEffects">> = { ...styled, ...(passives.length ? { weaponEffects: passives } : {}) };
       if (p.type !== "melee" && p.type !== "ranged") {
-        if (Object.keys(style).length) ranges.set(p.id, style);
+        // "Mass Attack Pages by default, have the same range as their Weapon" (5 December rulebook).
+        const mass = opts.massAttackWeaponRange && isMassAttack(p.type) ? { range: weaponReach(w) } : {};
+        if (Object.keys(style).length || mass.range !== undefined) ranges.set(p.id, { ...style, ...mass });
         continue;
       }
       const r: Partial<Pick<Page, "range" | "meleeRange" | "weaponStyle" | "weaponEffects">> = { ...style };
@@ -699,7 +762,10 @@ export function normalizeNpc(raw: unknown): NpcTemplate {
     ego: arr(r.ego, []),
     rank: RANKS.includes(num(r.rank) ?? -1) ? (r.rank as number) : STARTING_RANK,
     primary: { ...blank.primary, ...(r.primary && typeof r.primary === "object" ? (r.primary as NpcTemplate["primary"]) : {}) },
-    secondary: { ...blank.secondary, ...(r.secondary && typeof r.secondary === "object" ? (r.secondary as NpcTemplate["secondary"]) : {}) },
+    secondary: (() => {
+      const sec = { ...blank.secondary, ...(r.secondary && typeof r.secondary === "object" ? (r.secondary as NpcTemplate["secondary"]) : {}) };
+      return migratedSecondary(sec) ?? sec;
+    })(),
     augment: { ...blank.augment, ...(r.augment && typeof r.augment === "object" ? (r.augment as NpcTemplate["augment"]) : {}) },
     details: { ...blank.details, ...(r.details && typeof r.details === "object" ? (r.details as NpcTemplate["details"]) : {}) },
     inventory: { ...blank.inventory, ...(r.inventory && typeof r.inventory === "object" ? (r.inventory as NpcTemplate["inventory"]) : {}) },
@@ -975,8 +1041,22 @@ export function weaponPropertyChecks(w: Weapon, label: string): Check[] {
   return [
     { step: "Equipment", ok: !!w.property && !!w.style, text: `${name}: Melee or Ranged property and Offensive or Defensive type chosen` },
     ...(melee && w.pages.some((p) => p.type === "ranged") ? [{ step: "Equipment", ok: false, text: `${name} is a Melee Weapon: it can't have Ranged Pages` }] : []),
+    ...offensiveTypeChecks(w, name),
   ];
 }
+
+/**
+ * Offensive Type (5 December rulebook): "A Weapon's Dice can only have Damage Types that match the
+ * Weapon's Offensive Type." Only checked once one is picked; Block and Evade dice are always fine.
+ */
+export function offensiveTypeChecks(w: Weapon, name = w.name.trim() || "Weapon"): Check[] {
+  const type = w.offensiveType;
+  if (!type) return [];
+  const off = w.pages.filter((p) => p.dice.some((d) => isOffensive(d.kind) && d.kind !== type));
+  return off.length ? [{ step: "Equipment", ok: false, text: `${name} is ${OFFENSIVE_TYPES[type]}: ${off.map((p) => p.name || "a Page").join(", ")} ${off.length === 1 ? "has" : "have"} dice of another Damage Type` }] : [];
+}
+
+export const OFFENSIVE_TYPES: Record<OffensiveType, string> = { slash: "Slash", pierce: "Pierce", blunt: "Blunt" };
 
 function equipmentChecks(step: string, label: string, e: Equipment, rank: number, slot: PassiveSlot = "weapon"): Check[] {
   const name = e.name.trim() || label;
@@ -1041,9 +1121,8 @@ export function characterChecks(c: Character, opts: { weaponProperties?: boolean
  */
 export const HOUSE_RULES: { id: string; title: string; text: string }[] = [
   {
-    id: "mass-instant-range",
-    title: "Mass Attack and Instant range",
-    text: `The ruleset gives Weapons a range but not Mass Attack or Instant Pages. SoLP lets Mass Attacks reach ${WEAPON_RANGE.massSummation} tiles and Instant Pages ${WEAPON_RANGE.instant}.`,
+    id: "mass-range",
+    title: "Mass Attacks without a Weapon",
+    text: `The ruleset gives Mass Attacks their Weapon's range, and SoLP does too. A Mass Attack that doesn't come from a Weapon (an enemy's own Pages, a Tool or a Proficiency) reaches ${WEAPON_RANGE.massSummation} tiles.`,
   },
-  { id: "secondary-stats", title: "Unnamed Secondary Stats", text: "The ruleset names Insight and two more Secondary Stats it hasn't defined yet. They show as Other and Placeholder, and do nothing on their own." },
 ];

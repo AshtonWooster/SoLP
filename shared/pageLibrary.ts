@@ -44,6 +44,10 @@ export function cleanDie(raw: unknown): Dice {
   return die;
 }
 
+/** The most targets a Mass Attack Page can be limited to, and the furthest an Instant Page can reach. */
+export const MAX_PAGE_TARGETS = 20;
+export const MAX_INSTANT_RANGE = 50;
+
 /** A Page as saved to the library: known fields only, each in range. */
 export function cleanLibraryPage(raw: unknown, now = Date.now()): LibraryPage {
   const r = (raw && typeof raw === "object" ? raw : {}) as Partial<LibraryPage>;
@@ -63,6 +67,8 @@ export function cleanLibraryPage(raw: unknown, now = Date.now()): LibraryPage {
   if (vfxIds) p.vfxIds = vfxIds;
   const image = str(r.image, 2000);
   if (/^https?:\/\//.test(image)) p.image = image;
+  if ((p.type === "massSummation" || p.type === "massIndividual") && r.maxTargets !== undefined) p.maxTargets = int(r.maxTargets, 1, MAX_PAGE_TARGETS, 1);
+  if (p.type === "instant" && r.instantRange !== undefined) p.instantRange = int(r.instantRange, 0, MAX_INSTANT_RANGE, 1);
   return keepCredit(p, r);
 }
 
@@ -89,7 +95,7 @@ export function pageFromLibrary(lp: LibraryPage): Page {
 
 /** A character's Page saved to the library (its id kept, so saving it twice updates one entry). */
 export function pageToLibrary(page: Page, now = Date.now()): LibraryPage {
-  const { range: _r, meleeRange: _m, noAmmo: _n, weaponStyle: _w, ...rest } = page;
+  const { range: _r, meleeRange: _m, noAmmo: _n, nonLethal: _nl, weaponStyle: _w, ...rest } = page;
   return cleanLibraryPage(rest, now);
 }
 

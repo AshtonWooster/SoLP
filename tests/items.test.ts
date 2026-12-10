@@ -99,7 +99,7 @@ test("a Dice effect on a Usable item's die runs when the item's Page is used in 
     decay: "none",
     rules: [{ id: "r1", when: "hit", checks: [], actions: [{ kind: "give", target: { who: "them" }, amount: { kind: "number", n: 2 }, effectId: "preset:burn" }] }],
   };
-  const flare = cleanTemplate({ name: "Flare", kind: "tool", page: { type: "instant", cost: 0, dice: [{ kind: "blunt", sides: 1, basePower: 4, effectIds: ["searing"] }] } })!;
+  const flare = cleanTemplate({ name: "Flare", kind: "tool", page: { type: "instant", instantRange: 6, cost: 0, dice: [{ kind: "blunt", sides: 1, basePower: 4, effectIds: ["searing"] }] } })!;
   const c = linkInventory({ ...blankCharacter("p1", "Roland"), inventory: add(inv(2), "flare", flare) }, { flare });
   const aux = auxiliaryDeck(c);
   const token = (id: string, side: Token["side"], x: number, extra: Partial<Token> = {}): Token => ({
@@ -226,7 +226,7 @@ test("a Trinket's automated effect works in combat while equipped", () => {
     rules: [{ id: "r1", when: "roll", checks: [{ kind: "die", dieKind: "offensive" }], actions: [{ kind: "addPower", amount: { kind: "number", n: 2 } }] }],
   };
   const ring = cleanTemplate({ name: "Ring", kind: "trinket", effectIds: ["sharp"] })!;
-  const flare = cleanTemplate({ name: "Flare", kind: "tool", page: { type: "instant", cost: 0, dice: [{ kind: "blunt", sides: 1, basePower: 4 }] } })!;
+  const flare = cleanTemplate({ name: "Flare", kind: "tool", page: { type: "instant", instantRange: 6, cost: 0, dice: [{ kind: "blunt", sides: 1, basePower: 4 }] } })!;
   const run = (equipped: boolean) => {
     let i = add(add(inv(3), "flare", flare), "ring", ring);
     if (equipped) i = equipTrinket(i, 1);

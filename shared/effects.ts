@@ -1074,6 +1074,8 @@ export function cleanPage(raw: unknown): Page | undefined {
   if (Array.isArray(r.effectIds) && r.effectIds.length) page.effectIds = [...new Set(r.effectIds.slice(0, 3).map((x: unknown) => id80(x)))];
   if (Array.isArray(r.vfxIds) && r.vfxIds.length) page.vfxIds = [...new Set(r.vfxIds.slice(0, 4).map((x: unknown) => id80(x)))];
   if (typeof r.image === "string" && r.image.startsWith("https://")) page.image = r.image.slice(0, 2048);
+  if ((page.type === "massSummation" || page.type === "massIndividual") && r.maxTargets !== undefined) page.maxTargets = int(r.maxTargets, 1, 20, 1);
+  if (page.type === "instant" && r.instantRange !== undefined) page.instantRange = int(r.instantRange, 0, 50, 1);
   return page;
 }
 

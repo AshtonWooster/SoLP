@@ -66,6 +66,18 @@ const SECONDARY_ICONS: Record<string, React.ReactNode> = {
       d="M12 6 C7 6 3.6 9.4 2 12 C3.6 14.6 7 18 12 18 C17 18 20.4 14.6 22 12 C20.4 9.4 17 6 12 6 Z M12 8.6 A3.4 3.4 0 1 0 12 15.4 A3.4 3.4 0 1 0 12 8.6 Z M12 10.6 A1.4 1.4 0 1 1 12 13.4 A1.4 1.4 0 1 1 12 10.6 Z"
     />
   ),
+  // A mask over the eyes.
+  thievery: <path fillRule="evenodd" d="M2.5 9 C6 7.5 9 8 12 9.6 C15 8 18 7.5 21.5 9 C21.2 13 18.6 15.5 15.6 15.5 C13.9 15.5 12.8 14.4 12 13.2 C11.2 14.4 10.1 15.5 8.4 15.5 C5.4 15.5 2.8 13 2.5 9 Z M6 10.6 A1.8 1.4 0 1 0 9.6 10.6 A1.8 1.4 0 1 0 6 10.6 Z M14.4 10.6 A1.8 1.4 0 1 0 18 10.6 A1.8 1.4 0 1 0 14.4 10.6 Z" />,
+  // A shield.
+  endurance: <path d="M12 2.5 L20 5.5 V11.5 C20 16.4 16.6 19.6 12 21.5 C7.4 19.6 4 16.4 4 11.5 V5.5 Z" />,
+  // An open book.
+  intelligence: <path d="M2.5 5.5 C5.6 4.6 9 5 11.3 6.8 V19.6 C9 18 5.6 17.6 2.5 18.4 Z M21.5 5.5 C18.4 4.6 15 5 12.7 6.8 V19.6 C15 18 18.4 17.6 21.5 18.4 Z" />,
+  // A heart.
+  charisma: <path d="M12 20.5 C6.5 16.4 3 13.3 3 9.2 C3 6.4 5.1 4.5 7.6 4.5 C9.5 4.5 11 5.6 12 7.2 C13 5.6 14.5 4.5 16.4 4.5 C18.9 4.5 21 6.4 21 9.2 C21 13.3 17.5 16.4 12 20.5 Z" />,
+  // A cross.
+  medicine: <path d="M9.4 3 H14.6 V9.4 H21 V14.6 H14.6 V21 H9.4 V14.6 H3 V9.4 H9.4 Z" />,
+  // A hammer.
+  smithing: <path d="M4 5.5 H14.5 L17 3 L20.5 6.5 L18 9 H14.5 V8.4 H13.2 V21 H10 V8.4 H4 Z" />,
   // A four-pointed star.
   other: <path d="M12 2.5 L14.2 9.8 L21.5 12 L14.2 14.2 L12 21.5 L9.8 14.2 L2.5 12 L9.8 9.8 Z" />,
   // A hexagon.
@@ -82,7 +94,7 @@ export function SecondaryStatIcon({ stat, size = 22 }: { stat: string; size?: nu
   );
 }
 
-/** Whichever emblem fits: a Primary Stat's virtue, or a Secondary Stat's placeholder. */
+/** Whichever emblem fits: a Primary Stat's virtue, or a Secondary Stat's emblem. */
 export function AnyStatIcon({ stat, size = 22 }: { stat: string; size?: number }) {
   return stat in STAT_ICONS ? <StatIcon stat={stat as PrimaryStat} size={size} /> : <SecondaryStatIcon stat={stat} size={size} />;
 }

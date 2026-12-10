@@ -58,8 +58,12 @@ test("ids are GitHub's heading anchors, and repeated headings get a number", () 
   assert.equal(slug("Act 8: Combat"), "act-8-combat");
   assert.equal(slug("E.G.O. Pages"), "ego-pages");
   assert.equal(slug("Advantage & Disadvantage"), "advantage--disadvantage");
-  assert.ok(sectionById(index, "max-costs-table"));
-  assert.ok(sectionById(index, "max-costs-table-1"));
+  assert.ok(sectionById(index, "augment-max-costs-table"));
+  assert.ok(sectionById(index, "equipment-max-costs-table"));
+  // The 5 December rulebook has no repeated headings any more, so check the numbering on its own.
+  const twice = buildRulesIndex("## Act 1: Intro\n### Table\nOne\n### Table\nTwo\n");
+  assert.ok(sectionById(twice, "table"));
+  assert.ok(sectionById(twice, "table-1"));
   const ids = index.sections.map((s) => s.id);
   assert.equal(new Set(ids).size, ids.length);
 });

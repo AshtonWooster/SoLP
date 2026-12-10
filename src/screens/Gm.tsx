@@ -46,7 +46,7 @@ import { partyCombatants } from "../../shared/encounters.ts";
 import { playersUseMapOn, standbyHostOn } from "../../shared/types.ts";
 import { isGameGm } from "../../shared/gms.ts";
 import { useDrag } from "../components/drag.ts";
-import { gmTurnToken } from "../../shared/combat.ts";
+import { egoLocked, gmTurnToken } from "../../shared/combat.ts";
 import { BLANK_DRAFT, GmPopups, type PopupDraft } from "../components/GmPopups.tsx";
 import { openNoticeChecks, SecretsMenu } from "../components/maps/SecretsPanel.tsx";
 import { GmLibraryMenu } from "../components/library/GmLibraryMenu.tsx";
@@ -670,7 +670,14 @@ export function Gm() {
               key={selected.id}
               token={selected}
               gear={tokenGear(selected, gearSource(selected))}
-              gm={{ act, note: snapshot.notes[selected.id] ?? "", sheetHref: sheetHref(selected), onRemoved: () => setSelectedId(null), others: Object.values(snapshot.table?.tokens ?? {}).filter((t) => t.id !== selected.id) }}
+              gm={{ act, note: snapshot.notes[selected.id] ?? "", sheetHref: sheetHref(selected), onRemoved: () => setSelectedId(null),
+                others: Object.values(snapshot.table?.tokens ?? {}).filter((t) => t.id !== selected.id),
+                ...(() => {
+                  // E.G.O. Pages, locked in combat until the GM unlocks them (5 December rulebook).
+                  const c = snapshot.table?.combat;
+                  return c?.egoLocked && c.decks[selected.id]?.ego?.length ? { egoUnlocked: !egoLocked(c, selected.id) } : {};
+                })(),
+              }}
               onClose={() => setSelectedId(null)}
             />
           )}

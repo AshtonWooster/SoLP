@@ -73,12 +73,13 @@ test("armor by Rank: any Damage Type can take the levels; fitting keeps which on
   );
 });
 
-test("armor by Rank: a Game setting, off by default; on, Still to do checks the armor at its own Rank", () => {
-  assert.ok(SWITCHES.some((s) => s.key === "armorByRank" && !s.defaultOn));
+test("armor by Rank: every game since the 5 December rulebook; Still to do checks the armor at its own Rank", () => {
+  assert.ok(!SWITCHES.some((s) => s.key === "armorByRank"), "no Game setting");
   const game = (settings: object) => ({ settings }) as unknown as GameDoc;
-  assert.equal(armorByRankOn(game({})), false);
-  assert.deepEqual(sheetCheckOptions(game({ armorByRank: true })), {
-    weaponProperties: false,
+  assert.equal(armorByRankOn(game({})), true);
+  assert.equal(armorByRankOn(game({ armorByRank: false })), true, "an old saved false doesn't turn it off");
+  assert.deepEqual(sheetCheckOptions(game({})), {
+    weaponProperties: true,
     armorByRank: true,
   });
   const c = blankCharacter("u", "Roland");

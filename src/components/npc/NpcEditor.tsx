@@ -20,7 +20,7 @@ import {
   npcStats,
   PRIMARY_STATS,
   RANKS,
-  SECONDARY_STATS,
+  secondaryStatsFor,
 } from "../../../shared/ruleset.ts";
 import { db, friendlyError } from "../../firebase.ts";
 import { DeckRow, type Peek, PageHoverCard } from "../DeckTab.tsx";
@@ -235,7 +235,7 @@ function ProfileTab({ t, update, gameId, folders }: { t: NpcTemplate; update: Up
               </div>
             ))}
           </div>
-          {SECONDARY_STATS.map((st) => (
+          {secondaryStatsFor(t.secondary).map((st) => (
             <div className="stat-row" key={st.key}>
               <div>
                 <strong>

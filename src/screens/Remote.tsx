@@ -161,7 +161,7 @@ function TokenRow({ token, active, open, onOpen, step, act }: { token: Token; ac
         <span className="swatch" style={{ background: token.color }} />
         <span className="remote-token-name">
           {token.name}
-          {token.status?.dead ? <span className="muted small"> · Dead</span> : token.status?.knockedOut ? <span className="muted small"> · Knocked Out</span> : token.status?.staggered ? <span className="muted small"> · Staggered</span> : null}
+          {token.status?.dead ? <span className="muted small"> · Dead</span> : token.status?.unconscious ? <span className="muted small"> · Unconscious</span> : token.status?.knockedOut ? <span className="muted small"> · Knocked Out</span> : token.status?.staggered ? <span className="muted small"> · Staggered</span> : null}
         </span>
         <span className="remote-mini" aria-hidden="true">
           <span className="remote-mini-bar hp" style={{ width: pct(r.hp, r.maxHp) }} />

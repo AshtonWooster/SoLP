@@ -31,6 +31,7 @@ import {
   speedText,
   startCombat,
   withContext,
+  unlockEgo,
   afterMove,
   type EngineContext,
 } from "./combat.ts";
@@ -82,7 +83,7 @@ import { currentLook, setTokenLooks, showLook, tokenLooks, type TokenLook } from
 import type { Resources, Side, SpawnData, TableAction, TableState, Token, TokenGearInfo } from "./types.ts";
 
 export { activeToken, canRecoverFromPanic, canRevive, ActionError, newId, type Actor, type EngineContext };
-export { ammoLoaded, canAttackUnopposed, clashableDice, gmAsksClash, gmChoosesClash, guardDice, pinnedBy, revivable, threatDice, unopposedDice, validTargets } from "./combat.ts";
+export { ammoLoaded, canAttackUnopposed, clashableDice, egoLocked, gmAsksClash, gmChoosesClash, guardDice, pinnedBy, revivable, threatDice, unopposedDice, validTargets } from "./combat.ts";
 export type { Loadout } from "./combat.ts";
 
 const PLAYER_COLORS = ["#4fb3bf", "#e0b04f", "#9b7ede", "#6cc070", "#e07a9b", "#5c8fe0"];
@@ -348,10 +349,13 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       const r = token.resources;
       const nowStaggered = r.stagger <= 0;
       const upkeeps = nowStaggered && token.status?.staggered ? (token.status.staggerUpkeeps ?? 0) : 0;
-      token.status = { ...token.status, knockedOut: r.hp <= 0, staggered: nowStaggered, staggerUpkeeps: upkeeps };
+      // An Unconscious character (a Non-Lethal Blow) sits at 1 Health: only setting their Health wakes them.
+      const sleeping = !!token.status?.unconscious && !("hp" in (action.patch ?? {}));
+      token.status = { ...token.status, knockedOut: r.hp <= 0 || sleeping, staggered: nowStaggered, staggerUpkeeps: upkeeps };
       // Health above 0 brings back even the Dead (Knocked Out rules); the revive count starts over.
-      if (r.hp > 0) {
+      if (r.hp > 0 && !sleeping) {
         delete token.status.dead;
+        delete token.status.unconscious;
         delete token.status.koUpkeeps;
         delete token.status.koRecoveryFails;
       }
@@ -588,6 +592,7 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       const c = inCombat();
       const token = tokenOf(action.tokenId);
       if (c.order.some((x) => x.tokenId === token.id)) throw new ActionError(`${token.name} is already in the turn order.`);
+      if (c.joining?.includes(token.id)) throw new ActionError(`${token.name} already joins when the round ends.`);
       reveal(token);
       addCombatant(table, token, ctx);
       return true;
@@ -727,12 +732,27 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       delete c.aim;
       return true;
     }
+    case "unlockEgo": {
+      gmOnly();
+      inCombat();
+      return unlockEgo(table, String(action.tokenId).slice(0, 80), action.on === true);
+    }
+    case "aimNonLethal": {
+      const c = inCombat();
+      const token = actingToken(table, actor);
+      if (!c.aim || c.aim.tokenId !== token.id) throw new ActionError("Pick a Page first.");
+      if (!c.nonLethalBlows) throw new ActionError("Non-Lethal Blows are off in this game.");
+      if (action.on === true) c.aim.nonLethal = true;
+      else delete c.aim.nonLethal;
+      return true;
+    }
     case "slot":
       slot(table, actor, action.targets?.map(String), ctx, {
         targetDie: action.targetDie === undefined ? undefined : clamp(Math.round(Number(action.targetDie) || 0), 0, 20),
         unopposed: !!action.unopposed,
         ...(action.ammo ? { ammo: String(action.ammo).slice(0, 80) } : {}),
         resolveNow: action.resolveNow === true,
+        nonLethal: action.nonLethal === true,
       });
       return true;
     case "useItem":

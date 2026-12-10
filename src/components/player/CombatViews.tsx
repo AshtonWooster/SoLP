@@ -125,7 +125,7 @@ export function CycleCharacters({
                     {t("cycle.revive")}
                   </button>
                   <span className="muted small">{revive.blocked ||
-                      t("cycle.reviveHint", { bonus: who.status?.koRecoveryFails ? t("cycle.fromFails", { n: who.status.koRecoveryFails }) : "", need: KO_RECOVERY_ROLL, name: who.name })}</span>
+                      t("cycle.reviveHint", { bonus: who.status?.koRecoveryFails ? t("cycle.fromFails", { n: who.status.koRecoveryFails }) : "", need: KO_RECOVERY_ROLL, name: who.name, stat: c?.reviveWithMedicine ? "Medicine" : "Temperance" })}</span>
                 </div>
               )}
               {!c && <p className="muted">{t("play.notInCombat")}</p>}

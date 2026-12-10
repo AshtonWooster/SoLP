@@ -3814,6 +3814,16 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 :where(:root[data-theme="daylight"]) .rule-card .piece-row.when { --chip-ink: #8a5a06; }
 :where(:root[data-theme="daylight"]) .rule-card .piece-row.check { --chip-ink: #1f5aa8; }
 
+/* Page editor: a Mass Attack's target limit and an Instant Page's range. */
+.bench-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.bench-inline input[type="number"] {
+  width: 4rem;
+}
+
 /* The rules reference shows a whole Act on one page (RulesRef.tsx SectionView). */
 .rules-act h4 { margin: 1.1em 0 0.3em; padding-top: 0.6em; border-top: 1px solid var(--line); scroll-margin-top: 12px; }
 .rules-act h5 { margin: 0.9em 0 0.2em; font-size: var(--fs-base); scroll-margin-top: 12px; }

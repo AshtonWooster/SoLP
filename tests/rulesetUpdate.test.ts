@@ -110,15 +110,15 @@ function nextRound(s: S) {
 
 // ---- Settings ----
 
-test("every new setting is off unless the GM turns it on", () => {
+test("Recovery when combat ends is off unless the GM turns it on; Knocked Out rules and Weapon properties are always on", () => {
   const game = (settings: GameDoc["settings"]): GameDoc => ({ name: "g", gmId: "gm", memberIds: [], members: {}, createdAt: 0, settings });
-  for (const on of [knockOutRulesOn, endOfCombatRecoveryOn, weaponPropertiesOn]) {
-    assert.equal(on(undefined), false);
-    assert.equal(on(game({})), false);
-  }
-  assert.equal(knockOutRulesOn(game({ knockOutRules: true })), true);
+  assert.equal(endOfCombatRecoveryOn(undefined), false);
+  assert.equal(endOfCombatRecoveryOn(game({})), false);
   assert.equal(endOfCombatRecoveryOn(game({ endOfCombatRecovery: true })), true);
-  assert.equal(weaponPropertiesOn(game({ weaponProperties: true })), true);
+  for (const on of [knockOutRulesOn, weaponPropertiesOn]) {
+    assert.equal(on(undefined), true);
+    assert.equal(on(game({})), true);
+  }
 });
 
 // ---- Knocked Out rules ----

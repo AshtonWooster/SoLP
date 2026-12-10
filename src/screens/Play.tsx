@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { deleteField, doc, updateDoc } from "firebase/firestore";
 import { RoundCard } from "../motion/RoundCard.tsx";
 import type { Character, InventoryItem, ItemTemplate, Page } from "../../shared/character.ts";
-import { activeToken, ammoLoaded, canRecoverFromPanic, canRevive, revivable, validTargets } from "../../shared/engine.ts";
+import { activeToken, ammoLoaded, canRecoverFromPanic, canRevive, egoLocked, revivable, validTargets } from "../../shared/engine.ts";
 import { blankCharacter, linkInventory, loadedAmmo, moveCost, pageRange, PANIC_TYPES, PANIC_UPKEEPS, STAGGER_UPKEEPS, STAGGERED_RESISTANCE, asMeleeWithoutAmmo, isAmmo, isMassAttack, PRIMARY_STATS, SECONDARY_STATS, STORY_DIE, usedAtTable, useItemIn, weaponOfPage } from "../../shared/ruleset.ts";
 import { partsNeedingApproval, proposeEdits, withProposals } from "../../shared/permissions.ts";
 import { ammoSwitchedFromInventory, playersCanOpenRules, playersCanSeeQuests, playersCanRollTables, playersCanStoryRoll, rangedPagesUseAmmo, transfersNeedApproval, wallsBlockMovementOn, playersUseMapOn, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
@@ -106,6 +106,8 @@ export function Play() {
   // Full Cover questions this player put off for now (the Page holds fire if it's still unanswered when it resolves).
   const [later, setLater] = useState<string[]>([]);
   const [target, setTarget] = useState<string | undefined>(undefined);
+  /** Game setting "Non-lethal blows": slot the next Page as a Non-Lethal Blow. */
+  const [nonLethal, setNonLethal] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   // GM popups this player just closed, hidden before the host confirms.
@@ -227,6 +229,7 @@ export function Play() {
   const clearSelection = (cat: Category = category) => {
     setSelected((s) => ({ ...s, [cat]: undefined }));
     setTarget(undefined);
+    setNonLethal(false);
   };
 
   /** Pay and slot a Page on the first free Speed Die against the chosen target(s). Ranged Pages may ask for Ammo first. */
@@ -236,7 +239,7 @@ export function Play() {
     if (!(await act({ type: "aim", source: sourceOf(cat), cardId: card.id }))) return;
     // With no Ammo, the host uses it as a Melee Page on its own: nothing extra to send.
     const { noAmmo: _none, ...send } = how;
-    if (await act({ type: "slot", targets: withTargets, ...send })) clearSelection(cat);
+    if (await act({ type: "slot", targets: withTargets, ...send, ...(nonLethal && combat?.nonLethalBlows ? { nonLethal: true } : {}) })) clearSelection(cat);
   };
 
   /** Single-target Pages ask first: Clash (on which of the target's Speed Dice) or attack Unopposed. */
@@ -454,6 +457,11 @@ export function Play() {
                 {problem}
               </span>
             )}
+            {page && selectedCard && combat.nonLethalBlows && page.type !== "instant" && (
+              <button type="button" className={"chip" + (nonLethal ? " active" : "")} aria-pressed={nonLethal} title={t("play.nonLethalHint")} onClick={() => setNonLethal((v) => !v)}>
+                {t("play.nonLethal")}
+              </button>
+            )}
             {page && selectedCard && !problem && (
               <button type="button" className="chip go" onClick={() => use(category, selectedCard, targets)}>
                 {mass ? t("play.useOn", { n: targets.length }) : t("play.use")}
@@ -463,6 +471,7 @@ export function Play() {
         )}
         <div className="pb-main">
           <div className="hand-row" role="list" aria-label={t("play.handLabel", { category: t(`play.cat.${category}`) })}>
+            {category === "ego" && combat && mine && cards.length > 0 && egoLocked(combat, mine.id) && <p className="muted small hand-empty">{t("play.egoLocked")}</p>}
             {combat && deck ? (
               cards.length ? (
                 cards.map((card) => {
