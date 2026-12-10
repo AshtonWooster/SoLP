@@ -15,7 +15,9 @@ import {
   CHECK_OPTIONS,
   DECAY_OPTIONS,
   DICE_PICKS,
+  IGNORE_OPTIONS,
   isPageDiceAction,
+  MAX_STACKS,
   MAX_COPIES,
   NEAR_EVENTS,
   DIE_SIZES,
@@ -631,6 +633,20 @@ function ActionPiece({
             <Select label="Points or percent" value={action.percent ? "pct" : "pts"} options={[{ value: "pts", label: "points" }, { value: "pct", label: "% of the damage" }]} onChange={(v) => onChange({ ...action, percent: v === "pct" || undefined })} />
           </>
         )}
+        {action.kind === "ignorePower" && (
+          <>
+            {" "}
+            <Select
+              label="Which changes"
+              value={action.ignore ?? "both"}
+              options={IGNORE_OPTIONS}
+              onChange={(v) => {
+                const { ignore: _i, ...rest } = action;
+                onChange(v === "both" ? rest : { ...rest, ignore: v });
+              }}
+            />
+          </>
+        )}
         {(action.kind === "giveRandom" || action.kind === "cancelNext") && <EffectList label="Effects to pick from" ids={action.effectIds ?? []} options={statuses} onChange={(effectIds) => onChange({ ...action, effectIds })} />}
         {(action.kind === "give" || action.kind === "giveRandom") && (
           <>
@@ -1004,6 +1020,8 @@ export function EffectBuilder({
 
       {(def.kind === "passive" || def.kind === "proficiency") && <ReachFields def={def} onChange={onChange} />}
 
+      {def.kind !== "die" && <StackLimitFields def={def} library={library} selfId={selfId} onChange={onChange} />}
+
       {def.kind === "proficiency" && <ProficiencyFields def={def} library={library} selfId={selfId} onChange={onChange} />}
 
       {optionalRules && <h4 className="rules-head">Automate it {def.rules.length ? "" : <span className="muted small">(optional)</span>}</h4>}
@@ -1054,6 +1072,43 @@ export function EffectBuilder({
       )}
       {def.rules.length > 0 && <TryIt def={def} library={library} />}
     </div>
+  );
+}
+
+/**
+ * "I can have up to N stacks of an Effect": a limit on how many stacks of another status Effect
+ * whoever has this can hold at once (more or fewer than that Effect's own "Up to N stacks").
+ */
+function StackLimitFields({ def, library, selfId, onChange }: { def: EffectDef; library: Record<string, EffectDef>; selfId?: string; onChange: (d: EffectDef) => void }) {
+  const options = statusOptions(library).filter((o) => o.value !== selfId);
+  const cap = def.cap;
+  const set = (next: EffectDef["cap"]) => {
+    const { cap: _c, ...rest } = def;
+    onChange(next ? { ...rest, cap: next } : rest);
+  };
+  return (
+    <section className="rule-card stack-limit" aria-label="Stack limit">
+      <div className="piece-row">
+        <span className="piece-tag">limit</span>
+        <span className="piece-sentence">
+          {def.kind === "status" ? "While this is on me, I" : "I"} can have{" "}
+          <Select
+            label="Limit stacks of"
+            value={cap ? "on" : "off"}
+            options={[{ value: "off", label: "any number of stacks" }, { value: "on", label: "at most" }]}
+            onChange={(v) => set(v === "on" ? { effectId: cap?.effectId ?? options[0]?.value ?? "preset:burn", max: cap?.max ?? 3 } : undefined)}
+          />
+          {cap && (
+            <>
+              {" "}
+              <Num label="Most stacks" value={cap.max} min={1} max={MAX_STACKS} onChange={(max) => set({ ...cap, max: Math.max(1, max) })} />{" "}
+              <Select label="Limited Effect" value={cap.effectId} options={options.some((o) => o.value === cap.effectId) ? options : [{ value: cap.effectId, label: library[cap.effectId]?.name ?? "an Effect" }, ...options]} onChange={(effectId) => set({ ...cap, effectId })} />
+            </>
+          )}
+        </span>
+      </div>
+      {cap && <p className="muted small">Extra stacks given past the limit are lost. With several limits on the same Effect, the highest counts.</p>}
+    </section>
   );
 }
 
