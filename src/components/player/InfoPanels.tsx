@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import type { Character, InventoryItem, Page } from "../../../shared/character.ts";
 import { hasUse, isAmmo, isUsable, loadedAmmo, PRIMARY_STATS, rankTable, secondaryStatsFor } from "../../../shared/ruleset.ts";
 import { SecondaryStatIcon, StatIcon } from "../LorIcons.tsx";
+import { resistancesOrNormal } from "../../../shared/armorRank.ts";
 import { PageCard } from "./PageCard.tsx";
 import { HouseRule } from "../HouseRule.tsx";
 import { t, useT } from "../../i18n/index.ts";
@@ -208,7 +209,7 @@ export function InfoPanel({ panel, c, sheetUrl, onOpenPage, onUseItem, onRaiseSt
           )}
           {c.armor && (
             <p className="muted small">
-              {t("info.resistances", { slash: c.armor.resistances.slash, pierce: c.armor.resistances.pierce, blunt: c.armor.resistances.blunt })}
+              {t("info.resistances", { ...resistancesOrNormal(c.armor.resistances) })}
               {c.armor.staggerResistances &&
                 ` · ${t("info.staggerResistances", { slash: c.armor.staggerResistances.slash, pierce: c.armor.staggerResistances.pierce, blunt: c.armor.staggerResistances.blunt })}`}
             </p>

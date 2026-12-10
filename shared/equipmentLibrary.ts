@@ -9,6 +9,7 @@
 // Files: the tab's own export ("solp-equipment", plain JSON) and any .solp package or older export
 // (shared/packageZip.ts), whose characters' Weapons and Armor are offered to add to the library.
 import type { Armor, Character, Dice, Equipment, NpcTemplate, Page, Passive, ResistanceSet, Weapon, WeaponCategory, WeaponProperty, WeaponStyle } from "./character.ts";
+import { resistancesOrNormal } from "./armorRank.ts";
 import { keepCredit } from "./credit.ts";
 import { newId } from "./id.ts";
 import { cleanLibraryPage } from "./pageLibrary.ts";
@@ -278,11 +279,17 @@ export function prepareImport(found: LibraryEquipment, effectIds: ReadonlySet<st
   return cleanLibraryEquipment({ ...fresh, ...(found.credit ? { credit: found.credit } : {}) }, now);
 }
 
+/** "Resist S1 P1.5 B2". Armor saved without resistances reads as Normal. */
+export function resistLine(saved: ResistanceSet | undefined): string {
+  const r = resistancesOrNormal(saved);
+  return `Resist S${r.slash} P${r.pierce} B${r.blunt}`;
+}
+
 /** A one-line summary for lists: "2-handed · Rank 7 · 3 Pages · 1 Passive". */
 export function equipmentSummary(e: Weapon | Armor): string {
   const n = (k: number, one: string) => `${k} ${one}${k === 1 ? "" : "s"}`;
   return [
-    isWeapon(e) ? (e.property ? WEAPON_PROPERTIES[e.property].label : `${e.hands}-handed`) : `Resist S${e.resistances.slash} P${e.resistances.pierce} B${e.resistances.blunt}`,
+    isWeapon(e) ? (e.property ? WEAPON_PROPERTIES[e.property].label : `${e.hands}-handed`) : resistLine(e.resistances),
     e.rank ? `Rank ${e.rank}` : "",
     // Armor has no Pages (any saved on it before aren't used).
     isWeapon(e) ? n(e.pages.length, "Page") : "",

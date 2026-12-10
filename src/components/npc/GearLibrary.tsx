@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Armor, Character, Page, Passive, Weapon } from "../../../shared/character.ts";
+import { resistLine } from "../../../shared/equipmentLibrary.ts";
 import { equipmentPages } from "../../../shared/ruleset.ts";
 import { type Peek, PageHoverCard } from "../DeckTab.tsx";
 import { PEEK_WIDTH, peekPosition } from "../peek.ts";
@@ -61,7 +62,7 @@ function GearCard({ entry, onPick, action }: { entry: Exclude<GearEntry, { kind:
       {item && item.pages.length > 0 && <span className="muted small">Pages: {item.pages.map((p) => p.name || "Unnamed").join(", ")}</span>}
       {entry.kind === "armor" && (
         <span className="muted small">
-          Resist S{entry.item.resistances.slash} P{entry.item.resistances.pierce} B{entry.item.resistances.blunt}
+          {resistLine(entry.item.resistances)}
         </span>
       )}
       <div className="gear-card-foot">
