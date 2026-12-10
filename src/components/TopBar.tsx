@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
+import { FindButton, gameOfPath } from "./library/quickFindShell.tsx";
 import { useAuth } from "../api.ts";
 import { logOut } from "../firebase.ts";
 import { useThemeId } from "../theme.ts";
@@ -7,6 +8,10 @@ import { useThemeId } from "../theme.ts";
 export function TopBar() {
   const { user } = useAuth();
   const theme = useThemeId();
+  // On a game's pages, Quick find (Ctrl K) searches its library; this button opens it on touch screens.
+  // The library's own header has a bigger one.
+  const path = useLocation().pathname;
+  const inGame = !!gameOfPath(path) && !path.startsWith("/library/");
   return (
     <header className="topbar">
       <Link to="/" className="brand" title={`SoLP ${__APP_RELEASE__} · build ${__APP_VERSION__}`}>SoLP</Link>
@@ -26,6 +31,7 @@ export function TopBar() {
           Help
         </NavLink>
       </nav>
+      {user && inGame && <FindButton className="topbar-find" />}
       {user === null && (
         <Link to="/login" className="topbar-login">
           Log in

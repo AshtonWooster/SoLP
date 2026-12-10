@@ -37,6 +37,7 @@ import type { TableState } from "../../../shared/types.ts";
 import { FactionPanel, PartyCardEditor, PeopleCard, PersonPanel } from "./PeopleParts.tsx";
 import { RollTableEditor, RollTableView } from "./RollTableParts.tsx";
 import { EncounterEditor, EncounterView } from "./EncounterParts.tsx";
+import { TagsField } from "./TagsField.tsx";
 
 export type Entries = Record<string, LibraryEntry>;
 export interface PlayerName {
@@ -629,6 +630,13 @@ export function EntryEditor({
         <p className="muted">Encounters are yours alone: players never see your plans. Place one from the Library menu on your GM screen.</p>
       ) : (
         <SharingPicker entry={entry} players={players} onChange={(s) => save(s, true)} />
+      )}
+
+      {!player && !isFolder && (
+        <>
+          <TagsField tags={entry.tags ?? []} entries={entries} onChange={(tags) => save({ tags }, true)} />
+          {entry.visibility !== "gm" && (entry.tags ?? []).length > 0 && <p className="muted small lib-tags-note">Players who can read this entry can see its tags too.</p>}
+        </>
       )}
 
       {player && (entry.kind === "person" || entry.kind === "faction") &&

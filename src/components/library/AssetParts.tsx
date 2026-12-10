@@ -8,45 +8,75 @@ import type { TableState } from "../../../shared/types.ts";
 import type { VfxDef } from "../../../shared/vfx.ts";
 import { useCollection, useDoc } from "../../api.ts";
 import { useLibraryCollection } from "../../hiddenLibrary.ts";
+import type { LibraryEquipment } from "../../../shared/equipmentLibrary.ts";
+import type { LibraryPage } from "../../../shared/pageLibrary.ts";
 
 /**
- * Loads one type of the GM's assets for the library page. Only the type being looked at is read,
- * so opening the library doesn't re-read every collection in the game.
+ * Loads some types of the GM's assets for the library page. Only the types asked for are read, so
+ * opening the library doesn't read every collection in the game: one type while its shelf is open,
+ * or all of them while Quick find's "Include game assets" is on.
  */
-export function useAssetRows(gameId: string, type: AssetType | undefined): AssetRow[] | undefined {
-  const table = useDoc<TableState>(type === "map" ? `games/${gameId}/table/state` : null);
-  const characters = useCollection<NpcTemplate>(type === "character" ? `games/${gameId}/enemies` : null);
-  const folders = useDoc<{ folders?: unknown }>(type === "character" ? `games/${gameId}/gm/npcFolders` : null);
+export function useAssetSources(gameId: string, types: readonly AssetType[]): AssetSources | undefined {
+  const want = (t: AssetType) => types.includes(t);
+  const table = useDoc<TableState>(want("map") ? `games/${gameId}/table/state` : null);
+  const characters = useCollection<NpcTemplate>(want("character") ? `games/${gameId}/enemies` : null);
+  const folders = useDoc<{ folders?: unknown }>(want("character") ? `games/${gameId}/gm/npcFolders` : null);
   // The GM's library page: hidden entries too (shared/hiddenLibrary.ts).
-  const items = useLibraryCollection<ItemTemplate>(type === "item" ? gameId : null, "items", true);
-  const effects = useLibraryCollection<EffectDef>(type === "effect" ? gameId : null, "effects", true);
-  const vfx = useCollection<VfxDef>(type === "vfx" ? `games/${gameId}/vfx` : null);
-  if (!type) return undefined;
+  const items = useLibraryCollection<ItemTemplate>(want("item") ? gameId : null, "items", true);
+  const effects = useLibraryCollection<EffectDef>(want("effect") ? gameId : null, "effects", true);
+  const vfx = useCollection<VfxDef>(want("vfx") ? `games/${gameId}/vfx` : null);
+  const equipment = useCollection<LibraryEquipment>(want("equipment") ? `games/${gameId}/equipment` : null);
+  const pages = useCollection<LibraryPage>(want("page") ? `games/${gameId}/pages` : null);
+  if (!types.length) return undefined;
   const src: AssetSources = {};
-  switch (type) {
-    case "map":
-      if (table.loading) return undefined;
-      src.table = table.data;
-      break;
-    case "character":
-      if (!characters || folders.loading) return undefined;
-      src.characters = characters;
-      src.characterFolders = cleanNpcFolders(folders.data);
-      break;
-    case "item":
-      if (!items) return undefined;
-      src.items = items;
-      break;
-    case "effect":
-      if (!effects) return undefined;
-      src.effects = effects;
-      break;
-    case "vfx":
-      if (!vfx) return undefined;
-      src.vfx = vfx;
-      break;
+  for (const type of types) {
+    switch (type) {
+      case "map":
+        if (table.loading) return undefined;
+        src.table = table.data;
+        break;
+      case "character":
+        if (!characters || folders.loading) return undefined;
+        src.characters = characters;
+        src.characterFolders = cleanNpcFolders(folders.data);
+        break;
+      case "item":
+        if (!items) return undefined;
+        src.items = items;
+        break;
+      case "effect":
+        if (!effects) return undefined;
+        src.effects = effects;
+        break;
+      case "vfx":
+        if (!vfx) return undefined;
+        src.vfx = vfx;
+        break;
+      case "equipment":
+        if (!equipment) return undefined;
+        src.equipment = equipment;
+        break;
+      case "page":
+        if (!pages) return undefined;
+        src.pages = pages;
+        break;
+    }
   }
-  return assetRows(gameId, type, src);
+  return src;
+}
+
+/** One type of the GM's assets, as rows; undefined while it loads. */
+export function useAssetRows(gameId: string, type: AssetType | undefined): AssetRow[] | undefined {
+  const src = useAssetSources(gameId, type ? [type] : []);
+  return type && src ? assetRows(gameId, type, src) : undefined;
+}
+
+const ALL_TYPES = ASSET_TYPES.map((t) => t.key);
+
+/** Every type of the GM's assets, as rows, while `on`; undefined while off or loading. */
+export function useAllAssetRows(gameId: string, on: boolean): AssetRow[] | undefined {
+  const src = useAssetSources(gameId, on ? ALL_TYPES : []);
+  return on && src ? ALL_TYPES.flatMap((t) => assetRows(gameId, t, src)) : undefined;
 }
 
 export const assetIcon = (type: AssetType) => ASSET_TYPES.find((t) => t.key === type)?.icon ?? "";

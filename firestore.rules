@@ -168,7 +168,9 @@ service cloud.firestore {
     }
 
     function validLibraryEntry(d) {
-      return d.keys().hasOnly(["kind", "name", "parent", "visibility", "sharedWith", "body", "card", "rolls", "encounter", "recap", "sessionId", "url", "contentType", "size", "createdBy", "editedBy", "createdAt", "updatedAt", "credit"])
+      return d.keys().hasOnly(["kind", "name", "parent", "visibility", "sharedWith", "body", "card", "rolls", "encounter", "recap", "sessionId", "url", "contentType", "size", "createdBy", "editedBy", "createdAt", "updatedAt", "credit", "tags"])
+        // Tags (shared/libraryBrowse.ts): at most 12 short words.
+        && (d.get("tags", null) == null || (d.tags is list && d.tags.size() <= 12))
         && d.get("createdBy", "") is string && d.get("createdBy", "").size() <= 128
         && d.get("editedBy", "") is string && d.get("editedBy", "").size() <= 128
         && d.kind in ["folder", "doc", "image", "pdf", "audio", "person", "faction", "table", "encounter"]
@@ -330,11 +332,12 @@ service cloud.firestore {
     // Account settings (shared/account.ts): display name and theme.
     // Motion and feedback preferences (shared/prefs.ts): only known switches, each on or off.
     function validPrefs(p) {
-      return p is map && p.keys().hasOnly(["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels", "largeText", "colorblind"])
+      return p is map && p.keys().hasOnly(["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels", "largeText", "colorblind", "libraryCards"])
         && p.get("reduceMotion", false) is bool && p.get("roundCard", true) is bool
         && p.get("ambient", true) is bool && p.get("vibrate", false) is bool
         && p.get("railLabels", false) is bool
-        && p.get("largeText", false) is bool && p.get("colorblind", false) is bool;
+        && p.get("largeText", false) is bool && p.get("colorblind", false) is bool
+        && p.get("libraryCards", false) is bool;
     }
 
     // Watch links (shared/watch.ts): a code names the game it watches. Opened one at a time by its

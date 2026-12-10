@@ -21,6 +21,7 @@ import "./themes.css";
 import "./themes-menus.css";
 import { PageLoader } from "./components/feedback/Loader.tsx";
 import { TourPill } from "./tours.tsx";
+import { QuickFindHost } from "./components/library/quickFindShell.tsx";
 import { startLanguage } from "./i18n/index.ts";
 
 applyTheme(savedTheme());
@@ -158,6 +159,7 @@ function App() {
             <Route path="/workshop/:listingId" element={authed(<WorkshopListing />)} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          <QuickFindHost />
         </Suspense>
         {user && <TourPill />}
       </BrowserRouter>

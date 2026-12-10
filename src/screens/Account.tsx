@@ -214,6 +214,23 @@ export function Account() {
               ))}
             </div>
           </div>
+          <div className="account-part stack">
+            <h3>Campaign library</h3>
+            <p className="muted small">How each game's library is laid out for you. Other people keep their own.</p>
+            <div className="theme-options library-layouts" role="radiogroup" aria-label="Library layout">
+              {(
+                [
+                  [false, "Shelves", "A rail of shelves and folders, a sortable list, and the entry you're reading beside it."],
+                  [true, "Card catalog", "Shelves of cards with pictures and the first lines of each entry, to scan at a glance."],
+                ] as const
+              ).map(([on, label, hint]) => (
+                <button key={label} type="button" role="radio" aria-checked={prefs.libraryCards === on} className={"theme-option" + (prefs.libraryCards === on ? " selected" : "")} onClick={() => void setPref("libraryCards", on)}>
+                  <strong>{label}</strong>
+                  <span className="muted small">{hint}</span>
+                </button>
+              ))}
+            </div>
+          </div>
           {prefsMsg && (
             <p className="error small" role="status">
               {prefsMsg}

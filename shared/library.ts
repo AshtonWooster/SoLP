@@ -38,6 +38,11 @@ export interface LibraryEntry {
   rolls?: RollTable;
   /** A prepared encounter's plan (shared/encounters.ts). Encounters are never shared with players. */
   encounter?: Encounter;
+  /**
+   * Words that group entries across folders, like "clue" or "Act II" (shared/libraryBrowse.ts
+   * cleanTags). Only the GM adds them. Optional: entries saved before tags existed have none.
+   */
+  tags?: string[];
   /** Who made it (uid): the GM, or a player while "Players can add and edit shared notes" is on. */
   createdBy?: string;
   /** Who saved it last (uid). */
