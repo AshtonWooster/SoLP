@@ -1,7 +1,7 @@
 // The live table, hosted in the GM's browser. Phones and the board connect straight to it
 // over WebRTC data channels, so gameplay never calls a Cloud Function or writes Firestore
 // per action. Firestore is used only to hand over connection details and to autosave.
-import { planTurn, type Behavior, type PlanOptions, type TurnPlan } from "../../shared/autopilot.ts";
+import { planTurn, simulatedOdds, type Behavior, type PlanOptions, type SimOdds, type TurnPlan } from "../../shared/autopilot.ts";
 import {
   collection,
   deleteDoc,
@@ -44,8 +44,8 @@ import { sessionLog, startNewLog } from "../../shared/core.ts";
 import type { TableParts } from "../../shared/packages.ts";
 import { autosaveWrites, loadedNotes, saveDelay, type LastSaved } from "../../shared/autosave.ts";
 import { upgradeTable } from "../../shared/mapEditor.ts";
-import { proficiencyPages } from "../../shared/proficiencies.ts";
-import { auxiliaryDeck, cleanDeck, equipmentPages, linkedEffects, linkInventory, maxResources, migratedSecondary, throwRange, useItemIn, withWeaponRanges } from "../../shared/ruleset.ts";
+import { linkInventory, maxResources, migratedSecondary, useItemIn } from "../../shared/ruleset.ts";
+import { characterLoadout, type PlanData } from "../../shared/plannerData.ts";
 import type {
   GameDoc,
   GmNotes,
@@ -53,6 +53,7 @@ import type {
   PeerMessage,
   SessionDoc,
   SignalDoc,
+  PageSource,
   TableAction,
   TableState,
   GmPopup,
@@ -324,7 +325,50 @@ export class Host {
    */
   planTurn(tokenId: string, behavior: Behavior | undefined, opts: PlanOptions = {}): TurnPlan | undefined {
     if (!this.table) return undefined;
-    return planTurn(this.table, tokenId, behavior, this.ctx, { walls: wallsBlockMovementOn(this.game), ...opts });
+    return planTurn(this.table, tokenId, behavior, this.ctx, { walls: wallsBlockMovementOn(this.game), lineOfSight: lineOfSightOn(this.game), ...opts });
+  }
+
+  /**
+   * The odds of a Clash the GM is about to choose, from practice runs with the real rules on copies
+   * of the table (shared/autopilot.ts simulatedOdds): every Effect, status and Passive counts.
+   */
+  simulatedOdds(meId: string, source: PageSource, cardId: string, targetId: string, targetDie: number): SimOdds | undefined {
+    if (!this.table?.combat) return undefined;
+    // Aimed for real already: the copy starts from before the aim.
+    const table = { ...this.table, combat: { ...this.table.combat, aim: undefined } };
+    return simulatedOdds(table, this.me, meId, source, cardId, targetId, targetDie, this.ctx, 40);
+  }
+
+  /**
+   * What the autopilot needs to plan away from this tab (a Web Worker, src/net/planner.ts): a copy of
+   * the table, players' loadouts built from their sheets, the effect library and the settings the rules read.
+   */
+  planData(): { table: TableState; data: PlanData } | undefined {
+    if (!this.table) return undefined;
+    const loadouts: PlanData["loadouts"] = {};
+    for (const t of Object.values(this.table.tokens)) {
+      if (t.side !== "player") continue;
+      const l = this.ctx.loadout(t.id);
+      if (l) loadouts[t.id] = l;
+    }
+    // The fight only: the other maps, the log and so on stay here.
+    const t = this.table;
+    return {
+      table: { map: t.map, tokens: t.tokens, ...(t.combat ? { combat: t.combat } : {}), log: [] },
+      data: {
+        loadouts,
+        effects: this.effects,
+        flags: {
+          knockOutRules: knockOutRulesOn(this.game),
+          reviveWithMedicine: reviveWithMedicineOn(this.game),
+          nonLethalBlows: nonLethalBlowsOn(this.game),
+          forceDamage: forceDamageOn(this.game),
+          roundOrder: roundOrderOn(this.game),
+          wallsBlockMovement: wallsBlockMovementOn(this.game),
+          lineOfSight: lineOfSightOn(this.game),
+        },
+      },
+    };
   }
 
   /** Applies an action made on the GM screen itself. Throws ActionError if not allowed. */
@@ -595,25 +639,7 @@ export class Host {
       const ownerId = this.table?.tokens[tokenId]?.ownerId;
       const c = ownerId ? this.character(ownerId) : undefined;
       if (!c) return undefined;
-      const aux = auxiliaryDeck(c);
-      // Proficiencies that add a Page put one copy in the Auxiliary Deck (shared/proficiencies.ts).
-      const profPages = proficiencyPages(c, this.effects);
-      return {
-        pages: Object.fromEntries(
-          [...withWeaponRanges(c, equipmentPages(c).map((x) => x.page), { weaponProperties: weaponPropertiesOn(this.game), massAttackWeaponRange: massAttackWeaponRangeOn(this.game), throwRange: throwRange(c.primary.fortitude, c.rank) }), ...aux.map((x) => x.page), ...profPages.map((x) => x.page), ...(c.ego ?? [])].map((p) => [p.id, p]),
-        ),
-        ego: (c.ego ?? []).map((p) => p.id),
-        stats: { ...c.primary, ...c.secondary },
-        rank: c.rank,
-        deck: cleanDeck(c).flatMap((e) => Array(e.copies).fill(e.pageId)),
-        aux: [
-          ...aux.flatMap((x) => Array.from({ length: x.copies }, () => ({ pageId: x.page.id, itemId: x.item.id }))),
-          ...profPages.map((x) => ({ pageId: x.page.id })),
-        ],
-        resistances: c.armor?.resistances,
-        staggerResistances: c.armor?.staggerResistances,
-        passiveEffects: linkedEffects(c, this.effects),
-      };
+      return characterLoadout(c, this.effects, { weaponProperties: weaponPropertiesOn(this.game), massAttackWeaponRange: massAttackWeaponRangeOn(this.game) });
     },
     effectDef: (id: string) => this.effects[id],
     clearEffectsAfterCombat: () => effectsClearAfterCombat(this.game),

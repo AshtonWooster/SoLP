@@ -19,12 +19,17 @@ export interface Prefs {
    * lines), in a colourblind-safe palette.
    */
   colorblind: boolean;
+  /**
+   * The Campaign library as a card catalog (shelves of cards and pictures) instead of the shelves
+   * layout (a rail, a list and a reading drawer). Off: the shelves layout.
+   */
+  libraryCards: boolean;
 }
 
-export const PREF_KEYS = ["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels", "largeText", "colorblind"] as const satisfies readonly (keyof Prefs)[];
+export const PREF_KEYS = ["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels", "largeText", "colorblind", "libraryCards"] as const satisfies readonly (keyof Prefs)[];
 
 /** What an account that never changed them gets. */
-export const DEFAULT_PREFS: Prefs = { reduceMotion: false, roundCard: true, ambient: true, vibrate: false, railLabels: false, largeText: false, colorblind: false };
+export const DEFAULT_PREFS: Prefs = { reduceMotion: false, roundCard: true, ambient: true, vibrate: false, railLabels: false, largeText: false, colorblind: false, libraryCards: false };
 
 /** Any stored value, made safe: missing or broken fields take their default. */
 export function prefsOf(value: unknown): Prefs {

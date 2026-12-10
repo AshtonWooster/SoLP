@@ -1,21 +1,25 @@
 // Every asset the GM has made for a game, listed together on the Campaign library page: maps,
-// characters, items, effects and VFX, beside the library's own documents and files. Each keeps
+// characters, items, equipment (Weapons and Armor), Pages, effects and VFX, beside the library's own documents and files. Each keeps
 // living where it always has (the saved table, the enemies, items, effects and vfx collections) and
 // keeps its own folders (map folders, character folders); the library only lists them, previews
 // them and links to the editor that changes them. Nothing here is shown to players.
 import type { ItemTemplate, NpcTemplate } from "./character.ts";
+import type { LibraryEquipment } from "./equipmentLibrary.ts";
+import type { LibraryPage } from "./pageLibrary.ts";
 import { EFFECT_KINDS, type EffectDef } from "./effects.ts";
 import type { NpcFolders } from "./npcFolders.ts";
 import { ITEM_KINDS } from "./ruleset.ts";
 import type { TableState } from "./types.ts";
 import type { VfxDef } from "./vfx.ts";
 
-export type AssetType = "map" | "character" | "item" | "effect" | "vfx";
+export type AssetType = "map" | "character" | "item" | "equipment" | "page" | "effect" | "vfx";
 
 export const ASSET_TYPES: { key: AssetType; label: string; plural: string; icon: string }[] = [
   { key: "map", label: "Map", plural: "Maps", icon: "🗺" },
   { key: "character", label: "Character", plural: "Characters", icon: "👤" },
   { key: "item", label: "Item", plural: "Items", icon: "🎒" },
+  { key: "equipment", label: "Weapon or Armor", plural: "Weapons & Armor", icon: "🛡" },
+  { key: "page", label: "Page", plural: "Pages", icon: "🃏" },
   { key: "effect", label: "Effect", plural: "Effects", icon: "✨" },
   { key: "vfx", label: "VFX", plural: "VFX", icon: "🔥" },
 ];
@@ -43,6 +47,10 @@ export interface AssetSources {
   items?: Record<string, ItemTemplate>;
   effects?: Record<string, EffectDef>;
   vfx?: Record<string, VfxDef>;
+  /** The Equipment library's own Weapons and Armor (not the ones on characters). */
+  equipment?: Record<string, LibraryEquipment>;
+  /** The Page library. */
+  pages?: Record<string, LibraryPage>;
 }
 
 const enc = encodeURIComponent;
@@ -61,6 +69,10 @@ export function assetHref(gameId: string, type: AssetType, id: string, effectKin
       return `${g}/effects?kind=${enc(effectKind ?? "status")}&open=${enc(id)}`;
     case "vfx":
       return `${g}/vfx?open=${enc(id)}`;
+    case "equipment":
+      return `${g}/equipment?open=${enc(`lib:${id}`)}`;
+    case "page":
+      return `${g}/pages?open=${enc(id)}`;
   }
 }
 
@@ -128,6 +140,34 @@ export function assetRows(gameId: string, type: AssetType, src: AssetSources): A
           detail: kind?.label ?? "Effect",
           ...(e.note ? { text: e.note } : {}),
           href: assetHref(gameId, type, id, e.kind),
+        });
+      }
+      break;
+    case "equipment":
+      for (const [id, e] of Object.entries(src.equipment ?? {})) {
+        const weapon = e.kind === "weapon";
+        rows.push({
+          type,
+          id,
+          name: e.name?.trim() || (weapon ? "Unnamed weapon" : "Unnamed armor"),
+          group: weapon ? "Weapons" : "Armor",
+          detail: [weapon ? "Weapon" : "Armor", typeof e.rank === "number" ? `Rank ${e.rank}` : "", `${e.pages?.length ?? 0} Page${e.pages?.length === 1 ? "" : "s"}`].filter(Boolean).join(" · "),
+          ...(e.description ? { text: e.description } : {}),
+          href: assetHref(gameId, type, id),
+        });
+      }
+      break;
+    case "page":
+      for (const [id, p] of Object.entries(src.pages ?? {})) {
+        rows.push({
+          type,
+          id,
+          name: p.name?.trim() || "Unnamed Page",
+          group: p.kind === "special" ? "Special Pages" : "Basic Pages",
+          detail: `${p.kind === "special" ? "Special" : "Basic"} · ${p.cost ?? 0} Light · ${p.dice?.length ?? 0} ${p.dice?.length === 1 ? "die" : "dice"}`,
+          ...(p.image ? { image: p.image } : {}),
+          ...(p.effect ? { text: p.effect } : {}),
+          href: assetHref(gameId, type, id),
         });
       }
       break;

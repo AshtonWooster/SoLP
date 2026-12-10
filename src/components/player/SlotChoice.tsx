@@ -4,6 +4,7 @@ import { isMassAttack, moveCost, pageRange } from "../../../shared/ruleset.ts";
 import type { TableState } from "../../../shared/types.ts";
 import { DiceIcon, dieRange } from "./DiceIcon.tsx";
 import { pageOdds, percent } from "../../../shared/clashOdds.ts";
+import type { SimOdds } from "../../../shared/autopilot.ts";
 import { Overlay } from "./Overlay.tsx";
 import { useT } from "../../i18n/index.ts";
 
@@ -13,12 +14,14 @@ const isOffensive = (d: Dice) => d.kind !== "block" && d.kind !== "evade";
  * Die by die, how your Page would clash with theirs: each pair's Power ranges side by side, with
  * unpaired dice marked as hitting One-Sided or held as a Counter.
  */
-export function ClashPreview({ mine, theirs, theirName, odds = false }: { mine: Page; theirs: Page; theirName: string; odds?: boolean }) {
+export function ClashPreview({ mine, theirs, theirName, odds = false, sim, gm = false }: { mine: Page; theirs: Page; theirName: string; odds?: boolean; sim?: SimOdds; gm?: boolean }) {
   const a = mine.dice.filter((d) => !d.counter);
   const b = theirs.dice.filter((d) => !d.counter);
   const rows = Math.max(a.length, b.length);
   const t = useT();
-  const chances = odds ? pageOdds(mine, theirs) : [];
+  const fromDice = odds ? pageOdds(mine, theirs) : [];
+  // From practice runs with the real rules when there are some: each pair's chance to win, in order.
+  const chances = odds && sim ? fromDice.map((x, i) => (x && sim.dice[i] !== undefined ? { win: sim.dice[i], draw: 0, lose: 1 - sim.dice[i] } : x)) : fromDice;
   return (
     <div className="clash-preview" aria-label={t("slot.previewLabel", { page: theirs.name })}>
       <div className="cp-head muted small">
@@ -32,14 +35,15 @@ export function ClashPreview({ mine, theirs, theirName, odds = false }: { mine: 
         return (
           <div className="cp-row" key={i}>
             <span className="cp-die">{x ? <><DiceIcon dice={x} size={20} /> {dieRange(x)}</> : <span className="muted">—</span>}</span>
-            <span className="cp-odds" title={chances[i] ? t("slot.oddsTitle", { win: percent(chances[i]!.win), draw: percent(chances[i]!.draw), lose: percent(chances[i]!.lose) }) : undefined}>
+            <span className="cp-odds" title={chances[i] && !sim ? t("slot.oddsTitle", { win: percent(chances[i]!.win), draw: percent(chances[i]!.draw), lose: percent(chances[i]!.lose) }) : undefined}>
               {x && y ? (chances[i] ? t("slot.oddsWin", { win: percent(chances[i]!.win) }) : t("watch.clash")) : x ? (isOffensive(x) ? t("slot.hits") : t("slot.counter")) : y && isOffensive(y) ? t("slot.hitsYou") : "—"}
             </span>
             <span className="cp-die theirs">{y ? <>{dieRange(y)} <DiceIcon dice={y} size={20} /></> : <span className="muted">—</span>}</span>
           </div>
         );
       })}
-      {odds && chances.some(Boolean) && <span className="muted small cp-note">{t("slot.oddsNote")}</span>}
+      {odds && sim && <strong className="small cp-clash">{t("slot.oddsClash", { win: percent(sim.clash) })}</strong>}
+      {odds && chances.some(Boolean) && <span className="muted small cp-note">{sim ? t(gm ? "slot.oddsSimGm" : "slot.oddsSimNote", { runs: sim.runs }) : t("slot.oddsNote")}</span>}
     </div>
   );
 }
@@ -61,6 +65,7 @@ export function SlotChoice({
   onClose,
   gm = false,
   odds = gm,
+  simOdds,
 }: {
   table: TableState;
   page: Page;
@@ -72,6 +77,11 @@ export function SlotChoice({
   gm?: boolean;
   /** Show each die's chance to win: always for the GM, for players with the Game setting "Players see clash odds". */
   odds?: boolean;
+  /**
+   * Odds from practice runs with the real rules for one of their dice, when the screen can work them
+   * out: always on the hosting GM screen; for players only when the GM shows the target's Passives.
+   */
+  simOdds?: (targetDie: number) => SimOdds | undefined;
 }) {
   const c = table.combat!;
   const t = useT();
@@ -126,7 +136,7 @@ export function SlotChoice({
           <span className="muted small">{describe(i)}</span>
           {note && <span className="muted small">{note}</span>}
         </div>
-        {theirs && <ClashPreview mine={page} theirs={theirs} theirName={target?.name ?? t("dice.them")} odds={odds} />}
+        {theirs && <ClashPreview mine={page} theirs={theirs} theirName={target?.name ?? t("dice.them")} odds={odds} gm={gm} sim={odds && simOdds ? simOdds(i) : undefined} />}
         <div className="die-card-actions">
           <button type="button" disabled={blocked} onClick={() => onPick({ targetDie: i })}>
             {theirs ? t("watch.clash") : t("slot.attack")}

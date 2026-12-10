@@ -168,6 +168,9 @@ test("account settings: you set your own display name and theme, within limits",
   await assertSucceeds(updateDoc(me, { prefs: { vibrate: true } }));
   await assertSucceeds(updateDoc(me, { prefs: { railLabels: true } }));
   await assertSucceeds(updateDoc(me, { prefs: { largeText: true, colorblind: true } }));
+  // The Campaign library's layout: Shelves (off) or the Card catalog (on).
+  await assertSucceeds(updateDoc(me, { prefs: { libraryCards: true } }));
+  await assertFails(updateDoc(me, { prefs: { libraryCards: "cards" } }));
   await assertFails(updateDoc(me, { prefs: { largeText: "big" } }));
   await assertFails(updateDoc(me, { prefs: { railLabels: "on" } }));
   await assertFails(updateDoc(me, { prefs: { vibrate: "yes" } }));
@@ -909,6 +912,14 @@ test("library: the GM's entries are checked for shape and size", async () => {
   await assertFails(setDoc(libDoc("gm", "b"), libEntry({ kind: "folder", visibility: "all" })), "folders stay the GM's");
   await assertFails(setDoc(libDoc("gm", "b"), libEntry({ visibility: "all", sharedWith: ["p1"] })), "only a 'some' entry names players");
   await assertSucceeds(deleteDoc(libDoc("gm", "a")));
+});
+
+test("library: tags are an optional list of at most 12 (shared/libraryBrowse.ts)", async () => {
+  await assertSucceeds(setDoc(libDoc("gm", "t"), libEntry({ tags: ["clue", "Act I"] })));
+  await assertSucceeds(setDoc(libDoc("gm", "t0"), libEntry({ tags: [] })));
+  await assertSucceeds(setDoc(libDoc("gm", "t12"), libEntry({ tags: Array.from({ length: 12 }, (_, i) => `t${i}`) })));
+  await assertFails(setDoc(libDoc("gm", "t13"), libEntry({ tags: Array.from({ length: 13 }, (_, i) => `t${i}`) })));
+  await assertFails(setDoc(libDoc("gm", "ts"), libEntry({ tags: "clue" })));
 });
 
 test("library: random tables are entries with a die and rows (shared/randomTables.ts)", async () => {

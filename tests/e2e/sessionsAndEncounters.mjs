@@ -103,7 +103,7 @@ try {
   console.log("Poll picked the best time and the .ics file downloaded");
 
   // The encounter editor gives the guide's reason.
-  await page.goto(`${SITE}/library/${gameId}?entry=enc1`);
+  await page.goto(`${SITE}/library/${gameId}?entry=enc1&edit=1`);
   const reason = page.locator(".enc-reason");
   await reason.waitFor({ timeout: 20_000 });
   const text = await reason.innerText();
