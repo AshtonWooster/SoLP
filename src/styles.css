@@ -3760,15 +3760,95 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .page-vfx .vfx-chip svg { width: 13px; height: 13px; color: #c9a8ff; }
 .vfx-chip { display: inline-flex; align-items: center; gap: 5px; border-color: #b48cff66; }
 
-/* Wide: the card on the left, the Page's parts beside it. */
-@container (min-width: 620px) {
-  .bench-grid { grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); }
+/* Wide: the card on the left, narrow, and the Page's parts beside it with the room. */
+@container (min-width: 760px) {
+  .bench-grid { grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 22px; }
   .bench-preview { position: sticky; top: 8px; }
   .bench-preview .bench-card { width: 100%; }
 }
 
+/* ---- The Page designer (LorCard.tsx PageCardEditor): context, ribbon, Page Points, one row per die ---- */
+.page-designer { display: flex; flex-direction: column; gap: 14px; }
+.equip-studio.designer-open { display: block; }
+.library-pages { display: flex; flex-direction: column; gap: 10px; }
+.pd-head { display: flex; flex-direction: column; gap: 10px; }
+.pd-context { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pd-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--line); border-radius: var(--r-pill, 999px); font-size: var(--fs-s); color: var(--muted); background: var(--t-input, var(--bg)); }
+.pd-chip.main { color: var(--text); font-weight: 700; border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.pd-chip svg { width: 14px; height: 14px; color: var(--accent); }
+.pd-ribbon { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.pd-rib { flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px 4px 5px; font-size: var(--fs-s); color: var(--muted); background: var(--t-btn, var(--panel)); }
+.pd-rib .pv-cost { width: 22px; height: 22px; font-size: var(--fs-xs); box-shadow: none; }
+.pd-rib-dice { display: inline-flex; gap: 2px; }
+.pd-rib-dice .dice-icon { border-width: 1.5px; }
+.pd-rib-kind { font-size: var(--fs-xs); border-left: 1px solid var(--line); padding-left: 8px; }
+.pd-rib.on { color: var(--text); border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+.pd-rib.special.on { border-color: #b48cff; box-shadow: inset 0 -2px 0 #b48cff; }
+.pd-rib.new { border-style: dashed; color: var(--accent); }
+.pd-rib.new svg { width: 15px; height: 15px; }
+.pd-caption { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.pd-hot { border: none; font: inherit; cursor: pointer; text-align: left; border-radius: var(--r-sm); }
+.pd-hot:hover, .pd-hot:focus-visible { outline: 2px dashed color-mix(in srgb, var(--accent) 75%, transparent); outline-offset: 2px; }
+.pd-hot.pv-cost { padding: 0; border-radius: 50%; }
+.pd-hot.pv-type, .pd-hot.pd-die, .pd-hot.bench-desc { background: none; padding: 0; color: inherit; line-height: 0; }
+.pd-hot.pv-type { color: var(--pv-frame); line-height: 1; }
+.pd-hot.bench-desc { line-height: inherit; color: var(--muted); }
+.pd-hot.pv-name { width: 100%; }
+.pd-die.add { width: 24px; height: 24px; display: inline-grid; place-items: center; border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); }
+.pd-die.add svg { width: 14px; height: 14px; }
+.pd-points { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--t-panel, var(--panel)); }
+.pd-points-top { display: flex; justify-content: space-between; align-items: baseline; }
+.pd-points-total { font-size: var(--fs-lg); color: var(--accent-hi, var(--accent)); font-variant-numeric: tabular-nums; }
+.pd-points p { margin: 0; }
+.pd-points-lines, .pd-points-prices { display: flex; flex-direction: column; gap: 3px; margin: 0; }
+.pd-points-lines li { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); }
+.pd-points-lines b { color: var(--text); font-weight: 600; }
+.pd-points-prices { border-top: 1px solid var(--line); padding-top: 6px; color: var(--muted); }
+.pd-typeopt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 7px 12px; border-left: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); font-size: var(--fs-s); }
+.pd-typeopt-name { font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.pd-typeopt .bench-inline input[type="number"] { width: 3.6rem; }
+.pd-warn { display: flex; gap: 6px; align-items: center; margin: 0; color: var(--stagger, #ffc46b); }
+.pd-warn svg { width: 14px; height: 14px; flex: none; }
+.pd-autolines { display: flex; flex-direction: column; gap: 2px; border-left: 2px solid var(--chip-line, var(--line)); padding: 2px 0 2px 10px; }
+.pd-autolines p { margin: 0; }
+.die-kind.off { opacity: 0.15; }
+.die-kind.off.on { opacity: 1; }
+.die-row.breaks::before { background: repeating-linear-gradient(180deg, var(--die-c) 0 6px, transparent 6px 10px); }
+.add-die.off { opacity: 0.5; }
+.add-dice-note { flex-basis: 100%; }
+.bench-form { container-type: inline-size; }
+.page-designer .pv-edit-dice { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+/* A die on one row when the form has the room: move, type, range, Counter, its effects, then remove. */
+@container (min-width: 600px) {
+  .pv-edit-die.die-row { flex-wrap: wrap; }
+  .die-row .pv-range-edit { flex: 0 1 200px; }
+  .die-row .die-effects { order: 5; flex: 1 1 160px; flex-basis: 160px; margin-top: 0; }
+  .die-row .die-remove { order: 6; margin-left: 0; }
+  .die-row .die-effect-old { order: 7; }
+}
+.pd-actions { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-panel); background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(4px); }
+.pd-actions .save-state { display: inline-flex; gap: 4px; align-items: center; }
+.pd-actions .save-state svg { width: 14px; height: 14px; }
+.pd-actions-host { flex: 1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+.pd-actions-host:empty { display: block; }
+.pd-actions-host .editor-copy, .pd-actions-host .editor-deck { margin: 0; border: none; padding: 0; }
+/* The searchable effect menu on a die or On Use. */
+.effect-picker { position: relative; display: inline-flex; }
+.effect-picker > .chip.add { border-style: dashed; background: transparent; color: var(--accent); }
+.effect-picker-pop { position: absolute; z-index: 40; top: calc(100% + 4px); left: 0; width: min(380px, 86vw); display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--panel); box-shadow: 0 14px 40px #000c; }
+.effect-picker-pop input[type="search"] { width: 100%; }
+.effect-picker-list { max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.effect-picker-group { font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); padding: 6px 6px 2px; }
+.effect-picker-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; text-align: left; border: none; background: none; padding: 5px 8px; }
+.effect-picker-opt:hover, .effect-picker-opt:focus-visible { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.effect-picker-opt small { font-size: var(--fs-xs); }
+.effect-picker-foot { display: flex; gap: 8px; align-items: center; border-top: 1px solid var(--line); padding-top: 6px; }
+
 /* ---- Weapon and Armor editor (EquipmentEditor.tsx): name plate, stat tiles, Passive sockets ---- */
-.equip-studio.page-open, .equip-studio:has(.equip-bench), .equip-studio:has(.page-bench) { grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); }
+.equip-studio.page-open, .equip-studio:has(.equip-bench) { grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); }
+/* A Page designer open in a studio (an NPC's Pages) takes the full width; the Page list goes below it. */
+.equip-studio:has(.page-designer) { grid-template-columns: minmax(0, 1fr); }
+.equip-studio:has(.page-designer) .equip-editor { position: static; }
 .equip-bench { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .equip-bench.weapon { --pv-frame: var(--accent); }
 .equip-bench.armor { --pv-frame: var(--sanity); }

@@ -21,7 +21,7 @@ type Tab = "equipment" | "library" | "art" | "import";
 const TABS: Tab[] = ["equipment", "library", "art", "import"];
 
 /** Edits one library Page, saving shortly after each change. */
-function LibraryPageEditor({ gameId, page, onDeleted }: { gameId: string; page: LibraryPage; onDeleted: () => void }) {
+function LibraryPageEditor({ gameId, page, onDeleted, onDone }: { gameId: string; page: LibraryPage; onDeleted: () => void; onDone: () => void }) {
   const [p, setP] = useState(page);
   const [status, setStatus] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -50,10 +50,13 @@ function LibraryPageEditor({ gameId, page, onDeleted }: { gameId: string; page: 
   };
   return (
     <div className="item-editor">
-      <span className={"save-state " + (status === "Saved" ? "saved" : "")}>{status}</span>
       <PageCardEditor
         page={p}
         artFolder={`games/${gameId}/assets/pages`}
+        context={{ chips: ["Game Page library", "Copy it onto any character from the Character editor"] }}
+        status={status}
+        onDone={onDone}
+        doneLabel="Back to all Pages"
         onChange={update}
         onRemove={async () => {
           clearTimeout(timer.current);
@@ -155,18 +158,14 @@ export function EquipmentLibrary({ initialTab }: { initialTab?: Tab }) {
             <EquipmentTab gameId={id} game={game.data!} />
           </EffectLibraryContext.Provider>
         )}
-        {tab === "library" && (
-          <div className="equip-studio items-studio">
-            <div className="equip-editor">
-              {current ? (
-                <EffectLibraryContext.Provider value={effects}>
-                  <LibraryPageEditor key={current.id} gameId={id} page={current} onDeleted={() => setSelected(null)} />
-                </EffectLibraryContext.Provider>
-              ) : (
-                <p className="muted equip-empty">Pick a Page to edit it, or make a new one.</p>
-              )}
-            </div>
-            <div className="equip-list">
+        {tab === "library" &&
+          (current ? (
+            // An open Page takes the whole tab, so its form has the room; "Back to all Pages" returns to the grid.
+            <EffectLibraryContext.Provider value={effects}>
+              <LibraryPageEditor key={current.id} gameId={id} page={current} onDeleted={() => setSelected(null)} onDone={() => setSelected(null)} />
+            </EffectLibraryContext.Provider>
+          ) : (
+            <div className="library-pages">
               <div className="row wrap library-filters">
                 <input type="search" aria-label="Search Pages" placeholder="Search names and effects" value={search} onChange={(e) => setSearch(e.target.value)} />
                 <label className="me-check">
@@ -183,8 +182,7 @@ export function EquipmentLibrary({ initialTab }: { initialTab?: Tab }) {
               </div>
               {pages && Object.keys(pages).length === 0 && <p className="muted small">No Pages yet. Make one, import a spreadsheet, or save a character's Page here from the Character editor.</p>}
             </div>
-          </div>
-        )}
+          ))}
         {tab === "art" && <ArtForEveryPage gameId={id} pages={pages} />}
         {tab === "import" && <CsvImport gameId={id} pages={pages} />}
       </main>

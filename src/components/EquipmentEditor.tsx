@@ -39,7 +39,7 @@ function replaceAt<T>(list: T[], i: number, item: T): T[] {
 export const PassiveList = PassiveSlots;
 
 /** Edit one Page on its card (see PageCardEditor). */
-export function PageEditor(props: { page: Page; onChange: (p: Page) => void; onRemove?: () => void; artFolder?: string }) {
+export function PageEditor(props: React.ComponentProps<typeof PageCardEditor>) {
   return <PageCardEditor {...props} />;
 }
 
@@ -501,41 +501,66 @@ export function EquipmentStudio({
     else onWeapons(weapons.filter((w) => w.id !== item.id));
   };
 
-  return (
-    <div className={"equip-studio" + (page ? " page-open" : "")}>
-      <div className="equip-editor">
-        {page && owner ? (
-          <>
-            <PageCardEditor
-              key={page.id}
-              page={page}
-              artFolder={artFolder}
-              onChange={(np) => change({ ...owner, pages: owner.pages.map((p) => (p.id === np.id ? np : p)) })}
-              onRemove={() => change({ ...owner, pages: owner.pages.filter((p) => p.id !== page.id) })}
-            />
-            {weapons.some((w) => w.id !== owner.id) && (
-              <label className="editor-copy">
-                <span>Copy this Page to</span>
-                <select aria-label="Copy this Page to" value="" onChange={(e) => copyPage(owner.id, page.id, e.target.value)}>
-                  <option value="">Pick a weapon…</option>
-                  {weapons
-                    .filter((e) => e.id !== owner.id)
-                    .map((e) => (
+  // A Page that's open takes the whole studio: the Page designer, with its Weapon's other Pages in a
+  // ribbon and a way back to the Weapon.
+  if (page && owner) {
+    const weapon = "hands" in owner ? (owner as Weapon) : undefined;
+    const others = weapons.filter((e) => e.id !== owner.id);
+    return (
+      <div className="equip-studio page-open designer-open">
+        <PageCardEditor
+          key={page.id}
+          page={page}
+          artFolder={artFolder}
+          context={{ weapon, characterRank }}
+          ribbon={{
+            pages: owner.pages,
+            onSelect: (pageId) => setPicked({ equipId: owner.id, pageId }),
+            onAdd: () => {
+              const fresh = blankPage("basic");
+              change({ ...owner, pages: [...owner.pages, fresh] });
+              setPicked({ equipId: owner.id, pageId: fresh.id });
+            },
+          }}
+          onChange={(np) => change({ ...owner, pages: owner.pages.map((p) => (p.id === np.id ? np : p)) })}
+          onRemove={() => {
+            change({ ...owner, pages: owner.pages.filter((p) => p.id !== page.id) });
+            setPicked({ equipId: owner.id });
+          }}
+          onDone={() => setPicked({ equipId: owner.id })}
+          doneLabel={`Back to ${owner.name.trim() || "the Weapon"}`}
+          actions={
+            <>
+              {deck && (
+                <fieldset className="editor-deck" disabled={deck.locked}>
+                  <span>Copies in the Combat Deck</span>
+                  <Stepper label={`deck copies of ${page.name || "page"}`} value={deck.copies(page.id)} max={deck.max(page)} onChange={(n) => deck.set(page.id, n)} />
+                </fieldset>
+              )}
+              {others.length > 0 && (
+                <label className="editor-copy">
+                  <span>Copy this Page to</span>
+                  <select aria-label="Copy this Page to" value="" onChange={(e) => copyPage(owner.id, page.id, e.target.value)}>
+                    <option value="">Pick a weapon…</option>
+                    {others.map((e) => (
                       <option key={e.id} value={e.id}>
                         {e.name || "Unnamed weapon"}
                       </option>
                     ))}
-                </select>
-              </label>
-            )}
-            {deck && (
-              <fieldset className="editor-deck" disabled={deck.locked}>
-                <span>Copies in the Combat Deck</span>
-                <Stepper label={`deck copies of ${page.name || "page"}`} value={deck.copies(page.id)} max={deck.max(page)} onChange={(n) => deck.set(page.id, n)} />
-              </fieldset>
-            )}
-          </>
-        ) : owner ? (
+                  </select>
+                </label>
+              )}
+            </>
+          }
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="equip-studio">
+      <div className="equip-editor">
+        {owner ? (
           <EquipmentCardEditor key={owner.id} item={owner} characterRank={characterRank} weaponProperties={weaponProperties} armorByRank={armorByRank} onChange={change} onRemove={() => remove(owner)} />
         ) : (
           <p className="muted equip-empty">Tap the + below to add a weapon or armor.</p>

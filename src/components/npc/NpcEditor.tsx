@@ -431,6 +431,9 @@ function DeckTab({ t, update, gameId, gear }: { t: NpcTemplate; update: Update; 
                     key={openPage.id}
                     page={openPage}
                     artFolder={`games/${gameId}/assets/pages`}
+                    context={{ chips: [openFrom ? `On ${openFrom}` : "Own Page, not on a Weapon", `${copies(openPage.id)} in its Combat Deck`] }}
+                    onDone={() => setOpen(null)}
+                    doneLabel="Close"
                     onChange={(np) => update((d) => replacePage(d, np))}
                     onRemove={
                       openFrom
