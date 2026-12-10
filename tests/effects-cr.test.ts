@@ -329,7 +329,10 @@ test("Speed, On Use and Movement: Comfy Clothes, Gain Charge, Bind", () => {
   assert.equal(roland.bonus, 103);
   assert.ok(s.table.log.some((l) => l.includes("roland loses 2 Movement")));
   s.attack();
-  assert.equal(s.stacks("roland", "charge"), 2, "On Use, when the Page is slotted");
+  assert.equal(s.stacks("roland", "charge"), 0, "not when the Page is slotted");
+  s.endTurn(p1);
+  s.endTurn();
+  assert.equal(s.stacks("roland", "charge"), 2, "On Use, when the Page begins its Clash");
 });
 
 test("Marks: each character's stacks are kept apart, and 'from me' only counts mine", () => {

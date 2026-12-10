@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Dice, DiceKind, Page } from "../shared/character.ts";
 import { applyAction, type Actor, type EngineContext, type Loadout } from "../shared/engine.ts";
-import { checkGroups, cleanEffect, describeEffect, effectWarnings, type Action, type Check, type EffectDef, type Rule } from "../shared/effects.ts";
+import { ACTION_OPTIONS, blankAction, checkGroups, cleanEffect, describeEffect, effectWarnings, type Action, type Check, type EffectDef, type Rule } from "../shared/effects.ts";
+import { withRolls } from "../shared/id.ts";
 import { withWeaponRanges } from "../shared/ruleset.ts";
 import type { Effect, TableAction, TableState, Token } from "../shared/types.ts";
 
@@ -70,7 +71,7 @@ const extra = (amount: Action["amount"]): Action => ({ kind: "extraDamage", amou
 test("Dice on the Page gain or lose Power when it's used: every die, or a random one", () => {
   const up = setup({ library: { up: passive([{ when: "use", checks: [], actions: [{ kind: "pagePower", amount: { kind: "number", n: 2 }, pick: "all" }] }]) }, passives: ["up"] });
   up.attack();
-  assert.deepEqual(Object.values(up.table.combat!.slots.find((s) => s.ownerId === "roland")!.power!), [2], "kept on the slotted Page");
+  assert.equal(up.table.combat!.slots.find((s) => s.ownerId === "roland")!.power, undefined, "not yet: On Use runs when the Page begins");
   up.act({ type: "endTurn" }, p1);
   up.act({ type: "endTurn" }, gm);
   assert.equal(up.hp("rat"), 30 - 7);
@@ -247,4 +248,94 @@ test("the new pieces survive cleaning, and old effects come out of cleaning as t
   // An older effect has none of the new fields, and gets none.
   const old = passive([{ when: "hit", checks: [{ kind: "health", whose: "them", cmp: "atMost", n: 50 }], actions: [extra({ kind: "effectStacks", n: 1, effectId: "mark", whose: "me", per: 2 })] }], { name: "Old" });
   assert.deepEqual(cleanEffect(old), old);
+});
+
+// ---- Increase the Max of dice on the Page, and On Use when the Page begins ----
+
+/** A 2-10 die: 1d9 + 1. */
+const twoToTen = (): Page => ({ ...slash(1), dice: [{ id: `d${n++}`, kind: "slash", counter: false, sides: 9, basePower: 1 }] });
+const onUse = (actions: Action[]) => passive([{ when: "use", checks: [], actions }]);
+
+test("Increase the Max of dice on the Page: a 2-10 die becomes 2-11, its Min stays", () => {
+  const raise: Action = { kind: "pageRaiseMax", amount: { kind: "number", n: 1 }, pick: "all" };
+  const top = setup({ page: twoToTen(), library: { p: onUse([raise]) }, passives: ["p"] });
+  withRolls((sides) => sides, () => top.land());
+  assert.equal(top.hp("rat"), 30 - 11, "rolls 10 of 1d10, +1");
+  assert.ok(top.table.log.some((l) => l.includes("Slash's 1st die gets +1 Max")));
+  const bottom = setup({ page: twoToTen(), library: { p: onUse([raise]) }, passives: ["p"] });
+  withRolls(() => 1, () => bottom.land());
+  assert.equal(bottom.hp("rat"), 30 - 2, "its Min is still 2");
+  // Power moves both ends instead: the same low roll deals 3.
+  const power = setup({ page: twoToTen(), library: { p: onUse([{ ...raise, kind: "pagePower" }]) }, passives: ["p"] });
+  withRolls(() => 1, () => power.land());
+  assert.equal(power.hp("rat"), 30 - 3);
+  // Without it, the die tops out at 10.
+  const plain = setup({ page: twoToTen() });
+  withRolls((sides) => sides, () => plain.land());
+  assert.equal(plain.hp("rat"), 30 - 10);
+});
+
+test("Increase the Max: menus, words and cleaning", () => {
+  const def = onUse([{ kind: "pageRaiseMax", amount: { kind: "number", n: 2 }, pick: "random", count: 2 }]);
+  assert.deepEqual(cleanEffect(def), def);
+  assert.equal(describeEffect(def), "When I use a Page, the Max of 2 random dice on the Page goes up by 2.");
+  assert.equal(describeEffect(onUse([{ kind: "pageRaiseMax", amount: { kind: "number", n: 1 }, pick: "all" }])), "When I use a Page, the Max of every die on the Page goes up by 1.");
+  const blank = blankAction("pageRaiseMax");
+  assert.equal(blank.pick, "random");
+  assert.equal(blank.count, 1);
+  assert.deepEqual(ACTION_OPTIONS.find((o) => o.value === "pageRaiseMax")?.only, ["use"]);
+});
+
+test("When I use a Page runs as the Page begins its Clash, not when its Light is paid at slotting", () => {
+  const gain = onUse([{ kind: "give", target: { who: "me" }, amount: { kind: "number", n: 1 }, effectId: "mark" }]);
+  const s = setup({ library: { gain }, passives: ["gain"], rat: { deck: [{ pageId: "bite", copies: 10 }] } });
+  s.t("rat").passiveEffects = ["gain"];
+  const marks = (id: string) => (s.t(id).effects ?? []).filter((e) => e.defId === "mark").reduce((x, e) => x + e.count, 0);
+  s.attack();
+  const mine = s.table.combat!.slots.find((x) => x.ownerId === "roland")!;
+  assert.equal(mine.onUse, true, "still to run");
+  assert.equal(marks("roland"), 0, "slotting only pays the Light");
+  s.act({ type: "endTurn" }, p1);
+  // The Rat answers with Bite on Roland's Speed Die: a Clash. Still nothing.
+  const bite = s.table.combat!.decks.rat.hand.find((c) => c.pageId === "bite")!;
+  s.act({ type: "aim", source: "hand", cardId: bite.id }, gm);
+  s.act({ type: "slot", targets: ["roland"], targetDie: 0 }, gm);
+  assert.equal(marks("rat"), 0);
+  s.act({ type: "endTurn" }, gm);
+  // Roland's turn: the Clash begins, and both Pages run their On Use once.
+  assert.ok(s.table.log.some((l) => l.startsWith("Clash: roland's Slash vs rat's Bite")));
+  assert.equal(marks("roland"), 1);
+  assert.equal(marks("rat"), 1);
+});
+
+test("a Page slotted before the change already ran its On Use: it doesn't run again", () => {
+  const up = setup({ library: { up: onUse([{ kind: "pagePower", amount: { kind: "number", n: 2 }, pick: "all" }]) }, passives: ["up"] });
+  up.attack();
+  // As a saved game holds it: Power already added at slotting, no onUse flag.
+  const slotted = up.table.combat!.slots.find((x) => x.ownerId === "roland")!;
+  delete slotted.onUse;
+  slotted.power = { [up.table.combat!.pages[slotted.pageId].dice[0].id]: 2 };
+  up.act({ type: "endTurn" }, p1);
+  up.act({ type: "endTurn" }, gm);
+  assert.equal(up.hp("rat"), 30 - 7, "+2 once, not +4");
+});
+
+test("How many random dice can be an amount: 1 die per stack of this Effect", () => {
+  const three = (): Page => ({ ...slash(5), dice: [die("slash", 5), die("slash", 5), die("slash", 5)] });
+  const weaken: EffectDef = {
+    name: "Shaky",
+    kind: "status",
+    decay: "none",
+    rules: [rule({ when: "use", checks: [], actions: [{ kind: "pageLowerPower", amount: { kind: "number", n: 1 }, pick: "random", countBy: { kind: "perStack", n: 1 } }] })],
+  };
+  const s = setup({ page: three(), library: { shaky: weaken }, roland: { effects: [status("shaky", 2)] } });
+  s.land();
+  assert.equal(s.hp("rat"), 30 - 15 + 2, "2 stacks: 2 of the 3 dice get −1");
+  assert.equal(s.table.log.filter((l) => / die gets −1 Power/.test(l)).length, 2);
+  assert.deepEqual(cleanEffect(weaken), weaken);
+  assert.match(describeEffect(weaken), /random dice \(1 per stack\) on the Page get −1 Power/);
+  // A flat number is still saved as count, as before.
+  const flat = onUse([{ kind: "pagePower", amount: { kind: "number", n: 1 }, pick: "random", count: 2 }]);
+  assert.deepEqual(cleanEffect(flat), flat);
+  assert.deepEqual(cleanEffect(onUse([{ kind: "pagePower", amount: { kind: "number", n: 1 }, pick: "random", countBy: { kind: "number", n: 3 } }])).rules[0].actions[0], { kind: "pagePower", amount: { kind: "number", n: 1 }, pick: "random", count: 3 }, "a number amount is kept as count");
 });

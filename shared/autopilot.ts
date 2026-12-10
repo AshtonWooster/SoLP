@@ -154,7 +154,7 @@ const zero = (): Outcome => ({ dealt: 0, taken: 0, allyTaken: 0, healed: 0, kos:
  */
 export function statusLean(def: EffectDef | undefined): number {
   if (!def) return 0;
-  const good = new Set(["heal", "recoverStagger", "gainLight", "gainSanity", "addPower", "raiseMax", "raiseMin", "advantage", "extraDamage", "reduceDamage", "shield", "gainMovement", "draw", "lessHealthDamage", "lessStaggerHit", "speedDice", "rollMax", "rerollMin"]);
+  const good = new Set(["heal", "recoverStagger", "gainLight", "gainSanity", "addPower", "raiseMax", "raiseMin", "advantage", "extraDamage", "reduceDamage", "shield", "gainMovement", "draw", "lessHealthDamage", "lessStaggerHit", "speedDice", "rollMax", "rerollMin", "pageRaiseMax"]);
   const bad = new Set(["damage", "staggerDamage", "loseLight", "loseSanity", "lowerPower", "lowerMax", "disadvantage", "increaseDamage", "loseMovement", "healthDamage", "staggerHit", "loseSpeedDice", "discard"]);
   let score = 0;
   for (const r of def.rules) {

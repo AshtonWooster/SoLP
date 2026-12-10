@@ -57,7 +57,12 @@ function setup(pg: Page, rat: Partial<Token> = {}) {
     act({ type: "aim", source: "hand", cardId: card.id });
     act({ type: "slot", targets: ["rat"] });
   };
-  return { table, act, stacks, use };
+  /** Roland's turn ends, then the Rat's: his next turn starts by resolving the slotted Page, where its On Use runs. */
+  const resolve = () => {
+    act({ type: "endTurn" }, p1);
+    act({ type: "endTurn" }, gm);
+  };
+  return { table, act, stacks, use, resolve };
 }
 
 // ---- One description per Page ----
@@ -127,6 +132,8 @@ test("a Page's On Use effects run when it's used, with no die needed", () => {
 test("On Use effects run once per use, beside the dice's own Dice effects", () => {
   const s = setup(strike({ effectIds: ["focus"], dice: [die(5, { effectIds: ["focus"] })] }));
   s.use();
+  assert.equal(s.stacks("roland", "charge"), 0, "not yet: slotting only pays the Light");
+  s.resolve();
   assert.equal(s.stacks("roland", "charge"), 4, "once for the Page, once for the die");
 });
 
@@ -156,6 +163,7 @@ test("a Dice effect going off is recorded for VFX, with who it went off against"
 test("Dice effects on the dice are recorded too", () => {
   const s = setup(strike({ dice: [die(5, { effectIds: ["focus"] })] }));
   s.use();
+  s.resolve();
   assert.equal(s.table.combat!.procs!.length, 1);
   assert.equal(s.table.combat!.procs![0].die, true);
 });

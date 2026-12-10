@@ -58,7 +58,7 @@ export const WHEN_OPTIONS: { value: When; label: string; hint: string }[] = [
   { value: "combatStart", label: "When combat starts", hint: "Once, when the Combat Encounter begins" },
   { value: "combatEnd", label: "When combat ends", hint: "Once, when the GM ends the Combat Encounter" },
   { value: "speed", label: "When I roll Speed", hint: "Change my Speed roll here" },
-  { value: "use", label: "When I use a Page", hint: "On Use: right after paying its Light" },
+  { value: "use", label: "When I use a Page", hint: "On Use: when the Page begins its Clash (or hits One-Sided), not when it is slotted" },
   { value: "roll", label: "When I roll a die", hint: "Change the die's Power here" },
   { value: "theyRoll", label: "When someone rolls against me", hint: "Change their die's Power here (On Clash)" },
   { value: "hit", label: "When I hit someone", hint: "One of my Offensive Dice lands; add damage here" },
@@ -86,7 +86,7 @@ export const WHEN_OPTIONS: { value: When; label: string; hint: string }[] = [
 
 /** A Dice effect's When, worded for the die it's on. Only these make sense for a die. */
 export const DIE_WHEN_OPTIONS: { value: When; label: string; hint: string }[] = [
-  { value: "use", label: "When this die's Page is used", hint: "On Use: right after paying its Light (on an item: when the item is used)" },
+  { value: "use", label: "When this die's Page is used", hint: "On Use: when the Page begins its Clash (on an item: when the item is used)" },
   { value: "roll", label: "When this die is rolled", hint: "Change its Power here" },
   { value: "rolled", label: "When this die has rolled", hint: "Its Power can still change; \"That many\" and \"What the die rolled\" are the roll" },
   { value: "rollMax", label: "When this die rolls its Max", hint: "Its Power can still change" },
@@ -444,6 +444,7 @@ export type ActionKind =
   | "cancelNext"
   | "pagePower"
   | "pageLowerPower"
+  | "pageRaiseMax"
   | "unpanic";
 
 /** Which dice on the Page being used. */
@@ -482,9 +483,11 @@ export interface Action {
   level?: number;
   which?: "health" | "stagger" | "both";
   until?: "round" | "nextRound" | "combat";
-  /** pagePower / pageLowerPower: which dice on the Page, and how many when random. */
+  /** pagePower / pageLowerPower / pageRaiseMax: which dice on the Page, and how many when random. */
   pick?: DicePick;
   count?: number;
+  /** pagePower / pageLowerPower / pageRaiseMax with random dice: how many, as an amount (1 per stack…) instead of count. */
+  countBy?: Amount;
 }
 
 /** Every action, its menu label, and which When it makes sense with (missing = any). */
@@ -537,8 +540,12 @@ export const ACTION_OPTIONS: { value: ActionKind; label: string; targets: boolea
   { value: "rerollMin", label: "Reroll it once if it rolls its Min", targets: false, only: ROLLS, noAmount: true },
   { value: "pagePower", label: "Dice on the Page gain Power", targets: false, only: ["use"] },
   { value: "pageLowerPower", label: "Dice on the Page lose Power", targets: false, only: ["use"] },
+  { value: "pageRaiseMax", label: "Increase the Max of dice on the Page", targets: false, only: ["use"] },
   { value: "unpanic", label: "Recover from Panic", targets: true, noAmount: true },
 ];
+
+/** On Use actions that change some of the used Page's dice (which ones: Action.pick / count). */
+export const isPageDiceAction = (kind: ActionKind) => kind === "pagePower" || kind === "pageLowerPower" || kind === "pageRaiseMax";
 
 /** Actions that can work in percent of the damage. */
 export const PERCENT_ACTIONS: ActionKind[] = ["extraDamage", "increaseDamage", "reduceDamage", "healthDamage", "lessHealthDamage", "staggerHit", "lessStaggerHit"];
@@ -826,7 +833,7 @@ export const blankAction = (kind: ActionKind = "damage"): Action => {
   if (kind === "addPage") a.text = "";
   if (kind === "counterDie") Object.assign(a, { dieKind: "block", base: 0, amount: { kind: "number", n: 6 } });
   if (kind === "resist") Object.assign(a, { target: { who: "me" }, dmgType: "die", level: 50, which: "both", until: "round" });
-  if (kind === "pagePower" || kind === "pageLowerPower") Object.assign(a, { pick: "random", count: 1 });
+  if (isPageDiceAction(kind)) Object.assign(a, { pick: "random", count: 1 });
   return a;
 };
 
@@ -1048,9 +1055,12 @@ function cleanAction(raw: unknown): Action {
     a.which = r.which === "health" || r.which === "stagger" ? r.which : "both";
     a.until = r.until === "combat" || r.until === "nextRound" ? r.until : "round";
   }
-  if (kind === "pagePower" || kind === "pageLowerPower") {
+  if (isPageDiceAction(kind)) {
     a.pick = oneOf(r.pick, DICE_PICKS, "random");
-    if (a.pick === "random") a.count = int(r.count, 1, 6, 1);
+    if (a.pick === "random") {
+      if (r.countBy && typeof r.countBy === "object" && (r.countBy as { kind?: unknown }).kind !== "number") a.countBy = cleanAmount(r.countBy);
+      else a.count = int(r.count ?? (r.countBy as { n?: unknown } | undefined)?.n, 1, 6, 1);
+    }
   }
   return a;
 }
@@ -1453,12 +1463,15 @@ function actionText(a: Action, library: Record<string, EffectDef>, stats?: Recor
     case "cancelNext":
       return `${who} lose next round's stacks of ${joinOr((a.effectIds ?? []).map((id) => nameOf(library, id)))} (one at random)`;
     case "pagePower":
-    case "pageLowerPower": {
-      const sign = a.kind === "pagePower" ? "+" : "−";
-      const count = a.count ?? 1;
+    case "pageLowerPower":
+    case "pageRaiseMax": {
+      const sign = a.kind === "pageLowerPower" ? "−" : "+";
+      const count = a.countBy ? 0 : (a.count ?? 1);
       const pick = a.pick ?? "random";
-      const dice = pick === "random" ? (count === 1 ? "a random die" : `${count} random dice`) : pick === "all" ? "every die" : DICE_PICKS.find((d) => d.value === pick)!.label;
+      const by = a.countBy && amountText(a.countBy, "", stats, library);
+      const dice = pick === "random" && by ? `random dice (${/^\d/.test(by) ? by : `equal to ${by}`})` : pick === "random" ? (count === 1 ? "a random die" : `${count} random dice`) : pick === "all" ? "every die" : DICE_PICKS.find((d) => d.value === pick)!.label;
       const one = pick === "all" || pick === "first" || pick === "last" || (pick === "random" && count === 1);
+      if (a.kind === "pageRaiseMax") return `the Max of ${dice} on the Page goes up by ${amount("")}`;
       return `${dice} on the Page ${one ? "gets" : "get"} ${sign}${amount("Power")}`;
     }
     case "unpanic":
@@ -1725,6 +1738,8 @@ export interface TriggerResult {
   staggerPct: number;
   /** On Use: Power for dice of the Page being used, by die id, for when they roll. */
   pageDice: Record<string, number>;
+  /** On Use: how much higher the Max of dice of the Page being used goes, by die id. */
+  pageMax: Record<string, number>;
 }
 
 /** The number and details a trigger comes with: damage about to be taken, stacks given, the stacks an Effect fired with. */
@@ -1772,6 +1787,7 @@ export const noResult = (): TriggerResult => ({
   stagger: 0,
   staggerPct: 0,
   pageDice: {},
+  pageMax: {},
 });
 
 /** Applies a percent change: 50 is half again, −30 is 30% less. Never below 0. */
@@ -2463,14 +2479,15 @@ function act<T extends EffectHolder>(a: Action, s: Scope<T>, result: TriggerResu
     case "unpanic":
       return each((t) => ops.state(t, "panic") && ops.unpanic?.(t));
     case "pagePower":
-    case "pageLowerPower": {
+    case "pageLowerPower":
+    case "pageRaiseMax": {
       const page = s.page;
       if (!page || !n) return;
       const pick = a.pick ?? "random";
       const all = page.dice;
       const dice =
         pick === "random"
-          ? shuffled(all).slice(0, a.count ?? 1)
+          ? shuffled(all).slice(0, Math.max(0, a.countBy ? amountOf(a.countBy, s) : (a.count ?? 1)))
           : pick === "first"
             ? all.slice(0, 1)
             : pick === "last"
@@ -2480,6 +2497,13 @@ function act<T extends EffectHolder>(a: Action, s: Scope<T>, result: TriggerResu
                 : pick === "defensive"
                   ? all.filter((d) => !OFFENSIVE.includes(d.kind))
                   : all;
+      if (a.kind === "pageRaiseMax") {
+        for (const die of dice) {
+          result.pageMax[die.id] = (result.pageMax[die.id] ?? 0) + n;
+          ops.log(secretOf(s.holder, def, `  ${page.name}'s ${ordinal(all.indexOf(die) + 1)} die gets +${n} Max.`));
+        }
+        return;
+      }
       const d = a.kind === "pagePower" ? n : -n;
       for (const die of dice) {
         result.pageDice[die.id] = (result.pageDice[die.id] ?? 0) + d;

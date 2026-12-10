@@ -54,7 +54,7 @@ export interface Page {
   effect: string;
   /**
    * On Use effects: Dice effects from the game's effect library slotted on the Page itself, run when
-   * the Page is used (after paying its Light) with no die needed, like a usable item's effects.
+   * the Page is used (as it begins its Clash, not when slotted) with no die needed, like a usable item's effects.
    */
   effectIds?: string[];
   /**
