@@ -91,9 +91,9 @@ try {
   await gm.click("button.big-button");
   await gm.waitForURL(`${SITE}/`, { timeout: 20_000 });
 
-  // The game page's tile opens it; the old Page library link opens its Pages tab.
+  // The game page's Weapons & Armor tile opens it; the old Page library link opens its Pages tab.
   await gm.goto(`${SITE}/games/${gameId}`);
-  await gm.click("text=Equipment library");
+  await gm.click(".screen-links.tools >> text=Weapons & Armor");
   await gm.waitForURL(`${SITE}/games/${gameId}/equipment`);
   await gm.waitForSelector(".equipment-card >> text=Rusted Cleaver", { timeout: 20_000 });
   await gm.waitForSelector(".equipment-card >> text=Patched Coat");
@@ -110,7 +110,8 @@ try {
   if (SHOTS) await gm.screenshot({ path: join(SHOTS, "1-edit-in-place.png") });
 
   // A new library Weapon.
-  await gm.click("text=+ New weapon");
+  await gm.locator(".page-head").getByRole("button", { name: "New", exact: true }).click();
+  await gm.getByRole("menuitem", { name: "Weapon" }).click();
   await gm.waitForSelector(".equipment-card >> text=New weapon");
   await eventually(async () => {
     const lib = await getDocs(collection(db, "games", gameId, "equipment"));
@@ -165,7 +166,8 @@ try {
 
   // A new Passive says what it's for.
   await gm.goto(`${SITE}/games/${gameId}/effects?kind=passive`);
-  await gm.click("text=+ New Weapon Passive");
+  await gm.locator(".page-head").getByRole("button", { name: "New Passive" }).click();
+  await gm.getByRole("menuitem", { name: "Weapon Passive" }).click();
   await gm.waitForSelector('[role=radiogroup][aria-label="What this Passive is for"]');
   assert.equal(await gm.locator('[aria-label="What this Passive is for"] [role=radio][aria-checked=true]').innerText(), "Weapon");
   await eventually(async () => {
@@ -194,7 +196,7 @@ try {
     await gm.screenshot({ path: join(SHOTS, "4-phone.png") });
     await gm.setViewportSize({ width: 1440, height: 900 });
     await gm.goto(`${SITE}/games/${gameId}`);
-    await gm.waitForSelector("text=Equipment library");
+    await gm.waitForSelector(".screen-links.tools >> text=Weapons & Armor");
     await gm.locator(".screen-links.tools").screenshot({ path: join(SHOTS, "5-game-page-tile.png") });
   }
   assert.deepEqual(errors, [], "no page crashed");

@@ -21,7 +21,7 @@ export type SettingsTab = "game" | "settings" | "danger";
 
 export const SETTINGS_TABS: { key: SettingsTab; label: string }[] = [
   { key: "game", label: "Game & players" },
-  { key: "settings", label: "Game settings" },
+  { key: "settings", label: "Rules and switches" },
   { key: "danger", label: "Log & delete" },
 ];
 
@@ -174,6 +174,22 @@ export const SWITCHES: SettingSwitch[] = [
     label: "Crafting",
     hint: "Players craft from Schematics you write recipes on, once you approve.",
     more: "Write a recipe on an item in the item library to make it a Schematic: what it makes (an item, a Weapon or Armor from the Equipment library, or a repair), the materials and Ahn, the Stats to roll, and what a Fail, a Mixed result, a Success and a Masterwork each do. Give the Schematic to a player like any item. They ask to craft from their phone; the request waits in your Popups menu until you approve it (with another target or a bonus if you like) or decline it. Then they roll, and their sheet is settled as the recipe says. Off: there's no crafting, and recipes do nothing.",
+    defaultOn: false,
+  },
+  {
+    key: "partyStash",
+    kind: "rules",
+    label: "Party stash",
+    hint: "One shared inventory on the table that every player can put items into and take from.",
+    more: "Players open the Stash from their phone's Crafting panel to put items in or take them out, and the log says who did what. With \"Approve item trades\" on, taking from the stash waits for your approval in Needs you, like a trade. It's saved with the table. Off: there's no stash; anything left in it waits there until you turn it on again.",
+    defaultOn: false,
+  },
+  {
+    key: "proficiencyRanks",
+    kind: "rules",
+    label: "Proficiency ranks",
+    hint: "Proficiencies you allow can be taken again, to Rank II or III, each rank costing a pick.",
+    more: "In the Proficiency editor, set how many ranks one can reach (2 or 3). A player who has it can raise it on the Proficiency tree with a free pick. Its rules count the rank as their stacks: \"1 per stack\" is 1 at Rank I, 2 at Rank II and 3 at Rank III. Off: every Proficiency is Rank I, and saved ranks wait until you turn it on again.",
     defaultOn: false,
   },
   {
@@ -334,6 +350,8 @@ export interface SettingsPreset {
 export const PRESET_FREE: SwitchKey[] = [
   "approveTransfers",
   "crafting",
+  "partyStash",
+  "proficiencyRanks",
   "equipmentBreaks",
   "lineOfSight",
   "wallsBlockMovement",

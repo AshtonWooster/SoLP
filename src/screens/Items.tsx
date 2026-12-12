@@ -5,17 +5,22 @@ import type { InventoryItem, ItemTemplate } from "../../shared/character.ts";
 import { blankTemplate, cleanTemplate, ITEM_KINDS } from "../../shared/ruleset.ts";
 import { type GameDoc, playersCanCreateEffects, playersCanCreateItems, proficienciesNeedApproval } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
+import { RecipeBook } from "../components/items/RecipeBook.tsx";
 import { ItemCard, ItemCardEditor } from "../components/items/ItemCard.tsx";
 import { RecipeEditor } from "../components/items/RecipeEditor.tsx";
 import { craftingOn, recipeOf } from "../../shared/crafting.ts";
 import { EffectLibraryContext, useLibraryValue } from "../components/effects/library.tsx";
 import { TopBar } from "../components/TopBar.tsx";
+import { GameShell, PageHeader, gameCrumbs } from "../components/shell/GameShell.tsx";
+import { PLACE_NAMES } from "../../shared/gameNav.ts";
+import { Download, Package, Plus, Upload } from "lucide-react";
 import { db, friendlyError } from "../firebase.ts";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 import { isGameGm } from "../../shared/gms.ts";
 import { isHidden, libraryCollection, mayHide, withoutMark } from "../../shared/hiddenLibrary.ts";
 import { setLibraryHidden, useLibraryCollection } from "../hiddenLibrary.ts";
 import { HideToggle } from "../components/HideToggle.tsx";
+import { EmptyState } from "../components/shell/EmptyState.tsx";
 
 const SAVE_DELAY_MS = 500;
 /** The file format for sharing an item library between games. */
@@ -123,6 +128,8 @@ export function Items() {
   const [selected, setSelected] = useState<string | null>(() => new URLSearchParams(location.search).get("open"));
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState<InventoryItem["kind"] | "all">("all");
+  // The GM's recipe book (crafting on): every Schematic on one list, instead of the cards.
+  const [book, setBook] = useState(false);
   const [message, setMessage] = useState("");
   const [otherGames, setOtherGames] = useState<{ id: string; name: string }[]>([]);
 
@@ -205,54 +212,91 @@ export function Items() {
 
   return (
     <EffectLibraryContext.Provider value={effects}>
-      <TopBar />
+      <GameShell gameId={id}>
       <main className="items-page">
-        <header className="sheet-header">
-          <Link to={`/games/${id}`} className="muted">
-            ← {game.data!.name}
-          </Link>
-          <h1>Item library</h1>
-          <p className="muted">
-            {isGm
-              ? "Make the items players can add to their inventories. Edits reach every inventory holding the item."
+        <PageHeader
+          crumbs={gameCrumbs(id, game.data!.name, "Prep")}
+          title={PLACE_NAMES.items}
+          description={
+            isGm
+              ? "Things players carry in their inventories. Edits reach every inventory holding the item."
               : needsApproval
                 ? "Make new items here. Your GM approves each new item or change before it reaches inventories. You can edit the items you made."
-                : "Your GM lets players make items. Make new ones here, then add them from your Inventory. You can edit or delete the items you made."}
-          </p>
-          {isGm && (
-          <div className="row wrap items-actions">
-            <button type="button" onClick={exportItems} disabled={!items || Object.keys(items).length === 0}>
-              Export items
-            </button>
-            <label className="button-like">
-              Import items
-              <input type="file" accept="application/json,.json" hidden aria-label="Import items file" onChange={(e) => (e.target.files?.[0] && importFile(e.target.files[0]), (e.target.value = ""))} />
-            </label>
-            {otherGames.length > 0 && (
-              <select aria-label="Copy items from another game" value="" onChange={(e) => copyFrom(e.target.value)}>
-                <option value="">Copy items from another game…</option>
-                {otherGames.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
-            )}
-            {message && (
-              <span className="muted" role="status">
-                {message}
-              </span>
-            )}
-          </div>
-          )}
-          {!isGm && message && (
+                : "Your GM lets players make items. Make new ones here, then add them from your Inventory. You can edit or delete the items you made."
+          }
+          actions={
+            <>
+              {isGm && otherGames.length > 0 && (
+                <select aria-label="Copy items from another game" value="" onChange={(e) => copyFrom(e.target.value)}>
+                  <option value="">Copy from another game…</option>
+                  {otherGames.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {isGm && (
+                <label className="button-like quiet">
+                  <Upload aria-hidden="true" />
+                  Import
+                  <input type="file" accept="application/json,.json" hidden aria-label="Import items file" onChange={(e) => (e.target.files?.[0] && importFile(e.target.files[0]), (e.target.value = ""))} />
+                </label>
+              )}
+              {isGm && (
+                <button type="button" className="quiet" onClick={exportItems} disabled={!items || Object.keys(items).length === 0}>
+                  <Download aria-hidden="true" />
+                  Export
+                </button>
+              )}
+              <button type="button" className="go" onClick={create}>
+                <Plus aria-hidden="true" />
+                New item
+              </button>
+            </>
+          }
+        >
+          {message && (
             <p className="muted" role="status">
               {message}
             </p>
           )}
-        </header>
+        </PageHeader>
 
         <div className="equip-studio items-studio">
+          <div className="equip-list">
+            <div className="row wrap library-filters chip-row">
+              <input aria-label="Search items" placeholder="Search items" value={search} onChange={(e) => setSearch(e.target.value)} />
+              {(["all", ...ITEM_KINDS.map((k) => k.value)] as const).map((k) => (
+                <button key={k} type="button" className={"chip" + (kind === k && !book ? " active" : "")} onClick={() => (setKind(k), setBook(false))}>
+                  {k === "all" ? "All" : ITEM_KINDS.find((x) => x.value === k)!.label}
+                </button>
+              ))}
+              {isGm && craftingOn(game.data) && (
+                <button type="button" className={"chip" + (book ? " active" : "")} aria-pressed={book} onClick={() => setBook(!book)}>
+                  Recipe book
+                </button>
+              )}
+            </div>
+            {book && items ? (
+              <RecipeBook gameId={id} items={items} onOpen={setSelected} />
+            ) : (
+              <div className="library-grid">
+                {list.map(([tid, t]) => (
+                  <ItemCard key={tid} item={t} size="thumb" selected={tid === current} note={t.pending ? "Waiting for approval" : isHidden(t) ? "Hidden from players" : recipeOf(t) && craftingOn(game.data) ? "Schematic" : undefined} onClick={() => setSelected(tid)} />
+                ))}
+              </div>
+            )}
+            {!book && items && list.length === 0 && Object.keys(items).length > 0 && <p className="muted">No items match.</p>}
+            {items && Object.keys(items).length === 0 && (
+              <EmptyState icon={<Package aria-hidden="true" />} title="No items yet" line="Make one, or add some from the Workshop.">
+                <button type="button" className="go" onClick={create}>
+                  <Plus aria-hidden="true" />
+                  New item
+                </button>
+              </EmptyState>
+            )}
+          </div>
           <div className="equip-editor">
             {current && mayEdit(items![current]) ? (
               <>
@@ -293,27 +337,9 @@ export function Items() {
               <p className="muted equip-empty">Pick an item to edit it, or make a new one.</p>
             )}
           </div>
-          <div className="equip-list">
-            <div className="row wrap library-filters">
-              <input aria-label="Search items" placeholder="Search items" value={search} onChange={(e) => setSearch(e.target.value)} />
-              {(["all", ...ITEM_KINDS.map((k) => k.value)] as const).map((k) => (
-                <button key={k} type="button" className={"chip" + (kind === k ? " active" : "")} onClick={() => setKind(k)}>
-                  {k === "all" ? "All" : ITEM_KINDS.find((x) => x.value === k)!.label}
-                </button>
-              ))}
-            </div>
-            <div className="library-grid">
-              <button type="button" className="equip-add-page library-new" onClick={create}>
-                + New item
-              </button>
-              {list.map(([tid, t]) => (
-                <ItemCard key={tid} item={t} size="thumb" selected={tid === current} note={t.pending ? "Waiting for approval" : isHidden(t) ? "Hidden from players" : recipeOf(t) && craftingOn(game.data) ? "Schematic" : undefined} onClick={() => setSelected(tid)} />
-              ))}
-            </div>
-            {items && list.length === 0 && Object.keys(items).length > 0 && <p className="muted">No items match.</p>}
-          </div>
         </div>
       </main>
+      </GameShell>
     </EffectLibraryContext.Provider>
   );
 }

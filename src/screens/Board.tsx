@@ -1,4 +1,5 @@
 import { NOT_MEMBER } from "../../shared/usability.ts";
+import { isWhyLine } from "../../shared/why.ts";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { RoundCard } from "../motion/RoundCard.tsx";
@@ -83,7 +84,7 @@ export function Board() {
   if (game.error) return <TableError error={game.error} gameId={id} />;
   if (game.loading) return <PageLoader />;
   if (!isMember) return <TableError error={NOT_MEMBER} gameId={id} />;
-  if (!table || snapshot.status === "closed") return <Waiting snapshot={snapshot} gameId={id} onRetry={() => client?.retryNow()} />;
+  if (!table || snapshot.status === "closed") return <Waiting snapshot={snapshot} gameId={id} view="board" onRetry={() => client?.retryNow()} />;
 
   const send = (action: TableAction) =>
     client?.act(action).then(
@@ -95,7 +96,8 @@ export function Board() {
   const aiming = !!aim && mayAct && aim.tokenId === playerTurn?.id;
   const mass = !!aimedPage && isMassAttack(aimedPage.type);
   const { targetable } = aimTargets(table);
-  const recent = table.log.slice(-8);
+  // "Why?" breakdowns are for the GM screen and phones; the big screen keeps to what happened.
+  const recent = table.log.filter((l) => !isWhyLine(l)).slice(-8);
   const peek = peekId ? table.tokens[peekId] : undefined;
 
   return (

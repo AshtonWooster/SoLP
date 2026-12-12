@@ -58,7 +58,7 @@ test("the soonest session is the earliest one still ahead, across every game", (
 });
 
 test("Limbus keeps the Your games link above the game's huge title", () => {
-  assert.match(read("../src/screens/GamePage.tsx"), /className="muted game-back"/);
+  assert.match(read("../src/screens/GamePage.tsx"), /className="page-crumbs game-back"/);
   assert.match(css, /:root\[data-theme="limbus"\] \.game-back \{[^}]*position: relative; z-index: 1;/);
 });
 

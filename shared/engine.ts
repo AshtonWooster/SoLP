@@ -2,6 +2,9 @@
 // createGame function (for the starting table). Every action from a player or the GM
 // goes through applyAction, which checks whether that person may do it.
 // Combat turns, decks, Pages and clashes live in combat.ts.
+import { stashPut, stashTake } from "./stash.ts";
+import { cleanPhases, enterPhase, nextPhase, phasesAfter } from "./bossPhases.ts";
+import { chooseEffect, choicesAfter } from "./choices.ts";
 import type { DeckEntry, Page, ResistanceSet } from "./character.ts";
 import {
   activeToken,
@@ -69,7 +72,9 @@ import { damageThing, noticeRoll, playerSetDoor, revealThing, setLocked, springT
 import { addPopup, clearPopups, closePopup, popupBuy, popupRoll, popupTakeLoot, removePopup, sendPopup } from "./popups.ts";
 import { lootPopup, lootSummary } from "./loot.ts";
 import { giveItem, settleTransfer } from "./transfers.ts";
-import { approveCraft, declineCraft, dismissCraft, requestCraft, rollCraft } from "./crafting.ts";
+import { approveCraft, combineFragments, declineCraft, dismissCraft, requestCraft, rollCraft } from "./crafting.ts";
+import { answerGm, askGm, dismissQuestion } from "./questions.ts";
+import { groupActions } from "./groupActions.ts";
 import { payQuest } from "./quests.ts";
 import { postTableRoll } from "./randomTables.ts";
 import { importTableParts } from "./packageTable.ts";
@@ -194,8 +199,20 @@ export function applyAction(table: TableState, action: TableAction, actor: Actor
   return withContext(ctx, () => {
     const before = { combat: !!table.combat, round: table.combat?.round ?? 0 };
     const changed = apply(table, action, actor, ctx);
+    // "Skip their current turn" landed during that character's own Combat Actions: their turn ends now.
+    const c = table.combat;
+    if (c?.endNow) {
+      if (c.phase === "actions" && activeToken(table)?.id === c.endNow) endTurn(table);
+      else delete c.endNow;
+    }
     // A placed encounter's reinforcements arrive on their round, and its reward pays when combat ends.
-    return (table.encounter ? encounterAfter(table, before, ctx) : false) || changed;
+    const encounter = table.encounter ? encounterAfter(table, before, ctx) : false;
+    // Boss phases whose condition is now met start (shared/bossPhases.ts).
+    const phaseLines = changed || encounter ? phasesAfter(table) : [];
+    for (const line of phaseLines) log(table, line);
+    // "Let them choose" picks nobody made before the turn moved on take their fallback.
+    const chose = changed || encounter ? choicesAfter(table) : false;
+    return encounter || changed || phaseLines.length > 0 || chose;
   });
 }
 
@@ -438,6 +455,15 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       else delete c.teamTactics;
       return true;
     }
+    case "chooseEffect":
+      return chooseEffect(table, String(action.choiceId ?? ""), Number(action.index), actor);
+    case "bossPhase": {
+      gmOnly();
+      const token = tokenOf(action.tokenId);
+      if (!nextPhase(token)) throw new ActionError(`${token.name} has no phase left.`);
+      for (const line of enterPhase(table, token)) say(line);
+      return true;
+    }
     case "bark": {
       gmOnly();
       const token = tokenOf(action.tokenId);
@@ -497,6 +523,8 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       if (items.length) token.items = items;
       const behavior = cleanBehavior(t.behavior);
       if (behavior) token.behavior = behavior;
+      const phases = cleanPhases(t.phases);
+      if (phases) token.phases = phases;
       // Find a free tile near where it was asked for.
       for (let r = 0; occupied(table, token.x, token.y, token.id) && r < Math.max(width, height); r++) {
         const spot = reachableTiles(table, token, r + 1).values().next().value;
@@ -763,6 +791,42 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       return true;
     case "dismissCraft":
       return dismissCraft(table, actor, action.craftId);
+    case "combineFragments":
+      if (isGm) throw new ActionError("Players combine their own fragments.");
+      if (ctx?.crafting?.() !== true) throw new ActionError("Your GM hasn't turned on crafting.");
+      combineFragments(table, actor, action, ctx);
+      return true;
+    case "askItem": {
+      // "What am I missing": a player asks a party member for a material, in the log for everyone.
+      if (isGm) throw new ActionError("Players ask each other for items.");
+      const who = (uid: string, fallback: string) => Object.values(table.tokens).find((t) => t.ownerId === uid && t.side === "player")?.name || fallback;
+      const name = String(action.name ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+      if (!name || !action.to || action.to === actor.uid) return false;
+      say(`${who(actor.uid, actor.displayName)} asks ${who(String(action.to), "a party member")} for ${name}.`);
+      return true;
+    }
+    case "stashPut":
+    case "stashTake":
+      if (isGm) throw new ActionError("Players put items in the stash and take them out.");
+      if (ctx?.partyStash?.() !== true) throw new ActionError("Your GM hasn't turned on the party stash.");
+      if (action.type === "stashPut") stashPut(table, actor, action, ctx);
+      else stashTake(table, actor, action, ctx, ctx?.approveTransfers?.() === true);
+      return true;
+    case "askGm":
+      askGm(table, actor, action, now(ctx));
+      return true;
+    case "answerGm":
+      gmOnly();
+      answerGm(table, action, now(ctx));
+      return true;
+    case "dismissQuestion":
+      return dismissQuestion(table, actor, action.questionId);
+    case "groupAct": {
+      gmOnly();
+      let changed = false;
+      for (const a of groupActions(table, action.tokenIds, action.op, newId)) changed = apply(table, a, actor, ctx) || changed;
+      return changed;
+    }
     case "takeLoot":
       if (isGm) throw new ActionError("Players take from the loot themselves.");
       popupTakeLoot(table, actor, action.popupId, action.itemId, ctx);

@@ -1,7 +1,7 @@
 import { discordOn } from "../../shared/discord.ts";
 import { postToDiscord } from "../discord.ts";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
-import { ArrowLeft, ChevronLeft, Upload } from "lucide-react";
+import { ChevronLeft, Upload } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import type { Character } from "../../shared/character.ts";
@@ -43,6 +43,8 @@ import {
 import { PeopleBoard } from "../components/library/PeopleParts.tsx";
 import { createQuest, QuestEditor, QuestList, QuestLog, useGmQuests, usePlayerQuests } from "../components/quests/QuestParts.tsx";
 import { TopBar } from "../components/TopBar.tsx";
+import { GameShell } from "../components/shell/GameShell.tsx";
+import { PLACE_NAMES } from "../../shared/gameNav.ts";
 import { forgetLibrary, LibrarySwitcher, rememberLibrary } from "../components/library/LibrarySwitcher.tsx";
 import { FindButton, useProvideQuickFind } from "../components/library/quickFindShell.tsx";
 import { friendlyError } from "../firebase.ts";
@@ -149,11 +151,7 @@ function Header({ gameId, game, actions, sub }: { gameId: string; game: GameDoc;
   return (
     <header className="lib-head">
       <div className="lib-head-row">
-        <Link to={`/games/${gameId}`} className="lib-back" title={`Back to ${game.name || "the game"}`}>
-          <ArrowLeft aria-hidden="true" />
-          <span className="lib-back-name">{game.name || "The game"}</span>
-        </Link>
-        <h1>Campaign library</h1>
+        <h1>{PLACE_NAMES.library}</h1>
         {user && <LibrarySwitcher uid={user.id} gameId={gameId} gameName={game.name} />}
         <span className="grow" />
         <FindButton />
@@ -544,7 +542,7 @@ function LibraryShell(p: ShellProps) {
     const home = !nav.placed;
     return (
       <>
-        <TopBar />
+        <GameShell gameId={p.gameId} iconRail>
         <main className="lib-page lib-phone">
           {p.header}
           {home ? (
@@ -568,6 +566,7 @@ function LibraryShell(p: ShellProps) {
           )}
           {p.fab}
         </main>
+      </GameShell>
       </>
     );
   }
@@ -577,7 +576,7 @@ function LibraryShell(p: ShellProps) {
     const home = !nav.placed;
     return (
       <>
-        <TopBar />
+        <GameShell gameId={p.gameId} iconRail>
         <main className="lib-page lib-catalog">
           {p.header}
           {home ? <CatalogHome {...p} onOpen={open} onPlace={onPlace} /> : <section className={"lib-catalog-place" + (wide ? " wide" : "")}>{listBody(true)}</section>}
@@ -589,6 +588,7 @@ function LibraryShell(p: ShellProps) {
             </div>
           )}
         </main>
+      </GameShell>
       </>
     );
   }
@@ -596,7 +596,7 @@ function LibraryShell(p: ShellProps) {
   // Shelves: the rail, the list, and the reading drawer.
   return (
     <>
-      <TopBar />
+      <GameShell gameId={p.gameId} iconRail>
       <main className="lib-page lib-shelves-page">
         {p.header}
         <div className={"lib-shelves" + (wide ? " wide" : "") + (nav.editing && entry ? " editing" : "")}>
@@ -617,6 +617,7 @@ function LibraryShell(p: ShellProps) {
           )}
         </div>
       </main>
+      </GameShell>
     </>
   );
 }
@@ -836,11 +837,12 @@ function PlayerLibrary({ gameId, game, uid }: { gameId: string; game: GameDoc; u
   if (!on || error || !entries) {
     return (
       <>
-        <TopBar />
+        <GameShell gameId={gameId} iconRail>
         <main className="lib-page">
           {header}
           {!on ? <p className="muted">Your GM hasn't opened the library to players. Anything they show you arrives as a popup on your phone.</p> : error ? <p className="error">{error}</p> : <InlineLoader />}
         </main>
+      </GameShell>
       </>
     );
   }

@@ -44,6 +44,11 @@ import {
   PARTICLE_SHAPES,
   TINT_STYLES,
   VFX_TEMPLATES,
+  TRAVEL_PATHS,
+  STRIKE_STYLES,
+  MAX_DIM,
+  isBoardLayer,
+  hasBoardLayers,
   type VfxDef,
   type VfxLayer,
   type VfxLayerType,
@@ -52,10 +57,15 @@ import { useAuth, useDoc } from "../api.ts";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { useImageUpload, IMAGE_ACCEPT } from "../components/ImageUpload.tsx";
 import { TopBar } from "../components/TopBar.tsx";
+import { GameShell, PageHeader, gameCrumbs } from "../components/shell/GameShell.tsx";
+import { NewButton } from "../components/shell/NewButton.tsx";
+import { PLACE_NAMES } from "../../shared/gameNav.ts";
 import { RangeInput } from "../components/RangeInput.tsx";
 import { useVfxLibrary } from "../components/vfx/useVfx.ts";
 import { gainMs, motionStyle, playScreenFx, VfxView } from "../components/vfx/VfxView.tsx";
 import { CurveEditor } from "../components/vfx/CurveEditor.tsx";
+import { BoardFx } from "../components/vfx/BoardFx.tsx";
+import { TILE } from "../../shared/boardFx.ts";
 import { db, friendlyError } from "../firebase.ts";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 import { isGameGm } from "../../shared/gms.ts";
@@ -324,6 +334,8 @@ function LayerCard({ gameId, layer, index, count, advanced, once, onChange, onMo
         {layer.type === "tint" && <Choice label="Style" value={layer.tint ?? "pulse"} options={TINT_STYLES} onChange={(tint) => set({ tint })} />}
         {layer.type === "motion" && <Choice label="Movement" value={layer.motion ?? "shake"} options={MOTIONS} onChange={(motion) => set({ motion })} />}
         {layer.type === "icon" && <Choice label="Where" value={layer.spot ?? "topRight"} options={ICON_SPOTS} onChange={(spot) => set({ spot })} />}
+        {layer.type === "travel" && <Choice label="Path" value={layer.path ?? "bolt"} options={TRAVEL_PATHS} onChange={(path) => set({ path })} />}
+        {layer.type === "strike" && <Choice label="Look" value={layer.strike ?? "slash"} options={STRIKE_STYLES} onChange={(strike) => set({ strike })} />}
         {(layer.type === "icon" || layer.shape === "glyph") && (
           <label className="field vfx-glyph">
             <span>Symbol</span>
@@ -331,6 +343,12 @@ function LayerCard({ gameId, layer, index, count, advanced, once, onChange, onMo
           </label>
         )}
         {layer.type !== "motion" && !isImage && <Color label="Color" value={layer.color} onChange={(color) => set({ color })} />}
+        {isBoardLayer(layer) && <Color label="Glow" value={layer.color2 ?? layer.color} onChange={(color2) => set({ color2 })} />}
+        {layer.type === "travel" && (
+          <label className="row small">
+            <input type="checkbox" checked={!!layer.impact} onChange={(e) => set({ impact: e.target.checked || undefined })} /> Burst where it lands
+          </label>
+        )}
         {layer.type === "particles" && !isImage && (
           <label className="field vfx-color">
             <span>Mix in</span>
@@ -349,10 +367,20 @@ function LayerCard({ gameId, layer, index, count, advanced, once, onChange, onMo
           <Slider label="Duration" value={layer.duration ?? 0} min={0} max={MAX_MOTION_SECONDS} step={0.1} show={seconds} onChange={(duration) => set({ duration: duration > 0 ? duration : undefined })} />
         )}
         {layer.type !== "motion" && <Slider label="Strength" value={layer.opacity} min={0} max={1} step={0.01} show={percent} onChange={(opacity) => set({ opacity })} />}
-        {layer.type === "particles" && layer.shape === "spark" && (
+        {((layer.type === "particles" && layer.shape === "spark") || (layer.type === "travel" && (layer.path ?? "bolt") === "bolt")) && (
           <Slider label="Trail" value={layer.trail ?? 0} min={0} max={MAX_TRAIL} step={0.1} show={offLabel} onChange={(trail) => set({ trail: trail > 0 ? trail : undefined })} />
         )}
+        {layer.type === "strike" && ["slash", "cross", "claw"].includes(layer.strike ?? "slash") && (
+          <Slider label="Angle" value={layer.angle ?? -25} min={-180} max={180} step={5} show={(n) => `${n}°`} onChange={(angle) => set({ angle })} />
+        )}
       </div>
+      {isBoardLayer(layer) && (
+        <p className="muted small">
+          {layer.type === "travel"
+            ? "Plays on the map once, from the character using the Page or Dice effect to the one it's used on. Link this VFX to a Page or a Dice effect for it to fly."
+            : "Plays on the map once, over the character it plays on, and can be bigger than the token. Size 1 is a tile and a half across."}
+        </p>
+      )}
       {advanced && (
         <div className="vfx-advanced-groups">
           <div className="vfx-timeline" role="group" aria-label={`${layerLabel(layer.type)} timing`}>
@@ -365,7 +393,7 @@ function LayerCard({ gameId, layer, index, count, advanced, once, onChange, onMo
               <EmitterControls layer={layer} onChange={(emitter) => set({ emitter })} />
             </div>
           )}
-          {layer.type !== "motion" && !isImage && (
+          {layer.type !== "motion" && !isImage && !isBoardLayer(layer) && (
             <div className="vfx-timeline" role="group" aria-label={`${layerLabel(layer.type)} color over ${layer.type === "particles" ? "life" : "time"}`}>
               <span className="vfx-timeline-title">Color over {layer.type === "particles" ? "each particle's life" : "time"}</span>
               <ColorLife layer={layer} onChange={(colors) => set({ colors })} />
@@ -375,6 +403,7 @@ function LayerCard({ gameId, layer, index, count, advanced, once, onChange, onMo
       )}
       {!advanced && (layer.delay || layer.length || layer.emitter || layer.colors) && <p className="muted small">This layer has timing, emitter or color settings. Turn on Advanced to change them.</p>}
       {layer.type !== "motion" &&
+        !isBoardLayer(layer) &&
         (advanced ? (
           <div className="vfx-timeline" role="group" aria-label={`${layerLabel(layer.type)} timeline curves`}>
             <span className="vfx-timeline-title">{layer.type === "particles" ? "Over each particle's life" : "Timeline curves"}</span>
@@ -407,8 +436,10 @@ function Preview({ def }: { def: VfxDef }) {
   const show = def.play === "loop" || playing;
   const once = def.play !== "loop";
   const list = show ? [{ def, stacks, once }] : [];
+  const board = hasBoardLayers(def);
   return (
     <div className="vfx-preview">
+      {board && <BoardPreview key={`${replay}-${sig}`} def={def} light={light} />}
       <div ref={stage} className={"vfx-stage" + (light ? " light" : "")}>
         <span className="token player vfx-sample" style={motionStyle(list)}>
           {show && <VfxView key={`${replay}-${def.play}`} def={def} stacks={stacks} once={once} />}
@@ -427,7 +458,7 @@ function Preview({ def }: { def: VfxDef }) {
             </button>
           ))}
         </div>
-        {once && (
+        {(once || board) && (
           <button type="button" onClick={() => setReplay((r) => r + 1)}>
             <Play aria-hidden="true" /> Play again
           </button>
@@ -442,6 +473,30 @@ function Preview({ def }: { def: VfxDef }) {
   );
 }
 
+/**
+ * Travel and Strike layers on a little map: a user on the left, a target on the right. They play once
+ * (on opening, on Play again, and when changed), like they would on the map.
+ */
+function BoardPreview({ def, light }: { def: VfxDef; light: boolean }) {
+  const W = 6;
+  const H = 3;
+  const from = { x: 0.9 * TILE, y: 1.5 * TILE };
+  const to = { x: 4.8 * TILE, y: 1.5 * TILE };
+  const play = { key: "preview", def: { ...def, layers: def.layers.filter(isBoardLayer) }, from, to };
+  const tok = (p: { x: number; y: number }, name: string, side: string) => (
+    <span className={`token ${side} vfx-board-token`} style={{ left: `${(p.x / (W * TILE)) * 100}%`, top: `${(p.y / (H * TILE)) * 100}%` }}>
+      <span className="token-name">{name}</span>
+    </span>
+  );
+  return (
+    <div className={"vfx-stage vfx-board-stage" + (light ? " light" : "")} aria-label="Preview on the map">
+      {tok(from, "User", "player")}
+      {tok(to, "Target", "enemy")}
+      <BoardFx plays={[play]} width={W} height={H} />
+    </div>
+  );
+}
+
 /** Screen shake and flash: the whole map, each time the VFX plays once. */
 function ScreenControls({ screen, loop, onChange }: { screen?: ScreenFx; loop: boolean; onChange: (s: ScreenFx | undefined) => void }) {
   const s = screen ?? {};
@@ -449,7 +504,7 @@ function ScreenControls({ screen, loop, onChange }: { screen?: ScreenFx; loop: b
     const next: ScreenFx = { ...s, ...patch };
     for (const k of Object.keys(next) as (keyof ScreenFx)[]) if (next[k] === undefined) delete next[k];
     if (!next.flash) delete next.flashOpacity;
-    onChange(next.shake || next.flash ? next : undefined);
+    onChange(next.shake || next.flash || next.dim ? next : undefined);
   };
   return (
     <section className="vfx-section" aria-label="Screen effects">
@@ -467,6 +522,7 @@ function ScreenControls({ screen, loop, onChange }: { screen?: ScreenFx; loop: b
           </span>
         </label>
         {s.flash && <Slider label="Flash strength" value={s.flashOpacity ?? 0.4} min={0.05} max={MAX_FLASH} step={0.05} show={percent} onChange={(flashOpacity) => set({ flashOpacity })} />}
+        <Slider label="Dim the map" value={s.dim ?? 0} min={0} max={MAX_DIM} step={0.05} show={(n) => (n <= 0 ? "Off" : percent(n))} onChange={(dim) => set({ dim: dim > 0 ? dim : undefined })} />
       </div>
     </section>
   );
@@ -688,22 +744,58 @@ export function Vfx() {
 
   return (
     <>
-      <TopBar />
+      <GameShell gameId={id}>
       <main className="items-page vfx-page">
-        <header className="sheet-header">
-          <Link to={`/games/${id}`} className="muted">
-            ← {game.data!.name}
-          </Link>
-          <h1>VFX editor</h1>
-          <p className="muted">Build looks for status effects and Dice effects from layers: glows, particles, tints, icons and motion. Make one once, then play it on as many effects as you like.</p>
+        <PageHeader
+          crumbs={gameCrumbs(id, game.data!.name, "Prep")}
+          title={PLACE_NAMES.vfx}
+          description="Looks for status effects and Dice effects, built from layers: glows, particles, tints, icons and motion. Make one once, then play it on as many effects as you like."
+          actions={<NewButton label="New VFX" choices={[{ label: "VFX", onPick: () => void create(blankVfx()) }]} />}
+        >
           {message && (
             <p className="muted" role="status">
               {message}
             </p>
           )}
-        </header>
+        </PageHeader>
 
         <div className="equip-studio items-studio effects-studio">
+          <div className="equip-list">
+            <div className="row wrap library-filters">
+              <input aria-label="Search" placeholder="Search VFX" value={search} onChange={(e) => setSearch(e.target.value)} />
+            </div>
+            <ul className="plain effect-list">
+              {current && (
+                <li>
+                  <button type="button" className="vfx-back" onClick={() => setSelected(null)}>
+                    Start from a ready-made look
+                  </button>
+                </li>
+              )}
+              {list.map(([key, raw]) => {
+                const d = cleanVfx(raw);
+                const names = d.statuses.map(statusName).filter(Boolean);
+                return (
+                  <li key={key}>
+                    <button type="button" className={"effect-row vfx-row" + (key === current ? " selected" : "")} onClick={() => setSelected(key)}>
+                      <span className="vfx-stage tiny">
+                        <span className="token player vfx-sample">
+                          <VfxView def={{ ...d, layers: d.layers.filter((l) => l.type !== "motion") }} stacks={6} />
+                        </span>
+                      </span>
+                      <span className="vfx-row-text">
+                        <strong>{d.name || "Unnamed"}</strong>
+                        <span className="muted small">
+                          {playLabel(d.play)} · {names.length ? `Plays on ${names.join(", ")}` : "Not on any effect yet"}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {list.length === 0 && <p className="muted">{search.trim() ? "No VFX match." : "No VFX yet. Start from a ready-made look, or with New VFX."}</p>}
+          </div>
           <div className="equip-editor">
             {current && def ? (
               <VfxEditor
@@ -754,49 +846,9 @@ export function Vfx() {
               </div>
             )}
           </div>
-          <div className="equip-list">
-            <div className="row wrap library-filters">
-              <input aria-label="Search" placeholder="Search VFX" value={search} onChange={(e) => setSearch(e.target.value)} />
-            </div>
-            <ul className="plain effect-list">
-              <li>
-                <button type="button" className="equip-add-page library-new" onClick={() => create(blankVfx())}>
-                  + New VFX
-                </button>
-              </li>
-              {current && (
-                <li>
-                  <button type="button" className="vfx-back" onClick={() => setSelected(null)}>
-                    Start from a ready-made look
-                  </button>
-                </li>
-              )}
-              {list.map(([key, raw]) => {
-                const d = cleanVfx(raw);
-                const names = d.statuses.map(statusName).filter(Boolean);
-                return (
-                  <li key={key}>
-                    <button type="button" className={"effect-row vfx-row" + (key === current ? " selected" : "")} onClick={() => setSelected(key)}>
-                      <span className="vfx-stage tiny">
-                        <span className="token player vfx-sample">
-                          <VfxView def={{ ...d, layers: d.layers.filter((l) => l.type !== "motion") }} stacks={6} />
-                        </span>
-                      </span>
-                      <span className="vfx-row-text">
-                        <strong>{d.name || "Unnamed"}</strong>
-                        <span className="muted small">
-                          {playLabel(d.play)} · {names.length ? `Plays on ${names.join(", ")}` : "Not on any effect yet"}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-            {list.length === 0 && <p className="muted">No VFX {search.trim() ? "match" : "yet"}.</p>}
-          </div>
         </div>
       </main>
+      </GameShell>
     </>
   );
 }

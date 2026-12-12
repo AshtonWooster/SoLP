@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
+import { nextPhase, phaseWhenText } from "../../shared/bossPhases.ts";
 import type { Page } from "../../shared/character.ts";
 import { newId } from "../../shared/engine.ts";
 import { isLive } from "../../shared/effects.ts";
@@ -101,6 +102,7 @@ export function TokenPopup({ token, gear, gm, onClose }: { token: Token; gear?: 
           <LookSwitcher looks={token.looks} current={token.look} color={token.color} onPick={(look) => gm.act({ type: "setLook", tokenId: token.id, look })} />
         )}
         {(gm || shown("effects")) && <EffectsBar className="tp-effects" effects={token.effects ?? []} library={library} size={34} />}
+        {gm && token.phases?.length ? <PhaseRow token={token} act={gm.act} /> : null}
         <div className="tp-resources">
           {RESOURCES.map(({ key, max, label }) => (
             <div className={"tp-res" + (gm ? " editable" : "")} key={key} title={label}>
@@ -556,6 +558,32 @@ function GmStoryRoll({ token, act }: { token: Token; act: (action: TableAction) 
           <span className="chip static">only you</span> {hidden.stat}: {hidden.roll}
           {bonus ? ` ${bonus >= 0 ? "+" : ""}${bonus} = ${hidden.total}` : ""} ({{ success: "success", failure: "failure", mixed: "in between" }[storyOutcome(hidden.total)]})
         </span>
+      )}
+    </div>
+  );
+}
+
+/** Boss phases (shared/bossPhases.ts): which phase it's in, what starts the next, and a button to start it now. GM only. */
+function PhaseRow({ token, act }: { token: Token; act: (a: TableAction) => boolean }) {
+  const done = token.phase ?? 0;
+  const next = nextPhase(token);
+  return (
+    <div className="tp-phase row wrap" aria-label="Boss phases">
+      <span className="chip static">
+        Phase {done + 1} of {token.phases!.length + 1}
+        {done > 0 ? `: ${token.phases![done - 1].name}` : ""}
+      </span>
+      {next ? (
+        <>
+          <span className="muted small">
+            Next: {next.name} · {phaseWhenText(next.when)}
+          </span>
+          <ConfirmButton className="small" confirmLabel={`Start ${next.name}?`} ms={3000} onConfirm={() => act({ type: "bossPhase", tokenId: token.id })}>
+            Start now
+          </ConfirmButton>
+        </>
+      ) : (
+        <span className="muted small">Final phase</span>
       )}
     </div>
   );

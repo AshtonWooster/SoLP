@@ -157,7 +157,13 @@ The other tabs finish the build:
 - **Equipment & Decks:** your Weapons and Armor, and the Pages your Weapons give you (Armor slots Passives and resistances, no Pages). Build your **Combat Deck** here. See [[Build your deck]].
 - **Inventory:** your Ahn (money) and items. Items come from your GM's item library.
 
-Your GM can lock parts of the sheet (for example Stats once the campaign starts) and can see and edit everything on it.`,
+Your GM can lock parts of the sheet (for example Stats once the campaign starts) and can see and edit everything on it.
+
+**Starting kits.** If your GM made some, **Create your character** offers them: pick one to get its Stats, Weapons, Armor, Combat Deck, Augment and Proficiencies, then fill in your License and change anything you like.
+
+**Share.** On your sheet, **Share** draws your character as a picture to save or paste into Discord (tick boxes leave out your Stats or deck). It also gives a **deck code**: text with your Weapons, their Pages and your Combat Deck that a friend pastes into **Use a deck code** on their own sheet. Nothing is uploaded.
+
+**Rank Up.** When your GM raises your Rank, your phone shows what you gained and the points and Proficiencies left to spend. Turn it off under **Rank Up card** in Account settings.`,
   },
   {
     id: "build-your-deck",
@@ -197,7 +203,12 @@ Your Pages, split into **Combat**, **E.G.O.** and **Auxiliary**. Tap a Page to s
 
 - **Rules:** look up any keyword (if your GM allows it). Words in the log and on Pages link to the rules too.
 - **Messages:** private messages with your GM.
+- **Ask:** send your GM a quick question ("Can I clash the second die?"). Their answer shows there, and pops up when it arrives.
 - **Popups** from your GM show on top until you close them. Some ask for a Story Roll.
+
+Tap **Why?** on a log line to see what changed a die's Power or a hit's damage, effect by effect.
+
+When one of your effects lets you choose (heal, or mark the enemy…), your phone asks. Pick before the turn ends, or the marked choice happens.
 
 Opening panels never loses what you had selected.`,
   },
@@ -293,7 +304,11 @@ New settings start off, so a game behaves the same until you change it. Next: [[
 
 ## Characters
 
+**Starting kits:** open any character sheet and press **Starting kits** to save its build as a kit for new players (up to 12). Players see them only on **Create your character**, and choosing one goes through your edit approvals like any other change.
+
 **Character editor** is where enemies, allies and everyone else in the story live. Each has a portrait, Rank, Stats, Weapons, Armor, a Combat Deck and an Inventory. **Duplicate** makes a variant, and **Reuse gear** copies Weapons and Pages from anyone in the game. On the GM screen, **Characters → Place** drops a copy on the map. **From a template** makes a ready-to-adjust enemy for any Rank (Brute, Duelist, Tank, Marksman or Support), and **Make a token** turns any picture into a round, framed token for its portrait. **Token looks** gives a character other pictures; switch a placed token's look from its popup on the map.
+
+**Boss phases:** in a character's profile, **Boss phases** adds up to four phases. Each starts once, in order, when its condition is met (Health at or below a share, a round, an ally going down, or when you press it) and can swap the Combat Deck, give and take Passives, recover Stagger and Health, give statuses, play a VFX and say a line in the log. Copies you place carry them; players never see them coming. The token's popup shows the phase it's in and **Start now** for the next.
 
 **Equipment library** lists every Weapon and Armor in the game: the library's own and those on your characters and your players'. Pick one to edit it right there (changes to a character's save to their sheet), **Copy to the library** to keep a copy, or **Give a copy to…** a character. **Import…** adds Weapons and Armor from an equipment file or any .solp package (from the Workshop too), and **Export shown** downloads what's listed. Its **Pages** tab keeps Combat Pages to copy onto any character, **Art for every Page** lists every Page still missing art, and **Import from a spreadsheet** adds characters, items or Pages from a CSV or pasted rows.
 
@@ -301,6 +316,12 @@ New settings start off, so a game behaves the same until you change it. Next: [[
 
 - **Item library:** every item players can own: Usable items (Pages for the Auxiliary Deck), plain Items, Ammo and Trinkets. Items and Trinkets can carry automated effects with no dice: a medkit heals whoever uses it, Ammo adds its effect to the shot.
 - **Effect library:** Status effects (Burn, Bleed, Poise and others are built in), Passives, Proficiencies and Dice effects. Build automated ones from menus (no code), and **Try it** against a Dummy.
+- **Crafting extras** (with the Crafting setting on): the **Recipe book** chip on the Item library lists every Schematic, who holds it, and **Give Schematic**. An Item can be a **fragment** of a Schematic ("Torn plans"): a player with enough of them combines them from their phone. A player's Schematic shows which party members carry a missing material, with **Ask** to request it in the log.
+- **Party stash** (Game setting, off): one shared inventory on the table. Players put items in and take them out from the Crafting panel on their phone; with **Approve item trades** on, taking waits for you in **Needs you**.
+- **Let them choose:** an action that offers 2 or 3 choices (heal, or give the target Burn…). The character's player picks on their phone, or you pick from **Needs you**. Combat doesn't wait: if nobody picks before the turn ends, the marked choice happens.
+- **Set bonuses:** name a set on Weapons, Armor and Trinkets, then give a Passive the check **Pieces of a set I wear**. Worn gear and the Trinket in the Trinket Slot count.
+- **Proficiency paths and ranks:** a Proficiency can belong to a path (the tree filters by path) and open at a Rank. With the Game setting **Proficiency ranks** on, one can go up to Rank II or III, each rank a pick, and its rules count the rank as stacks.
+- **VFX editor:** looks for statuses, Pages and Dice effects, built from layers. Two layers play on the map itself: **Travel** flies from the one using a Page or Dice effect to the one it's used on (a bolt, beam, slash wave, lobbed shot or chain lightning, with a burst where it lands), and **Strike** puts a big slash, cross slash, claw marks, impact, shockwave or pillar of light over a character, bigger than the token. Add **Dim the map** to a big move. Ready-made looks include Big slash, Ground slam, Fire bolt, Arrow and Chain lightning.
 
 ## Notes and lore
 
@@ -324,6 +345,7 @@ The **Campaign library** keeps documents, images, PDFs and audio in folders. Eac
 
 The map is in the middle. The toolbar holds everything else:
 
+- **Needs you:** everything waiting on you in one list, oldest first: players' questions, crafting requests, item trades, sheet changes and characters near something hidden. Each has its own buttons.
 - **Maps:** switch which map the party is on, or open one in the editor.
 - **Characters:** place enemies and allies on the map.
 - **Fog of war:** hide and reveal areas by dragging across tiles.
@@ -332,6 +354,8 @@ The map is in the middle. The toolbar holds everything else:
 - **Scenes**, **Music and soundboard**, **Clocks and calendar** and **Quests** set the mood and track the story.
 - **Messages:** private messages with each player.
 - **Rest** and **End the session** when it's time.
+
+Shift-click tokens on the map to pick several, then deal damage, heal, give a status, hide or remove them all at once. One Undo takes it back.
 
 Click any token to edit its Health, Stagger, Sanity, Light and Effects, or open its Pages and deck.
 

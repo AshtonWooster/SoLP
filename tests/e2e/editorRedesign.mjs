@@ -145,7 +145,8 @@ try {
 
   // A new Passive: Made for tiles and the cost stepper.
   await gm.goto(`${SITE}/games/${gameId}/effects?kind=passive`);
-  await gm.click("text=+ New Armor Passive", { timeout: 20_000 });
+  await gm.locator(".page-head").getByRole("button", { name: "New Passive" }).click({ timeout: 20_000 });
+  await gm.getByRole("menuitem", { name: "Armor Passive" }).click();
   const slots = gm.locator('[role=radiogroup][aria-label="What this Passive is for"]');
   await slots.waitFor();
   assert.equal(await slots.locator("[aria-checked=true]").innerText(), "Armor");

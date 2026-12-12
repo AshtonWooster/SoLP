@@ -782,7 +782,7 @@ select { font: inherit; color: var(--text); background: var(--bg); border: 1px s
 .hud-pips i.on { background: radial-gradient(circle at 35% 30%, #fff6c8, var(--p-light)); box-shadow: 0 0 6px color-mix(in srgb, var(--p-light) 60%, transparent); }
 
 /* Actions: an icon over a short label, at least 44px tall for a thumb. */
-.pt-actions { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(54px, 1fr)); gap: 6px; }
+.pt-actions { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 5px; }
 .pt-actions .act { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; min-height: 46px; padding: 4px 2px; font-size: var(--fs-xs); line-height: 1.1; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pt-actions .act svg { width: 18px; height: 18px; flex: none; color: var(--accent); stroke-width: 1.7; }
 .pt-actions .act.on { border-color: var(--accent); }
@@ -1596,7 +1596,7 @@ button.link .stable-label > span { text-decoration: underline; }
 .lock-note { margin: 0; }
 
 /* ---- Effect library: the sentence builder (src/components/effects/EffectBuilder.tsx) ---- */
-.effects-studio { grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); }
+.effects-studio { grid-template-columns: minmax(280px, 1fr) minmax(0, 1.5fr); }
 .effects-studio .equip-editor { position: static; }
 .effect-builder .field textarea { min-height: 3.2rem; height: 3.2rem; }
 .effect-builder { display: flex; flex-direction: column; gap: 12px; }
@@ -1617,6 +1617,14 @@ select.piece-tag.piece-join { appearance: none; -webkit-appearance: none; cursor
 .piece-row.check.or { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
 .piece-row.check.or .piece-tag { background: #2c1f3f; color: #c59bff; }
 .rule-card.reach .piece-row .piece-tag { background: #12302a; color: #6fdcbf; }
+/* "Let them choose": its choices sit under the action, each a small card. */
+.choices-editor { flex-basis: 100%; display: grid; grid-template-columns: 1fr; gap: 8px; padding-left: 14px; }
+.choices-editor > p, .choices-editor > .link { grid-column: 1 / -1; margin: 0; }
+.choice-card { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 8px; border: 1px dashed #ff8a8066; border-radius: var(--r-ctl); background: var(--bg); min-width: 0; }
+.choice-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.choice-head > input:not([type]) { flex: 1; min-width: 8rem; font-weight: 700; }
+.choice-card .piece-row.action { padding-left: 0; }
+.choice-card .piece-tag { display: none; }
 .piece-sentence { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0; }
 .piece-group { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .piece-adjust { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: var(--fs-s); }
@@ -3050,12 +3058,18 @@ select:not([multiple], .piece):hover { border-color: var(--accent); }
 
 /* The card a phone or board shows until it reaches the GM's screen. */
 .waiting-screen { min-height: 70vh; justify-content: center; }
-.waiting-card { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; padding: 2rem 1.5rem; text-align: center; }
-.waiting-card h2 { margin: 0.3rem 0 0; }
-.waiting-card p { margin: 0; }
-.waiting-card .loader { font-size: 1.4rem; height: 2.4rem; }
-.waiting-icon { width: 2.2rem; height: 2.2rem; color: var(--hp); }
-.waiting-actions { justify-content: center; align-items: center; gap: 1rem; margin-top: 0.6rem; }
+.waiting-card { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 24px 26px; text-align: left; width: min(480px, calc(100vw - 32px)); }
+.waiting-top { display: flex; gap: 14px; align-items: flex-start; }
+.waiting-badge { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--bg); }
+.waiting-card h2 { margin: 0; font-size: 1.35rem; }
+.waiting-card p { margin: 6px 0 0; }
+.waiting-icon { width: 22px; height: 22px; color: var(--accent); }
+.waiting-card.closed .waiting-icon { color: var(--hp); }
+.waiting-actions { justify-content: flex-end; align-items: center; gap: 10px; flex-wrap: wrap; }
+.waiting-actions .button-like { display: inline-flex; align-items: center; gap: 0.4em; text-decoration: none; }
+.waiting-actions .button-like.go { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 700; }
+.waiting-foot { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; margin: 0; }
+.waiting-foot .loader { font-size: 0.9rem; height: auto; }
 .waiting-back { display: inline-flex; align-items: center; gap: 0.35em; }
 
 /* Toasts: bottom centre, above everything, clear of a phone's home bar. */
@@ -4452,9 +4466,124 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .equip-broken { margin-left: 4px; }
 .equip-broken-switch { margin-bottom: 6px; }
 /* The recipe editor needs room: a wider editor column that scrolls with the page. */
-.items-studio:has(.recipe-editor) { grid-template-columns: minmax(380px, 520px) minmax(0, 1fr); }
+@media (min-width: 761px) { .items-studio:has(.recipe-editor) { grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); } }
 .items-studio:has(.recipe-editor) .equip-editor { position: static; }
 .recipe-material { display: grid; grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr) 4.5rem auto auto; gap: 6px; align-items: center; }
 .recipe-material > select, .recipe-material > input { width: 100%; min-width: 0; }
 .recipe-material input[aria-label$="tag"] { width: 100%; }
 .recipe-material input[type="number"], .recipe-band input[type="number"], .gm-craft-adjust input[type="number"], .recipe-editor label.inline input[type="number"] { width: 4.5rem; }
+
+/* The GM screen's "Needs you" tray (src/components/NeedsYou.tsx). */
+.needs-you { display: flex; flex-direction: column; gap: 8px; min-width: min(380px, 90vw); }
+.needs-you-filters { gap: 4px; }
+.needs-you-list { display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow: auto; }
+.needs-you-item { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--panel); }
+.needs-you-item:first-child { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+.needs-you-icon { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--r-ctl, 3px); color: var(--accent); }
+.needs-you-icon svg { width: 16px; height: 16px; }
+.needs-you-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.needs-you-age { flex: none; margin-left: 8px; }
+.needs-you-actions { gap: 6px; margin-top: 4px; align-items: center; }
+.needs-you-actions button svg { width: 14px; height: 14px; }
+.needs-you-actions input { flex: 1; min-width: 0; }
+
+/* Several tokens picked on the GM screen (src/components/GroupBar.tsx). */
+.token.grouped { outline: calc(3px * var(--unzoom, 1)) dashed var(--accent); outline-offset: calc(3px * var(--unzoom, 1)); }
+.group-bar { position: absolute; right: 12px; bottom: 12px; z-index: 30; width: min(340px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; }
+.group-bar-title { font-weight: 600; }
+.group-bar-names { margin: 0; }
+.group-bar-row { gap: 6px; align-items: center; }
+.group-bar .group-bar-row input[type="number"] { width: 4.5rem; flex: none; }
+.group-bar-row select { flex: 1; min-width: 0; }
+.group-bar button svg { width: 14px; height: 14px; }
+
+/* Ask the GM, on the phone (src/components/player/AskGm.tsx). */
+.ask-gm { display: flex; flex-direction: column; gap: 12px; }
+.ask-gm-form { display: flex; flex-direction: column; gap: 8px; }
+.ask-gm-form textarea { width: 100%; resize: vertical; }
+.ask-gm-list { display: flex; flex-direction: column; gap: 6px; }
+.ask-gm-item { border: 1px solid var(--line); border-radius: var(--r-panel); padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.ask-gm-item.answered { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+.ask-gm-answer strong { color: var(--accent); }
+
+/* "Why?" on a log line (src/components/WhyButton.tsx, shared/why.ts). */
+.why-btn { margin-left: 6px; padding: 0 6px; font-size: var(--fs-xs); line-height: 1.5; border: 1px dashed var(--accent); border-radius: var(--r-pill); color: var(--accent); background: transparent; vertical-align: baseline; min-height: 0; }
+.why-btn[aria-expanded="true"] { border-style: solid; background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.why-box { margin: 4px 0 2px; padding: 6px 10px; border: 1px solid var(--accent); border-radius: var(--r-panel); background: var(--panel); display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); }
+.why-one ul { margin: 2px 0 0; }
+.why-one li { padding: 1px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
+.why-one li:last-child { border-bottom: 0; }
+
+/* Share a character as a picture, and deck codes */
+.share-btn { margin-left: 6px; }
+.share-canvas { width: 100%; height: auto; aspect-ratio: 16 / 9; border: 1px solid var(--line); background: var(--bg); display: block; }
+.share-dialog .share-row { gap: 10px; align-items: center; margin: 10px 0; }
+.share-dialog h3 { margin: 16px 0 4px; }
+.share-dialog .share-code { flex: 1; min-width: 0; font-family: ui-monospace, monospace; font-size: var(--fs-sm); }
+.share-confirm { padding: 10px; border: 1px solid var(--accent); background: var(--t-panel, var(--panel)); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+
+/* Starting kits */
+.kits-btn { margin-left: 6px; }
+.kit-list { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.kit-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); background: var(--t-panel, var(--panel)); }
+.kit-form { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.kit-form label { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.kit-picker { max-width: 760px; text-align: center; }
+.kit-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+.kit-card { text-align: left; height: 100%; }
+
+/* The Rank Up card on the phone */
+.rank-up .rank-up-head { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
+.rank-up .rank-up-head > svg { width: 40px; height: 40px; color: var(--accent-hi, var(--accent)); flex: none; }
+.rank-up .rank-up-ranks { font-family: var(--f-display); font-size: 1.5rem; color: var(--accent-hi, var(--accent)); }
+.rank-up .rank-up-gains { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px; }
+.rank-up .rank-up-gains li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+.rank-up .rank-up-todo { margin: 4px 0 12px; padding-left: 1.2rem; }
+.rank-up .row { gap: 10px; align-items: center; }
+
+/* VFX editor: Travel and Strike layers on a little map */
+.vfx-stage.vfx-board-stage { display: block; height: auto; position: relative; aspect-ratio: 6 / 3; width: 100%; min-height: 0; margin-bottom: 10px; background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: calc(100% / 6) calc(100% / 3); overflow: hidden; }
+.vfx-board-stage .vfx-board-token { position: absolute; width: calc(100% / 6 * 0.8); height: auto; aspect-ratio: 1; translate: -50% -50%; }
+
+/* Boss phases: the Character editor's list, and the GM's token popup */
+.npc-phases .phase-list { display: flex; flex-direction: column; gap: 10px; }
+.phase-card { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); background: var(--t-panel, var(--panel)); }
+.phase-card .phase-name { font: inherit; width: min(18rem, 100%); }
+.phase-card .phase-when, .phase-card .row { gap: 8px; align-items: center; }
+.phase-card .phase-deck { display: flex; flex-direction: column; gap: 4px; max-height: 14rem; overflow: auto; }
+.phase-card .phase-statuses, .phase-card .phase-passives { display: flex; flex-direction: column; gap: 6px; }
+.tp-phase { gap: 8px; align-items: center; padding: 6px 0; }
+.phase-card input[type="number"] { width: 4.5rem; flex: none; }
+.phase-card .phase-statuses .row select { flex: 1; min-width: 0; }
+
+/* "Let them choose" on the player's phone: one big button per choice; the fallback is outlined. */
+.choice-picks { display: flex; flex-direction: column; gap: 8px; }
+.choice-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; text-align: left; border-radius: var(--r-panel); }
+.choice-pick strong { font-size: var(--fs-md); }
+.choice-pick.fallback { border-style: dashed; }
+
+/* Proficiency paths and ranks (Game setting "Proficiency ranks"). */
+.prof-paths { gap: 6px; margin-bottom: 6px; }
+.chip.static.prof-rank { margin-left: 6px; padding: 0 8px; font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.04em; color: var(--accent); border-color: var(--accent); }
+.prof-rank-row { gap: 8px; align-items: center; flex-wrap: wrap; flex-basis: 100%; }
+.prof-meta { margin: 2px 0 0; }
+
+/* Crafting: who has a missing material, Schematic fragments, and the party stash. */
+.craft-where { display: flex; flex-direction: column; gap: 2px; }
+.craft-where-row { margin: 0; padding: 6px 8px; border: 1px dashed var(--line); border-radius: var(--r-ctl); }
+.craft-fragments { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.craft-fragment { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-panel); }
+.craft-fragment > button { grid-row: 1 / span 3; grid-column: 2; }
+.fragment-bar { display: flex; gap: 4px; }
+.fragment-bar > span { flex: 1; max-width: 3rem; height: 5px; border-radius: 3px; background: var(--line); }
+.fragment-bar > span.on { background: #8fc46a; }
+.party-stash .stash-list { display: flex; flex-direction: column; gap: 6px; margin: 0 0 8px; }
+.party-stash .stash-list li { padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-ctl); }
+
+/* The GM's recipe book on the Item library page. */
+.recipe-book { display: flex; flex-direction: column; gap: 10px; }
+.recipe-book-list { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.recipe-book-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--panel); }
+.recipe-book-row > select { grid-column: 2; grid-row: 1 / span 3; }
+.recipe-book-row > :not(select) { grid-column: 1; }
+.recipe-book-name { justify-self: start; padding: 0; }

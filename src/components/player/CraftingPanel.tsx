@@ -1,16 +1,45 @@
 // The player's crafting (Game setting "Crafting", shared/crafting.ts): the Schematics they hold, what
 // each needs and what they have, and their requests: waiting for the GM, ready to roll, or settled.
 import { useState } from "react";
-import type { Character, ItemTemplate } from "../../../shared/character.ts";
-import { activeMaterials, CRAFT_RESULT_LABELS, materialHeld, missingFor, outputName, recipeOf, repairable, statsLabel, type CraftRequest } from "../../../shared/crafting.ts";
+import type { Character, InventoryItem, ItemTemplate } from "../../../shared/character.ts";
+import { activeMaterials, CRAFT_RESULT_LABELS, fragmentProgress, materialHeld, missingFor, outputName, recipeOf, repairable, statsLabel, type CraftRequest } from "../../../shared/crafting.ts";
 import { statLabel } from "../../../shared/popups.ts";
 import type { TableAction } from "../../../shared/types.ts";
 import { t, useT } from "../../i18n/index.ts";
 
 const signed = (n: number) => `${n >= 0 ? "+" : ""}${n}`;
 
-export function CraftingPanel({ c, library, crafts, online, act }: { c: Character; library: Record<string, ItemTemplate>; crafts: CraftRequest[]; online: boolean; act: (a: TableAction) => Promise<boolean> }) {
+/** A party member's inventory, for "What am I missing" (read only while the panel is open). */
+export interface PartyHolder {
+  uid: string;
+  name: string;
+  items: InventoryItem[];
+}
+
+export function CraftingPanel({
+  c,
+  library,
+  crafts,
+  online,
+  act,
+  crafting = true,
+  stash,
+  party = [],
+}: {
+  c: Character;
+  library: Record<string, ItemTemplate>;
+  crafts: CraftRequest[];
+  online: boolean;
+  act: (a: TableAction) => Promise<boolean>;
+  /** The Game setting "Crafting": off, only the stash shows. */
+  crafting?: boolean;
+  /** The party stash's items, with the Game setting "Party stash" on (shared/stash.ts). Missing: off. */
+  stash?: InventoryItem[];
+  /** Other players' inventories, to show who has a missing material. */
+  party?: PartyHolder[];
+}) {
   useT();
+  const [putting, setPutting] = useState("");
   const [stat, setStat] = useState<Record<string, string>>({});
   const [repair, setRepair] = useState<Record<string, string>>({});
   const item = (id: string) => (library[id]?.pending ? undefined : library[id]);
@@ -22,9 +51,10 @@ export function CraftingPanel({ c, library, crafts, online, act }: { c: Characte
   const gear = { weapons: c.weapons ?? [], armor: c.armor ?? null };
   const statValue = (key: string) => Number(c.secondary?.[key] ?? (c.primary as Record<string, number> | undefined)?.[key] ?? 0) || 0;
 
+  const fragments = fragmentProgress(c.inventory.items, item);
   return (
     <div className="crafting-panel">
-      {crafts.length > 0 && (
+      {crafting && crafts.length > 0 && (
         <section aria-label={t("craft.requests")}>
           <h3>{t("craft.requests")}</h3>
           <ul className="craft-requests">
@@ -75,7 +105,7 @@ export function CraftingPanel({ c, library, crafts, online, act }: { c: Characte
           </ul>
         </section>
       )}
-      <section aria-label={t("craft.schematics")}>
+      {crafting && <section aria-label={t("craft.schematics")}>
         <h3>{t("craft.schematics")}</h3>
         {schematics.length === 0 ? (
           <p className="muted small">{t("craft.none")}</p>
@@ -105,6 +135,30 @@ export function CraftingPanel({ c, library, crafts, online, act }: { c: Characte
                       );
                     })}
                     {(recipe.ahn ?? 0) > 0 && <span className={`chip static${(c.ahn ?? 0) >= recipe.ahn! ? " have" : " lack"}`}>{recipe.ahn} Ahn</span>}
+                  </div>
+                  {/* What am I missing: who in the party has it, and what's in the stash. */}
+                  <div className="craft-where">
+                    {activeMaterials(recipe).flatMap((m, i) => {
+                      const have = materialHeld(others, m, item);
+                      if (have >= m.count) return [];
+                      const name = m.name || m.tag || "";
+                      const inStash = stash ? materialHeld(stash, m, item) : 0;
+                      const holders = party.map((p) => ({ ...p, n: materialHeld(p.items, m, item) })).filter((p) => p.n > 0);
+                      if (!inStash && !holders.length) return [];
+                      return [
+                        <p key={i} className="small craft-where-row">
+                          {holders.map((p) => (
+                            <span key={p.uid}>
+                              {t("craft.holderHas", { name: p.name, n: p.n, item: name })}{" "}
+                              <button type="button" className="link small" disabled={!online} onClick={() => void act({ type: "askItem", to: p.uid, name: `${m.count - have > 1 ? `${m.count - have} ` : ""}${name}` })}>
+                                {t("craft.askHolder", { name: p.name })}
+                              </button>{" "}
+                            </span>
+                          ))}
+                          {inStash > 0 && <span className="muted">{t("craft.inStash", { n: inStash })}</span>}
+                        </p>,
+                      ];
+                    })}
                   </div>
                   <span className="small muted">
                     {t("craft.rollLine", { stats: statsLabel(recipe), need: recipe.need })}
@@ -139,7 +193,64 @@ export function CraftingPanel({ c, library, crafts, online, act }: { c: Characte
             })}
           </ul>
         )}
-      </section>
+      </section>}
+      {crafting && fragments.length > 0 && (
+        <section aria-label={t("craft.fragments")}>
+          <h3>{t("craft.fragments")}</h3>
+          <ul className="craft-fragments">
+            {fragments.map((f) => (
+              <li key={f.schematicId} className="craft-fragment">
+                <strong>{f.name}</strong>
+                <span className="fragment-bar" aria-hidden="true">
+                  {Array.from({ length: f.need }, (_, i) => (
+                    <span key={i} className={i < f.have ? "on" : ""} />
+                  ))}
+                </span>
+                <span className="small muted">{t("craft.fragmentLine", { have: Math.min(f.have, f.need), need: f.need, name: item(f.schematicId)?.name ?? "?" })}</span>
+                <button type="button" className="small" disabled={!online || f.have < f.need || !item(f.schematicId)} onClick={() => void act({ type: "combineFragments", templateId: f.schematicId })}>
+                  {t("craft.combine")}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {stash && (
+        <section aria-label={t("stash.title")} className="party-stash">
+          <h3>{t("stash.title")}</h3>
+          {stash.length === 0 ? (
+            <p className="muted small">{t("stash.empty")}</p>
+          ) : (
+            <ul className="plain stash-list">
+              {stash.map((i) => (
+                <li key={i.id} className="row between">
+                  <span>
+                    {i.name}
+                    {i.count > 1 ? ` ×${i.count}` : ""}
+                  </span>
+                  <button type="button" className="small" disabled={!online} onClick={() => void act({ type: "stashTake", stashId: i.id, count: 1 })}>
+                    {t("stash.take")}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="row wrap">
+            <select aria-label={t("stash.pick")} value={putting} onChange={(e) => setPutting(e.target.value)}>
+              <option value="">{t("stash.pick")}</option>
+              {c.inventory.items.map((i) => (
+                <option key={i.id} value={i.id}>
+                  {i.name}
+                  {i.count > 1 ? ` ×${i.count}` : ""}
+                </option>
+              ))}
+            </select>
+            <button type="button" className="small" disabled={!online || !putting} onClick={() => void act({ type: "stashPut", itemId: putting, count: 1 }).then((ok) => ok && setPutting(""))}>
+              {t("stash.put")}
+            </button>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

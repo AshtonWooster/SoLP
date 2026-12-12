@@ -204,6 +204,12 @@ export function ItemCardEditor({ item, onChange, onRemove, artFolder }: { item: 
           onChange={(ids) => set({ effectIds: ids.length ? ids : undefined })}
         />
       )}
+      {item.kind === "trinket" && (
+        <label className="inline small item-set">
+          Set
+          <input aria-label="Trinket set" placeholder="None (e.g. Ashen Vow)" maxLength={40} value={item.set ?? ""} onChange={(e) => set({ set: e.target.value || undefined })} />
+        </label>
+      )}
       {item.kind === "item" && (
         <ItemEffectSlots
           ids={item.effectIds ?? []}
@@ -264,7 +270,7 @@ export function ItemCardEditor({ item, onChange, onRemove, artFolder }: { item: 
         <div className="pv-edit-foot">
           <span className="muted small">Changes reach every inventory holding it.</span>
           <ConfirmButton className="danger" confirmLabel="Delete?" confirmHint="Inventories holding it lose it" onConfirm={onRemove}>
-            Delete item
+            Delete
           </ConfirmButton>
         </div>
       )}

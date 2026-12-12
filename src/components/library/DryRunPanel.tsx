@@ -1,3 +1,4 @@
+import { proficiencyRanksOn } from "../../../shared/proficiencies.ts";
 // Encounter dry run (shared/dryRun.ts): the Enemy autopilot plays this encounter against the party's
 // real sheets a few dozen or hundred times, both sides, in a Web Worker on this screen. Nothing is
 // saved and nothing is sent: it reads only what the encounter editor has already loaded.
@@ -53,7 +54,7 @@ export function DryRunPanel({ gameId, enc, ready, party, effects, profile, table
     const spots = spotsFor(groups, width, height, []);
     const input: DryRunInput = {
       map: { width, height, ...(map?.walls ? { walls: map.walls } : {}) },
-      party: party.map(({ uid, c }) => ({ uid, profile: profile(c), loadout: characterLoadout(c, effects, { weaponProperties: weaponPropertiesOn(game), massAttackWeaponRange: massAttackWeaponRangeOn(game), equipmentBreaks: equipmentBreaksOn(game) }) })),
+      party: party.map(({ uid, c }) => ({ uid, profile: profile(c), loadout: characterLoadout(c, effects, { weaponProperties: weaponPropertiesOn(game), massAttackWeaponRange: massAttackWeaponRangeOn(game), equipmentBreaks: equipmentBreaksOn(game), proficiencyRanks: proficiencyRanksOn(game) }) })),
       enemies: groups.flatMap((g, gi) =>
         spots[gi].map((s) => ({ templateId: g.templateId, spawn: ready[g.templateId].spawn, x: s.x, y: s.y, behavior: mergeBehavior(ready[g.templateId].behavior, g.behavior) })),
       ),

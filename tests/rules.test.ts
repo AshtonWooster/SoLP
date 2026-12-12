@@ -171,6 +171,8 @@ test("account settings: you set your own display name and theme, within limits",
   // The Campaign library's layout: Shelves (off) or the Card catalog (on).
   await assertSucceeds(updateDoc(me, { prefs: { libraryCards: true } }));
   await assertFails(updateDoc(me, { prefs: { libraryCards: "cards" } }));
+  await assertSucceeds(updateDoc(me, { prefs: { rankUpCard: false } }));
+  await assertFails(updateDoc(me, { prefs: { rankUpCard: 1 } }));
   await assertFails(updateDoc(me, { prefs: { largeText: "big" } }));
   await assertFails(updateDoc(me, { prefs: { railLabels: "on" } }));
   await assertFails(updateDoc(me, { prefs: { vibrate: "yes" } }));
@@ -318,8 +320,11 @@ test("only the GM's hosting tab can save the table", async () => {
       ...table,
       transfers: [{ id: "t", from: "p1", to: "p2", itemId: "i", itemName: "Rope", count: 1, at: 1 }],
       crafts: [{ id: "c", uid: "p1", who: "Mira", schematicId: "s", templateId: "plan", name: "Harpoon", state: "asked", at: 1 }],
+      stash: [{ id: "st", name: "Scrap Metal", description: "", kind: "item", stacking: true, count: 2, maxStack: 9 }],
     }),
   );
+  // And players' questions to the GM (shared/questions.ts).
+  await assertSucceeds(setDoc(doc(as("gm"), "games", GAME, "table", "state"), { ...table, questions: [{ id: "q", uid: "p1", who: "Mira", text: "Locked?", at: 1 }] }));
   // Autosave while combat is running.
   const combat = { round: 1, order: [], turn: 0, movementLeft: 3 };
   await assertSucceeds(setDoc(doc(as("gm"), "games", GAME, "table", "state"), { ...table, combat }));
@@ -536,6 +541,10 @@ test("Equipment library is GM-only, one small Weapon or Armor per document under
   await assertFails(setDoc(ref("gm"), { ...weapon, name: "x".repeat(121) }));
   await assertFails(setDoc(ref("gm"), { ...weapon, pages: Array(31).fill({}) }));
   await assertSucceeds(setDoc(ref("gm"), { ...weapon, property: "heavy", category: "melee", style: "offensive", meleeRange: 2, credit: "From the Workshop, by Ada" }));
+  // Set bonuses (shared/sets.ts): a short set name.
+  await assertSucceeds(setDoc(ref("gm"), { ...weapon, set: "Ashen Vow" }));
+  await assertFails(setDoc(ref("gm"), { ...weapon, set: "x".repeat(41) }));
+  await assertFails(setDoc(ref("gm"), { ...weapon, set: 3 }));
   await assertFails(deleteDoc(ref("p1")));
   await assertSucceeds(deleteDoc(ref("gm")));
 });
@@ -692,6 +701,9 @@ test("VFX library: members read it; only the GM makes, changes and deletes VFX, 
   // is one small map on the VFX, with nothing else in it.
   const sparks = { ...image, shape: "spark", trail: 2, delay: 0.3, length: 1, colors: [{ t: 0, c: "#ffffff" }, { t: 1, c: "#ff0000" }], emitter: { cone: 90, gravity: 1, spin: 2 } };
   await assertSucceeds(updateDoc(v("gm", "flames"), { layers: [sparks, motion], screen: { shake: 4, flash: "#ffffff", flashOpacity: 0.4 } }));
+  // Board VFX: Travel and Strike layers, and dimming the map.
+  await assertSucceeds(updateDoc(v("gm", "flames"), { layers: [{ id: "t", type: "travel", path: "bolt", impact: true }, { id: "s", type: "strike", strike: "slash", angle: -25 }], screen: { dim: 0.5 } }));
+  await assertFails(updateDoc(v("gm", "flames"), { screen: { blackout: 1 } }));
   await assertFails(updateDoc(v("gm", "flames"), { screen: { shake: 4, video: "x" } }));
   await assertFails(updateDoc(v("gm", "flames"), { screen: "shake" }));
   await assertFails(updateDoc(v("p1", "flames"), { screen: { shake: 1 } }));
@@ -1653,4 +1665,17 @@ test("a spectator registers with the current code, then may read the session and
 
 test("the saved table may hold area templates", async () => {
   await assertSucceeds(setDoc(doc(as("gm"), "games", GAME, "table", "state"), { map: { name: "m", width: 4, height: 4 }, tokens: {}, log: [], areas: [] }));
+});
+
+test("starting kits: members read them, only the GM writes them, within limits", async () => {
+  const kit = { name: "Blade", description: "Quick blade", build: { weapons: [] }, createdAt: 1 };
+  const ref = (who: string, id = "k1") => doc(as(who), "games", GAME, "kits", id);
+  await assertSucceeds(setDoc(ref("gm"), kit));
+  await assertSucceeds(getDocs(collection(as("p1"), "games", GAME, "kits")));
+  await assertFails(getDocs(collection(as("stranger"), "games", GAME, "kits")));
+  await assertFails(setDoc(ref("p1", "k2"), kit));
+  await assertFails(deleteDoc(ref("p1")));
+  await assertFails(setDoc(ref("gm", "k3"), { ...kit, name: "x".repeat(61) }));
+  await assertFails(setDoc(ref("gm", "k4"), { ...kit, secret: true }));
+  await assertSucceeds(deleteDoc(ref("gm")));
 });

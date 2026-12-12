@@ -14,6 +14,11 @@ type Act = (a: TableAction) => boolean;
 const ignored = new Set<string>();
 const checkKey = (c: NoticeCheck) => `${c.token.id}:${c.itemId ?? c.wallId}`;
 
+/** Waves a notice prompt off for as long as this screen is open (the Secrets menu and the "Needs you" tray share it). */
+export function ignoreNoticeCheck(c: { token: { id: string }; itemId?: string; wallId?: string }): void {
+  ignored.add(`${c.token.id}:${c.itemId ?? c.wallId}`);
+}
+
 /** Notice prompts the GM hasn't waved off: the count on the menu's badge. */
 export function openNoticeChecks(table: TableState): NoticeCheck[] {
   return noticeChecks(table).filter((c) => !ignored.has(checkKey(c)));

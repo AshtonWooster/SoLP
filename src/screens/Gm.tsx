@@ -1,7 +1,7 @@
 import { RulesTip } from "../components/RulesTip.tsx";
 import { combatSummary, type CombatSummary } from "../../shared/discord.ts";
 import { postToDiscord } from "../discord.ts";
-import { ArrowDown, ArrowUp, CalendarDays, KeyRound, Clapperboard, CloudFog, History, Shapes, Dices, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, PencilRuler, Play, ScrollText, Swords, Tent, Undo2, Users, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, CalendarDays, KeyRound, Clapperboard, CloudFog, History, Shapes, Dices, ExternalLink, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, PencilRuler, Play, ScrollText, Swords, Tent, Undo2, Users, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTakeoverCheck } from "../net/takeover.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
@@ -71,6 +71,11 @@ import { GmSessionMenu } from "../components/sessions/Sessions.tsx";
 import { GmMessagesMenu, unreadCount, useThreads } from "../components/messages/Messages.tsx";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 import { TourStop } from "../tours.tsx";
+import { NeedsYou } from "../components/NeedsYou.tsx";
+import { GroupBar } from "../components/GroupBar.tsx";
+import { WhyButton } from "../components/WhyButton.tsx";
+import { withWhy } from "../../shared/why.ts";
+import { inboxItems } from "../../shared/gmInbox.ts";
 
 /** The GM's laptop: runs the table and can override anything. */
 export function Gm() {
@@ -101,6 +106,8 @@ export function Gm() {
   const rulesEffects = useEffectLibrary(isGm ? id : null, true);
   const online = new Set(snapshot.online);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Several tokens picked with shift-click, for one change to all of them (shared/groupActions.ts).
+  const [groupIds, setGroupIds] = useState<string[]>([]);
   /** The target the GM tapped for a single-target Page while it holds a Page: Clash with it, or go Unopposed. */
   const [choosing, setChoosing] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
@@ -150,6 +157,8 @@ export function Gm() {
   const addRoll = (e: Omit<GmRollEntry, "id">) => setRolls((r) => [...r.slice(-30), { ...e, id: Date.now() + Math.random() }]);
   // A popup to players being written in the Popups menu, kept while the menu is closed.
   const [popupDraft, setPopupDraft] = useState<PopupDraft>(BLANK_DRAFT);
+  // Redraws the "Needs you" tray after a notice prompt is waved off (that list lives outside React).
+  const [, setInboxTick] = useState(0);
   useEffect(() => {
     if (!placing) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setPlacing(null);
@@ -253,11 +262,23 @@ export function Gm() {
   const choiceAim = choosing ? table?.combat?.aim : undefined;
   const choicePage = choiceAim && (table!.combat!.pages[choiceAim.pageId] ?? table!.tokens[choiceAim.tokenId]?.pages?.find((p) => p.id === choiceAim.pageId));
   const selected = selectedId ? table?.tokens[selectedId] : undefined;
+  const groupTokens = table ? groupIds.map((x) => table.tokens[x]).filter((t): t is Token => !!t) : [];
+  const groupSet = new Set(groupTokens.map((t) => t.id));
   const players = playerList(id, game.data!, characters, true);
   // Finished popups stay in the menu's record but don't count as up.
   // Item trades and crafting requests (shared/crafting.ts) waiting for the GM show in the Popups menu, so they count here too.
   const popupsUp = table ? upPopups(table).length + (table.transfers?.length ?? 0) + (table.crafts?.filter((c) => c.state === "asked").length ?? 0) : 0;
   const clockCount = (table?.clocks?.length ?? 0) + (table?.timers?.length ?? 0);
+  // Everything waiting on the GM, in one list (shared/gmInbox.ts).
+  const nameOfUid = (uid: string) => characters?.[uid]?.name || game.data!.members[uid]?.displayName || "A player";
+  const inbox = table
+    ? inboxItems({
+        table,
+        characters,
+        name: nameOfUid,
+        notices: openNoticeChecks(table).map((c) => ({ tokenId: c.token.id, who: c.token.name, label: c.label, need: c.need, itemId: c.itemId, wallId: c.wallId })),
+      })
+    : [];
   const setMode = (next: GmMode) => {
     setActionError("");
     setFogMode(null);
@@ -290,8 +311,8 @@ export function Gm() {
           <Undo2 aria-hidden="true" /> Undo
         </button>
       )}
-      <a href={`/games/${id}/board`} target="_blank" rel="noreferrer">
-        Open board
+      <a href={`/games/${id}/board`} target="_blank" rel="noreferrer" className="button-like quiet small gm-open-board">
+        <ExternalLink aria-hidden="true" /> Open board
       </a>
       {meta.data && <span className="muted">Invite code: {meta.data.inviteCode}</span>}
       {actionError && <span className="error">{actionError}</span>}
@@ -384,6 +405,16 @@ export function Gm() {
         {table && (
           <>
           <Rail label="Table tools">
+            <ToolbarMenu
+              icon={Bell}
+              title="Needs you"
+              label="Needs you"
+              badge={inbox.length ? <span className="count-badge" aria-label={`${inbox.length} waiting`}>{inbox.length}</span> : null}
+              wide
+            >
+              {() => <NeedsYou gameId={id} items={inbox} characters={characters} act={act} onDone={() => setInboxTick((n) => n + 1)} />}
+            </ToolbarMenu>
+            <span className="rail-sep" aria-hidden="true" />
             <ToolbarMenu icon={MapIcon}
               title="Maps"
               label={
@@ -596,7 +627,7 @@ export function Gm() {
                 ? "Drag an asset to move it. Hold Alt to flip snapping."
                 : layer === "pins"
                   ? "Drag a pin to move it, or click it to read its note."
-                  : "Click a token to see it; with it open, click a tile to move it."}
+                  : "Click a token to see it; with it open, click a tile to move it. Shift-click to pick several."}
           </span>
           </>
         )}
@@ -631,7 +662,8 @@ export function Gm() {
                   selectedId={selectedId}
                   activeId={table.combat ? activeToken(table)?.id : undefined}
                   slotControls={{ isGm: true, uid: user?.id, act }}
-                  onTokenClick={(t) => {
+                  groupIds={groupSet}
+                  onTokenClick={(t, how) => {
                     // While a Page is being aimed, clicking a lit token targets it.
                     const aim = table.combat?.aim;
                     if (aim && aimTargets(table).targetable.has(t.id)) {
@@ -640,6 +672,15 @@ export function Gm() {
                       else target(t.id);
                       return;
                     }
+                    if (how?.add) {
+                      // Shift-click: pick several. The token already open joins the group too.
+                      const base = groupIds.length ? groupIds : selectedId && selectedId !== t.id ? [selectedId] : [];
+                      const next = base.includes(t.id) ? base.filter((x) => x !== t.id) : [...base, t.id];
+                      setGroupIds(next);
+                      setSelectedId(null);
+                      return;
+                    }
+                    setGroupIds([]);
                     setSelectedId(t.id === selectedId ? null : t.id);
                   }}
                   layer={layer}
@@ -697,6 +738,7 @@ export function Gm() {
               }}
             />
           )}
+          {groupTokens.length > 0 && <GroupBar tokens={groupTokens} act={act} onClear={() => setGroupIds([])} />}
           {selected && (
             <TokenPopup
               key={selected.id}
@@ -760,14 +802,15 @@ export function Gm() {
         <div className="gm-log" data-tour="gm-log">
           <h3>Log</h3>
           <ol className="log">
-            {table?.log
-              .slice(-200)
-              .reverse()
-              .map((line, i) => (
-                <li key={`${table.log.length}-${i}`} className={line.startsWith(" ") ? "detail" : ""}>
-                  <RulesText text={line.trim()} />
-                </li>
-              ))}
+            {table &&
+              withWhy(table.log.slice(-200))
+                .reverse()
+                .map(({ line, why }, i) => (
+                  <li key={`${table.log.length}-${i}`} className={line.startsWith(" ") ? "detail" : ""}>
+                    <RulesText text={line.trim()} />
+                    {why && <WhyButton why={why} />}
+                  </li>
+                ))}
           </ol>
         </div>
       </section>

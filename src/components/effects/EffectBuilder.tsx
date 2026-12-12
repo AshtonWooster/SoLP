@@ -4,6 +4,10 @@ import { Cpu, Play, Shield, Swords, X, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import {
   ACTION_OPTIONS,
+  CHOICE_ACTIONS,
+  MAX_CHOICES,
+  MAX_CHOICE_ACTIONS,
+  type Choice,
   alphabetical,
   AMOUNT_OPTIONS,
   blankAction,
@@ -15,7 +19,10 @@ import {
   CHECK_OPTIONS,
   DECAY_OPTIONS,
   DICE_PICKS,
+  CAP_SELF,
   IGNORE_OPTIONS,
+  IGNORE_WHOSE_OPTIONS,
+  MAX_SKIP_TURNS,
   isPageDiceAction,
   MAX_STACKS,
   MAX_COPIES,
@@ -49,7 +56,7 @@ import {
 } from "../../../shared/effects.ts";
 import { tryEffect, type TryResult } from "../../../shared/effects-try.ts";
 import { blankPage, PRIMARY_STATS, SECONDARY_STATS } from "../../../shared/ruleset.ts";
-import { wouldLoop } from "../../../shared/proficiencies.ts";
+import { proficiencyPaths, wouldLoop } from "../../../shared/proficiencies.ts";
 import { PageCardEditor } from "../player/LorCard.tsx";
 import { NumberInput } from "../Fields.tsx";
 
@@ -486,6 +493,14 @@ export function CheckPiece({ check, index, library, onChange, onRemove }: { chec
         </>
       );
       break;
+    case "setPieces":
+      body = (
+        <>
+          I wear {cmp} <Num label="Pieces of the set" value={check.n ?? 2} min={0} max={9} onChange={(n) => onChange({ ...check, n })} /> pieces of the set{" "}
+          <input className="piece" aria-label="Set name" placeholder="Set name" maxLength={40} value={check.text ?? ""} onChange={(e) => onChange({ ...check, text: e.target.value })} />
+        </>
+      );
+      break;
     case "unique":
       body = (
         <>
@@ -569,6 +584,7 @@ function ActionPiece({
   rule,
   library,
   isPassive,
+  allowed,
   onChange,
   onRemove,
 }: {
@@ -576,12 +592,16 @@ function ActionPiece({
   rule: Rule;
   library: Record<string, EffectDef>;
   isPassive: boolean;
+  /** Inside a choice of "Let them choose": only the actions that can wait for a pick. */
+  allowed?: ActionKind[];
   onChange: (a: Action) => void;
   onRemove: () => void;
 }) {
   const opt = ACTION_OPTIONS.find((o) => o.value === action.kind)!;
   // Show the actions that fit this When first; the rest still work but warn.
-  const options = ACTION_OPTIONS.filter((o) => (!o.only || o.only.includes(rule.when)) && (!isPassive || (o.value !== "gainStacks" && o.value !== "loseStacks")));
+  const options = ACTION_OPTIONS.filter(
+    (o) => (!o.only || o.only.includes(rule.when)) && (!isPassive || (o.value !== "gainStacks" && o.value !== "loseStacks")) && (!allowed || allowed.includes(o.value)),
+  );
   if (!options.includes(opt)) options.push(opt);
   const statuses = statusOptions(library);
   return (
@@ -643,6 +663,46 @@ function ActionPiece({
               onChange={(v) => {
                 const { ignore: _i, ...rest } = action;
                 onChange(v === "both" ? rest : { ...rest, ignore: v });
+              }}
+            />{" "}
+            <Select
+              label="Whose die"
+              value={action.whose ?? "mine"}
+              options={IGNORE_WHOSE_OPTIONS}
+              onChange={(v) => {
+                const { whose: _w, ...rest } = action;
+                onChange(v === "mine" ? rest : { ...rest, whose: v });
+              }}
+            />
+          </>
+        )}
+        {action.kind === "skipTurn" && (
+          <>
+            {" "}for{" "}
+            <span className="piece-num">
+              <NumberInput
+                label="Turns in a row"
+                value={action.turns ?? 1}
+                min={1}
+                max={MAX_SKIP_TURNS}
+                onChange={(n) => {
+                  const { turns: _t, ...rest } = action;
+                  const turns = Math.max(1, Math.min(MAX_SKIP_TURNS, Math.round(n) || 1));
+                  onChange(turns > 1 ? { ...rest, turns } : rest);
+                }}
+              />
+            </span>{" "}
+            {(action.turns ?? 1) === 1 ? "turn" : "turns"},{" "}
+            <Select
+              label="Starting"
+              value={action.now ? "now" : "next"}
+              options={[
+                { value: "next", label: "starting with their next turn" },
+                { value: "now", label: "starting with the current turn" },
+              ]}
+              onChange={(v) => {
+                const { now: _n, ...rest } = action;
+                onChange(v === "now" ? { ...rest, now: true } : rest);
               }}
             />
           </>
@@ -709,6 +769,57 @@ function ActionPiece({
       <button type="button" className="icon" aria-label="Remove action" onClick={onRemove}>
         <X aria-hidden="true" />
       </button>
+      {action.kind === "choose" && <ChoicesEditor action={action} rule={rule} library={library} isPassive={isPassive} onChange={onChange} />}
+    </div>
+  );
+}
+
+/** "Let them choose": 2 or 3 choices, each a label and up to 3 actions, and which happens if nobody picks. */
+function ChoicesEditor({ action, rule, library, isPassive, onChange }: { action: Action; rule: Rule; library: Record<string, EffectDef>; isPassive: boolean; onChange: (a: Action) => void }) {
+  const choices = action.choices ?? [];
+  const fallback = action.fallback ?? 0;
+  const setChoice = (i: number, c: Choice) => onChange({ ...action, choices: choices.map((x, j) => (j === i ? c : x)) });
+  return (
+    <div className="choices-editor">
+      {choices.map((c, i) => (
+        <fieldset key={i} className="choice-card">
+          <legend className="sr-only">Choice {i + 1}</legend>
+          <div className="choice-head">
+            <input aria-label={`Choice ${i + 1} name`} value={c.label} maxLength={40} onChange={(e) => setChoice(i, { ...c, label: e.target.value })} />
+            <label className="inline small">
+              <input type="radio" name={`fallback-${rule.id}`} checked={fallback === i} onChange={() => onChange({ ...action, fallback: i })} /> if nobody picks
+            </label>
+            {choices.length > 2 && (
+              <button type="button" className="icon" aria-label={`Remove choice ${i + 1}`} onClick={() => onChange({ ...action, choices: choices.filter((_, j) => j !== i), fallback: fallback >= i && fallback > 0 ? fallback - 1 : fallback })}>
+                <X aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          {c.actions.map((a, k) => (
+            <ActionPiece
+              key={k}
+              action={a}
+              rule={rule}
+              library={library}
+              isPassive={isPassive}
+              allowed={CHOICE_ACTIONS}
+              onChange={(next) => setChoice(i, { ...c, actions: c.actions.map((x, j) => (j === k ? next : x)) })}
+              onRemove={() => setChoice(i, { ...c, actions: c.actions.filter((_, j) => j !== k) })}
+            />
+          ))}
+          {c.actions.length < MAX_CHOICE_ACTIONS && (
+            <button type="button" className="link small" onClick={() => setChoice(i, { ...c, actions: [...c.actions, withLibraryStatuses(blankAction("heal"), library)] })}>
+              + Do something else
+            </button>
+          )}
+        </fieldset>
+      ))}
+      {choices.length < MAX_CHOICES && (
+        <button type="button" className="link small" onClick={() => onChange({ ...action, choices: [...choices, { label: `Choice ${choices.length + 1}`, actions: [] }] })}>
+          + Another choice
+        </button>
+      )}
+      <p className="muted small">The character's player (or you) picks on their screen. Combat doesn't wait: if nobody picks before the turn ends, the marked choice happens.</p>
     </div>
   );
 }
@@ -1080,8 +1191,11 @@ export function EffectBuilder({
  * whoever has this can hold at once (more or fewer than that Effect's own "Up to N stacks").
  */
 function StackLimitFields({ def, library, selfId, onChange }: { def: EffectDef; library: Record<string, EffectDef>; selfId?: string; onChange: (d: EffectDef) => void }) {
-  const options = statusOptions(library).filter((o) => o.value !== selfId);
+  // A status can limit itself: a hard limit, from every source.
+  const others = statusOptions(library).filter((o) => o.value !== selfId);
+  const options = def.kind === "status" ? [{ value: CAP_SELF, label: `${def.name.trim() || "this status"} (itself)` }, ...others] : others;
   const cap = def.cap;
+  const self = cap?.effectId === CAP_SELF;
   const set = (next: EffectDef["cap"]) => {
     const { cap: _c, ...rest } = def;
     onChange(next ? { ...rest, cap: next } : rest);
@@ -1091,7 +1205,7 @@ function StackLimitFields({ def, library, selfId, onChange }: { def: EffectDef; 
       <div className="piece-row">
         <span className="piece-tag">limit</span>
         <span className="piece-sentence">
-          {def.kind === "status" ? "While this is on me, I" : "I"} can have{" "}
+          {self ? "Anyone" : def.kind === "status" ? "While this is on me, I" : "I"} can have{" "}
           <Select
             label="Limit stacks of"
             value={cap ? "on" : "off"}
@@ -1107,7 +1221,13 @@ function StackLimitFields({ def, library, selfId, onChange }: { def: EffectDef; 
           )}
         </span>
       </div>
-      {cap && <p className="muted small">Extra stacks given past the limit are lost. With several limits on the same Effect, the highest counts.</p>}
+      {cap && (
+        <p className="muted small">
+          {self
+            ? "A hard limit on this status, whatever gives it: no Passive, Proficiency or other status can raise it. Extra stacks past it are lost."
+            : "Extra stacks given past the limit are lost. With several limits on the same Effect, the highest counts (a status's limit on itself still wins)."}
+        </p>
+      )}
     </section>
   );
 }
@@ -1210,6 +1330,47 @@ function ProficiencyFields({ def, library, selfId, onChange }: { def: EffectDef;
           </button>
         )}
       </div>
+      <div className="piece-row">
+        <span className="piece-tag">path</span>
+        <input
+          className="piece"
+          aria-label="Path"
+          placeholder="None (e.g. Blade)"
+          list="prof-paths"
+          maxLength={30}
+          value={def.path ?? ""}
+          onChange={(e) => {
+            const { path: _p, ...rest } = def;
+            onChange(e.target.value ? { ...rest, path: e.target.value } : rest);
+          }}
+        />
+        <datalist id="prof-paths">
+          {proficiencyPaths(library).map((p) => (
+            <option key={p} value={p} />
+          ))}
+        </datalist>
+        opens at{" "}
+        <Select
+          label="Opens at Rank"
+          value={String(def.minRank ?? "")}
+          options={[{ value: "", label: "any Rank" }, ...[8, 7, 6, 5, 4, 3, 2, 1].map((n) => ({ value: String(n), label: `Rank ${n}` }))]}
+          onChange={(v) => {
+            const { minRank: _m, ...rest } = def;
+            onChange(v ? { ...rest, minRank: Number(v) } : rest);
+          }}
+        />{" "}
+        up to{" "}
+        <Select
+          label="Highest rank"
+          value={String(def.maxRank ?? 1)}
+          options={[{ value: "1", label: "Rank I" }, { value: "2", label: "Rank II" }, { value: "3", label: "Rank III" }]}
+          onChange={(v) => {
+            const { maxRank: _m, ...rest } = def;
+            onChange(v !== "1" ? { ...rest, maxRank: Number(v) } : rest);
+          }}
+        />
+      </div>
+      {(def.maxRank ?? 1) > 1 && <p className="muted small">With the Game setting "Proficiency ranks" on, each rank costs a pick, and its rules count the rank as stacks: "1 per stack" gives 1, 2 or 3.</p>}
       <div className="piece-row">
         <span className="piece-tag">page</span>
         {def.page ? (

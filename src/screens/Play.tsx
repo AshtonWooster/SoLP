@@ -1,4 +1,7 @@
+import { partyStashOn } from "../../shared/stash.ts";
+import { proficiencyRanksOn } from "../../shared/proficiencies.ts";
 import { craftingOn, equipmentBreaksOn } from "../../shared/recipe.ts";
+import { describeChoice } from "../../shared/effects.ts";
 import { RulesTip } from "../components/RulesTip.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -10,7 +13,7 @@ import { blankCharacter, linkInventory, loadedAmmo, moveCost, pageRange, PANIC_T
 import { partsNeedingApproval, proposeEdits, withProposals } from "../../shared/permissions.ts";
 import { ammoSwitchedFromInventory, playersCanOpenRules, playersCanSeeQuests, playersCanRollTables, playersCanStoryRoll, rangedPagesUseAmmo, transfersNeedApproval, wallsBlockMovementOn, playersUseMapOn, playersSeeClashOddsOn, weaponPropertiesOn, massAttackWeaponRangeOn, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
 import { QuestLog, usePlayerQuests } from "../components/quests/QuestParts.tsx";
-import { RulesButton, RulesProvider } from "../components/rules/RulesRef.tsx";
+import { RulesButton, RulesProvider, RulesText } from "../components/rules/RulesRef.tsx";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { ConnectionBadge } from "../components/Status.tsx";
 import { Waiting } from "../components/Waiting.tsx";
@@ -41,9 +44,14 @@ import { PhoneSoundControls, SoundPlayer, useLocalVolume } from "../components/s
 import { PlayerTables } from "../components/library/PlayerTables.tsx";
 import { CraftingPanel } from "../components/player/CraftingPanel.tsx";
 import { ResourceTile, type HudResource } from "../components/player/Hud.tsx";
-import { buzz } from "../prefs.ts";
+import { buzz, usePrefs } from "../prefs.ts";
+import { gameStatFormulas } from "../../shared/formulas.ts";
 import { useWakeLock } from "../components/player/wakeLock.ts";
-import { Check, Dices, Flag, Footprints, Hammer, RefreshCw, Scroll, ScrollText } from "lucide-react";
+import { Check, CircleHelp, Dices, Flag, Footprints, Hammer, RefreshCw, Scroll, ScrollText } from "lucide-react";
+import { WhyButton } from "../components/WhyButton.tsx";
+import { AskGm, newAnswers } from "../components/player/AskGm.tsx";
+import { RankUpCard } from "../components/player/RankUpCard.tsx";
+import { toast } from "../components/feedback/toastStore.ts";
 import { MoveMap } from "../components/player/MoveMap.tsx";
 import { MapSounds } from "../components/sound/MapSounds.tsx";
 import { NearbyStrip } from "../components/player/NearbyStrip.tsx";
@@ -67,7 +75,7 @@ const sourceOf = (cat: Category) => CATEGORIES.find((x) => x.key === cat)!.sourc
 /** The buttons in the Character information popup, in order. */
 const INFO_BUTTONS: PanelKey[] = ["I", "S", "W", "A", "AU", "P"];
 
-type OverlayKey = "cycle" | "info" | "story" | "targets" | "quests" | "tables" | "log" | "move" | "crafting";
+type OverlayKey = "cycle" | "info" | "story" | "targets" | "quests" | "tables" | "log" | "move" | "crafting" | "ask";
 
 /** A single-target Page about to be slotted, waiting on Clash or Unopposed (and which Speed Die). */
 /** How a Page is slotted: on which of the target's Speed Dice, Unopposed, and with which Ammo. */
@@ -92,6 +100,7 @@ export function Play() {
   const characterDoc = useDoc<Character>(user ? `games/${id}/characters/${user.id}` : null);
   // What the GM lets players change from their phone (game settings).
   const gameDoc = useDoc<GameDoc>(`games/${id}`);
+  const prefs = usePrefs();
   // "Players can see the quest log" (Game settings): a Quests button with what the GM shares.
   const questsOn = playersCanSeeQuests(gameDoc.data);
   const tablesOn = playersCanRollTables(gameDoc.data);
@@ -133,6 +142,8 @@ export function Play() {
   useWakeLock(!!combat);
   const mine = table ? Object.values(table.tokens).find((t) => t.ownerId === user?.id) : undefined;
   const library = useCollection<ItemTemplate>(`games/${id}/items`);
+  // "What am I missing" (crafting): party members' sheets, read only while the Crafting panel is open.
+  const partySheets = useCollection<Character>(overlay === "crafting" && craftingOn(gameDoc.data) ? `games/${id}/characters` : null);
   const effectLibrary = useEffectLibrary(id);
   const c: Character | undefined = characterDoc.data && user ? linkInventory({ ...blankCharacter(user.id, ""), ...characterDoc.data }, library) : undefined;
   const deck = combat && mine ? combat.decks?.[mine.id] : undefined;
@@ -160,6 +171,8 @@ export function Play() {
   const [giving, setGiving] = useState<InventoryItem | null>(null);
   // My Ranged Pages whose target the GM says is moving into Full Cover: fire now or hold fire.
   const coverAsk = (combat?.slots ?? []).find((s) => s.ownerId === mine?.id && s.cover === "full" && !later.includes(s.id));
+  // "Let them choose": an Effect of mine waits for my pick (the fallback happens when the turn ends).
+  const choiceAsk = (combat?.choices ?? []).find((p) => p.tokenId === mine?.id && !later.includes(p.id));
 
   const cardsIn = (cat: Category): Card[] => (!deck ? [] : cat === "combat" ? (deck.hand ?? []) : cat === "ego" ? (deck.ego ?? []) : (deck.aux ?? []));
   const selectedCard = cardsIn(category).find((x) => x.id === selected[category]);
@@ -185,6 +198,22 @@ export function Play() {
     if (selectedId && deck && !stillThere) setSelected((s) => ({ ...s, [category]: undefined }));
   }, [selectedId, stillThere, deck, category]);
 
+  // A toast when the GM answers one of this player's questions (shared/questions.ts).
+  const questions = snapshot.table?.questions;
+  const [seenAnswers] = useState(() => new Set<string>());
+  const [answersPrimed, setAnswersPrimed] = useState(false);
+  useEffect(() => {
+    if (!snapshot.table) return;
+    const fresh = newAnswers(questions, seenAnswers);
+    for (const q of fresh) {
+      seenAnswers.add(q.id);
+      // Answers already there when the phone connected were seen before.
+      if (answersPrimed) toast(t("ask.answered", { answer: q.answer! }), "info");
+    }
+    if (!answersPrimed) setAnswersPrimed(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [questions, !!snapshot.table]);
+
   const act = (action: TableAction) =>
     client
       ? client.act(action).then(
@@ -201,7 +230,7 @@ export function Play() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canAct, selectedCard?.id, source]);
 
-  if (!table || snapshot.status === "closed") return <Waiting snapshot={snapshot} gameId={id} onRetry={() => client?.retryNow()} />;
+  if (!table || snapshot.status === "closed") return <Waiting snapshot={snapshot} gameId={id} view="phone" onRetry={() => client?.retryNow()} />;
   const sheetUrl = `/games/${id}/characters/${user?.id}`;
   const r = mine?.resources;
 
@@ -377,7 +406,7 @@ export function Play() {
               <span className="act-label">{t("play.tables")}</span>
             </button>
           )}
-          {craftingOn(gameDoc.data) && (
+          {(craftingOn(gameDoc.data) || partyStashOn(gameDoc.data)) && (
             <button type="button" className="act" aria-label={t("play.crafting")} onClick={() => setOverlay("crafting")}>
               <Hammer aria-hidden="true" />
               <span className="act-label">{t("play.crafting")}</span>
@@ -389,6 +418,10 @@ export function Play() {
               <span className="act-label">{t("play.quests")}</span>
             </button>
           )}
+          <button type="button" className="act" aria-label={t("play.askGm")} onClick={() => setOverlay("ask")}>
+            <CircleHelp aria-hidden="true" />
+            <span className="act-label">{t("play.ask")}</span>
+          </button>
           <button type="button" className="act" aria-label={t("play.tableLog")} onClick={() => setOverlay("log")}>
             <ScrollText aria-hidden="true" />
             <span className="act-label">{t("play.log")}</span>
@@ -611,7 +644,8 @@ export function Play() {
             <ol className="log phone-log">
               {logLines.map((l, i) => (
                 <li key={`${table.log.length}-${i}`} className={l.detail ? "detail" : ""}>
-                  {l.text}
+                  <RulesText text={l.text} />
+                  {l.why && <WhyButton why={l.why} label={t("play.why")} />}
                 </li>
               ))}
             </ol>
@@ -625,7 +659,24 @@ export function Play() {
       )}
       {overlay === "crafting" && (
         <Overlay title={t("play.crafting")} onClose={() => setOverlay(null)}>
-          {c ? <CraftingPanel c={c} library={library ?? {}} crafts={table?.crafts ?? []} online={!!client} act={act} /> : <p className="muted">{t("play.createCharacter")}</p>}
+          {c ? <CraftingPanel
+              c={c}
+              library={library ?? {}}
+              crafts={table?.crafts ?? []}
+              online={!!client}
+              act={act}
+              crafting={craftingOn(gameDoc.data)}
+              stash={partyStashOn(gameDoc.data) ? (table?.stash ?? []) : undefined}
+              party={Object.entries(partySheets ?? {})
+                .filter(([uid]) => uid !== user?.id)
+                .map(([uid, s]) => ({ uid, name: s.name || "A player", items: s.inventory?.items ?? [] }))}
+            /> : <p className="muted">{t("play.createCharacter")}</p>}
+        </Overlay>
+      )}
+      {user && <RankUpCard gameId={id} uid={user.id} c={c} formulas={gameStatFormulas(gameDoc.data)} enabled={prefs.rankUpCard} sheetUrl={sheetUrl} />}
+      {overlay === "ask" && (
+        <Overlay title={t("play.askGm")} onClose={() => setOverlay(null)}>
+          <AskGm questions={table?.questions ?? []} online={!!client} act={act} />
         </Overlay>
       )}
       {overlay === "quests" && (
@@ -687,7 +738,7 @@ export function Play() {
             // Only when the GM shows the target's Passives: the odds then use what this player can see.
             const target = table.tokens[pending.target];
             if (!mine || !c || !target || !isShown(target, "gear") || !playersSeeClashOddsOn(gameDoc.data)) return undefined;
-            const loadout = characterLoadout(c, effectLibrary, { weaponProperties: weaponPropertiesOn(gameDoc.data), massAttackWeaponRange: massAttackWeaponRangeOn(gameDoc.data), equipmentBreaks: equipmentBreaksOn(gameDoc.data) });
+            const loadout = characterLoadout(c, effectLibrary, { weaponProperties: weaponPropertiesOn(gameDoc.data), massAttackWeaponRange: massAttackWeaponRangeOn(gameDoc.data), equipmentBreaks: equipmentBreaksOn(gameDoc.data), proficiencyRanks: proficiencyRanksOn(gameDoc.data) });
             const ctx = contextFrom({ loadouts: { [mine.id]: loadout }, effects: effectLibrary, flags: {} });
             return simulatedOdds(table, { uid: user!.id, role: "player", displayName: "" }, mine.id, sourceOf(pending.category), pending.card.id, pending.target, targetDie, ctx, 30);
           }}
@@ -779,6 +830,19 @@ export function Play() {
             act={(a) => void act(a)}
           />
           <p className="muted small">{t("play.coverLater")}</p>
+        </Overlay>
+      )}
+      {choiceAsk && !coverAsk && (
+        <Overlay title={t("play.choose.title", { name: choiceAsk.name })} onClose={() => setLater((x) => [...x, choiceAsk.id])}>
+          <div className="choice-picks">
+            {choiceAsk.choices.map((ch, i) => (
+              <button key={i} type="button" className={"choice-pick" + (i === choiceAsk.fallback ? " fallback" : "")} onClick={() => void act({ type: "chooseEffect", choiceId: choiceAsk.id, index: i })}>
+                <strong>{ch.label}</strong>
+                <span className="muted small">{describeChoice(ch, effectLibrary)}</span>
+              </button>
+            ))}
+          </div>
+          <p className="muted small">{t("play.choose.later", { label: choiceAsk.choices[choiceAsk.fallback]?.label ?? "" })}</p>
         </Overlay>
       )}
       {overlay === "targets" && (

@@ -24,6 +24,7 @@ import { motionOff } from "../prefs.ts";
 import { EASE_OUT, SETTLE_IN } from "../motion/useFlip.ts";
 import { FloatNumbers, useResourceDeltas } from "../motion/FloatNumbers.tsx";
 import { motionStyle, useScreenFx, useVfxBursts, VfxView, type VfxByStatus } from "./vfx/VfxView.tsx";
+import { BoardFx, useBoardPlays } from "./vfx/BoardFx.tsx";
 
 interface Props {
   state: TableState;
@@ -32,7 +33,10 @@ interface Props {
   activeId?: string;
   /** Tiles the selected token can move to, as "x,y". */
   reachable?: Set<string>;
-  onTokenClick?: (t: Token) => void;
+  /** `add` is a shift-, Ctrl- or Cmd-click: the GM screen picks several tokens that way. */
+  onTokenClick?: (t: Token, how?: { add: boolean }) => void;
+  /** Tokens picked together on the GM screen (shared/groupActions.ts). */
+  groupIds?: ReadonlySet<string>;
   onCellClick?: (x: number, y: number) => void;
   /** The clash animation step to draw above the characters, if any. */
   fx?: FxStep | null;
@@ -78,7 +82,7 @@ export function aimTargets(table: TableState): { targetable: Set<string>; picked
  * The battle map: the background image, the assets layer, a tile grid with tokens on it, and pins on
  * top. Used full-screen on the board, smaller on the GM screen (where hidden things show faded).
  */
-export function Grid({ state, selectedId, activeId, reachable, onTokenClick, onCellClick, fx, speed, story, fog, layer = "tokens", snap = true, onMoveItem, vfx, onDoor, children, slotControls }: Props) {
+export function Grid({ state, selectedId, groupIds, activeId, reachable, onTokenClick, onCellClick, fx, speed, story, fog, layer = "tokens", snap = true, onMoveItem, vfx, onDoor, children, slotControls }: Props) {
   const { width, height } = state.map;
   const { targetable, picked } = aimTargets(state);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -89,6 +93,8 @@ export function Grid({ state, selectedId, activeId, reachable, onTokenClick, onC
   const bursts = useVfxBursts(state.tokens, vfx, state.combat?.procs, fx?.fx);
   // One-time VFX with a screen shake or flash play it on the whole map.
   useScreenFx(gridRef, bursts, motionOff());
+  // Travel and Strike layers: shots flying between characters, big slashes and impacts on the map.
+  const boardPlays = useBoardPlays(state.tokens, vfx, state.combat?.procs, bursts);
   // Damage and healing float up off the token (hidden values never show).
   const deltas = useResourceDeltas(
     Object.values(state.tokens).flatMap((t) => [
@@ -208,6 +214,7 @@ export function Grid({ state, selectedId, activeId, reachable, onTokenClick, onC
       {fog && <FogLayer map={state.map} gm={fog === "gm"} />}
       {fog === "gm" && <MapAreaLayer map={state.map} />}
       <WallLayer map={state.map} gm={fog === "gm"} onDoor={onDoor} />
+      <BoardFx plays={boardPlays} width={width} height={height} still={motionOff()} />
       {/* Thrown Weapons lie where they landed until their owners pick them up (Throwing a Weapon). */}
       {(state.combat?.thrown ?? []).map((w) => (
         <span
@@ -226,6 +233,7 @@ export function Grid({ state, selectedId, activeId, reachable, onTokenClick, onC
           "token",
           t.side,
           t.id === selectedId && "selected",
+          groupIds?.has(t.id) && "grouped",
           t.id === activeId && "active",
           targetable.has(t.id) && "targetable",
           picked.has(t.id) && "picked",
@@ -254,7 +262,7 @@ export function Grid({ state, selectedId, activeId, reachable, onTokenClick, onC
             }}
             onClick={(e) => {
               e.stopPropagation();
-              onTokenClick?.(t);
+              onTokenClick?.(t, { add: e.shiftKey || e.ctrlKey || e.metaKey });
             }}
             title={t.hidden ? `${t.name} (hidden from players)` : t.name}
           >

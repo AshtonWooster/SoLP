@@ -14,7 +14,7 @@ test("the Map editor page doesn't host or join the live game", () => {
   const page = read("src/screens/MapsPage.tsx");
   assert.doesNotMatch(page, /net\/hooks|net\/host|net\/client|net\/rtc|net\/takeover/, "no WebRTC, hosting or takeover");
   assert.match(page, /useMapEditorTable/);
-  assert.match(page, /<TopBar \/>/, "the top bar stays");
+  assert.match(page, /<GameShell gameId=/, "the top bar (in the game shell) stays");
   const editor = read("src/net/mapEditor.ts") + read("src/net/useMapEditor.ts");
   const imports = editor.split("\n").filter((l) => l.startsWith("import")).join("\n");
   assert.doesNotMatch(imports, /rtc\.ts|host\.ts|client\.ts|hooks\.ts|takeover\.ts/);
