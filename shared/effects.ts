@@ -498,6 +498,12 @@ export interface Action {
   countBy?: Amount;
   /** ignorePower: only gains or only losses are ignored. Missing: both. */
   ignore?: "gains" | "losses";
+  /** ignorePower: whose die ignores them: the die it clashes with, or both dice. Missing: the die being rolled. */
+  whose?: "them" | "both";
+  /** skipTurn: how many turns in a row (missing: 1). */
+  turns?: number;
+  /** skipTurn: if it's their turn right now, it ends at once (and counts as the first turn skipped). */
+  now?: boolean;
 }
 
 /** "Ignore changes to the die's Power, Min and Max": which changes. */
@@ -506,6 +512,16 @@ export const IGNORE_OPTIONS: { value: "both" | "gains" | "losses"; label: string
   { value: "gains", label: "gains only" },
   { value: "losses", label: "losses only" },
 ];
+
+/** "Ignore changes to the die's Power, Min and Max": whose die. */
+export const IGNORE_WHOSE_OPTIONS: { value: "mine" | "them" | "both"; label: string }[] = [
+  { value: "mine", label: "on the rolled die" },
+  { value: "them", label: "on the die it clashes with" },
+  { value: "both", label: "on both dice in the Clash" },
+];
+
+/** "Skip a turn": most turns in a row. */
+export const MAX_SKIP_TURNS = 10;
 
 /** Every action, its menu label, and which When it makes sense with (missing = any). */
 export const ACTION_OPTIONS: { value: ActionKind; label: string; targets: boolean; only?: When[]; effect?: boolean; noAmount?: boolean }[] = [
@@ -1085,6 +1101,12 @@ function cleanAction(raw: unknown): Action {
     a.until = r.until === "combat" || r.until === "nextRound" ? r.until : "round";
   }
   if (kind === "ignorePower" && (r.ignore === "gains" || r.ignore === "losses")) a.ignore = r.ignore;
+  if (kind === "ignorePower" && (r.whose === "them" || r.whose === "both")) a.whose = r.whose;
+  if (kind === "skipTurn") {
+    const turns = int(r.turns, 1, MAX_SKIP_TURNS, 1);
+    if (turns > 1) a.turns = turns;
+    if (r.now === true) a.now = true;
+  }
   if (isPageDiceAction(kind)) {
     a.pick = oneOf(r.pick, DICE_PICKS, "random");
     if (a.pick === "random") {
@@ -1474,13 +1496,18 @@ function actionText(a: Action, library: Record<string, EffectDef>, stats?: Recor
     case "lowerMin":
       return `the die's Min goes down by ${amount("")}`;
     case "ignorePower":
-      return `the die ignores ${a.ignore === "gains" ? "anything that raises" : a.ignore === "losses" ? "anything that lowers" : "changes to"} its Power, Min and Max`;
+      return `${a.whose === "both" ? "both dice in the Clash ignore" : a.whose === "them" ? "the die it clashes with ignores" : "the die ignores"} ${a.ignore === "gains" ? "anything that raises" : a.ignore === "losses" ? "anything that lowers" : "changes to"} ${a.whose === "both" ? "their" : "its"} Power, Min and Max`;
     case "lessStaggerTaken":
       return `I take ${pct("less Stagger damage")}`;
     case "moreStaggerTaken":
       return `I take ${pct("more Stagger damage")}`;
-    case "skipTurn":
-      return `${who} skip ${!a.target || a.target.who === "me" ? "my" : "their"} next turn`;
+    case "skipTurn": {
+      const whose = !a.target || a.target.who === "me" ? "my" : "their";
+      const turns = a.turns ?? 1;
+      const next = turns > 1 ? `next ${turns} turns` : "next turn";
+      if (a.now) return `${who} skip ${whose} current (or next) turn${turns > 1 ? ` and the ${turns === 2 ? "one" : turns - 1} after it` : ""}`;
+      return `${who} skip ${whose} ${next}`;
+    }
     case "rollMax":
       return "the die rolls its Max";
     case "rerollMin":
@@ -1762,7 +1789,7 @@ export interface EffectOps<T extends EffectHolder> {
   /** Whether b is on the other side from a. */
   enemies(a: T, b: T): boolean;
   /** t's next turn is skipped: no Combat Actions (this turn, if it's t's turn start). */
-  skipTurn?(t: T): void;
+  skipTurn?(t: T, turns?: number, now?: boolean): void;
 }
 
 /** What a trigger hands back: Power and damage to add, damage to take off, the die's Max, and advantage (+) or disadvantage (−). */
@@ -1799,6 +1826,8 @@ export interface TriggerResult {
   minDown: number;
   /** The die ignores changes to its Power, Min and Max: IGNORE_GAINS, IGNORE_LOSSES or both. */
   ignore: number;
+  /** The same, for the die it clashes with ("on the die it clashes with"). */
+  ignoreThem: number;
   /** "Take less (or more) Stagger damage": Stagger damage about to be taken, in points and in percent. */
   staggerTaken: number;
   staggerTakenPct: number;
@@ -1887,6 +1916,7 @@ export const noResult = (): TriggerResult => ({
   maxDown: 0,
   minDown: 0,
   ignore: 0,
+  ignoreThem: 0,
   staggerTaken: 0,
   staggerTakenPct: 0,
 });
@@ -2478,9 +2508,12 @@ function act<T extends EffectHolder>(a: Action, s: Scope<T>, result: TriggerResu
       return change(result, "max", n);
     case "lowerMax":
       return change(result, "max", -n);
-    case "ignorePower":
-      result.ignore |= a.ignore === "gains" ? IGNORE_GAINS : a.ignore === "losses" ? IGNORE_LOSSES : IGNORE_GAINS | IGNORE_LOSSES;
+    case "ignorePower": {
+      const bits = a.ignore === "gains" ? IGNORE_GAINS : a.ignore === "losses" ? IGNORE_LOSSES : IGNORE_GAINS | IGNORE_LOSSES;
+      if (a.whose !== "them") result.ignore |= bits;
+      if (a.whose === "them" || a.whose === "both") result.ignoreThem |= bits;
       return;
+    }
     case "lessStaggerTaken":
     case "moreStaggerTaken": {
       // The one being hit's own rules: only Stagger damage changes ("When I'm about to take damage" runs for each kind).
@@ -2492,7 +2525,7 @@ function act<T extends EffectHolder>(a: Action, s: Scope<T>, result: TriggerResu
       return;
     }
     case "skipTurn":
-      return each((t) => ops.skipTurn?.(t));
+      return each((t) => ops.skipTurn?.(t, a.turns ?? 1, !!a.now));
     case "advantage":
       result.advantage += 1;
       return;

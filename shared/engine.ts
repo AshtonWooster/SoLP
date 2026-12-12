@@ -194,6 +194,12 @@ export function applyAction(table: TableState, action: TableAction, actor: Actor
   return withContext(ctx, () => {
     const before = { combat: !!table.combat, round: table.combat?.round ?? 0 };
     const changed = apply(table, action, actor, ctx);
+    // "Skip their current turn" landed during that character's own Combat Actions: their turn ends now.
+    const c = table.combat;
+    if (c?.endNow) {
+      if (c.phase === "actions" && activeToken(table)?.id === c.endNow) endTurn(table);
+      else delete c.endNow;
+    }
     // A placed encounter's reinforcements arrive on their round, and its reward pays when combat ends.
     return (table.encounter ? encounterAfter(table, before, ctx) : false) || changed;
   });
