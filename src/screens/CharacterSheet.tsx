@@ -17,6 +17,9 @@ import { EffectLibraryContext, useLibraryValue } from "../components/effects/lib
 import { proficiencyChecks } from "../../shared/proficiencies.ts";
 import { linkLibrary } from "../../shared/effects.ts";
 import { TopBar } from "../components/TopBar.tsx";
+import { GameShell, PageHeader, gameCrumbs } from "../components/shell/GameShell.tsx";
+import { MoreMenu } from "../components/shell/MoreMenu.tsx";
+import { Upload } from "lucide-react";
 import { PrintSheet } from "../components/PrintSheet.tsx";
 import { Printer } from "lucide-react";
 import { gameStatFormulas } from "../../shared/formulas.ts";
@@ -277,27 +280,34 @@ export function CharacterSheet() {
 
   return (
     <EffectLibraryContext.Provider value={effects}>
-      <TopBar />
+      <GameShell gameId={id}>
       <PrintSheet c={linkInventory(sheet, library)} owner={owner.displayName} gameName={game.data!.name} formulas={gameStatFormulas(game.data)} />
       <main className={"sheet wide" + (tab === "sheet" ? " creator-mode" : "")}>
-        <header className="sheet-header">
-          <Link to={`/games/${id}`} className="muted">← {game.data!.name}</Link>
-          <h1>{c.name.trim() || "Unnamed character"}</h1>
-          <p className="muted">
-            {isMine ? "Your character" : `${owner.displayName}'s character`} · Rank {c.rank}
-            <span className={`save-state ${save}`}>
-              {save === "saving" ? "Saving…" : save === "saved" ? "Saved" : save === "error" ? "Not saved" : ""}
-            </span>
-          </p>
-          {!canEdit && <p className="muted">Only {owner.displayName} and the GM can edit this sheet.</p>}
-          <button type="button" className="small print-btn" onClick={() => window.print()}>
-            <Printer aria-hidden="true" /> Print or save as PDF
-          </button>
-          {isMine && (
-            <p className="small">
-              <Link to={`/games/${id}/publish-character`}>Publish this character to the Workshop</Link>
-            </p>
-          )}
+        <PageHeader
+          className="sheet-header"
+          crumbs={gameCrumbs(id, game.data!.name, isMine ? "Prep" : "Players")}
+          title={c.name.trim() || "Unnamed character"}
+          description={
+            <>
+              {isMine ? "Your character" : `${owner.displayName}'s character`} · Rank {c.rank}
+              {!canEdit && ` · Only ${owner.displayName} and the GM can edit this sheet.`}
+            </>
+          }
+          actions={
+            <>
+              <span className={`save-state ${save}`} role="status">
+                {save === "saving" ? "Saving…" : save === "saved" ? "Saved" : save === "error" ? "Not saved" : ""}
+              </span>
+              <MoreMenu
+                label="More for this character"
+                items={[
+                  { label: "Print or save as PDF", icon: <Printer aria-hidden="true" />, onPick: () => window.print() },
+                  ...(isMine ? [{ label: "Publish to the Workshop", icon: <Upload aria-hidden="true" />, to: `/games/${id}/publish-character` }] : []),
+                ]}
+              />
+            </>
+          }
+        >
           {isMine && discordConnected(game.data) && (
             // The game posts to Discord (shared/discord.ts): the player can keep their character out.
             <label className="small row discord-quiet">
@@ -314,7 +324,7 @@ export function CharacterSheet() {
               </button>
             ))}
           </nav>
-        </header>
+        </PageHeader>
 
         {tab === "sheet" && (
           <fieldset disabled={!canEdit} className="sheet-body">
@@ -352,6 +362,7 @@ export function CharacterSheet() {
           </fieldset>
         )}
       </main>
+      </GameShell>
       <TourStop page="sheet" />
     </EffectLibraryContext.Provider>
   );

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { BookOpen, CircleHelp, Hammer, LogOut, Menu, Settings, X } from "lucide-react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { FindButton, gameOfPath } from "./library/quickFindShell.tsx";
 import { useAuth } from "../api.ts";
@@ -37,6 +38,7 @@ export function TopBar() {
           Log in
         </Link>
       )}
+      {user && <PhoneMenu name={user.displayName} />}
       {user && (
         <span className="topbar-user">
           <span className="topbar-name">{user.displayName}</span>
@@ -71,5 +73,39 @@ function ConsoleClock() {
       <small>Local time</small>
       {pad(t.getHours())}:{pad(t.getMinutes())}:{pad(t.getSeconds())}
     </span>
+  );
+}
+
+/** Phones: the links and the account in one menu, so the bar never wraps or pushes Log out off the screen. */
+function PhoneMenu({ name }: { name: string }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const path = useLocation().pathname;
+  useEffect(() => setOpen(false), [path]);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => (document.removeEventListener("mousedown", close), document.removeEventListener("keydown", close));
+  }, [open]);
+  return (
+    <div ref={box} className="topbar-menu-wrap">
+      <button type="button" className="topbar-menu-btn quiet" aria-label="Menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {open ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
+      </button>
+      {open && (
+        <div className="topbar-menu" role="menu">
+          <span className="muted small" style={{ padding: "6px 12px" }}>{name}</span>
+          <Link to="/workshop" role="menuitem"><Hammer aria-hidden="true" />Workshop</Link>
+          <Link to="/library" role="menuitem"><BookOpen aria-hidden="true" />Library</Link>
+          <Link to="/help" role="menuitem"><CircleHelp aria-hidden="true" />Help</Link>
+          <Link to="/settings" role="menuitem"><Settings aria-hidden="true" />Account settings</Link>
+          <button type="button" role="menuitem" onClick={() => void logOut("/")}><LogOut aria-hidden="true" />Log out</button>
+        </div>
+      )}
+    </div>
   );
 }

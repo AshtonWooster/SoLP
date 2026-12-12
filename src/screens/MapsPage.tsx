@@ -2,7 +2,9 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import type { GameDoc, TableAction } from "../../shared/types.ts";
 import { useAuth, useDoc } from "../api.ts";
 import { useMapEditorTable } from "../net/useMapEditor.ts";
-import { TopBar } from "../components/TopBar.tsx";
+import { GameShell, PageHeader, gameCrumbs } from "../components/shell/GameShell.tsx";
+import { PLACE_NAMES } from "../../shared/gameNav.ts";
+import { ExternalLink } from "lucide-react";
 import { TableError } from "../components/TableError.tsx";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 import { MapWorkspace } from "../components/maps/EditMode.tsx";
@@ -29,8 +31,7 @@ export function MapsPage() {
 
   const page = (body: React.ReactNode) => (
     <div className="maps-page">
-      <TopBar />
-      {body}
+      <GameShell gameId={id}>{body}</GameShell>
     </div>
   );
 
@@ -44,19 +45,18 @@ export function MapsPage() {
     return page(
       <main className="center waiting-screen">
         <div className="waiting-card panel" role="alertdialog" aria-labelledby="maps-live-title">
-          <h2 id="maps-live-title">This game may be running on the GM screen</h2>
+          <h2 id="maps-live-title">The table may be running on another screen</h2>
           <p className="muted">
             A GM screen for this game opened {since}. While it runs, edit maps there in Edit Mode, so players see your changes. If that screen is closed, or you're done
             with it, close the table and edit maps here: phones and the board wait until a GM screen opens again.
           </p>
           <div className="row waiting-actions">
-            <button type="button" className="big-button" autoFocus onClick={() => navigate(gmEditLink)}>
-              Edit maps on the GM screen
-            </button>
-            <button type="button" onClick={() => void editor?.closeLiveAndEdit()}>
+            <button type="button" className="quiet" onClick={() => void editor?.closeLiveAndEdit()}>
               Close the table and edit here
             </button>
-            <Link to={`/games/${id}`}>← Back to the game</Link>
+            <button type="button" className="go" autoFocus onClick={() => navigate(gmEditLink)}>
+              <ExternalLink aria-hidden="true" /> Edit on the GM screen
+            </button>
           </div>
         </div>
       </main>,
@@ -69,10 +69,12 @@ export function MapsPage() {
           <h2 id="maps-live-title">The game opened on the GM screen</h2>
           <p className="muted">Your map edits are saved. The GM screen is running the game now, so keep editing maps there in Edit Mode, where players see your changes.</p>
           <div className="row waiting-actions">
-            <button type="button" className="big-button" autoFocus onClick={() => navigate(gmEditLink)}>
-              Edit maps on the GM screen
+            <Link to={`/games/${id}`} className="button-like quiet">
+              Back to the game
+            </Link>
+            <button type="button" className="go" autoFocus onClick={() => navigate(gmEditLink)}>
+              <ExternalLink aria-hidden="true" /> Edit on the GM screen
             </button>
-            <Link to={`/games/${id}`}>← Back to the game</Link>
           </div>
         </div>
       </main>,
@@ -93,17 +95,22 @@ export function MapsPage() {
 
   return page(
     <main className="gm gm-edit maps-page-main">
-      <header className="gm-header">
-        <Link to={`/games/${id}`} className="muted">
-          ← {game.data!.name}
-        </Link>
-        <h1 className="maps-page-title">Map editor</h1>
-        <Link to={gmEditLink}>Run the game</Link>
-        {(error || snapshot.error) && <span className="error">{error || snapshot.error}</span>}
-        <span className={"badge " + (snapshot.saving ? "bad" : "ok")} aria-live="polite">
-          {snapshot.saving ? "Saving…" : "Saved"}
-        </span>
-      </header>
+      <PageHeader
+        className="maps-page-head"
+        crumbs={gameCrumbs(id, game.data!.name, "Prep")}
+        title={PLACE_NAMES.maps}
+        actions={
+          <>
+            {(error || snapshot.error) && <span className="error">{error || snapshot.error}</span>}
+            <span className={"save-state" + (snapshot.saving ? "" : " saved")} aria-live="polite">
+              {snapshot.saving ? "Saving…" : "Saved"}
+            </span>
+            <Link to={gmEditLink} className="button-like">
+              Run the game
+            </Link>
+          </>
+        }
+      />
       {table && <MapWorkspace gameId={id} table={table} act={act} standalone mapId={mapParam} onMapId={(mapId) => setParams({ map: mapId }, { replace: true })} />}
     </main>,
   );

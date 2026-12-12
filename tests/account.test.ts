@@ -58,7 +58,10 @@ test("account settings are one column of boxes: Theme, Account, Preferences, the
   assert.match(account, /<ChangePassword /);
   const data = page.slice(page.indexOf('aria-label="Data"'));
   assert.match(data, /<h3>Download my data<\/h3>[\s\S]*<MyDataButton \/>[\s\S]*<DeleteAccountSection /);
-  // The page never picks up the Game settings desktop grid, and the themes stay in one row.
-  assert.match(styles, /\.settings-page\.account-page \{ display: flex; flex-direction: column; align-items: stretch;/);
+  // The boxes stay in one column (never the Game settings' two-column body), beside the same section list
+  // Game settings has (design/cohesion-audit), and the themes stay in one row.
+  const shell = readFileSync(new URL("../src/shell.css", import.meta.url), "utf8");
+  assert.match(shell, /\.account-body \{ display: flex; flex-direction: column;/);
+  assert.match(page, /className="tabs settings-tabs account-jump"/);
   assert.match(styles, /\.theme-options \{ display: grid; grid-auto-flow: column;/);
 });

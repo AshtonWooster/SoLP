@@ -84,7 +84,9 @@ test("the GM's map has zoom, Pan and Reset view as icons over it, beside the lay
 
 test("the map editor from the game page is its own page with the top bar", () => {
   assert.match(read("src/main.tsx"), /<Route path="\/games\/:id\/maps" element=\{authed\(<MapsPage \/>\)\} \/>/);
-  assert.match(read("src/screens/MapsPage.tsx"), /<TopBar \/>/);
+  // The game shell brings the top bar (and the game rail) to every game page.
+  assert.match(read("src/screens/MapsPage.tsx"), /<GameShell gameId=/);
+  assert.match(read("src/components/shell/GameShell.tsx"), /<TopBar \/>/);
   assert.match(read("src/screens/GamePage.tsx"), /to=\{`\/games\/\$\{id\}\/maps`\}/);
   const rows = assetRows("g1", "map", { table: { map: { id: "m1", name: "Hall", width: 4, height: 4 }, tokens: {}, log: [] } as never });
   assert.equal(rows[0].href, "/games/g1/maps?map=m1");

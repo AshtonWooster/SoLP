@@ -52,6 +52,9 @@ import { useAuth, useDoc } from "../api.ts";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { useImageUpload, IMAGE_ACCEPT } from "../components/ImageUpload.tsx";
 import { TopBar } from "../components/TopBar.tsx";
+import { GameShell, PageHeader, gameCrumbs } from "../components/shell/GameShell.tsx";
+import { NewButton } from "../components/shell/NewButton.tsx";
+import { PLACE_NAMES } from "../../shared/gameNav.ts";
 import { RangeInput } from "../components/RangeInput.tsx";
 import { useVfxLibrary } from "../components/vfx/useVfx.ts";
 import { gainMs, motionStyle, playScreenFx, VfxView } from "../components/vfx/VfxView.tsx";
@@ -688,22 +691,58 @@ export function Vfx() {
 
   return (
     <>
-      <TopBar />
+      <GameShell gameId={id}>
       <main className="items-page vfx-page">
-        <header className="sheet-header">
-          <Link to={`/games/${id}`} className="muted">
-            ← {game.data!.name}
-          </Link>
-          <h1>VFX editor</h1>
-          <p className="muted">Build looks for status effects and Dice effects from layers: glows, particles, tints, icons and motion. Make one once, then play it on as many effects as you like.</p>
+        <PageHeader
+          crumbs={gameCrumbs(id, game.data!.name, "Prep")}
+          title={PLACE_NAMES.vfx}
+          description="Looks for status effects and Dice effects, built from layers: glows, particles, tints, icons and motion. Make one once, then play it on as many effects as you like."
+          actions={<NewButton label="New VFX" choices={[{ label: "VFX", onPick: () => void create(blankVfx()) }]} />}
+        >
           {message && (
             <p className="muted" role="status">
               {message}
             </p>
           )}
-        </header>
+        </PageHeader>
 
         <div className="equip-studio items-studio effects-studio">
+          <div className="equip-list">
+            <div className="row wrap library-filters">
+              <input aria-label="Search" placeholder="Search VFX" value={search} onChange={(e) => setSearch(e.target.value)} />
+            </div>
+            <ul className="plain effect-list">
+              {current && (
+                <li>
+                  <button type="button" className="vfx-back" onClick={() => setSelected(null)}>
+                    Start from a ready-made look
+                  </button>
+                </li>
+              )}
+              {list.map(([key, raw]) => {
+                const d = cleanVfx(raw);
+                const names = d.statuses.map(statusName).filter(Boolean);
+                return (
+                  <li key={key}>
+                    <button type="button" className={"effect-row vfx-row" + (key === current ? " selected" : "")} onClick={() => setSelected(key)}>
+                      <span className="vfx-stage tiny">
+                        <span className="token player vfx-sample">
+                          <VfxView def={{ ...d, layers: d.layers.filter((l) => l.type !== "motion") }} stacks={6} />
+                        </span>
+                      </span>
+                      <span className="vfx-row-text">
+                        <strong>{d.name || "Unnamed"}</strong>
+                        <span className="muted small">
+                          {playLabel(d.play)} · {names.length ? `Plays on ${names.join(", ")}` : "Not on any effect yet"}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {list.length === 0 && <p className="muted">{search.trim() ? "No VFX match." : "No VFX yet. Start from a ready-made look, or with New VFX."}</p>}
+          </div>
           <div className="equip-editor">
             {current && def ? (
               <VfxEditor
@@ -754,49 +793,9 @@ export function Vfx() {
               </div>
             )}
           </div>
-          <div className="equip-list">
-            <div className="row wrap library-filters">
-              <input aria-label="Search" placeholder="Search VFX" value={search} onChange={(e) => setSearch(e.target.value)} />
-            </div>
-            <ul className="plain effect-list">
-              <li>
-                <button type="button" className="equip-add-page library-new" onClick={() => create(blankVfx())}>
-                  + New VFX
-                </button>
-              </li>
-              {current && (
-                <li>
-                  <button type="button" className="vfx-back" onClick={() => setSelected(null)}>
-                    Start from a ready-made look
-                  </button>
-                </li>
-              )}
-              {list.map(([key, raw]) => {
-                const d = cleanVfx(raw);
-                const names = d.statuses.map(statusName).filter(Boolean);
-                return (
-                  <li key={key}>
-                    <button type="button" className={"effect-row vfx-row" + (key === current ? " selected" : "")} onClick={() => setSelected(key)}>
-                      <span className="vfx-stage tiny">
-                        <span className="token player vfx-sample">
-                          <VfxView def={{ ...d, layers: d.layers.filter((l) => l.type !== "motion") }} stacks={6} />
-                        </span>
-                      </span>
-                      <span className="vfx-row-text">
-                        <strong>{d.name || "Unnamed"}</strong>
-                        <span className="muted small">
-                          {playLabel(d.play)} · {names.length ? `Plays on ${names.join(", ")}` : "Not on any effect yet"}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-            {list.length === 0 && <p className="muted">No VFX {search.trim() ? "match" : "yet"}.</p>}
-          </div>
         </div>
       </main>
+      </GameShell>
     </>
   );
 }

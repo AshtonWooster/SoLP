@@ -34,6 +34,8 @@ import type { GameDoc, SavedMap, TableState } from "../../shared/types.ts";
 import { useAuth, useDoc } from "../api.ts";
 import { IMAGE_CACHE_CONTROL } from "../components/ImageUpload.tsx";
 import { TopBar } from "../components/TopBar.tsx";
+import { GameShell, PageHeader, gameCrumbs } from "../components/shell/GameShell.tsx";
+import { PLACE_NAMES } from "../../shared/gameNav.ts";
 import { fetchPackageFiles, PublishForm } from "../components/workshop/PublishForm.tsx";
 import type { Listing } from "../../shared/workshop.ts";
 import { db, friendlyError, storage } from "../firebase.ts";
@@ -113,29 +115,30 @@ export function Packages() {
   }
   return (
     <>
-      <TopBar />
+      <GameShell gameId={id} width="reading">
       <main className="packages-page">
-        <Link to={`/games/${id}`} className="muted">
-          ← {game.data!.name}
-        </Link>
-        <h1>Export and import</h1>
-        <p className="muted">Move maps, characters, encounters and more between your games, or share them as a .solp file. Players' characters, invite codes and the table log never go in a package.</p>
+        <PageHeader
+          crumbs={gameCrumbs(id, game.data!.name, "Game")}
+          title={PLACE_NAMES.packages}
+          description="Move maps, characters, encounters and more between your games, or share them as a .solp file. Players' characters, invite codes and the table log never go in a package."
+        />
         <p className="muted small">
-          Moving from a spreadsheet or another tool? <Link to={`/games/${id}/equipment?tab=import`}>Import characters, items or Pages from a spreadsheet</Link>.
+          Moving from a spreadsheet or another tool? <Link to={`/games/${id}/pages?tab=import`}>Import characters, items or Pages from a spreadsheet</Link>.
         </p>
-        <div className="row tabs" role="tablist">
-          <button type="button" role="tab" aria-selected={tab === "export"} className={tab === "export" ? "on" : ""} onClick={() => setTab("export")}>
+        <nav className="tabs" role="tablist" aria-label="Export or import">
+          <button type="button" role="tab" aria-selected={tab === "export"} className={"tab" + (tab === "export" ? " active" : "")} onClick={() => setTab("export")}>
             Export
           </button>
-          <button type="button" role="tab" aria-selected={tab === "import"} className={tab === "import" ? "on" : ""} onClick={() => setTab("import")}>
+          <button type="button" role="tab" aria-selected={tab === "import"} className={"tab" + (tab === "import" ? " active" : "")} onClick={() => setTab("import")}>
             Import
           </button>
-        </div>
+        </nav>
         {error && <p className="error">{error}</p>}
         {!assets && !error && <p className="muted">Loading your game…</p>}
         {assets && tab === "export" && <ExportPanel gameId={id} uid={user!.id} game={game.data!} assets={assets} />}
         {assets && tab === "import" && <ImportPanel gameId={id} uid={user!.id} assets={assets} builtIns={builtInEffectsOn(game.data)} onDone={reload} />}
       </main>
+      </GameShell>
     </>
   );
 }
