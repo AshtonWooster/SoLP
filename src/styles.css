@@ -4526,3 +4526,7 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .rank-up .rank-up-gains li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 8px; border-bottom: 1px solid var(--line); }
 .rank-up .rank-up-todo { margin: 4px 0 12px; padding-left: 1.2rem; }
 .rank-up .row { gap: 10px; align-items: center; }
+
+/* VFX editor: Travel and Strike layers on a little map */
+.vfx-stage.vfx-board-stage { display: block; height: auto; position: relative; aspect-ratio: 6 / 3; width: 100%; min-height: 0; margin-bottom: 10px; background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: calc(100% / 6) calc(100% / 3); overflow: hidden; }
+.vfx-board-stage .vfx-board-token { position: absolute; width: calc(100% / 6 * 0.8); height: auto; aspect-ratio: 1; translate: -50% -50%; }

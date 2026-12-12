@@ -696,6 +696,9 @@ test("VFX library: members read it; only the GM makes, changes and deletes VFX, 
   // is one small map on the VFX, with nothing else in it.
   const sparks = { ...image, shape: "spark", trail: 2, delay: 0.3, length: 1, colors: [{ t: 0, c: "#ffffff" }, { t: 1, c: "#ff0000" }], emitter: { cone: 90, gravity: 1, spin: 2 } };
   await assertSucceeds(updateDoc(v("gm", "flames"), { layers: [sparks, motion], screen: { shake: 4, flash: "#ffffff", flashOpacity: 0.4 } }));
+  // Board VFX: Travel and Strike layers, and dimming the map.
+  await assertSucceeds(updateDoc(v("gm", "flames"), { layers: [{ id: "t", type: "travel", path: "bolt", impact: true }, { id: "s", type: "strike", strike: "slash", angle: -25 }], screen: { dim: 0.5 } }));
+  await assertFails(updateDoc(v("gm", "flames"), { screen: { blackout: 1 } }));
   await assertFails(updateDoc(v("gm", "flames"), { screen: { shake: 4, video: "x" } }));
   await assertFails(updateDoc(v("gm", "flames"), { screen: "shake" }));
   await assertFails(updateDoc(v("p1", "flames"), { screen: { shake: 1 } }));

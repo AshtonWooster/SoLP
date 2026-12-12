@@ -24,6 +24,7 @@ import { motionOff } from "../prefs.ts";
 import { EASE_OUT, SETTLE_IN } from "../motion/useFlip.ts";
 import { FloatNumbers, useResourceDeltas } from "../motion/FloatNumbers.tsx";
 import { motionStyle, useScreenFx, useVfxBursts, VfxView, type VfxByStatus } from "./vfx/VfxView.tsx";
+import { BoardFx, useBoardPlays } from "./vfx/BoardFx.tsx";
 
 interface Props {
   state: TableState;
@@ -92,6 +93,8 @@ export function Grid({ state, selectedId, groupIds, activeId, reachable, onToken
   const bursts = useVfxBursts(state.tokens, vfx, state.combat?.procs, fx?.fx);
   // One-time VFX with a screen shake or flash play it on the whole map.
   useScreenFx(gridRef, bursts, motionOff());
+  // Travel and Strike layers: shots flying between characters, big slashes and impacts on the map.
+  const boardPlays = useBoardPlays(state.tokens, vfx, state.combat?.procs, bursts);
   // Damage and healing float up off the token (hidden values never show).
   const deltas = useResourceDeltas(
     Object.values(state.tokens).flatMap((t) => [
@@ -211,6 +214,7 @@ export function Grid({ state, selectedId, groupIds, activeId, reachable, onToken
       {fog && <FogLayer map={state.map} gm={fog === "gm"} />}
       {fog === "gm" && <MapAreaLayer map={state.map} />}
       <WallLayer map={state.map} gm={fog === "gm"} onDoor={onDoor} />
+      <BoardFx plays={boardPlays} width={width} height={height} still={motionOff()} />
       {/* Thrown Weapons lie where they landed until their owners pick them up (Throwing a Weapon). */}
       {(state.combat?.thrown ?? []).map((w) => (
         <span

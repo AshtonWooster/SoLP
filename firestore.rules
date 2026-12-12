@@ -560,7 +560,7 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(["name", "layers", "statuses", "play", "scaleWithStacks", "target", "screen", "updatedAt", "credit"])
           && request.resource.data.get("target", "them") == "them"
           && request.resource.data.get("screen", {}) is map
-          && request.resource.data.get("screen", {}).keys().hasOnly(["shake", "flash", "flashOpacity"])
+          && request.resource.data.get("screen", {}).keys().hasOnly(["shake", "flash", "flashOpacity", "dim"])
           && request.resource.data.name is string && request.resource.data.name.size() <= 60
           && request.resource.data.layers is list && request.resource.data.layers.size() <= 6
           && request.resource.data.statuses is list && request.resource.data.statuses.size() <= 40

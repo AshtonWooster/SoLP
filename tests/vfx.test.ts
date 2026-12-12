@@ -41,6 +41,7 @@ import {
   VFX_TEMPLATES,
   vfxByStatus,
   type VfxDef,
+  hasBoardLayers,
 } from "../shared/vfx.ts";
 
 const game = (settings?: GameDoc["settings"]): GameDoc => ({ name: "g", gmId: "gm", memberIds: ["gm"], members: {}, createdAt: 1, settings });
@@ -591,7 +592,8 @@ const onScreen = (translate: string, deg: number) => {
 };
 
 test("templates and VFX saved before these settings clean with none of them", () => {
-  for (const t of VFX_TEMPLATES) {
+  // The status looks from before; the board looks (tests/boardFx.test.ts) use shake, trails and timing on purpose.
+  for (const t of VFX_TEMPLATES.filter((x) => !hasBoardLayers(x.make()))) {
     const def = cleanVfx(t.make());
     assert.equal("screen" in def, false);
     for (const l of def.layers) for (const k of ["colors", "emitter", "trail", "delay", "length"]) assert.equal(k in l, false, `${t.key} ${k}`);

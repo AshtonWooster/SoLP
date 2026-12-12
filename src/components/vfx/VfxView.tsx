@@ -13,6 +13,7 @@ import {
   curveFrames,
   curveSeconds,
   FLASH_MS,
+  DIM_MS,
   particleFrames,
   SHAKE_MS,
   hasCurves,
@@ -186,6 +187,9 @@ function Layer({ layer, strength, once, playMs }: { layer: VfxLayer; strength: n
     case "particles":
       return <Particles layer={layer} strength={strength} once={once} base={base} />;
     case "motion":
+    // Travel and Strike layers play on the map (BoardFx.tsx), not on the token.
+    case "travel":
+    case "strike":
       return null;
   }
 }
@@ -389,6 +393,15 @@ export function playScreenFx(el: HTMLElement | null, screen: VfxDef["screen"], s
       { duration: SHAKE_MS, easing: "ease-out", composite: "add" },
     );
   }
+  if (screen.dim) {
+    const dim = document.createElement("span");
+    dim.className = "vfx-flash vfx-dim";
+    dim.setAttribute("aria-hidden", "true");
+    el.appendChild(dim);
+    const anim = dim.animate([{ opacity: 0 }, { opacity: screen.dim, offset: 0.2 }, { opacity: screen.dim, offset: 0.7 }, { opacity: 0 }], { duration: DIM_MS, easing: "ease-in-out", fill: "forwards" });
+    anim.onfinish = () => dim.remove();
+    anim.oncancel = () => dim.remove();
+  }
   if (screen.flash) {
     const flash = document.createElement("span");
     flash.className = "vfx-flash";
@@ -418,7 +431,8 @@ export function useScreenFx(ref: RefObject<HTMLElement | null>, bursts: Record<s
     if (!fresh.length) return;
     const shake = Math.max(0, ...fresh.map((f) => f!.shake ?? 0));
     const flash = fresh.find((f) => f!.flash);
-    playScreenFx(ref.current, { ...(shake ? { shake } : {}), ...(flash ? { flash: flash.flash, flashOpacity: flash.flashOpacity } : {}) }, still);
+    const dim = Math.max(0, ...fresh.map((f) => f!.dim ?? 0));
+    playScreenFx(ref.current, { ...(shake ? { shake } : {}), ...(dim ? { dim } : {}), ...(flash ? { flash: flash.flash, flashOpacity: flash.flashOpacity } : {}) }, still);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bursts]);
 }

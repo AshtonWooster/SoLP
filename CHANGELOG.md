@@ -22,6 +22,11 @@ The biggest update yet: redesigned editors, Pages that do things when they're us
 - **Deck codes:** copy your Weapons, Pages and Combat Deck as text, and paste a friend's into your own sheet.
 - **Rank Up card:** when the GM raises your Rank, your phone shows what you gained and what's left to spend (can be turned off in Account settings).
 
+### VFX
+- **Board VFX:** two new layers play on the map, not just on a token. **Travel** flies from the attacker to the target (bolts, beams, slash waves, lobbed shots, chain lightning) with a burst where it lands; **Strike** puts big slashes, claw marks, impacts, shockwaves and pillars of light over a character. The VFX editor previews them on a little map.
+- **Dim the map** for a moment, beside screen shake and flash, for a boss's big move.
+- New ready-made looks: Big slash, Cross slash, Ground slam, Fire bolt, Arrow, Thrown weapon, Chain lightning and Pillar of light.
+
 ### At the table
 - **Needs you:** one tray on the GM screen for everything waiting on you (questions, crafting requests, item trades, sheet changes, characters near something hidden), oldest first, with a count on the rail.
 - **Ask the GM:** players send a quick question from their phone, and the answer pops up when it arrives.
