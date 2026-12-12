@@ -16,7 +16,7 @@ import { contestRankModifier, storyRoll, tokenRank } from "./combat.ts";
 import { ActionError, log, type Actor } from "./core.ts";
 import { newId } from "./id.ts";
 import { statLabel } from "./popups.ts";
-import { sheetsOf, withItems } from "./rewards.ts";
+import { sheetsOf, withItems, withoutItems } from "./rewards.ts";
 import type { TableState } from "./types.ts";
 import { activeMaterials, CRAFT_RESULT_LABELS, craftResult, outputName, type CraftLoss, type CraftMakes, type CraftRequest, type CraftResult, type Recipe, type RecipeMaterial } from "./recipe.ts";
 
@@ -290,3 +290,45 @@ function plan(
   return { change, line };
 }
 
+
+// ---- Schematic fragments ----
+
+/** A player's fragments of each Schematic they're collecting: how many they have and need, by the Schematic's library id. */
+export function fragmentProgress(items: InventoryItem[], library: (id: string) => ItemTemplate | undefined): { schematicId: string; have: number; need: number; name: string }[] {
+  const out = new Map<string, { schematicId: string; have: number; need: number; name: string }>();
+  for (const i of items) {
+    const t = i.templateId ? library(i.templateId) : undefined;
+    if (!t?.fragmentOf || t.createdBy) continue;
+    const row = out.get(t.fragmentOf) ?? { schematicId: t.fragmentOf, have: 0, need: t.fragments ?? 3, name: t.name };
+    row.have += i.count;
+    row.need = Math.max(row.need, t.fragments ?? 3);
+    out.set(t.fragmentOf, row);
+  }
+  return [...out.values()];
+}
+
+/** A player combines enough fragments into their Schematic: the fragments go, the Schematic arrives. */
+export function combineFragments(table: TableState, actor: Actor, a: { templateId?: unknown }, ctx: EngineContext | undefined): void {
+  const sheets = sheetsOf(ctx);
+  const sheet = sheets.sheet(actor.uid);
+  if (!sheet) throw new ActionError("Make a character first.");
+  const schematicId = String(a.templateId ?? "");
+  const schematic = sheets.item(schematicId);
+  if (!schematic) throw new ActionError("That Schematic isn't in the item library any more.");
+  const row = fragmentProgress(sheet.inventory.items, (id) => sheets.item(id)).find((r) => r.schematicId === schematicId);
+  if (!row || row.have < row.need) throw new ActionError(`You need ${row?.need ?? 3} fragments and have ${row?.have ?? 0}.`);
+  let items = sheet.inventory.items;
+  let left = row.need;
+  for (const i of sheet.inventory.items) {
+    const t = i.templateId ? sheets.item(i.templateId) : undefined;
+    if (left <= 0 || t?.fragmentOf !== schematicId) continue;
+    const r = withoutItems(items, i.templateId!, left);
+    items = r.items;
+    left -= r.taken;
+  }
+  const added = withItems({ ...sheet.inventory, items }, schematicId, schematic, 1);
+  if ("error" in added) throw new ActionError(added.error);
+  sheets.save(actor.uid, { items: added.items });
+  const who = Object.values(table.tokens).find((t) => t.ownerId === actor.uid && t.side === "player")?.name || actor.displayName;
+  log(table, `${who} pieces together ${schematic.name || "a Schematic"} from ${row.need} fragments.`);
+}

@@ -220,6 +220,12 @@ export interface InventoryItem {
   tags?: string[];
   /** Trinkets: the set it belongs to, counted with Weapons and Armor of the same set (shared/sets.ts). */
   set?: string;
+  /**
+   * Items: a Schematic fragment ("Torn plans"): `fragments` of them (2 to 6) combine into the
+   * Schematic with library id `fragmentOf` (shared/crafting.ts combineFragments).
+   */
+  fragmentOf?: string;
+  fragments?: number;
 }
 
 /**

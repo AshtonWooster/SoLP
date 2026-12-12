@@ -154,6 +154,8 @@ export interface EngineContext {
   approveTransfers?(): boolean;
   /** The Game setting "Crafting" (shared/crafting.ts). Missing: off. */
   crafting?(): boolean;
+  /** The Game setting "Party stash" (shared/stash.ts). Missing: off. */
+  partyStash?(): boolean;
   /** Players' Ahn and inventories, for popups that hand out or take away items and Ahn (shared/rewards.ts). */
   sheets?: SheetAccess;
   /** The host's clock, for timers (shared/clocks.ts). Missing: Date.now(). */

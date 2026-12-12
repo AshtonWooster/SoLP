@@ -177,6 +177,14 @@ export const SWITCHES: SettingSwitch[] = [
     defaultOn: false,
   },
   {
+    key: "partyStash",
+    kind: "rules",
+    label: "Party stash",
+    hint: "One shared inventory on the table that every player can put items into and take from.",
+    more: "Players open the Stash from their phone's Crafting panel to put items in or take them out, and the log says who did what. With \"Approve item trades\" on, taking from the stash waits for your approval in Needs you, like a trade. It's saved with the table. Off: there's no stash; anything left in it waits there until you turn it on again.",
+    defaultOn: false,
+  },
+  {
     key: "proficiencyRanks",
     kind: "rules",
     label: "Proficiency ranks",
@@ -342,6 +350,7 @@ export interface SettingsPreset {
 export const PRESET_FREE: SwitchKey[] = [
   "approveTransfers",
   "crafting",
+  "partyStash",
   "proficiencyRanks",
   "equipmentBreaks",
   "lineOfSight",

@@ -60,8 +60,8 @@ export function inboxItems(s: InboxSources): InboxItem[] {
       kind: "trade",
       key: `t:${t.id}`,
       at: t.at,
-      who: s.name(t.from),
-      text: `gives ${t.count > 1 ? `${t.count} ` : ""}${t.itemName} to ${s.name(t.to)}`,
+      who: t.from === "stash" ? s.name(t.to) : s.name(t.from),
+      text: t.from === "stash" ? `takes ${t.count > 1 ? `${t.count} ` : ""}${t.itemName} from the party stash` : `gives ${t.count > 1 ? `${t.count} ` : ""}${t.itemName} to ${s.name(t.to)}`,
       ref: { transferId: t.id },
     });
   }

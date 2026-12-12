@@ -249,6 +249,8 @@ export interface GameSettings {
    * taken to Rank II or III, each rank a pick, and its rules count the rank as stacks. Off: rank I.
    */
   proficiencyRanks?: boolean;
+  /** Party stash (shared/stash.ts): one shared inventory on the table for the whole party. Off: no stash. */
+  partyStash?: boolean;
   /**
    * Posting to a Discord channel (shared/discord.ts): whether a webhook is connected and which events
    * post. Missing: nothing posts. The webhook URL itself is never here (games/{id}/secret/discord).
@@ -1082,6 +1084,8 @@ export interface TableState {
   transfers?: PendingTransfer[];
   /** Crafting requests (shared/crafting.ts). The GM's screens get them all; a phone only its player's own. */
   crafts?: CraftRequest[];
+  /** The party stash (Game setting "Party stash", shared/stash.ts): items any player can put in and take out. */
+  stash?: import("./character.ts").InventoryItem[];
   /** Questions players asked the GM from their phones (shared/questions.ts). A phone gets only its player's own. */
   questions?: GmQuestion[];
   /** Quests whose reward the host paid, by quest id, with when (shared/quests.ts): none pays twice. */
@@ -1296,6 +1300,10 @@ export type TableAction =
   /** The GM starts a character's next boss phase by hand (shared/bossPhases.ts). */
   | { type: "bossPhase"; tokenId: string }
   | { type: "chooseEffect"; choiceId: string; index: number }
+  | { type: "stashPut"; itemId: string; count?: number }
+  | { type: "stashTake"; stashId: string; count?: number }
+  | { type: "combineFragments"; templateId: string }
+  | { type: "askItem"; to: string; name: string }
   | { type: "setResistances"; tokenId: string; resistances: ResistanceSet; staggerResistances?: ResistanceSet }
   /** Replace an enemy token's Pages and deck. */
   | { type: "setEnemyDeck"; tokenId: string; pages: Page[]; deck: DeckEntry[] }

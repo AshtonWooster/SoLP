@@ -96,6 +96,44 @@ export function RecipeEditor({ gameId, itemId, item, library, onChange }: { game
         />
       </label>
       <p className="muted small">A recipe can ask for any item with a tag instead of this exact item.</p>
+      {!r && item.kind === "item" && (
+        <div className="row wrap recipe-fragment">
+          <label className="inline small">
+            Fragment of
+            <select
+              aria-label="Fragment of"
+              value={item.fragmentOf ?? ""}
+              onChange={(e) => {
+                const { fragmentOf: _f, fragments: _n, ...rest } = item;
+                onChange(e.target.value ? { ...rest, fragmentOf: e.target.value, fragments: item.fragments ?? 3 } : rest);
+              }}
+            >
+              <option value="">Not a fragment</option>
+              {Object.entries(others)
+                .filter(([, t]) => t.recipe)
+                .sort((x, y) => x[1].name.localeCompare(y[1].name))
+                .map(([id, t]) => (
+                  <option key={id} value={id}>
+                    {t.name || "Unnamed"}
+                  </option>
+                ))}
+            </select>
+          </label>
+          {item.fragmentOf && (
+            <label className="inline small">
+              Pieces needed
+              <select aria-label="Pieces needed" value={item.fragments ?? 3} onChange={(e) => onChange({ ...item, fragments: Number(e.target.value) })}>
+                {[2, 3, 4, 5, 6].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <span className="muted small">{item.fragmentOf ? "A player with enough of these combines them into the Schematic from their phone." : "Torn plans: a few of them combine into a Schematic. Good loot."}</span>
+        </div>
+      )}
       {!r ? (
         <button type="button" onClick={() => onChange({ ...item, recipe: blankRecipe({ kind: "repair", what: "any" }) })}>
           + Make it a Schematic (add a recipe)

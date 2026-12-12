@@ -527,6 +527,11 @@ export function cleanTemplate(raw: unknown): ItemTemplate | null {
   // Only the GM's own items are Schematics (shared/crafting.ts): a player's item never keeps a recipe.
   const recipe = t.createdBy ? undefined : cleanRecipe(r.recipe);
   if (recipe) t.recipe = recipe;
+  // A Schematic fragment (shared/crafting.ts): only the GM's plain Items.
+  if (kind === "item" && !t.createdBy && typeof r.fragmentOf === "string" && r.fragmentOf) {
+    t.fragmentOf = r.fragmentOf.slice(0, 80);
+    t.fragments = Math.min(6, Math.max(2, num(r.fragments, 3)));
+  }
   return keepCredit(t, r);
 }
 

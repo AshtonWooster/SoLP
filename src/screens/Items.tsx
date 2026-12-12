@@ -5,6 +5,7 @@ import type { InventoryItem, ItemTemplate } from "../../shared/character.ts";
 import { blankTemplate, cleanTemplate, ITEM_KINDS } from "../../shared/ruleset.ts";
 import { type GameDoc, playersCanCreateEffects, playersCanCreateItems, proficienciesNeedApproval } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
+import { RecipeBook } from "../components/items/RecipeBook.tsx";
 import { ItemCard, ItemCardEditor } from "../components/items/ItemCard.tsx";
 import { RecipeEditor } from "../components/items/RecipeEditor.tsx";
 import { craftingOn, recipeOf } from "../../shared/crafting.ts";
@@ -123,6 +124,8 @@ export function Items() {
   const [selected, setSelected] = useState<string | null>(() => new URLSearchParams(location.search).get("open"));
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState<InventoryItem["kind"] | "all">("all");
+  // The GM's recipe book (crafting on): every Schematic on one list, instead of the cards.
+  const [book, setBook] = useState(false);
   const [message, setMessage] = useState("");
   const [otherGames, setOtherGames] = useState<{ id: string; name: string }[]>([]);
 
@@ -297,11 +300,19 @@ export function Items() {
             <div className="row wrap library-filters">
               <input aria-label="Search items" placeholder="Search items" value={search} onChange={(e) => setSearch(e.target.value)} />
               {(["all", ...ITEM_KINDS.map((k) => k.value)] as const).map((k) => (
-                <button key={k} type="button" className={"chip" + (kind === k ? " active" : "")} onClick={() => setKind(k)}>
+                <button key={k} type="button" className={"chip" + (kind === k && !book ? " active" : "")} onClick={() => (setKind(k), setBook(false))}>
                   {k === "all" ? "All" : ITEM_KINDS.find((x) => x.value === k)!.label}
                 </button>
               ))}
+              {isGm && craftingOn(game.data) && (
+                <button type="button" className={"chip" + (book ? " active" : "")} aria-pressed={book} onClick={() => setBook(!book)}>
+                  Recipe book
+                </button>
+              )}
             </div>
+            {book && items ? (
+              <RecipeBook gameId={id} items={items} onOpen={setSelected} />
+            ) : (
             <div className="library-grid">
               <button type="button" className="equip-add-page library-new" onClick={create}>
                 + New item
@@ -310,7 +321,8 @@ export function Items() {
                 <ItemCard key={tid} item={t} size="thumb" selected={tid === current} note={t.pending ? "Waiting for approval" : isHidden(t) ? "Hidden from players" : recipeOf(t) && craftingOn(game.data) ? "Schematic" : undefined} onClick={() => setSelected(tid)} />
               ))}
             </div>
-            {items && list.length === 0 && Object.keys(items).length > 0 && <p className="muted">No items match.</p>}
+            )}
+            {!book && items && list.length === 0 && Object.keys(items).length > 0 && <p className="muted">No items match.</p>}
           </div>
         </div>
       </main>

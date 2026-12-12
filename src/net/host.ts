@@ -1,3 +1,4 @@
+import { partyStashOn } from "../../shared/stash.ts";
 import { proficiencyRanksOn } from "../../shared/proficiencies.ts";
 // The live table, hosted in the GM's browser. Phones and the board connect straight to it
 // over WebRTC data channels, so gameplay never calls a Cloud Function or writes Firestore
@@ -659,6 +660,7 @@ export class Host {
     playersStoryRoll: () => playersCanStoryRoll(this.game),
     approveTransfers: () => transfersNeedApproval(this.game),
     crafting: () => craftingOn(this.game),
+    partyStash: () => partyStashOn(this.game),
     // Popups that hand out or take items and Ahn read and save players' sheets here.
     sheets: {
       players: () => Object.entries(this.game.members).filter(([, m]) => m.role === "player").map(([uid]) => uid),

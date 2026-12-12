@@ -4561,3 +4561,23 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .chip.static.prof-rank { margin-left: 6px; padding: 0 8px; font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.04em; color: var(--accent); border-color: var(--accent); }
 .prof-rank-row { gap: 8px; align-items: center; flex-wrap: wrap; flex-basis: 100%; }
 .prof-meta { margin: 2px 0 0; }
+
+/* Crafting: who has a missing material, Schematic fragments, and the party stash. */
+.craft-where { display: flex; flex-direction: column; gap: 2px; }
+.craft-where-row { margin: 0; padding: 6px 8px; border: 1px dashed var(--line); border-radius: var(--r-ctl); }
+.craft-fragments { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.craft-fragment { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-panel); }
+.craft-fragment > button { grid-row: 1 / span 3; grid-column: 2; }
+.fragment-bar { display: flex; gap: 4px; }
+.fragment-bar > span { flex: 1; max-width: 3rem; height: 5px; border-radius: 3px; background: var(--line); }
+.fragment-bar > span.on { background: #8fc46a; }
+.party-stash .stash-list { display: flex; flex-direction: column; gap: 6px; margin: 0 0 8px; }
+.party-stash .stash-list li { padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-ctl); }
+
+/* The GM's recipe book on the Item library page. */
+.recipe-book { display: flex; flex-direction: column; gap: 10px; }
+.recipe-book-list { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.recipe-book-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--panel); }
+.recipe-book-row > select { grid-column: 2; grid-row: 1 / span 3; }
+.recipe-book-row > :not(select) { grid-column: 1; }
+.recipe-book-name { justify-self: start; padding: 0; }

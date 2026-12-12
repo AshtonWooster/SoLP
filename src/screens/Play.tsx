@@ -1,3 +1,4 @@
+import { partyStashOn } from "../../shared/stash.ts";
 import { proficiencyRanksOn } from "../../shared/proficiencies.ts";
 import { craftingOn, equipmentBreaksOn } from "../../shared/recipe.ts";
 import { describeChoice } from "../../shared/effects.ts";
@@ -141,6 +142,8 @@ export function Play() {
   useWakeLock(!!combat);
   const mine = table ? Object.values(table.tokens).find((t) => t.ownerId === user?.id) : undefined;
   const library = useCollection<ItemTemplate>(`games/${id}/items`);
+  // "What am I missing" (crafting): party members' sheets, read only while the Crafting panel is open.
+  const partySheets = useCollection<Character>(overlay === "crafting" && craftingOn(gameDoc.data) ? `games/${id}/characters` : null);
   const effectLibrary = useEffectLibrary(id);
   const c: Character | undefined = characterDoc.data && user ? linkInventory({ ...blankCharacter(user.id, ""), ...characterDoc.data }, library) : undefined;
   const deck = combat && mine ? combat.decks?.[mine.id] : undefined;
@@ -403,7 +406,7 @@ export function Play() {
               <span className="act-label">{t("play.tables")}</span>
             </button>
           )}
-          {craftingOn(gameDoc.data) && (
+          {(craftingOn(gameDoc.data) || partyStashOn(gameDoc.data)) && (
             <button type="button" className="act" aria-label={t("play.crafting")} onClick={() => setOverlay("crafting")}>
               <Hammer aria-hidden="true" />
               <span className="act-label">{t("play.crafting")}</span>
@@ -656,7 +659,18 @@ export function Play() {
       )}
       {overlay === "crafting" && (
         <Overlay title={t("play.crafting")} onClose={() => setOverlay(null)}>
-          {c ? <CraftingPanel c={c} library={library ?? {}} crafts={table?.crafts ?? []} online={!!client} act={act} /> : <p className="muted">{t("play.createCharacter")}</p>}
+          {c ? <CraftingPanel
+              c={c}
+              library={library ?? {}}
+              crafts={table?.crafts ?? []}
+              online={!!client}
+              act={act}
+              crafting={craftingOn(gameDoc.data)}
+              stash={partyStashOn(gameDoc.data) ? (table?.stash ?? []) : undefined}
+              party={Object.entries(partySheets ?? {})
+                .filter(([uid]) => uid !== user?.id)
+                .map(([uid, s]) => ({ uid, name: s.name || "A player", items: s.inventory?.items ?? [] }))}
+            /> : <p className="muted">{t("play.createCharacter")}</p>}
         </Overlay>
       )}
       {user && <RankUpCard gameId={id} uid={user.id} c={c} formulas={gameStatFormulas(gameDoc.data)} enabled={prefs.rankUpCard} sheetUrl={sheetUrl} />}

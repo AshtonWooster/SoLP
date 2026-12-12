@@ -2,6 +2,7 @@
 // createGame function (for the starting table). Every action from a player or the GM
 // goes through applyAction, which checks whether that person may do it.
 // Combat turns, decks, Pages and clashes live in combat.ts.
+import { stashPut, stashTake } from "./stash.ts";
 import { cleanPhases, enterPhase, nextPhase, phasesAfter } from "./bossPhases.ts";
 import { chooseEffect, choicesAfter } from "./choices.ts";
 import type { DeckEntry, Page, ResistanceSet } from "./character.ts";
@@ -71,7 +72,7 @@ import { damageThing, noticeRoll, playerSetDoor, revealThing, setLocked, springT
 import { addPopup, clearPopups, closePopup, popupBuy, popupRoll, popupTakeLoot, removePopup, sendPopup } from "./popups.ts";
 import { lootPopup, lootSummary } from "./loot.ts";
 import { giveItem, settleTransfer } from "./transfers.ts";
-import { approveCraft, declineCraft, dismissCraft, requestCraft, rollCraft } from "./crafting.ts";
+import { approveCraft, combineFragments, declineCraft, dismissCraft, requestCraft, rollCraft } from "./crafting.ts";
 import { answerGm, askGm, dismissQuestion } from "./questions.ts";
 import { groupActions } from "./groupActions.ts";
 import { payQuest } from "./quests.ts";
@@ -784,6 +785,27 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       return true;
     case "dismissCraft":
       return dismissCraft(table, actor, action.craftId);
+    case "combineFragments":
+      if (isGm) throw new ActionError("Players combine their own fragments.");
+      if (ctx?.crafting?.() !== true) throw new ActionError("Your GM hasn't turned on crafting.");
+      combineFragments(table, actor, action, ctx);
+      return true;
+    case "askItem": {
+      // "What am I missing": a player asks a party member for a material, in the log for everyone.
+      if (isGm) throw new ActionError("Players ask each other for items.");
+      const who = (uid: string, fallback: string) => Object.values(table.tokens).find((t) => t.ownerId === uid && t.side === "player")?.name || fallback;
+      const name = String(action.name ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+      if (!name || !action.to || action.to === actor.uid) return false;
+      say(`${who(actor.uid, actor.displayName)} asks ${who(String(action.to), "a party member")} for ${name}.`);
+      return true;
+    }
+    case "stashPut":
+    case "stashTake":
+      if (isGm) throw new ActionError("Players put items in the stash and take them out.");
+      if (ctx?.partyStash?.() !== true) throw new ActionError("Your GM hasn't turned on the party stash.");
+      if (action.type === "stashPut") stashPut(table, actor, action, ctx);
+      else stashTake(table, actor, action, ctx, ctx?.approveTransfers?.() === true);
+      return true;
     case "askGm":
       askGm(table, actor, action, now(ctx));
       return true;

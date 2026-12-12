@@ -93,7 +93,7 @@ export function setupSteps(game: { players: number; withCharacters: number; sess
  * GM actions undo can't take back cleanly, because they also change things outside the table
  * (character sheets, players' popups, quest payouts) or bring in outside data.
  */
-const NOT_UNDOABLE = new Set(["gmRoll", "payQuest", "rest", "sendPopup", "clearPopups", "removePopup", "closePopup", "popupBuy", "popupRoll", "noticeRoll", "useThing", "takeLoot", "giveItem", "settleTransfer", "requestCraft", "approveCraft", "declineCraft", "rollCraft", "dismissCraft", "setAhn", "importTableParts", "aim", "aimTarget", "clearAim", "aimNonLethal", "aimThrow", "askGm", "answerGm", "dismissQuestion"]);
+const NOT_UNDOABLE = new Set(["gmRoll", "payQuest", "rest", "sendPopup", "clearPopups", "removePopup", "closePopup", "popupBuy", "popupRoll", "noticeRoll", "useThing", "takeLoot", "giveItem", "settleTransfer", "requestCraft", "approveCraft", "declineCraft", "rollCraft", "dismissCraft", "setAhn", "importTableParts", "aim", "aimTarget", "clearAim", "aimNonLethal", "aimThrow", "askGm", "answerGm", "dismissQuestion", "stashPut", "stashTake", "combineFragments", "askItem"]);
 
 export function undoable(type: string): boolean {
   return !NOT_UNDOABLE.has(type);

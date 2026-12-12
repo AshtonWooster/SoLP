@@ -320,6 +320,7 @@ test("only the GM's hosting tab can save the table", async () => {
       ...table,
       transfers: [{ id: "t", from: "p1", to: "p2", itemId: "i", itemName: "Rope", count: 1, at: 1 }],
       crafts: [{ id: "c", uid: "p1", who: "Mira", schematicId: "s", templateId: "plan", name: "Harpoon", state: "asked", at: 1 }],
+      stash: [{ id: "st", name: "Scrap Metal", description: "", kind: "item", stacking: true, count: 2, maxStack: 9 }],
     }),
   );
   // And players' questions to the GM (shared/questions.ts).

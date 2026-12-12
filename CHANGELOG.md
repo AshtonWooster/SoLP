@@ -29,6 +29,12 @@ The biggest update yet: redesigned editors, Pages that do things when they're us
 - **Set bonuses:** Weapons, Armor and Trinkets can belong to a named set, and a Passive can turn on with 2 or 3 pieces worn.
 - **Boss phases:** give a GM character up to four phases that start at a Health share, a round, an ally going down, or when you press it. Each can swap its Combat Deck, change Passives, recover, gain statuses, play a VFX and say a line. A character without phases plays as before.
 
+### Crafting
+- **Recipe book:** every Schematic on one list in the Item library, who holds each one, and **Give Schematic**.
+- **What am I missing:** a Schematic on the phone shows which party members carry a missing material, with **Ask** to request it, and how many are in the party stash.
+- **Schematic fragments:** "Torn plans" items that combine into a Schematic once a player has enough.
+- **Party stash** (Game setting, off): one shared inventory for the whole party, saved with the table. Taking from it waits for the GM when "Approve item trades" is on.
+
 ### VFX
 - **Board VFX:** two new layers play on the map, not just on a token. **Travel** flies from the attacker to the target (bolts, beams, slash waves, lobbed shots, chain lightning) with a burst where it lands; **Strike** puts big slashes, claw marks, impacts, shockwaves and pillars of light over a character. The VFX editor previews them on a little map.
 - **Dim the map** for a moment, beside screen shake and flash, for a boss's big move.

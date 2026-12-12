@@ -5,6 +5,7 @@
 // With the Game setting "Approve item trades" on, a trade waits on the table (`table.transfers`,
 // which only the GM's screens get) until the GM approves or declines it. The item stays with the
 // giver until then, and is checked again when the GM approves.
+import { settleStashTake, STASH_FROM } from "./stash.ts";
 import type { InventoryItem } from "./character.ts";
 import type { EngineContext } from "./combat.ts";
 import { ActionError, log, type Actor } from "./core.ts";
@@ -95,8 +96,16 @@ export function giveItem(table: TableState, actor: Actor, a: { itemId: unknown; 
 export function settleTransfer(table: TableState, transferId: unknown, approve: boolean, ctx: EngineContext | undefined): void {
   const t = table.transfers?.find((x) => x.id === String(transferId));
   if (!t) throw new ActionError("That trade was already settled.");
-  const giver = nameOf(table, t.from, "A player");
   const receiver = nameOf(table, t.to, "another player");
+  if (t.from === STASH_FROM) {
+    // Taking from the party stash (shared/stash.ts).
+    if (approve) settleStashTake(table, t, ctx);
+    table.transfers = table.transfers!.filter((x) => x !== t);
+    if (!table.transfers.length) delete table.transfers;
+    log(table, approve ? `The GM approves: ${receiver} takes ${what(t.itemName, t.count)} from the party stash.` : `The GM declines ${receiver}'s take of ${what(t.itemName, t.count)} from the party stash.`);
+    return;
+  }
+  const giver = nameOf(table, t.from, "A player");
   if (approve) move(t.from, t.to, t.itemId, t.count, ctx);
   table.transfers = table.transfers!.filter((x) => x !== t);
   if (!table.transfers.length) delete table.transfers;
