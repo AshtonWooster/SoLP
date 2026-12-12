@@ -6,7 +6,7 @@ import { heading, strikePaths, strikeRadius, TILE, tilesBetween, tokenCenter, tr
 import type { EffectProc, Token } from "../../../shared/types.ts";
 import { isBoardLayer, strikeMs, travelMs, travelTotalMs, type VfxDef, type VfxLayer } from "../../../shared/vfx.ts";
 import type { Burst, VfxByStatus } from "./VfxView.tsx";
-import { AreaFill, Afterimage, DecalIn, Rain, studioLayerMs, TextPop } from "./BoardLayers.tsx";
+import { AreaFill, Afterimage, CurveG, curveMs, DecalIn, Rain, studioLayerMs, TextPop } from "./BoardLayers.tsx";
 
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -19,13 +19,18 @@ export interface BoardPlay {
   to: Point;
 }
 
+/** How long one map layer plays after its delay, in ms. */
+function layerMs(l: VfxLayer, tiles: number, stop: number, travels: boolean): number {
+  return l.type === "strike" ? strikeMs(l) + stop : l.type === "travel" && travels ? travelTotalMs(l, tiles) : studioLayerMs(l) + (l.type === "text" ? stop : 0);
+}
+
 /** How long a play lasts, so it can be taken off once it's done. */
 export function boardPlayMs(p: BoardPlay): number {
   const tiles = p.from ? tilesBetween(p.from, p.to) : 0;
   const stop = p.def.screen?.hitStop ?? 0;
   return Math.max(
     0,
-    ...p.def.layers.map((l) => (l.delay ?? 0) * 1000 + (l.type === "strike" ? strikeMs(l) + stop : l.type === "travel" && p.from ? travelTotalMs(l, tiles) : studioLayerMs(l) + (l.type === "text" ? stop : 0))),
+    ...p.def.layers.map((l) => (l.delay ?? 0) * 1000 + Math.max(curveMs(l) + (l.type === "strike" || l.type === "text" ? stop : 0), layerMs(l, tiles, stop, !!p.from))),
   );
 }
 
@@ -296,25 +301,39 @@ export function BoardFx({ plays, width, height, still = reducedMotion(), decals 
       {plays.map((p) => {
         const stop = still ? 0 : (p.def.screen?.hitStop ?? 0);
         const seed = (l: VfxLayer) => p.key + l.id;
+        const tiles = p.from ? tilesBetween(p.from, p.to) : 0;
         return (
           <g key={p.key}>
-            {/* Marks and areas under the rest. */}
+            {/* Marks and areas under the rest. Each layer's own curves wrap it (CurveG); Rain's play on each drop. */}
             {p.def.layers.map((l) =>
-              l.type === "decal" && decals ? <DecalIn key={l.id} layer={l} at={p.to} still={still} seed={seed(l)} /> : l.type === "area" ? <AreaFill key={l.id} layer={l} at={p.to} still={still} seed={seed(l)} /> : null,
-            )}
-            {p.def.layers.map((l) =>
-              l.type === "strike" ? (
-                <Strike key={l.id} layer={l} at={p.to} from={p.from} still={still} hitStop={stop} />
-              ) : l.type === "travel" && p.from ? (
-                <Travel key={l.id} layer={l} from={p.from} to={p.to} seed={seed(l)} still={still} />
-              ) : l.type === "text" ? (
-                <TextPop key={l.id} layer={l} at={p.to} still={still} delay={stop} />
-              ) : l.type === "rain" ? (
-                <Rain key={l.id} layer={l} at={p.to} still={still} seed={seed(l)} />
-              ) : l.type === "afterimage" ? (
-                <Afterimage key={l.id} layer={l} at={p.to} from={p.from} still={still} />
+              (l.type === "decal" && decals) || l.type === "area" ? (
+                <CurveG key={l.id} layer={l} ms={layerMs(l, tiles, stop, !!p.from)} delay={(l.delay ?? 0) * 1000} still={still}>
+                  {l.type === "decal" ? <DecalIn layer={l} at={p.to} still={still} seed={seed(l)} /> : <AreaFill layer={l} at={p.to} still={still} seed={seed(l)} />}
+                </CurveG>
               ) : null,
             )}
+            {p.def.layers.map((l) => {
+              const el =
+                l.type === "strike" ? (
+                  <Strike layer={l} at={p.to} from={p.from} still={still} hitStop={stop} />
+                ) : l.type === "travel" && p.from ? (
+                  <Travel layer={l} from={p.from} to={p.to} seed={seed(l)} still={still} />
+                ) : l.type === "text" ? (
+                  <TextPop layer={l} at={p.to} still={still} delay={stop} />
+                ) : l.type === "rain" ? (
+                  <Rain layer={l} at={p.to} still={still} seed={seed(l)} />
+                ) : l.type === "afterimage" ? (
+                  <Afterimage layer={l} at={p.to} from={p.from} still={still} />
+                ) : null;
+              if (!el) return null;
+              if (l.type === "rain") return <g key={l.id}>{el}</g>;
+              const wait = (l.delay ?? 0) * 1000 + (l.type === "strike" || l.type === "text" ? stop : 0);
+              return (
+                <CurveG key={l.id} layer={l} ms={layerMs(l, tiles, stop, !!p.from)} delay={wait} still={still}>
+                  {el}
+                </CurveG>
+              );
+            })}
           </g>
         );
       })}

@@ -16,6 +16,7 @@ The biggest update yet: redesigned editors, Pages that do things when they're us
 - **Attack sets:** a Page's or Weapon's VFX can play on each die as it lands, with its own look per die kind and for clash won, critical, Staggered and knocked out. Bigger hits play bigger. Set the game's look for each clash outcome once.
 - **New VFX layers:** words on the map ("CRITICAL!"), filled areas, rain of arrows, afterimages, sounds from a link, lingering marks and weather over a whole map. **Hit-stop** freezes the map for a moment before a big hit.
 - **VFX on Weapons, Usable items and maps** (a map's weather), **Passives** that play a VFX when they go off, a **recolor** for a Page's VFX, and **share codes** for VFX.
+- **Curves on every VFX layer:** strikes, shots, words, areas, marks, afterimages and weather can fade, grow, spin, move and brighten over time like token layers; Rain plays its curves on each drop, like particles.
 - New Game settings, off to start: **E.G.O. cinematics** (a cut-in before an E.G.O. Page resolves) and **Marks on the map**.
 - **Equipment library:** every Weapon and Armor in one tab, edited in place, imported and exported, with your Saved Pages beside them.
 - Armor no longer holds Pages, and each Passive says if it's for an Augment, a Weapon or Armor.
