@@ -22,15 +22,41 @@ export function railPopupShift(anchorTop: number, height: number, viewHeight: nu
   return Math.min(0, top - anchorTop);
 }
 
+/** One thing on the GM's tool rail, for {@link railFitColumns}: a tool button, or a divider between groups. */
+export type RailItem = { height: number; sep?: boolean };
+
 /**
- * How many columns the GM's tool rail needs: 1 while every tool fits one above the other in the
- * height it has, otherwise 2, so no tool runs off the bottom of a laptop screen. `items` are the
- * heights of its buttons and dividers; `chrome` is its padding and border, top and bottom together.
+ * How tall the tool rail is when laid out in `columns` columns: the tools of each group fill rows
+ * left to right, and each divider takes a row of its own (as the two- and three-column CSS does).
  */
-export function railColumns(items: number[], gap: number, chrome: number, available: number): 1 | 2 {
+export function railHeight(items: RailItem[], columns: number, gap: number, chrome: number): number {
+  const rows: number[] = [];
+  let row: number[] = [];
+  const close = () => {
+    if (row.length) rows.push(Math.max(...row));
+    row = [];
+  };
+  for (const item of items) {
+    if (item.sep) {
+      close();
+      rows.push(item.height);
+      continue;
+    }
+    row.push(item.height);
+    if (row.length >= columns) close();
+  }
+  close();
+  return rows.reduce((sum, h) => sum + h, 0) + gap * Math.max(0, rows.length - 1) + chrome;
+}
+
+/**
+ * The fewest columns (1 to `max`) the tool rail needs so that every tool fits in the height it has,
+ * so none runs off the bottom of a short window. When even `max` columns don't fit it stays at `max`.
+ */
+export function railFitColumns(items: RailItem[], gap: number, chrome: number, available: number, max = 3): number {
   if (!(available > 0) || !items.length) return 1;
-  const tall = items.reduce((sum, h) => sum + h, 0) + gap * (items.length - 1) + chrome;
-  return tall > available ? 2 : 1;
+  for (let n = 1; n < max; n++) if (railHeight(items, n, gap, chrome) <= available) return n;
+  return max;
 }
 
 /** The map editor's tile size at 100% zoom, in pixels. */

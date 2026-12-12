@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { fitZoom, gmMode, railColumns, railPopupShift, RAIL_POPUP_MARGIN } from "../src/components/gmScreen.ts";
+import { fitZoom, gmMode, railFitColumns, railHeight, railPopupShift, RAIL_POPUP_MARGIN, type RailItem } from "../src/components/gmScreen.ts";
 import { DEFAULT_PREFS, prefsOf } from "../shared/prefs.ts";
 import { assetRows } from "../shared/libraryAssets.ts";
 
@@ -28,17 +28,24 @@ test("a rail menu stays level with its button when it fits, and moves up just en
   assert.ok(railPopupShift(0, 100, 768) <= 0);
 });
 
-test("the tool rail keeps one column while it fits, and turns into two when the window is too short", () => {
-  // Game Mode's rail: 17 tools at 40px and 5 dividers at 5px, 6px apart, 14px of padding and border.
-  const tools = [...Array(17).fill(40), ...Array(5).fill(5)];
-  const tall = 17 * 40 + 5 * 5 + 6 * 21 + 14;
-  assert.equal(railColumns(tools, 6, 14, tall), 1, "exactly fits");
-  assert.equal(railColumns(tools, 6, 14, 1000), 1, "a tall monitor keeps one column");
-  assert.equal(railColumns(tools, 6, 14, tall - 1), 2, "one pixel short");
-  assert.equal(railColumns(tools, 6, 14, 580), 2, "a 1366×768 laptop");
+test("the tool rail keeps one column while it fits, then two, then three on a short window", () => {
+  // Game Mode's rail: 18 tools at 40px in six groups, 5 dividers at 5px, 6px apart, 14px of padding and border.
+  const groups = [1, 5, 5, 2, 3, 2];
+  const items: RailItem[] = groups.flatMap((n, i) => [...(i ? [{ height: 5, sep: true }] : []), ...Array.from({ length: n }, () => ({ height: 40 }))]);
+  const tall = 18 * 40 + 5 * 5 + 6 * 22 + 14;
+  assert.equal(railHeight(items, 1, 6, 14), tall);
+  // Two columns: each group's tools pair up, a divider keeps a row of its own.
+  assert.equal(railHeight(items, 2, 6, 14), 11 * 40 + 5 * 5 + 6 * 15 + 14);
+  assert.equal(railHeight(items, 3, 6, 14), 8 * 40 + 5 * 5 + 6 * 12 + 14);
+  assert.equal(railFitColumns(items, 6, 14, tall), 1, "exactly fits");
+  assert.equal(railFitColumns(items, 6, 14, 1000), 1, "a tall monitor keeps one column");
+  assert.equal(railFitColumns(items, 6, 14, tall - 1), 2, "one pixel short");
+  assert.equal(railFitColumns(items, 6, 14, 580), 2, "a 1366×768 laptop");
+  assert.equal(railFitColumns(items, 6, 14, 470), 3, "a short window (1440×560)");
+  assert.equal(railFitColumns(items, 6, 14, 200), 3, "never more than three");
   // Before it's measured, or with nothing on it, it stays as it was.
-  assert.equal(railColumns(tools, 6, 14, 0), 1);
-  assert.equal(railColumns([], 6, 14, 100), 1);
+  assert.equal(railFitColumns(items, 6, 14, 0), 1);
+  assert.equal(railFitColumns([], 6, 14, 100), 1);
 });
 
 test("Edit Mode opens each map zoomed to fill its space, in steps it can always fit", () => {
@@ -98,5 +105,6 @@ test("the GM screen fits the window: no page scroll on a laptop", () => {
   assert.match(css, /\.gm\.gm-table, \.gm\.gm-edit \{ overflow: clip; \}/);
   // A rail too tall for the window turns into two columns (RailMenu.tsx) instead of shrinking its buttons.
   assert.match(css, /\.gm-toolbar\.two-col \{ display: grid;/);
-  assert.match(read("src/components/RailMenu.tsx"), /railColumns\(/);
+  assert.match(css, /\.gm-toolbar\.two-col\.three-col \{ grid-template-columns: repeat\(3, auto\); \}/);
+  assert.match(read("src/components/RailMenu.tsx"), /railFitColumns\(/);
 });
