@@ -110,7 +110,7 @@ const HINTS: Partial<Record<VfxLayer["type"], string>> = {
   text: "A word stamped on the map over the character.",
   area: "Fills the tiles around where it plays, Size tiles out.",
   rain: "Things falling over the tiles around where it plays: arrows, debris, petals.",
-  decal: "A mark left on the map under the tokens. Only with the Game setting “Marks on the map”.",
+  decal: "A mark left on the map under the tokens. Each person can turn marks off for their own screens in Account settings.",
   afterimage: "Fading copies of the token, along the way it came from.",
   sound: "Plays a sound from a link (an https link to an mp3 or ogg file) at its start time. Players hear it at their effects volume.",
   weather: "Covers the whole map. Pick this VFX as a map's weather in the Map editor.",

@@ -173,6 +173,10 @@ test("account settings: you set your own display name and theme, within limits",
   await assertFails(updateDoc(me, { prefs: { libraryCards: "cards" } }));
   await assertSucceeds(updateDoc(me, { prefs: { rankUpCard: false } }));
   await assertFails(updateDoc(me, { prefs: { rankUpCard: 1 } }));
+  // E.G.O. cinematics and Marks on the map, each person's own since they left Game settings.
+  await assertSucceeds(updateDoc(me, { prefs: { egoCinematics: false, mapMarks: false } }));
+  await assertFails(updateDoc(me, { prefs: { egoCinematics: "off" } }));
+  await assertFails(updateDoc(me, { prefs: { mapMarks: 0 } }));
   await assertFails(updateDoc(me, { prefs: { largeText: "big" } }));
   await assertFails(updateDoc(me, { prefs: { railLabels: "on" } }));
   await assertFails(updateDoc(me, { prefs: { vibrate: "yes" } }));

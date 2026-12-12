@@ -11,7 +11,7 @@ import type { Character, InventoryItem, ItemTemplate, Page } from "../../shared/
 import { activeToken, ammoLoaded, canRecoverFromPanic, canRevive, egoLocked, revivable, validTargets, weaponDown } from "../../shared/engine.ts";
 import { blankCharacter, linkInventory, loadedAmmo, moveCost, pageRange, PANIC_TYPES, PANIC_UPKEEPS, STAGGER_UPKEEPS, STAGGERED_RESISTANCE, asMeleeWithoutAmmo, asThrown, canThrow, isAmmo, isMassAttack, PRIMARY_STATS, SECONDARY_STATS, STORY_DIE, usedAtTable, useItemIn, weaponOfPage } from "../../shared/ruleset.ts";
 import { partsNeedingApproval, proposeEdits, withProposals } from "../../shared/permissions.ts";
-import { ammoSwitchedFromInventory, playersCanOpenRules, playersCanSeeQuests, playersCanRollTables, playersCanStoryRoll, rangedPagesUseAmmo, transfersNeedApproval, wallsBlockMovementOn, playersUseMapOn, playersSeeClashOddsOn, weaponPropertiesOn, massAttackWeaponRangeOn, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
+import { ammoSwitchedFromInventory, playersCanOpenRules, playersCanSeeQuests, playersCanRollTables, playersCanStoryRoll, rangedPagesUseAmmo, wallsBlockMovementOn, playersUseMapOn, playersSeeClashOddsOn, weaponPropertiesOn, massAttackWeaponRangeOn, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
 import { QuestLog, usePlayerQuests } from "../components/quests/QuestParts.tsx";
 import { RulesButton, RulesProvider, RulesText } from "../components/rules/RulesRef.tsx";
 import { useAuth, useCollection, useDoc } from "../api.ts";
@@ -755,7 +755,6 @@ export function Play() {
           players={Object.entries(gameDoc.data?.members ?? {})
             .filter(([uid, m]) => m.role === "player" && uid !== user?.id)
             .map(([uid, m]) => ({ uid, name: Object.values(table?.tokens ?? {}).find((x) => x.ownerId === uid && x.side === "player")?.name || m.displayName || t("play.aPlayer") }))}
-          needsApproval={transfersNeedApproval(gameDoc.data)}
           onGive={(to, count) => act({ type: "giveItem", itemId: giving.id, to, count })}
           onClose={() => setGiving(null)}
         />

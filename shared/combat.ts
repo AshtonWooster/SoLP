@@ -150,10 +150,6 @@ export interface EngineContext {
   endOfCombatRecovery?(): boolean;
   /** Whether players may make Story Rolls on their own (Game settings). Missing: they may. */
   playersStoryRoll?(): boolean;
-  /** The Game setting "Approve item trades": a trade between players waits for the GM (shared/transfers.ts). */
-  approveTransfers?(): boolean;
-  /** The Game setting "Crafting" (shared/crafting.ts). Missing: off. */
-  crafting?(): boolean;
   /** The Game setting "Party stash" (shared/stash.ts). Missing: off. */
   partyStash?(): boolean;
   /** Players' Ahn and inventories, for popups that hand out or take away items and Ahn (shared/rewards.ts). */

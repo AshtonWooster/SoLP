@@ -5,6 +5,7 @@ import {
   APPROVAL_FIELDS,
   approvalState,
   matchingPreset,
+  MOVED_TO_PREFS,
   newGameSettings,
   presetPatch,
   RETIRED_SETTINGS,
@@ -15,6 +16,8 @@ import {
   switchPatch,
   switchShown,
 } from "../shared/gameSettings.ts";
+import { proficiencyRanksOn } from "../shared/proficiencies.ts";
+import { craftingOn, equipmentBreaksOn } from "../shared/recipe.ts";
 import {
   ammoSwitchedFromInventory,
   armorByRankOn,
@@ -59,7 +62,6 @@ test("one list of switches, each once, with the retired ones gone", () => {
   assert.equal(new Set(keys).size, keys.length);
   assert.deepEqual(keys, [
     "approvePlayerEdits",
-    "approveTransfers",
     "playersAddWorkshopCharacters",
     "playersReadLibrary",
     "playersEditLibrary",
@@ -68,12 +70,7 @@ test("one list of switches, each once, with the retired ones gone", () => {
     "endOfCombatRecovery",
     "clearEffectsAfterCombat",
     "rangedAmmo",
-    "crafting",
     "partyStash",
-    "egoCinematics",
-    "mapMarks",
-    "proficiencyRanks",
-    "equipmentBreaks",
     "lineOfSight",
     "wallsBlockMovement",
     "playersUseMap",
@@ -86,6 +83,7 @@ test("one list of switches, each once, with the retired ones gone", () => {
     "standbyHost",
   ]);
   for (const k of Object.keys(RETIRED_SETTINGS)) assert.ok(!keys.includes(k as never), `${k} has no switch`);
+  for (const k of MOVED_TO_PREFS) assert.ok(!keys.includes(k as never), `${k} is an Account preference now`);
   // The seven approval fields are behind the one switch, not their own.
   for (const [k] of APPROVAL_FIELDS) assert.ok(!keys.includes(k), `${k} is part of Approve player edits`);
 });
@@ -106,9 +104,13 @@ test("retired settings read the same in every game, whatever a saved game holds"
     knockOutRules: knockOutRulesOn,
     weaponProperties: weaponPropertiesOn,
     armorByRank: armorByRankOn,
+    crafting: craftingOn,
+    proficiencyRanks: proficiencyRanksOn,
+    equipmentBreaks: equipmentBreaksOn,
   };
-  assert.deepEqual(Object.keys(getters).sort(), Object.keys(RETIRED_SETTINGS).sort());
-  for (const [k, want] of Object.entries(RETIRED_SETTINGS)) {
+  // approveTransfers has no getter: nothing asks any more (tests/transfers.test.ts).
+  assert.deepEqual(Object.keys(getters).sort(), Object.keys(RETIRED_SETTINGS).filter((k) => k !== "approveTransfers").sort());
+  for (const [k, want] of Object.entries(RETIRED_SETTINGS).filter(([k]) => k in getters)) {
     for (const saved of [game(), game({ [k]: true }), game({ [k]: false })]) assert.equal(getters[k](saved), want, k);
   }
 });

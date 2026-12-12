@@ -1370,7 +1370,7 @@ function ProficiencyFields({ def, library, selfId, onChange }: { def: EffectDef;
           }}
         />
       </div>
-      {(def.maxRank ?? 1) > 1 && <p className="muted small">With the Game setting "Proficiency ranks" on, each rank costs a pick, and its rules count the rank as stacks: "1 per stack" gives 1, 2 or 3.</p>}
+      {(def.maxRank ?? 1) > 1 && <p className="muted small">Each rank costs a pick, and its rules count the rank as stacks: "1 per stack" gives 1, 2 or 3.</p>}
       <div className="piece-row">
         <span className="piece-tag">page</span>
         {def.page ? (

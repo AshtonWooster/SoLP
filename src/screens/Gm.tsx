@@ -78,6 +78,7 @@ import { GroupBar } from "../components/GroupBar.tsx";
 import { WhyButton } from "../components/WhyButton.tsx";
 import { withWhy } from "../../shared/why.ts";
 import { inboxItems } from "../../shared/gmInbox.ts";
+import { usePrefs } from "../prefs.ts";
 
 /** The GM's laptop: runs the table and can override anything. */
 export function Gm() {
@@ -101,7 +102,9 @@ export function Gm() {
   // Status effect VFX, when they're on in Game settings.
   const vfx = useStatusVfx(isGm ? id : "", game.data);
   const vfxById = useVfxById(vfx);
-  const cinematics = game.data?.settings?.egoCinematics === true;
+  // E.G.O. cinematics and map marks are each person's own preference (Account settings).
+  const prefs = usePrefs();
+  const cinematics = prefs.egoCinematics;
   const { step: fx, table: mapTable } = useClashPlayback(snapshot.table, { introMs: (f) => cinematicMs(f, snapshot.table, vfxById, cinematics) });
   // Speed rolls tumble on the map and the turn order deals out once they land.
   const speed = useSpeedRollPlayback(snapshot.table);
@@ -663,7 +666,7 @@ export function Gm() {
                   speed={speed}
                   story={story}
                   vfx={vfx}
-                  studio={studioOptions(game.data, hearHere ? (table.sound?.volume.effects ?? DEFAULT_VOLUME.effects) : 0)}
+                  studio={studioOptions(game.data, prefs, hearHere ? (table.sound?.volume.effects ?? DEFAULT_VOLUME.effects) : 0)}
                   selectedId={selectedId}
                   activeId={table.combat ? activeToken(table)?.id : undefined}
                   slotControls={{ isGm: true, uid: user?.id, act }}

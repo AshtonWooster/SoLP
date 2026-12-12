@@ -47,7 +47,8 @@ export const APPROVAL_FIELDS: [FieldKey, boolean][] = [
 ];
 
 /**
- * Settings with no switch any more: each is always on (or, for playersSeeDifficulty, always off),
+ * Settings with no switch any more: each is always on (or, for playersSeeDifficulty and
+ * approveTransfers, always off),
  * whatever a saved game holds. Kept here so nothing brings one back by mistake.
  */
 export const RETIRED_SETTINGS: Record<string, boolean> = {
@@ -66,8 +67,20 @@ export const RETIRED_SETTINGS: Record<string, boolean> = {
   knockOutRules: true,
   weaponProperties: true,
   armorByRank: true,
+  // Since 12 December: crafting, Proficiency ranks and breakable equipment are part of every game,
+  // and item trades (and takes from the party stash) never wait for the GM.
+  crafting: true,
+  proficiencyRanks: true,
+  equipmentBreaks: true,
+  approveTransfers: false,
   // ammoFromInventory has no switch either: switching Ammo from the inventory comes with Ranged Pages use Ammo.
 };
+
+/**
+ * Former Game settings that are each person's own choice now, in Account settings (shared/prefs.ts):
+ * saved games may still hold them, but nothing reads them.
+ */
+export const MOVED_TO_PREFS = ["egoCinematics", "mapMarks"] as const;
 
 export interface SettingSwitch {
   key: SwitchKey;
@@ -91,14 +104,6 @@ export const SWITCHES: SettingSwitch[] = [
     label: "Approve player edits",
     hint: "On: players' sheet changes, new items, effects and Proficiencies wait for your approval.",
     more: "On: a player's changes to their Stats, Inventory & Ahn, Augment & Proficiencies, and Weapons, Armor & Decks wait for your approval on their sheet, and the table keeps using what you last approved. The items, effects and Proficiencies they make or change wait for you in the item and effect libraries. Off: all of it works right away. You can always edit any sheet, and Decks lock on their own during combat.",
-    defaultOn: false,
-  },
-  {
-    key: "approveTransfers",
-    kind: "players",
-    label: "Approve item trades",
-    hint: "On: an item a player gives another waits for your approval.",
-    more: "Players can give items from their inventory to each other during the game, and each trade goes in the table log. On: each trade waits in your Popups menu until you approve or decline it. Off: trades happen right away. Your GM screen needs to be open either way, since it hosts the table.",
     defaultOn: false,
   },
   {
@@ -169,51 +174,11 @@ export const SWITCHES: SettingSwitch[] = [
     defaultOn: false,
   },
   {
-    key: "crafting",
-    kind: "rules",
-    label: "Crafting",
-    hint: "Players craft from Schematics you write recipes on, once you approve.",
-    more: "Write a recipe on an item in the item library to make it a Schematic: what it makes (an item, a Weapon or Armor from the Equipment library, or a repair), the materials and Ahn, the Stats to roll, and what a Fail, a Mixed result, a Success and a Masterwork each do. Give the Schematic to a player like any item. They ask to craft from their phone; the request waits in your Popups menu until you approve it (with another target or a bonus if you like) or decline it. Then they roll, and their sheet is settled as the recipe says. Off: there's no crafting, and recipes do nothing.",
-    defaultOn: false,
-  },
-  {
     key: "partyStash",
     kind: "rules",
     label: "Party stash",
     hint: "One shared inventory on the table that every player can put items into and take from.",
-    more: "Players open the Stash from their phone's Crafting panel to put items in or take them out, and the log says who did what. With \"Approve item trades\" on, taking from the stash waits for your approval in Needs you, like a trade. It's saved with the table. Off: there's no stash; anything left in it waits there until you turn it on again.",
-    defaultOn: false,
-  },
-  {
-    key: "egoCinematics",
-    kind: "rules",
-    label: "E.G.O. cinematics",
-    hint: "An E.G.O. Page with a cinematic VFX dims the map and sweeps in a portrait band with its name before it resolves.",
-    more: "Make a VFX of the kind E.G.O. activation in the VFX Studio, set up its cut-in, title and line, and put it on an E.G.O. Page. When that Page resolves, every map screen plays the cinematic (at most 4 seconds), then the Page's own VFX. People who turn off animations see the title card only. Off: E.G.O. Pages play their VFX like any other Page.",
-    defaultOn: false,
-  },
-  {
-    key: "mapMarks",
-    kind: "rules",
-    label: "Marks on the map",
-    hint: "VFX with a Mark layer leave a scorch, crater or splatter on the map that fades over a few rounds.",
-    more: "Add a Mark layer to a VFX in the VFX Studio and set how many rounds it stays. Each screen draws the marks it sees made, under the tokens, at most 12 on a map (the oldest goes first); they're gone when combat ends. Nothing is saved. Off: Mark layers don't draw.",
-    defaultOn: false,
-  },
-  {
-    key: "proficiencyRanks",
-    kind: "rules",
-    label: "Proficiency ranks",
-    hint: "Proficiencies you allow can be taken again, to Rank II or III, each rank costing a pick.",
-    more: "In the Proficiency editor, set how many ranks one can reach (2 or 3). A player who has it can raise it on the Proficiency tree with a free pick. Its rules count the rank as their stacks: \"1 per stack\" is 1 at Rank I, 2 at Rank II and 3 at Rank III. Off: every Proficiency is Rank I, and saved ranks wait until you turn it on again.",
-    defaultOn: false,
-  },
-  {
-    key: "equipmentBreaks",
-    kind: "rules",
-    label: "Equipment can break",
-    hint: "Mark a Weapon or Armor Broken on a sheet: its Passives stop until it's repaired.",
-    more: "On: a Broken switch shows on each Weapon and Armor on players' sheets, for you alone. A Broken piece keeps its Pages, but its Passives do nothing until you clear the switch or the player repairs it with a repair recipe (with Crafting on). Off: nothing is Broken, whatever a sheet was marked.",
+    more: "Players open the Stash from their phone's Crafting panel to put items in or take them out, and the log says who did what. Taking from it happens right away, like a trade. It's saved with the table. Off: there's no stash; anything left in it waits there until you turn it on again.",
     defaultOn: false,
   },
   {
@@ -364,13 +329,7 @@ export interface SettingsPreset {
  * leave it as the GM set it.
  */
 export const PRESET_FREE: SwitchKey[] = [
-  "approveTransfers",
-  "crafting",
   "partyStash",
-  "egoCinematics",
-  "mapMarks",
-  "proficiencyRanks",
-  "equipmentBreaks",
   "lineOfSight",
   "wallsBlockMovement",
   "playersUseMap",

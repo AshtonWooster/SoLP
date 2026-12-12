@@ -1,12 +1,12 @@
-// Item trades between players, and the Game setting "Approve item trades" (shared/transfers.ts).
+// Item trades between players (shared/transfers.ts): right away, since "Approve item trades" went.
 // Run with `npm run test:engine`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Inventory, InventoryItem, ItemTemplate } from "../shared/character.ts";
 import { applyAction, type Actor, type EngineContext } from "../shared/engine.ts";
-import { matchingPreset, newGameSettings, presetPatch, SETTINGS_PRESETS, switchOn, switchPatch, SWITCHES } from "../shared/gameSettings.ts";
+import { newGameSettings, RETIRED_SETTINGS, SWITCHES } from "../shared/gameSettings.ts";
 import { tableForPlayers } from "../shared/secrets.ts";
-import { type GameDoc, transfersNeedApproval, type TableState, type Token } from "../shared/types.ts";
+import type { PendingTransfer, TableState, Token } from "../shared/types.ts";
 import { undoable } from "../shared/usability.ts";
 
 const gm: Actor = { uid: "gm", role: "gm", displayName: "GM" };
@@ -20,14 +20,13 @@ const library: Record<string, ItemTemplate> = {
 const bandages = (id: string, count: number): InventoryItem => ({ ...library.bandage, id, templateId: "bandage", count });
 const sword: InventoryItem = { id: "s1", name: "Old sword", description: "Notched", kind: "item", stacking: false, maxStack: 1, count: 1 } as InventoryItem;
 
-function world(opts: { approve?: boolean; boSlots?: number } = {}) {
+function world(opts: { boSlots?: number } = {}) {
   const sheets: Record<string, { ahn: number; inventory: Inventory }> = {
     ann: { ahn: 0, inventory: { slotCount: 9, items: [bandages("b1", 4), sword], trinket: null } },
     bo: { ahn: 0, inventory: { slotCount: opts.boSlots ?? 9, items: [bandages("b2", 3)], trinket: null } },
   };
   const ctx: EngineContext = {
     loadout: () => undefined,
-    approveTransfers: () => opts.approve === true,
     sheets: {
       players: () => ["ann", "bo"],
       sheet: (uid) => sheets[uid],
@@ -43,25 +42,21 @@ function world(opts: { approve?: boolean; boSlots?: number } = {}) {
   return { sheets, table, act, counts };
 }
 
-const game = (settings: Record<string, unknown> = {}) => ({ settings }) as unknown as GameDoc;
+/** A trade a saved table still holds from when "Approve item trades" was a Game setting. */
+const waiting = (id: string, itemId: string, count = 1, itemName = "Item"): PendingTransfer => ({ id, from: "ann", to: "bo", itemId, itemName, count, at: 1 });
 
-test("Approve item trades is a Game setting, off by default and in no preset", () => {
-  const s = SWITCHES.find((x) => x.key === "approveTransfers")!;
-  assert.equal(s.defaultOn, false);
-  assert.equal(s.kind, "players");
-  assert.equal(transfersNeedApproval(undefined), false);
-  assert.equal(transfersNeedApproval(game()), false);
-  assert.equal(switchOn(game(), "approveTransfers"), false);
-  assert.equal(newGameSettings().approveTransfers, false);
-  assert.deepEqual(switchPatch("approveTransfers", true), { "settings.approveTransfers": true });
-  assert.equal(transfersNeedApproval(game({ approveTransfers: true })), true);
-  // Presets leave it alone, so a game that matched one still does with it on or off.
-  for (const p of SETTINGS_PRESETS) assert.equal("approveTransfers" in p.values, false, p.id);
-  assert.equal(matchingPreset(game({ approveTransfers: true }), "rules")?.id, "classic");
-  assert.equal(presetPatch(game({ approveTransfers: true }), SETTINGS_PRESETS.find((p) => p.id === "open")!)["settings.approveTransfers"], undefined);
+test("Approve item trades is gone: no switch, and a saved game that had it on trades right away", () => {
+  assert.equal(SWITCHES.some((x) => (x.key as string) === "approveTransfers"), false);
+  assert.equal(RETIRED_SETTINGS.approveTransfers, false);
+  assert.equal("approveTransfers" in newGameSettings(), false);
+  // The engine no longer asks the game: a saved approveTransfers: true changes nothing.
+  const w = world();
+  assert.ok(w.act({ type: "giveItem", itemId: "s1", to: "bo" }, ann));
+  assert.equal(w.table.transfers, undefined);
+  assert.deepEqual(w.counts("bo"), ["Bandage×3", "Old sword×1"]);
 });
 
-test("with the setting off, a player gives an item right away and the log says so", () => {
+test("a player gives an item right away and the log says so", () => {
   const w = world();
   assert.ok(w.act({ type: "giveItem", itemId: "b1", to: "bo", count: 2 }, ann));
   assert.deepEqual(w.counts("ann"), ["Bandage×2", "Old sword×1"]);
@@ -89,37 +84,31 @@ test("a trade that can't happen is refused and changes nothing", () => {
   assert.equal(w.table.log.length, 0);
 });
 
-test("with the setting on, a trade waits for the GM, who approves or declines it", () => {
-  const w = world({ approve: true });
-  assert.ok(w.act({ type: "giveItem", itemId: "b1", to: "bo", count: 1 }, ann));
-  assert.ok(w.act({ type: "giveItem", itemId: "s1", to: "bo" }, ann));
-  // Nothing moved yet.
-  assert.deepEqual(w.counts("ann"), ["Bandage×4", "Old sword×1"]);
-  assert.equal(w.table.transfers!.length, 2);
-  assert.match(w.table.log.at(-1)!, /Roland offers Old sword to Angela; it waits for the GM's approval\./);
+test("trades a saved table left waiting still go to the GM, who approves or declines them", () => {
+  const w = world();
+  w.table.transfers = [waiting("t1", "b1", 1, "Bandage"), waiting("t2", "s1", 1, "Old sword")];
   // Waiting trades are the GM's alone.
   assert.equal(tableForPlayers(w.table).transfers, undefined);
   // Only the GM settles them.
-  const [first, second] = w.table.transfers!;
-  assert.throws(() => w.act({ type: "settleTransfer", transferId: first.id, approve: true }, bo), /GM only/);
+  assert.throws(() => w.act({ type: "settleTransfer", transferId: "t1", approve: true }, bo), /GM only/);
 
-  assert.ok(w.act({ type: "settleTransfer", transferId: first.id, approve: true }, gm));
+  assert.ok(w.act({ type: "settleTransfer", transferId: "t1", approve: true }, gm));
   assert.deepEqual(w.counts("bo"), ["Bandage×4"]);
   assert.match(w.table.log.at(-1)!, /The GM approves: Roland gives Bandage to Angela\./);
-  assert.ok(w.act({ type: "settleTransfer", transferId: second.id, approve: false }, gm));
+  assert.ok(w.act({ type: "settleTransfer", transferId: "t2", approve: false }, gm));
   assert.deepEqual(w.counts("ann"), ["Bandage×3", "Old sword×1"]);
   assert.match(w.table.log.at(-1)!, /The GM declines Roland's offer of Old sword to Angela\./);
   assert.equal(w.table.transfers, undefined);
-  assert.throws(() => w.act({ type: "settleTransfer", transferId: second.id, approve: true }, gm), /already settled/);
+  assert.throws(() => w.act({ type: "settleTransfer", transferId: "t2", approve: true }, gm), /already settled/);
 });
 
-test("an approved trade is checked again: an item used up meanwhile can't move", () => {
-  const w = world({ approve: true });
-  w.act({ type: "giveItem", itemId: "s1", to: "bo" }, ann);
+test("a saved waiting trade is checked again: an item used up meanwhile can't move", () => {
+  const w = world();
+  w.table.transfers = [waiting("t1", "s1")];
   w.sheets.ann.inventory.items = w.sheets.ann.inventory.items.filter((i) => i.id !== "s1");
-  assert.throws(() => w.act({ type: "settleTransfer", transferId: w.table.transfers![0].id, approve: true }, gm), /isn't in the inventory/);
+  assert.throws(() => w.act({ type: "settleTransfer", transferId: "t1", approve: true }, gm), /isn't in the inventory/);
   // Still there to decline.
-  assert.ok(w.act({ type: "settleTransfer", transferId: w.table.transfers![0].id, approve: false }, gm));
+  assert.ok(w.act({ type: "settleTransfer", transferId: "t1", approve: false }, gm));
 });
 
 test("trades change character sheets, so the GM's undo never takes them back", () => {

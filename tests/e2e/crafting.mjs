@@ -1,4 +1,4 @@
-// End-to-end: crafting (Game setting "Crafting", shared/crafting.ts) on the Firebase emulators. The GM
+// End-to-end: crafting (in every game, shared/crafting.ts) on the Firebase emulators. The GM
 // turns on Crafting and Equipment can break, and has a Smoke Schematic in the item library: 2 Scrap
 // Metal and any Rope make 2 Smoke Canisters, rolled with Smithing. Mira holds the Schematic and the
 // materials. On her phone she asks to craft; the GM approves it in the Popups menu with +3 on the
@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { chromium, devices } from "playwright";
 import { initializeApp } from "firebase/app";
 import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth, signInWithEmailAndPassword, signOut, updateProfile } from "firebase/auth";
-import { connectFirestoreEmulator, doc, getDoc, getFirestore, setDoc, updateDoc } from "firebase/firestore";
+import { connectFirestoreEmulator, doc, getDoc, getFirestore, setDoc } from "firebase/firestore";
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from "firebase/functions";
 import { blankCharacter } from "../../shared/ruleset.ts";
 
@@ -46,7 +46,6 @@ const miraUid = await account(PLAYER);
 await httpsCallable(fns, "joinGame")({ code });
 await signOut(auth);
 await signInWithEmailAndPassword(auth, GM.email, GM.password);
-await updateDoc(doc(db, "games", gameId), { "settings.crafting": true, "settings.equipmentBreaks": true });
 
 const item = (name, extra = {}) => ({ name, description: "", kind: "item", stacking: true, maxStack: 9, updatedAt: 1, ...extra });
 const library = {

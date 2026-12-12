@@ -2,19 +2,16 @@
 // another player in the game. The host moves it between the two character sheets through
 // SheetAccess (shared/rewards.ts), the way rewards are paid, and the trade goes in the table log.
 //
-// With the Game setting "Approve item trades" on, a trade waits on the table (`table.transfers`,
-// which only the GM's screens get) until the GM approves or declines it. The item stays with the
-// giver until then, and is checked again when the GM approves.
+// Trades happen right away. The Game setting "Approve item trades" is gone (12 December), but a saved
+// table may still hold trades that waited for the GM (`table.transfers`, which only the GM's screens
+// get): the GM can still approve or decline those, and the item is checked again then.
 import { settleStashTake, STASH_FROM } from "./stash.ts";
 import type { InventoryItem } from "./character.ts";
 import type { EngineContext } from "./combat.ts";
 import { ActionError, log, type Actor } from "./core.ts";
 import { newId } from "./id.ts";
 import { sheetsOf, withItems } from "./rewards.ts";
-import type { PendingTransfer, TableState } from "./types.ts";
-
-/** Trades waiting for the GM at once; the oldest goes first when there are more. */
-export const MAX_PENDING_TRANSFERS = 20;
+import type { TableState } from "./types.ts";
 
 /** A player's name in the log: their character's, from their token, or their account's. */
 function nameOf(table: TableState, uid: string, fallback: string): string {
@@ -70,29 +67,18 @@ function move(from: string, to: string, itemId: string, count: number, ctx: Engi
   return p.item;
 }
 
-/**
- * A player gives another player an item from their inventory: right away, or, when the GM approves
- * trades, once the GM says yes. Either way it goes in the log.
- */
-export function giveItem(table: TableState, actor: Actor, a: { itemId: unknown; to: unknown; count?: unknown }, ctx: EngineContext | undefined, needsApproval: boolean): void {
+/** A player gives another player an item from their inventory, right away, and it goes in the log. */
+export function giveItem(table: TableState, actor: Actor, a: { itemId: unknown; to: unknown; count?: unknown }, ctx: EngineContext | undefined): void {
   const itemId = String(a.itemId ?? "");
   const to = String(a.to ?? "");
   const count = Math.round(Number(a.count ?? 1) || 0);
   const giver = nameOf(table, actor.uid, actor.displayName);
   const receiver = nameOf(table, to, "another player");
-  if (needsApproval) {
-    // Checked now so the player hears at once if it can't happen; checked again when approved.
-    const { item } = plan(actor.uid, to, itemId, count, ctx);
-    const pending: PendingTransfer = { id: newId(), from: actor.uid, to, itemId, itemName: item.name || "Item", count, at: ctx?.now?.() ?? Date.now() };
-    table.transfers = [...(table.transfers ?? []), pending].slice(-MAX_PENDING_TRANSFERS);
-    log(table, `${giver} offers ${what(pending.itemName, count)} to ${receiver}; it waits for the GM's approval.`);
-    return;
-  }
   const item = move(actor.uid, to, itemId, count, ctx);
   log(table, `${giver} gives ${what(item.name, count)} to ${receiver}.`);
 }
 
-/** The GM approves a waiting trade (the item moves now, if the giver still has it) or declines it. */
+/** The GM approves a trade left waiting in a saved table (the item moves now, if the giver still has it) or declines it. */
 export function settleTransfer(table: TableState, transferId: unknown, approve: boolean, ctx: EngineContext | undefined): void {
   const t = table.transfers?.find((x) => x.id === String(transferId));
   if (!t) throw new ActionError("That trade was already settled.");

@@ -33,13 +33,13 @@ import {
 import { cleanEffect, type EffectDef } from "../../shared/effects.ts";
 import { playerView } from "../../shared/maps.ts";
 import { popupsFor } from "../../shared/popups.ts";
-import { craftingOn, equipmentBreaksOn } from "../../shared/recipe.ts";
+import { equipmentBreaksOn } from "../../shared/recipe.ts";
 import { tableForGm, tableForPlayers } from "../../shared/secrets.ts";
 import { MAX_ROLL_DEPTH, rollLines, rollOn, type RollTable } from "../../shared/randomTables.ts";
 import { sharedWithPlayer, type LibraryEntry } from "../../shared/library.ts";
 import { ReplayRecorder, type CombatReplay } from "../../shared/replay.ts";
 import { watcherAllowed } from "../../shared/watch.ts";
-import { playersCanRollTables, playersCanSeeCalendar, playersCanSeeDifficulty, playersCanHearMusic, effectsClearAfterCombat, endOfCombatRecoveryOn, knockOutRulesOn, playersCanStoryRoll, rangedPagesUseAmmo, weaponPropertiesOn, ammoSwitchedFromInventory, transfersNeedApproval, lineOfSightOn, wallsBlockMovementOn, playersUseMapOn, spectatorLinkOn, lightingOn, rememberExploredOn, reviveWithMedicineOn, nonLethalBlowsOn, forceDamageOn, roundOrderOn, massAttackWeaponRangeOn } from "../../shared/types.ts";
+import { playersCanRollTables, playersCanSeeCalendar, playersCanSeeDifficulty, playersCanHearMusic, effectsClearAfterCombat, endOfCombatRecoveryOn, knockOutRulesOn, playersCanStoryRoll, rangedPagesUseAmmo, weaponPropertiesOn, ammoSwitchedFromInventory, lineOfSightOn, wallsBlockMovementOn, playersUseMapOn, spectatorLinkOn, lightingOn, rememberExploredOn, reviveWithMedicineOn, nonLethalBlowsOn, forceDamageOn, roundOrderOn, massAttackWeaponRangeOn } from "../../shared/types.ts";
 import { rememberSeen } from "../../shared/lighting.ts";
 import { gameStatFormulas } from "../../shared/formulas.ts";
 import { clearLog, logClearedAt, logClearRequested } from "../../shared/clearLog.ts";
@@ -658,8 +658,6 @@ export class Host {
     onClash: (fx) => this.table && this.recorder.record(this.table, fx),
     endOfCombatRecovery: () => endOfCombatRecoveryOn(this.game),
     playersStoryRoll: () => playersCanStoryRoll(this.game),
-    approveTransfers: () => transfersNeedApproval(this.game),
-    crafting: () => craftingOn(this.game),
     partyStash: () => partyStashOn(this.game),
     // Popups that hand out or take items and Ahn read and save players' sheets here.
     sheets: {

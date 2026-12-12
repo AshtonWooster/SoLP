@@ -1,12 +1,12 @@
-// Crafting and Equipment can break (shared/crafting.ts, shared/recipe.ts), both Game settings off by
-// default. Run with `npm run test:engine`.
+// Crafting and Equipment can break (shared/crafting.ts, shared/recipe.ts), in every game since their
+// Game settings went (12 December). Run with `npm run test:engine`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Armor, Character, Inventory, InventoryItem, ItemTemplate, Weapon } from "../shared/character.ts";
 import type { Loadout } from "../shared/combat.ts";
 import { applyAction, type Actor, type EngineContext } from "../shared/engine.ts";
 import { blankRecipe, cleanRecipe, craftingOn, craftResult, equipmentBreaksOn, missingFor, withoutBrokenPassives, type Recipe } from "../shared/crafting.ts";
-import { matchingPreset, newGameSettings, SETTINGS_PRESETS, switchOn, SWITCHES } from "../shared/gameSettings.ts";
+import { newGameSettings, RETIRED_SETTINGS, SWITCHES } from "../shared/gameSettings.ts";
 import { characterLoadout } from "../shared/plannerData.ts";
 import { blankCharacter, cleanTemplate, linkItem, addFromLibrary } from "../shared/ruleset.ts";
 import { tableForPlayers } from "../shared/secrets.ts";
@@ -41,7 +41,7 @@ const recipe = (over: Partial<Recipe> = {}): Recipe =>
     ...over,
   })!;
 
-function world(opts: { crafting?: boolean; face?: number; recipe?: Recipe; ahn?: number; rank?: number; smithing?: number } = {}) {
+function world(opts: { face?: number; recipe?: Recipe; ahn?: number; rank?: number; smithing?: number } = {}) {
   const library: Record<string, ItemTemplate> = {
     scrap: { name: "Scrap Metal", description: "", kind: "item", stacking: true, maxStack: 9 } as ItemTemplate,
     hemp: { name: "Hemp Rope", description: "", kind: "item", stacking: true, maxStack: 9, tags: ["Rope"] } as ItemTemplate,
@@ -64,7 +64,6 @@ function world(opts: { crafting?: boolean; face?: number; recipe?: Recipe; ahn?:
   const loadout = { stats: { smithing: opts.smithing ?? 2, insight: 0 }, rank: opts.rank ?? 9 } as unknown as Loadout;
   const ctx: EngineContext = {
     loadout: () => loadout,
-    crafting: () => opts.crafting !== false,
     roll: (sides, _o, purpose) => (purpose === "story" && sides === 20 ? (opts.face ?? 10) : undefined),
     sheets: {
       players: () => ["ann", "bo"],
@@ -93,28 +92,21 @@ function world(opts: { crafting?: boolean; face?: number; recipe?: Recipe; ahn?:
   return { sheets, table, act, counts, craft, saves, library };
 }
 
-test("Crafting and Equipment can break are Game settings, off by default and in no preset", () => {
+test("Crafting and Equipment can break are in every game, whatever a saved game holds", () => {
   for (const key of ["crafting", "equipmentBreaks"] as const) {
-    const s = SWITCHES.find((x) => x.key === key)!;
-    assert.equal(s.defaultOn, false, key);
-    assert.equal(s.kind, "rules", key);
-    assert.equal(switchOn(game(), key), false, key);
-    assert.equal(newGameSettings()[key], false, key);
-    for (const p of SETTINGS_PRESETS) assert.equal(key in p.values, false, `${p.id} ${key}`);
+    assert.equal(SWITCHES.some((s) => (s.key as string) === key), false, key);
+    assert.equal(RETIRED_SETTINGS[key], true, key);
+    assert.equal(key in newGameSettings(), false, key);
+    for (const g of [undefined, game(), game({ [key]: false }), game({ [key]: true })]) {
+      assert.equal(craftingOn(g) && equipmentBreaksOn(g), true, key);
+    }
   }
-  assert.equal(craftingOn(undefined), false);
-  assert.equal(craftingOn(game()), false);
-  assert.equal(craftingOn(game({ crafting: true })), true);
-  assert.equal(equipmentBreaksOn(game()), false);
-  assert.equal(equipmentBreaksOn(game({ equipmentBreaks: true })), true);
-  // Turning them on doesn't change which preset a game matches.
-  assert.equal(matchingPreset(game({ crafting: true, equipmentBreaks: true }), "rules")?.id, matchingPreset(game(), "rules")?.id);
 });
 
-test("with Crafting off, players can't ask to craft or roll", () => {
-  const w = world({ crafting: false });
-  assert.throws(() => w.act({ type: "requestCraft", itemId: "plan1" }, ann), /hasn't turned on crafting/);
-  assert.equal(w.table.crafts, undefined);
+test("a saved game that had Crafting off still lets players ask to craft", () => {
+  const w = world();
+  w.act({ type: "requestCraft", itemId: "plan1" }, ann);
+  assert.equal(w.table.crafts?.length, 1);
 });
 
 test("a request waits for the GM before the player can roll, and nothing is spent until then", () => {

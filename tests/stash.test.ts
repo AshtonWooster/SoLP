@@ -19,7 +19,7 @@ const game = (settings: Record<string, unknown> = {}) => ({ settings }) as unkno
 const resources = { hp: 10, maxHp: 10, stagger: 10, maxStagger: 10, light: 3, maxLight: 3, sanity: 0, maxSanity: 15 };
 const token = (id: string, name: string, ownerId: string): Token => ({ id, name, side: "player", x: 0, y: 0, color: "#fff", resources, ownerId });
 
-function world(opts: { stash?: boolean; approve?: boolean; crafting?: boolean } = {}) {
+function world(opts: { stash?: boolean } = {}) {
   const library: Record<string, ItemTemplate> = {
     scrap: { name: "Scrap Metal", description: "", kind: "item", stacking: true, maxStack: 9 } as ItemTemplate,
     plan: { name: "Rapier Schematic", description: "", kind: "item", stacking: false, maxStack: 1, recipe: { output: { kind: "repair", what: "any" }, materials: [], stats: ["smithing"], need: 12, fail: { lose: "none", ahn: false } } } as ItemTemplate,
@@ -33,8 +33,6 @@ function world(opts: { stash?: boolean; approve?: boolean; crafting?: boolean } 
   const ctx: EngineContext = {
     loadout: () => undefined,
     partyStash: () => opts.stash !== false,
-    crafting: () => opts.crafting !== false,
-    approveTransfers: () => opts.approve === true,
     sheets: {
       players: () => ["ann", "bo"],
       sheet: (uid) => sheets[uid],
@@ -80,17 +78,22 @@ test("players put items in the stash and take them out, and everyone sees it", (
   assert.throws(() => w.act({ type: "stashPut", itemId: "s1", count: 1 }, gm), /Players put items/);
 });
 
-test("with Approve item trades on, taking from the stash waits for the GM", () => {
-  const w = world({ approve: true });
+test("taking from the stash never waits for the GM, and a take a saved table left waiting can still be settled", () => {
+  const w = world();
   w.act({ type: "stashPut", itemId: "s1", count: 2 }, ann);
-  w.act({ type: "stashTake", stashId: w.table.stash![0].id, count: 1 }, bo);
-  assert.deepEqual(w.has("bo"), [], "nothing moves yet");
+  const id = w.table.stash![0].id;
+  w.act({ type: "stashTake", stashId: id, count: 1 }, bo);
+  assert.deepEqual(w.has("bo"), ["Scrap Metal×1"], "it moves right away");
+  assert.equal(w.table.transfers, undefined);
+  assert.ok(w.table.log.includes("Dov takes Scrap Metal from the party stash."));
+  // From when "Approve item trades" was a Game setting.
+  w.table.transfers = [{ id: "t1", from: "stash", to: "bo", itemId: id, itemName: "Scrap Metal", count: 1, at: 1 }];
   const item = inboxItems({ table: w.table, name: (u) => (u === "bo" ? "Dov" : u) }).find((i) => i.kind === "trade")!;
   assert.equal(item.who, "Dov");
   assert.equal(item.text, "takes Scrap Metal from the party stash");
-  w.act({ type: "settleTransfer", transferId: w.table.transfers![0].id, approve: true }, gm);
-  assert.deepEqual(w.has("bo"), ["Scrap Metal×1"]);
-  assert.equal(w.table.stash![0].count, 1);
+  w.act({ type: "settleTransfer", transferId: "t1", approve: true }, gm);
+  assert.deepEqual(w.has("bo"), ["Scrap Metal×2"]);
+  assert.equal(w.table.stash, undefined);
   assert.ok(w.table.log.some((l) => l.includes("The GM approves: Dov takes Scrap Metal from the party stash.")));
 });
 
@@ -102,8 +105,6 @@ test("fragments combine into their Schematic once there are enough", () => {
   w.act({ type: "combineFragments", templateId: "plan" }, ann);
   assert.deepEqual(w.has("ann"), ["Scrap Metal×4", "Torn plans×1", "Rapier Schematic×1"]);
   assert.ok(w.table.log.includes("Mira pieces together Rapier Schematic from 3 fragments."));
-  const off = world({ crafting: false });
-  assert.throws(() => off.act({ type: "combineFragments", templateId: "plan" }, ann), /hasn't turned on crafting/);
   // Saved on the GM's plain Items only.
   assert.deepEqual([cleanTemplate({ name: "Torn", kind: "item", fragmentOf: "plan", fragments: 9 })!.fragments], [6]);
   assert.equal(cleanTemplate({ name: "Torn", kind: "trinket", fragmentOf: "plan" })!.fragmentOf, undefined);

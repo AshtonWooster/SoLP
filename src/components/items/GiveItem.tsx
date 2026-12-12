@@ -4,19 +4,17 @@ import { Overlay } from "../player/Overlay.tsx";
 
 /**
  * Gives an item from the player's inventory to another player at the table (shared/transfers.ts).
- * The trade goes in the log; with "Approve item trades" on, it waits for the GM first.
+ * It moves right away, and the trade goes in the log.
  */
 export function GiveItem({
   item,
   players,
-  needsApproval,
   onGive,
   onClose,
 }: {
   item: InventoryItem;
   /** The other players, with their character names. */
   players: { uid: string; name: string }[];
-  needsApproval: boolean;
   /** Sends the trade; true once the host took it. */
   onGive: (to: string, count: number) => Promise<boolean>;
   onClose: () => void;
@@ -45,7 +43,7 @@ export function GiveItem({
               <input type="number" min={1} max={item.count} value={count} onChange={(e) => setCount(Math.max(1, Math.min(item.count, Math.round(Number(e.target.value) || 1))))} />
             </label>
           )}
-          <p className="muted small">{needsApproval ? "Your GM approves trades first: it stays with you until they do." : "It moves right away, and the trade goes in the log."}</p>
+          <p className="muted small">It moves right away, and the trade goes in the log.</p>
           <div className="row">
             <button type="button" onClick={onClose}>
               Cancel
@@ -60,7 +58,7 @@ export function GiveItem({
                 else setBusy(false);
               }}
             >
-              {needsApproval ? "Ask the GM" : `Give ${count > 1 ? `${count} ` : ""}${name}`}
+              {`Give ${count > 1 ? `${count} ` : ""}${name}`}
             </button>
           </div>
         </div>

@@ -103,7 +103,9 @@ export interface GameSettings {
   // playerStoryRolls, statusVfx, playersSeeSchedule, playersReadRecaps, playersMessageGm and
   // playersPublishCharacter, but nothing reads them: each is now always on (difficulty always off).
   // Since the 5 December rulebook the same goes for knockOutRules, weaponProperties, armorByRank and
-  // ammoFromInventory: every game plays the rulebook's rules.
+  // ammoFromInventory: every game plays the rulebook's rules. Since 12 December, crafting,
+  // proficiencyRanks and equipmentBreaks are always on and approveTransfers always off, and
+  // egoCinematics and mapMarks are each person's own preference (shared/prefs.ts).
   playerEdit?: Partial<Record<PlayerEditKey, boolean>>;
   /**
    * Players read the Campaign library entries the GM shares with everyone or with them
@@ -227,37 +229,8 @@ export interface GameSettings {
    * Off unless the GM turns it on; the GM can always add one for a player.
    */
   playersAddWorkshopCharacters?: boolean;
-  /**
-   * An item a player gives another player (shared/transfers.ts) waits for the GM's approval. Off
-   * unless the GM turns it on: then trades happen right away. Either way, each goes in the log.
-   */
-  approveTransfers?: boolean;
-  /**
-   * Crafting (shared/crafting.ts): the GM writes recipes on items, making them Schematics, and a
-   * player holding one asks to craft. The GM approves each request before the player rolls. Off
-   * unless the GM turns it on: then there's no crafting, and recipes do nothing.
-   */
-  crafting?: boolean;
-  /**
-   * Equipment can break (shared/crafting.ts): the GM marks a Weapon or Armor Broken on a sheet, and
-   * its Passives do nothing until it's repaired. Off unless the GM turns it on: then nothing is ever
-   * Broken, whatever a sheet holds.
-   */
-  equipmentBreaks?: boolean;
-  /**
-   * Proficiency ranks (shared/proficiencies.ts): a Proficiency whose library entry allows it can be
-   * taken to Rank II or III, each rank a pick, and its rules count the rank as stacks. Off: rank I.
-   */
-  proficiencyRanks?: boolean;
   /** Party stash (shared/stash.ts): one shared inventory on the table for the whole party. Off: no stash. */
   partyStash?: boolean;
-  /**
-   * E.G.O. cinematics (shared/vfxStudio.ts): an E.G.O. Page whose VFX has a cinematic plays it on the
-   * map (dim, portrait band, title, line) as it resolves. Off: E.G.O. Pages play their VFX like any Page.
-   */
-  egoCinematics?: boolean;
-  /** Marks on the map: VFX with a Mark layer leave a scorch, crater or splatter for a few rounds. Off: Mark layers don't draw. */
-  mapMarks?: boolean;
   /** Game-wide VFX for clash outcomes (won, critical, Staggered, Panic, knocked out), by VFX id. Missing: none. */
   vfxOutcomes?: import("./vfxStudio.ts").VfxOutcomes;
   /**
@@ -330,10 +303,6 @@ export function playersCanMessageGm(_game?: GameDoc): boolean {
 /** Game setting "Standby GM screen" (shared/standby.ts): joined GM screens take over if the host drops. */
 export function standbyHostOn(game: GameDoc | undefined): boolean {
   return game?.settings?.standbyHost === true;
-}
-
-export function transfersNeedApproval(game: GameDoc | undefined): boolean {
-  return game?.settings?.approveTransfers === true;
 }
 
 export function playersCanAddWorkshopCharacters(game: GameDoc | undefined): boolean {
@@ -473,7 +442,7 @@ export function roundOrderOn(_game?: GameDoc): boolean {
 
 /** The Game settings "Still to do" reads (characterChecks in shared/ruleset.ts). */
 export function sheetCheckOptions(game: GameDoc | undefined): { weaponProperties: boolean; armorByRank: boolean; proficiencyRanks: boolean } {
-  return { weaponProperties: weaponPropertiesOn(game), armorByRank: armorByRankOn(game), proficiencyRanks: game?.settings?.proficiencyRanks === true };
+  return { weaponProperties: weaponPropertiesOn(game), armorByRank: armorByRankOn(game), proficiencyRanks: true };
 }
 
 export const PLAYER_EDIT_OPTIONS: { key: PlayerEditKey; label: string; hint: string; fields: string[] }[] = [
@@ -1198,7 +1167,10 @@ export interface PopupDeal {
   price?: number;
 }
 
-/** An item one player offered another, waiting for the GM (Game setting "Approve item trades"). */
+/**
+ * An item one player offered another, waiting for the GM. Only saved tables hold these now: the Game
+ * setting "Approve item trades" is gone and trades happen right away (shared/transfers.ts).
+ */
 export interface PendingTransfer {
   id: string;
   /** The giver and the receiver (user ids). */

@@ -6,7 +6,9 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObjec
 import { TILE, tokenCenter } from "../../../shared/boardFx.ts";
 import type { ClashFx, GameDoc, MapInfo, TableState } from "../../../shared/types.ts";
 import { MAX_DECALS, type VfxDef, type VfxLayer } from "../../../shared/vfx.ts";
-import { cinematicFor, stepPlays, type VfxOutcomes } from "../../../shared/vfxStudio.ts";
+import { cinematicFor, stepPlays, type StudioOptions, type VfxOutcomes } from "../../../shared/vfxStudio.ts";
+
+export { studioOptions, type StudioOptions } from "../../../shared/vfxStudio.ts";
 import { linkKind } from "../../../shared/sound.ts";
 import type { FxStep } from "./../clashSteps.ts";
 import { gainMs, type Burst, type VfxByStatus } from "./VfxView.tsx";
@@ -15,16 +17,6 @@ import { motionOff } from "../../prefs.ts";
 
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** Options for the Studio's VFX on one screen, from the game's settings. */
-export interface StudioOptions {
-  outcomes?: VfxOutcomes;
-  /** Game setting "E.G.O. cinematics". */
-  cinematics?: boolean;
-  /** Game setting "Marks on the map". */
-  marks?: boolean;
-  /** How loud VFX sounds play here (0 or missing: they don't). */
-  sound?: number;
-}
 
 /** Every VFX in the game by id, from the map's VFX lookup (which files each under "map:<id>"). */
 export function useVfxById(byStatus: VfxByStatus | undefined): Record<string, VfxDef> {
@@ -215,7 +207,7 @@ interface Mark {
 /**
  * Marks (Mark layers) left on the map by VFX that played on this screen, under the tokens: each
  * fades a little each round and is gone after its rounds, when combat ends or the map changes. At
- * most MAX_DECALS; the oldest goes first. Only with the Game setting "Marks on the map".
+ * most MAX_DECALS; the oldest goes first. Not on screens whose person turned off "Marks on the map" in Account settings.
  */
 export function MarkLayer({ bursts, table, on }: { bursts: Record<string, Burst[]>; table: TableState; on: boolean }) {
   const [marks, setMarks] = useState<Mark[]>([]);
@@ -293,8 +285,3 @@ export function WeatherView({ layer }: { layer: VfxLayer }) {
   );
 }
 
-/** The Studio's options for a screen from the game's settings; `sound` is how loud VFX sounds play there (0: not at all). */
-export function studioOptions(game: GameDoc | undefined, sound = 0): StudioOptions {
-  const s = game?.settings;
-  return { outcomes: s?.vfxOutcomes, cinematics: s?.egoCinematics === true, marks: s?.mapMarks === true, sound };
-}
