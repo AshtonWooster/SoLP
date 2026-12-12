@@ -108,6 +108,22 @@ try {
   await eventually(async () => assert.equal((await saved("blade")).layers[0].size, 1.8));
   console.log("Inspector change saved, undo saved the old value");
 
+  // Curves on a map layer: a Pulse on the Strike, played on the stage.
+  await insp.locator(".studio-sec-head", { hasText: "Curves" }).click();
+  await insp.locator('[role=tab]:has-text("Size")').click();
+  await insp.locator('select[aria-label="Size presets"]').selectOption({ label: "Pulse" });
+  await eventually(async () => assert.equal((await saved("blade")).layers[0].curves.scale.length, 3));
+  await gm.locator(".studio-scrub").fill("0");
+  await gm.getByRole("button", { name: "Play", exact: true }).click();
+  await gm.locator(".studio-stage .board-fx-curves").first().waitFor({ timeout: 5_000 });
+  if (SHOTS) {
+    await insp.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await gm.locator(".studio-scrub").fill("500");
+    await gm.waitForTimeout(300);
+    await shot(gm, "8-studio-curves.png");
+  }
+  console.log("Curves on a Strike layer saved and played on the map");
+
   // Add a Sound layer from the timeline; duplicate with D; copy and paste.
   await editor.locator('select[aria-label="Add layer"]').selectOption("afterimage");
   await eventually(async () => assert.equal((await saved("blade")).layers.at(-1).type, "afterimage"));
