@@ -2,6 +2,64 @@
 
 What changed in each release of SoLP. Every release opens games saved by the ones before it.
 
+## 0.8.0-beta
+
+VFX Studio, boss phases and enemy autopilot, starting kits, crafting extras and a lot more for GMs and players. New Game settings start off, so your games play the same until you turn them on.
+
+### VFX
+- **VFX Studio:** the VFX page is now a studio. Your VFX sit on a shelf by kind (attacks, E.G.O., items, status, map), and the one you open plays on a stage with scenes (a token, an attack, a clash, an E.G.O. activation, an area, a phone), with play, loop, scrub and slow motion. Layers are tracks on a timeline you drag to time them; an inspector holds each layer's look, colors, size, timing and curves. Undo and redo, keyboard shortcuts, copy and paste layers, and a weight-on-phones meter.
+- **Attack sets:** a Page's or Weapon's VFX can play on each die as it lands, with its own look per die kind and for clash won, critical, Staggered and knocked out. Bigger hits play bigger. Set the game's look for each clash outcome once.
+- **New VFX layers:** words on the map ("CRITICAL!"), filled areas, rain of arrows, afterimages, sounds from a link, lingering marks and weather over a whole map. **Hit-stop** freezes the map for a moment before a big hit.
+- **VFX on Weapons, Usable items and maps** (a map's weather), **Passives** that play a VFX when they go off, a **recolor** for a Page's VFX, and **share codes** for VFX.
+- **Board VFX:** two new layers play on the map, not just on a token. **Travel** flies from the attacker to the target (bolts, beams, slash waves, lobbed shots, chain lightning) with a burst where it lands; **Strike** puts big slashes, claw marks, impacts, shockwaves and pillars of light over a character. The VFX editor previews them on a little map.
+- **Dim the map** for a moment, beside screen shake and flash, for a boss's big move.
+- New ready-made looks: Big slash, Cross slash, Ground slam, Fire bolt, Arrow, Thrown weapon, Chain lightning and Pillar of light.
+- **VFX editor upgrades:** color over life, emitters, layer timing, spark trails, screen shake and flash, and curve copy, paste and presets.
+- New Game settings, off to start: **E.G.O. cinematics** (a cut-in before an E.G.O. Page resolves) and **Marks on the map**.
+
+### Running fights
+- **Needs you:** one tray on the GM screen for everything waiting on you (questions, crafting requests, item trades, sheet changes, characters near something hidden), oldest first, with a count on the rail.
+- **Ask the GM:** players send a quick question from their phone, and the answer pops up when it arrives.
+- **“Why?” on the log:** when effects change a die's Power or a hit's damage, a Why? button lists each change by name (Strength +2, Feeble −1…). Hidden enemy Passives stay hidden.
+- **Rules links in more places:** status names in the phone's log and in Passive and item descriptions open the rules.
+- **Act on several tokens at once:** shift-click tokens, then deal damage, heal, give a status, hide or remove them together. One Undo takes it back.
+- **Boss phases:** give a GM character up to four phases that start at a Health share, a round, an ally going down, or when you press it. Each can swap its Combat Deck, change Passives, recover, gain statuses, play a VFX and say a line. A character without phases plays as before.
+- **Let them choose:** an effect can offer 2 or 3 choices. The player picks on their phone (or you, from Needs you); if nobody picks before the turn ends, the default happens, so combat never waits.
+- **Set bonuses:** Weapons, Armor and Trinkets can belong to a named set, and a Passive can turn on with 2 or 3 pieces worn.
+- **Enemy autopilot:** enemies can suggest or take their own turns, using items, sight and tactics, with round plans, **clash odds** and a dry run of the encounter.
+- **Throw a Weapon:** throw a Weapon's Page at Fortitude + (10 − Rank), then pick it up to use it again.
+
+### Making and sharing characters
+- **Starting kits:** the GM saves a few ready builds from any character sheet; new players pick one and start playing, then change anything.
+- **Share a character as a picture** for Discord, with your Stats and deck, or without them. Made on your device, nothing uploaded.
+- **Deck codes:** copy your Weapons, Pages and Combat Deck as text, and paste a friend's into your own sheet.
+- **Rank Up card:** when the GM raises your Rank, your phone shows what you gained and what's left to spend (can be turned off in Account settings).
+- **Proficiency paths:** group Proficiencies into paths and filter the tree by them, and make one open only at a Rank.
+- **Proficiency ranks** (Game setting, off): a Proficiency you allow can be taken to Rank II or III, each rank a pick, and its rules grow with the rank.
+- **Token looks:** a character can switch their token between pictures.
+
+### Crafting
+- **Recipes on Schematics** that the GM approves, and Equipment that can **break**.
+- **Recipe book:** every Schematic on one list in the Item library, who holds each one, and **Give Schematic**.
+- **What am I missing:** a Schematic on the phone shows which party members carry a missing material, with **Ask** to request it, and how many are in the party stash.
+- **Schematic fragments:** "Torn plans" items that combine into a Schematic once a player has enough.
+- **Party stash** (Game setting, off): one shared inventory for the whole party, saved with the table. Taking from it waits for the GM when "Approve item trades" is on.
+
+### Building your game
+- **New automated effect options:** Page dice Power, for every X stacks, OR checks, near, Max rolls, unpanic and reach; ignore changes on the clashing die or both dice; less Stagger damage taken; skip a turn, several turns or the current one; a hard limit on a status's own stacks; On Use Min and Max, and On Use runs when the Page begins its Clash.
+- **Page designer** rebuilt: full width when open, a context strip, a Page ribbon, Page Points and one-row dice.
+- **Campaign library redesign:** Shelves and Card catalog layouts, Quick find, tags and pins.
+- **One game shell:** the same rail and page header on every game page, and a bottom bar on phones.
+- **Workshop:** a drawn preview of each listing, publishing from the Workshop page, Weapons and Armor, effects by kind, and fixed image uploads.
+- New games start without the built-in statuses; older games keep theirs.
+
+### Learning and getting around
+- **Learn:** 18 hands-on rules, gear and GM lessons, plus **Rules tips during play**.
+- Rules brought up to the **5 December rulebook**.
+- **Drag and drop on touchscreens**, into folders and onto maps.
+- The GM screen's tool rail turns into **two columns** when one won't fit the window.
+- Fixed a crash loading games with Armor saved without resistances.
+
 ## 0.7.0-beta
 
 The biggest update yet: redesigned editors, Pages that do things when they're used, finer VFX, and an Equipment library. New Game settings start off, so your games play the same until you turn them on.
@@ -12,45 +70,11 @@ The biggest update yet: redesigned editors, Pages that do things when they're us
 - **On Use effects:** a Page can have effects that happen when it's used, without slotting them on a die.
 - **VFX for Pages and Dice effects:** a Page keeps a list of VFX that play when it's used, and a Dice effect can play a VFX each time it goes off.
 - **Keyframe curves in the VFX editor.** Turn on **Advanced** to give each layer curves over time for opacity, size, rotation, movement and brightness, each point with its own easing. On particle layers the curves play on **each particle over its own life**, and a **Variation ±** per point makes every particle a little different.
-- **VFX Studio:** the VFX page is now a studio. Your VFX sit on a shelf by kind (attacks, E.G.O., items, status, map), and the one you open plays on a stage with scenes (a token, an attack, a clash, an E.G.O. activation, an area, a phone), with play, loop, scrub and slow motion. Layers are tracks on a timeline you drag to time them; an inspector holds each layer's look, colors, size, timing and curves. Undo and redo, keyboard shortcuts, copy and paste layers, and a weight-on-phones meter.
-- **Attack sets:** a Page's or Weapon's VFX can play on each die as it lands, with its own look per die kind and for clash won, critical, Staggered and knocked out. Bigger hits play bigger. Set the game's look for each clash outcome once.
-- **New VFX layers:** words on the map ("CRITICAL!"), filled areas, rain of arrows, afterimages, sounds from a link, lingering marks and weather over a whole map. **Hit-stop** freezes the map for a moment before a big hit.
-- **VFX on Weapons, Usable items and maps** (a map's weather), **Passives** that play a VFX when they go off, a **recolor** for a Page's VFX, and **share codes** for VFX.
-- New Game settings, off to start: **E.G.O. cinematics** (a cut-in before an E.G.O. Page resolves) and **Marks on the map**.
 - **Equipment library:** every Weapon and Armor in one tab, edited in place, imported and exported, with your Saved Pages beside them.
 - Armor no longer holds Pages, and each Passive says if it's for an Augment, a Weapon or Armor.
 - **Token maker** with a frame for every theme, **enemy templates** by Rank, and **Workshop forks and collections**.
 
-### Making and sharing characters
-- **Starting kits:** the GM saves a few ready builds from any character sheet; new players pick one and start playing, then change anything.
-- **Share a character as a picture** for Discord, with your Stats and deck, or without them. Made on your device, nothing uploaded.
-- **Deck codes:** copy your Weapons, Pages and Combat Deck as text, and paste a friend's into your own sheet.
-- **Rank Up card:** when the GM raises your Rank, your phone shows what you gained and what's left to spend (can be turned off in Account settings).
-- **Proficiency paths:** group Proficiencies into paths and filter the tree by them, and make one open only at a Rank.
-- **Proficiency ranks** (Game setting, off): a Proficiency you allow can be taken to Rank II or III, each rank a pick, and its rules grow with the rank.
-
-### Running fights
-- **Let them choose:** an effect can offer 2 or 3 choices. The player picks on their phone (or you, from Needs you); if nobody picks before the turn ends, the default happens, so combat never waits.
-- **Set bonuses:** Weapons, Armor and Trinkets can belong to a named set, and a Passive can turn on with 2 or 3 pieces worn.
-- **Boss phases:** give a GM character up to four phases that start at a Health share, a round, an ally going down, or when you press it. Each can swap its Combat Deck, change Passives, recover, gain statuses, play a VFX and say a line. A character without phases plays as before.
-
-### Crafting
-- **Recipe book:** every Schematic on one list in the Item library, who holds each one, and **Give Schematic**.
-- **What am I missing:** a Schematic on the phone shows which party members carry a missing material, with **Ask** to request it, and how many are in the party stash.
-- **Schematic fragments:** "Torn plans" items that combine into a Schematic once a player has enough.
-- **Party stash** (Game setting, off): one shared inventory for the whole party, saved with the table. Taking from it waits for the GM when "Approve item trades" is on.
-
-### VFX
-- **Board VFX:** two new layers play on the map, not just on a token. **Travel** flies from the attacker to the target (bolts, beams, slash waves, lobbed shots, chain lightning) with a burst where it lands; **Strike** puts big slashes, claw marks, impacts, shockwaves and pillars of light over a character. The VFX editor previews them on a little map.
-- **Dim the map** for a moment, beside screen shake and flash, for a boss's big move.
-- New ready-made looks: Big slash, Cross slash, Ground slam, Fire bolt, Arrow, Thrown weapon, Chain lightning and Pillar of light.
-
 ### At the table
-- **Needs you:** one tray on the GM screen for everything waiting on you (questions, crafting requests, item trades, sheet changes, characters near something hidden), oldest first, with a count on the rail.
-- **Ask the GM:** players send a quick question from their phone, and the answer pops up when it arrives.
-- **“Why?” on the log:** when effects change a die's Power or a hit's damage, a Why? button lists each change by name (Strength +2, Feeble −1…). Hidden enemy Passives stay hidden.
-- **Rules links in more places:** status names in the phone's log and in Passive and item descriptions open the rules.
-- **Act on several tokens at once:** shift-click tokens, then deal damage, heal, give a status, hide or remove them together. One Undo takes it back.
 - **Rulers** on every screen, plus burst, line and cone **area templates**.
 - **Combat replay** and a **spectator link** with a stream overlay.
 - **Larger text** and **colourblind-friendly bars** in Account settings, and the app can now be **translated**.
