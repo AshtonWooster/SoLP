@@ -89,6 +89,10 @@ export interface Page {
   weaponId?: string;
   /** Set in combat with weaponId: the Weapon's name, for the log and the board. */
   weaponName?: string;
+  /** Set in combat on a Weapon's Pages: the Weapon's VFX (Equipment.vfxId), which plays when a Page with no VFX of its own is used. */
+  weaponVfx?: string;
+  /** Quick recolor: turns its VFX's colors this many degrees around the color wheel when it plays. Missing: as made. */
+  vfxHue?: number;
   /**
    * Set in combat on a Weapon's Melee and Ranged Pages: how far it reaches when the Weapon is thrown,
    * Fortitude + (10 − Rank) tiles (throwRange in shared/ruleset.ts). Missing: it can't be thrown.
@@ -113,6 +117,8 @@ export interface Equipment {
   broken?: boolean;
   /** The set it belongs to ("Ashen Vow"): Passives can ask how many pieces of a set a character wears (shared/sets.ts). */
   set?: string;
+  /** A VFX from the game's library (by id) that plays when one of its Pages with no VFX of its own is used. Missing: none. */
+  vfxId?: string;
 }
 
 /** Act 4, "Creating a Weapon": a Weapon is Melee or Ranged. */
@@ -226,6 +232,8 @@ export interface InventoryItem {
    */
   fragmentOf?: string;
   fragments?: number;
+  /** Usable Items: a VFX from the game's library (by id) that plays on the character when it's used. Missing: none. */
+  vfxId?: string;
 }
 
 /**

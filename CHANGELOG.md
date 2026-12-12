@@ -12,6 +12,11 @@ The biggest update yet: redesigned editors, Pages that do things when they're us
 - **On Use effects:** a Page can have effects that happen when it's used, without slotting them on a die.
 - **VFX for Pages and Dice effects:** a Page keeps a list of VFX that play when it's used, and a Dice effect can play a VFX each time it goes off.
 - **Keyframe curves in the VFX editor.** Turn on **Advanced** to give each layer curves over time for opacity, size, rotation, movement and brightness, each point with its own easing. On particle layers the curves play on **each particle over its own life**, and a **Variation ±** per point makes every particle a little different.
+- **VFX Studio:** the VFX page is now a studio. Your VFX sit on a shelf by kind (attacks, E.G.O., items, status, map), and the one you open plays on a stage with scenes (a token, an attack, a clash, an E.G.O. activation, an area, a phone), with play, loop, scrub and slow motion. Layers are tracks on a timeline you drag to time them; an inspector holds each layer's look, colors, size, timing and curves. Undo and redo, keyboard shortcuts, copy and paste layers, and a weight-on-phones meter.
+- **Attack sets:** a Page's or Weapon's VFX can play on each die as it lands, with its own look per die kind and for clash won, critical, Staggered and knocked out. Bigger hits play bigger. Set the game's look for each clash outcome once.
+- **New VFX layers:** words on the map ("CRITICAL!"), filled areas, rain of arrows, afterimages, sounds from a link, lingering marks and weather over a whole map. **Hit-stop** freezes the map for a moment before a big hit.
+- **VFX on Weapons, Usable items and maps** (a map's weather), **Passives** that play a VFX when they go off, a **recolor** for a Page's VFX, and **share codes** for VFX.
+- New Game settings, off to start: **E.G.O. cinematics** (a cut-in before an E.G.O. Page resolves) and **Marks on the map**.
 - **Equipment library:** every Weapon and Armor in one tab, edited in place, imported and exported, with your Saved Pages beside them.
 - Armor no longer holds Pages, and each Passive says if it's for an Augment, a Weapon or Armor.
 - **Token maker** with a frame for every theme, **enemy templates** by Rank, and **Workshop forks and collections**.

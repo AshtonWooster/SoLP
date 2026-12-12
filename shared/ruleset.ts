@@ -269,7 +269,7 @@ export function weaponRange(w: Pick<Weapon, "meleeRange" | "rangedRange">, type:
  * Armor, or of other types are left as they are (the defaults).
  */
 export function withWeaponRanges(c: Pick<Character, "weapons">, pages: Page[], opts: { weaponProperties?: boolean; massAttackWeaponRange?: boolean; throwRange?: number } = {}): Page[] {
-  type Extra = Partial<Pick<Page, "range" | "meleeRange" | "weaponStyle" | "weaponEffects" | "weaponId" | "weaponName" | "throwRange">>;
+  type Extra = Partial<Pick<Page, "range" | "meleeRange" | "weaponStyle" | "weaponEffects" | "weaponId" | "weaponName" | "throwRange" | "weaponVfx">>;
   const ranges = new Map<string, Extra>();
   for (const w of c.weapons ?? []) {
     for (const p of w.pages) {
@@ -279,7 +279,9 @@ export function withWeaponRanges(c: Pick<Character, "weapons">, pages: Page[], o
       const passives = (w.passives ?? []).map((x) => x.effectId).filter((id): id is string => !!id);
       // Which Weapon it is, for Throwing a Weapon: a thrown Weapon's Pages can't be used until it's picked up.
       const weapon: Extra = opts.throwRange !== undefined ? { weaponId: w.id, weaponName: (w.name || "Weapon").slice(0, 60) } : {};
-      const style: Extra = { ...styled, ...(passives.length ? { weaponEffects: passives } : {}), ...weapon };
+      // Its Weapon's VFX, played for Pages with none of their own (shared/vfxStudio.ts).
+      const vfx: Extra = w.vfxId ? { weaponVfx: w.vfxId } : {};
+      const style: Extra = { ...styled, ...(passives.length ? { weaponEffects: passives } : {}), ...weapon, ...vfx };
       if (p.type !== "melee" && p.type !== "ranged") {
         // "Mass Attack Pages by default, have the same range as their Weapon" (5 December rulebook).
         const mass = opts.massAttackWeaponRange && isMassAttack(p.type) ? { range: weaponReach(w) } : {};
@@ -518,6 +520,7 @@ export function cleanTemplate(raw: unknown): ItemTemplate | null {
     const ids = [...new Set(r.effectIds.filter((x): x is string => typeof x === "string" && !!x).map((x) => x.slice(0, 80)))].slice(0, max);
     if (ids.length) t.effectIds = ids;
   }
+  if (kind === "item" && typeof r.vfxId === "string" && r.vfxId) t.vfxId = r.vfxId.slice(0, 80);
   if (r.consumable === true) {
     t.consumable = true;
     t.maxUses = Math.max(1, num(r.maxUses, 1));

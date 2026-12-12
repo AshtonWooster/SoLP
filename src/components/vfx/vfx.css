@@ -241,3 +241,55 @@
 
 /* Board VFX (BoardFx.tsx): Travel and Strike layers over the whole map, above the tokens. */
 .map-layer.board-fx { width: 100%; height: 100%; overflow: visible; z-index: 51; mix-blend-mode: screen; }
+
+/* ---- VFX Studio at the table (StudioFx.tsx, BoardLayers.tsx) ---- */
+.board-fx-text { font-family: var(--font-display, inherit); font-weight: 800; letter-spacing: 0.05em; paint-order: stroke; }
+.map-layer.board-marks { width: 100%; height: 100%; overflow: visible; z-index: 1; }
+.board-mark { transition: opacity 0.6s ease; }
+/* Hit-stop: everything on the map holds still for a moment before a big hit lands. */
+.vfx-hitstop .token, .vfx-hitstop .vfx, .vfx-hitstop .vfx * { animation-play-state: paused !important; }
+
+.vfx-weather-layer { z-index: 50; overflow: hidden; }
+.vfx-weather { position: absolute; inset: 0; opacity: var(--op, 0.6); }
+.vfx-weather i { position: absolute; top: -10%; display: block; animation: vfx-weather-fall linear infinite; }
+.vfx-weather.rain i { width: 2px; height: calc(18px * var(--size, 1)); background: linear-gradient(transparent, var(--c)); transform: rotate(12deg); }
+.vfx-weather.snow i { width: calc(6px * var(--s) * var(--size, 1)); height: calc(6px * var(--s) * var(--size, 1)); border-radius: 50%; background: var(--c); animation-name: vfx-weather-drift; }
+.vfx-weather.ash i { width: calc(4px * var(--s) * var(--size, 1)); height: calc(3px * var(--s) * var(--size, 1)); background: var(--c); border-radius: 1px; animation-name: vfx-weather-drift; }
+.vfx-weather.embers i { top: auto; bottom: -5%; width: calc(4px * var(--s) * var(--size, 1)); height: calc(4px * var(--s) * var(--size, 1)); border-radius: 50%; background: var(--c); box-shadow: 0 0 6px var(--c); animation-name: vfx-weather-rise; }
+.vfx-weather.fog i { top: 10%; width: 60%; height: 70%; border-radius: 50%; background: radial-gradient(closest-side, var(--c), transparent); filter: blur(12px); animation-name: vfx-weather-fog; animation-timing-function: ease-in-out; animation-direction: alternate; }
+@keyframes vfx-weather-fall { to { transform: translate(-8%, 115vh) rotate(12deg); top: 110%; } }
+@keyframes vfx-weather-drift { 0% { top: -10%; translate: 0 0; } 50% { translate: 18px 0; } 100% { top: 110%; translate: -10px 0; } }
+@keyframes vfx-weather-rise { 0% { bottom: -5%; opacity: 0; } 15% { opacity: 1; } 100% { bottom: 105%; opacity: 0; translate: 20px 0; } }
+@keyframes vfx-weather-fog { from { translate: -30% 0; opacity: 0.5; } to { translate: 60% 0; opacity: 0.9; } }
+@media (prefers-reduced-motion: reduce) {
+  .vfx-weather i { animation-play-state: paused; }
+}
+
+/* E.G.O. cinematic: dim, a band sweeping in with the portrait, the title and a line. */
+.vfx-cinematic { position: absolute; inset: 0; z-index: 60; pointer-events: none; overflow: hidden; display: grid; place-items: center; container-type: inline-size; }
+.vfx-cinematic-dim { position: absolute; inset: 0; background: #000; opacity: 0; animation: vfx-cin-dim var(--cin-ms) ease-in-out both; }
+.vfx-cinematic-band {
+  position: absolute; left: -10%; right: -10%; top: 32%; height: 36%; overflow: hidden;
+  background: linear-gradient(90deg, var(--cin-a), var(--cin-b) 60%, #0008);
+  box-shadow: 0 0 0 3px var(--cin-edge), 0 0 50px var(--cin-a);
+  rotate: var(--cin-tilt);
+  animation: vfx-cin-band var(--cin-ms) cubic-bezier(.2,.8,.2,1) both;
+}
+.vfx-cinematic.from-left .vfx-cinematic-band { animation-name: vfx-cin-band-left; }
+.vfx-cinematic.from-top .vfx-cinematic-band { animation-name: vfx-cin-band-top; }
+.vfx-cinematic-lines { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, transparent 0 11px, #ffffff22 11px 13px, transparent 13px 29px); animation: vfx-cin-lines 0.35s linear infinite; }
+.vfx-cinematic-portrait { position: absolute; right: 8%; top: -10%; bottom: -10%; width: 34%; background-size: cover; background-position: center 25%; mask-image: linear-gradient(90deg, transparent, #000 30%); }
+.vfx-cinematic-words { position: relative; rotate: var(--cin-tilt); display: flex; flex-direction: column; align-items: flex-start; margin-right: 22%; animation: vfx-cin-words var(--cin-ms) cubic-bezier(.2,.8,.2,1) both; }
+.vfx-cinematic-title { font-family: var(--font-display, serif); font-style: italic; font-size: clamp(28px, 7cqi, 84px); line-height: 1; color: #fff8ec; text-shadow: 0 3px 0 #0009, 0 0 24px var(--cin-a); }
+.vfx-cinematic.font-brush .vfx-cinematic-title { font-family: "Bodoni Moda", serif; font-weight: 700; }
+.vfx-cinematic.font-stencil .vfx-cinematic-title { font-family: "Big Shoulders Stencil Display", Impact, sans-serif; font-style: normal; letter-spacing: 0.06em; }
+.vfx-cinematic-line { margin-top: 0.4em; font-size: clamp(11px, 1.6cqi, 18px); letter-spacing: 0.3em; text-transform: uppercase; color: var(--cin-edge); }
+.vfx-cinematic.still .vfx-cinematic-band, .vfx-cinematic.still .vfx-cinematic-words, .vfx-cinematic.still .vfx-cinematic-lines { animation: vfx-cin-fade var(--cin-ms) ease both; }
+@keyframes vfx-cin-dim { 0% { opacity: 0; } 12% { opacity: var(--cin-dim); } 85% { opacity: var(--cin-dim); } 100% { opacity: 0; } }
+@keyframes vfx-cin-band { 0% { translate: 110% 0; } 14% { translate: 0 0; } 82% { translate: -3% 0; opacity: 1; } 100% { translate: -110% 0; opacity: 0; } }
+@keyframes vfx-cin-band-left { 0% { translate: -110% 0; } 14% { translate: 0 0; } 82% { translate: 3% 0; opacity: 1; } 100% { translate: 110% 0; opacity: 0; } }
+@keyframes vfx-cin-band-top { 0% { translate: 0 -260%; } 14% { translate: 0 0; } 82% { opacity: 1; } 100% { translate: 0 260%; opacity: 0; } }
+@keyframes vfx-cin-words { 0%, 10% { opacity: 0; translate: 30px 0; scale: 1.2; } 22% { opacity: 1; translate: 0 0; scale: 1; } 80% { opacity: 1; } 100% { opacity: 0; translate: -30px 0; } }
+@keyframes vfx-cin-lines { to { translate: -60px 0; } }
+@keyframes vfx-cin-fade { 0% { opacity: 0; } 15%, 85% { opacity: 1; } 100% { opacity: 0; } }
+.vfx-weather-layer.still .vfx-weather i { animation-play-state: paused; }

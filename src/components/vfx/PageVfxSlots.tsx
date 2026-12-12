@@ -1,3 +1,4 @@
+import { RangeInput } from "../RangeInput.tsx";
 import { Sparkles, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { Page } from "../../../shared/character.ts";
@@ -57,9 +58,27 @@ export function PageVfxSlots({ page, onChange }: { page: Page; onChange: (p: Pag
           </select>
         </div>
       )}
+      {ids.length > 0 && (
+        <label className="row small page-vfx-hue" title="Shifts the colors of this Page's VFX, so one look serves many Pages">
+          Recolor
+          <RangeInput
+            aria-label="Recolor this Page's VFX"
+            min={-180}
+            max={180}
+            step={10}
+            value={page.vfxHue ?? 0}
+            onChange={(e) => {
+              const { vfxHue: _old, ...rest } = page;
+              const hue = Number(e.target.value);
+              onChange(hue ? { ...rest, vfxHue: hue } : rest);
+            }}
+          />
+          <span className="muted">{page.vfxHue ? `${page.vfxHue > 0 ? "+" : ""}${page.vfxHue}°` : "Off"}</span>
+        </label>
+      )}
       {lib.isGm && (
         <Link className="small" to={`/games/${lib.gameId}/vfx`}>
-          {Object.keys(library).length ? "VFX editor" : "Make a VFX"}
+          {Object.keys(library).length ? "VFX Studio" : "Make a VFX"}
         </Link>
       )}
     </div>

@@ -24,6 +24,8 @@ import { TableError } from "../components/TableError.tsx";
 import { Waiting } from "../components/Waiting.tsx";
 import { useClient } from "../net/hooks.ts";
 import { useStatusVfx } from "../components/vfx/useVfx.ts";
+import { cinematicMs, studioOptions, useVfxById } from "../components/vfx/StudioFx.tsx";
+import { DEFAULT_VOLUME } from "../../shared/sound.ts";
 import { TrackerStrip } from "../components/clocks/Clocks.tsx";
 import { SoundPlayer } from "../components/sound/SoundParts.tsx";
 import { MapSounds } from "../components/sound/MapSounds.tsx";
@@ -60,11 +62,13 @@ export function Board() {
   const [peekId, setPeekId] = useState<string | null>(null);
   const characters = useCollection<Character>(isMember ? `games/${id}/characters` : null);
   // Damage from a clash shows once its die has played on the board.
-  const { step: fx, table } = useClashPlayback(snapshot.table);
-  const speed = useSpeedRollPlayback(snapshot.table);
-  const story = useStoryRollPlayback(snapshot.table);
   // Status effect VFX, when they're on in Game settings.
   const vfx = useStatusVfx(isMember ? id : "", game.data);
+  const vfxById = useVfxById(vfx);
+  const studio = studioOptions(game.data, snapshot.table?.sound?.volume.effects ?? DEFAULT_VOLUME.effects);
+  const { step: fx, table } = useClashPlayback(snapshot.table, { introMs: (f) => cinematicMs(f, snapshot.table, vfxById, !!studio.cinematics) });
+  const speed = useSpeedRollPlayback(snapshot.table);
+  const story = useStoryRollPlayback(snapshot.table);
   const active = table ? activeToken(table) : undefined;
   const combat = table?.combat;
   // Players take their turns at the board; the GM runs enemies from the GM screen.
@@ -130,6 +134,7 @@ export function Board() {
               speed={speed}
               story={story}
               vfx={vfx}
+              studio={studio}
               fog="players"
               onTokenClick={(tk) => {
                 if (aiming && targetable.has(tk.id)) {

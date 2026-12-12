@@ -1196,11 +1196,16 @@ const fxState = (...tokens: Token[]): FxState =>
 export const MAX_PROCS = 16;
 
 /** Remember a resolution for the clash animation; only the latest few are kept. */
+/** E.G.O. Pages resolving right now (their combat.pages ids), so their animation can say so for the cinematic. */
+let egoPages = new Set<string>();
+
 function recordFx(c: CombatState, fx: Omit<ClashFx, "id">) {
   if (fx.rounds.length === 0) return;
   tallyFx(c, fx);
   c.fxSeq = (c.fxSeq ?? 0) + 1;
-  const full = { ...fx, id: c.fxSeq };
+  const full: ClashFx = { ...fx, id: c.fxSeq };
+  if (fx.idA && egoPages.has(fx.idA)) full.egoA = true;
+  if (fx.idB && egoPages.has(fx.idB)) full.egoB = true;
   c.fx = [...(c.fx ?? []), full].slice(-8);
   engineCtx?.onClash?.(full);
 }
@@ -1247,12 +1252,13 @@ export function tallyFx(c: CombatState, fx: Pick<ClashFx, "a" | "b" | "rounds" |
 /** "Let them choose" Effects waiting at once; past this, a new one takes its fallback right away. */
 export const MAX_CHOICES_WAITING = 8;
 
-export function recordProc(c: CombatState, tokenId: string, defId: string, dieFx?: { die: true; otherId?: string; self?: true }) {
+export function recordProc(c: CombatState, tokenId: string, defId: string, dieFx?: { die: true; otherId?: string; self?: true; hue?: number }) {
   c.procSeq = (c.procSeq ?? 0) + 1;
   const proc: EffectProc = { id: c.procSeq, tokenId, defId };
   if (dieFx) {
     proc.die = true;
     if (dieFx.self) proc.self = true;
+    if (dieFx.hue) proc.hue = dieFx.hue;
     if (dieFx.otherId && dieFx.otherId !== tokenId) proc.otherId = dieFx.otherId;
   }
   c.procs = [...(c.procs ?? []), proc].slice(-MAX_PROCS);
@@ -1293,7 +1299,9 @@ function usePage(table: TableState, slot: SlottedPage | undefined, usedOn: Token
   add(trigger(table, "use", token, { other: usedOn, page, nth }));
   if (page.effectIds?.length) add(trigger(table, "use", token, { other: usedOn, only: "die", itemEffects: page.effectIds, page, nth }));
   // The Page's own VFX play once as it's used, like a Dice effect's: on its user, or on its target.
-  for (const vfxId of page.vfxIds ?? []) recordProc(c, token.id, directVfxKey(vfxId), { die: true, otherId: usedOn?.id });
+  // A Page with no VFX of its own plays its Weapon's (Equipment.vfxId), if the Weapon has one.
+  const vfxIds = page.vfxIds?.length ? page.vfxIds : page.weaponVfx ? [page.weaponVfx] : [];
+  for (const vfxId of vfxIds) recordProc(c, token.id, directVfxKey(vfxId), { die: true, otherId: usedOn?.id, ...(page.vfxHue ? { hue: page.vfxHue } : {}) });
   for (const d of page.dice) add(trigger(table, "use", token, { other: usedOn, die: d, only: "die", page, nth }));
   for (const rec of [power, max, min]) for (const id of Object.keys(rec)) if (!rec[id]) delete rec[id];
   if (Object.keys(power).length) slot.power = power;
@@ -1369,7 +1377,7 @@ function oneSided(table: TableState, attacker: Token, target: Token, page: Page,
     if (round) rounds.push({ ...round, after: fxState(attacker, target) });
   }
   spendCounters(c, target, used);
-  recordFx(c, { a: attacker.id, b: target.id, pageA: page.name, rounds, before });
+  recordFx(c, { a: attacker.id, b: target.id, pageA: page.name, idA: page.id, rounds, before });
 }
 
 /** Two Pages clash: their dice clash top to bottom until one side runs out. */
@@ -1444,7 +1452,7 @@ function clashPages(table: TableState, a: SlottedPage, b: SlottedPage) {
       } else storeCounter(c, me, d.die, page.id);
     }
   }
-  recordFx(c, { a: ta.id, b: tb.id, pageA: pa.name, pageB: pb.name, rounds, before });
+  recordFx(c, { a: ta.id, b: tb.id, pageA: pa.name, pageB: pb.name, idA: pa.id, idB: pb.id, rounds, before });
 }
 
 /** The page on a target's chosen Speed Die, or one clashing with this Mass Attack. */
@@ -1475,6 +1483,7 @@ function resolveMass(table: TableState, slot: SlottedPage) {
   const before = fxState(...tokens);
   const rounds: FxRound[] = [];
   const pages: Record<string, string> = {};
+  const pageIds: Record<string, string> = {};
   /** The attacker's side of a step: lands if it hit anyone, otherwise it lost. */
   const push = (round: Omit<FxRound, "result" | "after">) => {
     const sides = Object.values(round.vs ?? {});
@@ -1517,6 +1526,7 @@ function resolveMass(table: TableState, slot: SlottedPage) {
       }
       const dp = c.pages[defence.pageId];
       pages[token.id] = dp.name;
+      pageIds[token.id] = dp.id;
       const theirDice = dp.dice.filter((d) => !d.counter);
       const theirPowers = theirDice.map((d) => rollPower(table, d, token, owner, { page: dp, nth: defence.nth, ...usedFx(defence) }));
       const theirs = theirPowers.reduce((x, y) => x + y, 0);
@@ -1549,7 +1559,10 @@ function resolveMass(table: TableState, slot: SlottedPage) {
         const defence = defendingPage(c, slot, token.id, ref.die);
         if (defence) fireAmmo(table, defence);
         usePage(table, defence, owner);
-        if (defence) pages[token.id] = c.pages[defence.pageId].name;
+        if (defence) {
+          pages[token.id] = c.pages[defence.pageId].name;
+          pageIds[token.id] = defence.pageId;
+        }
         return [token.id, { defence, dice: defence ? c.pages[defence.pageId].dice.filter((d) => !d.counter) : [] }];
       }),
     );
@@ -1586,7 +1599,7 @@ function resolveMass(table: TableState, slot: SlottedPage) {
     }
     for (const q of queues.values()) if (q.defence) removeSlot(c, q.defence);
   }
-  if (targets.length) recordFx(c, { a: owner.id, b: targets[0].token.id, pageA: page.name, targets: targets.map((t) => t.token.id), pages, rounds, before });
+  if (targets.length) recordFx(c, { a: owner.id, b: targets[0].token.id, pageA: page.name, idA: page.id, targets: targets.map((t) => t.token.id), pages, ...(Object.keys(pageIds).length ? { ids: pageIds } : {}), rounds, before });
 }
 
 /** Resolve one slotted Page: clashing, Mass, or One-Sided. Returns false if it has to wait. */
@@ -1600,6 +1613,17 @@ export function resolveSlotNow(table: TableState, slotId: string): boolean {
 }
 
 function resolveSlot(table: TableState, slot: SlottedPage): boolean {
+  const c = table.combat!;
+  const partnerSlot = slot.clashWith ? c.slots.find((s) => s.id === slot.clashWith) : undefined;
+  egoPages = new Set([slot, partnerSlot].filter((s) => s?.fromEgo).map((s) => s!.pageId));
+  try {
+    return resolveSlotIn(table, slot);
+  } finally {
+    egoPages = new Set();
+  }
+}
+
+function resolveSlotIn(table: TableState, slot: SlottedPage): boolean {
   const c = table.combat!;
   const page = c.pages[slot.pageId];
   const owner = table.tokens[slot.ownerId];
@@ -2549,6 +2573,7 @@ export function useItem(table: TableState, actor: Actor, itemId: string, ctx?: E
     const left = items.find((i) => i.id === itemId);
     log(table, `${token?.name ?? actor.displayName} uses ${name}${left ? "" : " (the last one)"}.`);
   } else log(table, `${token?.name ?? actor.displayName} uses ${name}.`);
+  if (token && item.vfxId && table.combat) recordProc(table.combat, token.id, directVfxKey(item.vfxId), { die: true, self: true });
   if (token && effects.length) trigger(table, "use", token, { other: token, only: "die", itemEffects: effects });
 }
 
@@ -2585,6 +2610,7 @@ function gmUseItem(table: TableState, tokenId: string | undefined, itemId: strin
   if (item.consumable) useTokenItem(token, itemId);
   const left = token.items?.some((i) => i.id === itemId);
   log(table, `${token.name} uses ${name}${item.consumable && !left ? " (the last one)" : ""}.`);
+  if (item.vfxId && table.combat) recordProc(table.combat, token.id, directVfxKey(item.vfxId), { die: true, self: true });
   if (effects.length) trigger(table, "use", token, { other: token, only: "die", itemEffects: effects });
 }
 

@@ -1230,6 +1230,7 @@ export function cleanPage(raw: unknown): Page | undefined {
   };
   if (Array.isArray(r.effectIds) && r.effectIds.length) page.effectIds = [...new Set(r.effectIds.slice(0, 3).map((x: unknown) => id80(x)))];
   if (Array.isArray(r.vfxIds) && r.vfxIds.length) page.vfxIds = [...new Set(r.vfxIds.slice(0, 4).map((x: unknown) => id80(x)))];
+  if (Number.isFinite(Number(r.vfxHue)) && Math.round(Number(r.vfxHue)) % 360 !== 0) page.vfxHue = Math.max(-180, Math.min(180, Math.round(Number(r.vfxHue))));
   if (typeof r.image === "string" && r.image.startsWith("https://")) page.image = r.image.slice(0, 2048);
   if ((page.type === "massSummation" || page.type === "massIndividual") && r.maxTargets !== undefined) page.maxTargets = int(r.maxTargets, 1, 20, 1);
   if (page.type === "instant" && r.instantRange !== undefined) page.instantRange = int(r.instantRange, 0, 50, 1);
@@ -2212,6 +2213,8 @@ function fire<T extends EffectHolder>(ops: EffectOps<T>, holder: T, src: Source,
   }
   // A Dice effect has no stacks to lose: it only tells screens, for any VFX that plays on it.
   if (firedWith && def.kind === "die") ops.proc?.(holder, src.defId, { other: opts.other });
+  // A Passive or Proficiency has no stacks either: it tells screens too, for a VFX linked to it ("When it goes off").
+  if (firedWith && !entry && (def.kind === "passive" || def.kind === "proficiency")) ops.proc?.(holder, src.defId);
   if (!firedWith || !entry) return;
   ops.proc?.(holder, src.defId);
   if (!held(ops, holder, src.defId)) {

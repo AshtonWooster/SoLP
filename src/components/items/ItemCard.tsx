@@ -1,6 +1,7 @@
 import { Sparkle } from "lucide-react";
 import type { InventoryItem, ItemTemplate, PageType } from "../../../shared/character.ts";
-import { DieEffectNames, ItemEffectNames, ItemEffectSlots } from "../effects/library.tsx";
+import { DieEffectNames, ItemEffectNames, ItemEffectSlots, useLibrary } from "../effects/library.tsx";
+import { VfxPick } from "../vfx/VfxPick.tsx";
 import { blankDice, blankTemplate, itemText, ITEM_KINDS, MAX_ITEM_EFFECTS, MAX_TRINKET_EFFECTS, stacks } from "../../../shared/ruleset.ts";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 import { NumberInput } from "../Fields.tsx";
@@ -266,6 +267,7 @@ export function ItemCardEditor({ item, onChange, onRemove, artFolder }: { item: 
           </label>
         )}
       </div>
+      {item.kind === "item" && item.usable && <ItemVfx value={item.vfxId} onChange={(vfxId) => set({ vfxId })} />}
       {onRemove && (
         <div className="pv-edit-foot">
           <span className="muted small">Changes reach every inventory holding it.</span>
@@ -276,4 +278,11 @@ export function ItemCardEditor({ item, onChange, onRemove, artFolder }: { item: 
       )}
     </div>
   );
+}
+
+/** A Usable item's VFX (the VFX Studio): plays on whoever uses it in combat. Only in a game, for the GM. */
+function ItemVfx({ value, onChange }: { value?: string; onChange: (id: string | undefined) => void }) {
+  const lib = useLibrary();
+  if (!lib?.gameId || !lib.isGm) return null;
+  return <VfxPick gameId={lib.gameId} label="VFX when used" value={value} onChange={onChange} want={["item"]} hint="Plays on the user when it's used in combat." />;
 }

@@ -3,7 +3,7 @@
 // from what every screen already gets (token positions and the combat's procs), so they cost nothing
 // to send or store.
 import type { EffectProc, Token } from "./types.ts";
-import { hasBoardLayers, MAX_VFX_PER_TOKEN, type TravelPath, type StrikeStyle, type VfxDef, type VfxLayer } from "./vfx.ts";
+import { hasBoardLayers, MAX_VFX_PER_TOKEN, recolorVfx, type TravelPath, type StrikeStyle, type VfxDef, type VfxLayer } from "./vfx.ts";
 
 export const TILE = 100;
 
@@ -114,8 +114,10 @@ export function travelPlays(procs: EffectProc[] | undefined, seenUpTo: number, b
     if (p.id <= seenUpTo || !p.die || !p.otherId) continue;
     for (const v of byStatus.get(p.defId) ?? []) {
       if (!v.def.layers.some((l) => l.type === "travel")) continue;
+      // A Page's VFX that plays on each hit plays from the clash animation instead (shared/vfxStudio.ts stepPlays).
+      if (v.def.perHit && p.defId.startsWith("map:")) continue;
       if (out.filter((x) => x.from === p.tokenId).length >= MAX_VFX_PER_TOKEN) continue;
-      out.push({ key: `${p.id}:${v.id}`, def: v.def, from: p.tokenId, to: p.otherId });
+      out.push({ key: `${p.id}:${v.id}`, def: p.hue ? recolorVfx(v.def, p.hue) : v.def, from: p.tokenId, to: p.otherId });
     }
   }
   return out;

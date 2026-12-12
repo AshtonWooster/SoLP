@@ -187,9 +187,16 @@ function Layer({ layer, strength, once, playMs }: { layer: VfxLayer; strength: n
     case "particles":
       return <Particles layer={layer} strength={strength} once={once} base={base} />;
     case "motion":
-    // Travel and Strike layers play on the map (BoardFx.tsx), not on the token.
+    // Board layers play on the map (BoardFx.tsx), not on the token; sounds aren't drawn; weather covers a whole map.
     case "travel":
     case "strike":
+    case "text":
+    case "area":
+    case "rain":
+    case "decal":
+    case "afterimage":
+    case "sound":
+    case "weather":
       return null;
   }
 }

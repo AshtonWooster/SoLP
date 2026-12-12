@@ -61,6 +61,8 @@ import { GmQuestsMenu } from "../components/quests/QuestParts.tsx";
 import { personNpc } from "../../shared/people.ts";
 import { upPopups } from "../../shared/popups.ts";
 import { useStatusVfx } from "../components/vfx/useVfx.ts";
+import { cinematicMs, studioOptions, useVfxById } from "../components/vfx/StudioFx.tsx";
+import { DEFAULT_VOLUME } from "../../shared/sound.ts";
 import { StableLabel } from "../components/StableLabel.tsx";
 import { RulesButton, RulesProvider, RulesText } from "../components/rules/RulesRef.tsx";
 import { useEffectLibrary } from "../components/effects/library.tsx";
@@ -96,12 +98,14 @@ export function Gm() {
   });
   const host = snapshot.host;
   // The map shows clash damage once its die has played; the panels show the live values.
-  const { step: fx, table: mapTable } = useClashPlayback(snapshot.table);
+  // Status effect VFX, when they're on in Game settings.
+  const vfx = useStatusVfx(isGm ? id : "", game.data);
+  const vfxById = useVfxById(vfx);
+  const cinematics = game.data?.settings?.egoCinematics === true;
+  const { step: fx, table: mapTable } = useClashPlayback(snapshot.table, { introMs: (f) => cinematicMs(f, snapshot.table, vfxById, cinematics) });
   // Speed rolls tumble on the map and the turn order deals out once they land.
   const speed = useSpeedRollPlayback(snapshot.table);
   const story = useStoryRollPlayback(snapshot.table);
-  // Status effect VFX, when they're on in Game settings.
-  const vfx = useStatusVfx(isGm ? id : "", game.data);
   // The Rules quick reference, with this game's status effects in it.
   const rulesEffects = useEffectLibrary(isGm ? id : null, true);
   const online = new Set(snapshot.online);
@@ -659,6 +663,7 @@ export function Gm() {
                   speed={speed}
                   story={story}
                   vfx={vfx}
+                  studio={studioOptions(game.data, hearHere ? (table.sound?.volume.effects ?? DEFAULT_VOLUME.effects) : 0)}
                   selectedId={selectedId}
                   activeId={table.combat ? activeToken(table)?.id : undefined}
                   slotControls={{ isGm: true, uid: user?.id, act }}

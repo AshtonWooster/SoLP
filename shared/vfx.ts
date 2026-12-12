@@ -10,7 +10,13 @@ import { keepCredit } from "./credit.ts";
 import { newId } from "./id.ts";
 import type { ClashFx, Effect, EffectProc, GameDoc } from "./types.ts";
 
-export type VfxLayerType = "aura" | "particles" | "tint" | "icon" | "motion" | "travel" | "strike";
+export type VfxLayerType = "aura" | "particles" | "tint" | "icon" | "motion" | "travel" | "strike" | "text" | "area" | "rain" | "decal" | "afterimage" | "sound" | "weather";
+/** Area layers: the shape they fill on the map. */
+export type AreaShape = "circle" | "square";
+/** Decal layers: the mark left on the map. */
+export type DecalMark = "scorch" | "crater" | "splatter" | "frost" | "rune";
+/** Weather layers: what falls or drifts over the whole map. */
+export type WeatherKind = "rain" | "snow" | "ash" | "embers" | "fog";
 /**
  * Board layers (shared/boardFx.ts) play on the map itself, not on a token, and only when the VFX plays
  * once. "travel": from the one using a Page or Dice effect to the one it's used on: a bolt, a beam, a
@@ -90,6 +96,20 @@ export interface VfxLayer {
   strike?: StrikeStyle;
   /** Strike layers: the direction of the cut, in degrees (0: left to right, 90: top to bottom). Missing: a diagonal. */
   angle?: number;
+  /** Strike layers: cut along the line from the attacker to the target (when there is one) instead of `angle`. */
+  follow?: boolean;
+  /** Text layers: the word stamped on the map ("CRITICAL!"). Up to MAX_TEXT characters. */
+  text?: string;
+  /** Area layers: the shape filled, `size` tiles out from the middle. */
+  area?: AreaShape;
+  /** Decal layers: the mark. */
+  mark?: DecalMark;
+  /** Decal layers: rounds it stays (fading each round). Missing: until combat ends. */
+  rounds?: number;
+  /** Sound layers: an https link to an audio file, played at the layer's delay; `opacity` is its volume. */
+  sound?: string;
+  /** Weather layers: what falls or drifts over the whole map. */
+  weather?: WeatherKind;
 }
 
 /** A color at a point in time: t from 0 (start) to 1 (end). */
@@ -509,8 +529,88 @@ export interface VfxDef {
   scaleWithStacks?: boolean;
   /** Shakes the map and/or flashes it a color each time the VFX plays once. Missing: neither. */
   screen?: ScreenFx;
+  /** What it's for (the VFX Studio's shelf and its preview scene). Missing: guessed by kindOf (shared/vfxStudio.ts). */
+  kind?: VfxKind;
+  /**
+   * Attack VFX on a Page or Weapon: play on each die as it lands in the clash animation (by its kind,
+   * from `variants`) instead of once as the Page is used. Missing: once, as before.
+   */
+  perHit?: boolean;
+  /** Attack sets: a look per die kind and outcome, each the base with a few changes or a look of its own (shared/vfxStudio.ts). */
+  variants?: Partial<Record<VariantKey, VfxVariant>>;
+  /** Board layers grow with the damage of the hit they play for, up to this many times their size (1.1 to MAX_GROW). Missing: they don't. */
+  grow?: number;
+  /** E.G.O. VFX: the cinematic that plays before the Page resolves (Game setting "E.G.O. cinematics"). */
+  cinematic?: Cinematic;
   updatedAt?: number;
 }
+
+/** What a VFX is for. It sets the preview scene and where the shelf files it; it never limits where it plays. */
+export type VfxKind = "attack" | "outcome" | "ego" | "item" | "status" | "passive" | "map" | "move";
+/** Die kinds and clash outcomes an Attack set can have its own look for. */
+export type VariantKey = "slash" | "pierce" | "blunt" | "block" | "evade" | "counter" | "won" | "crit" | "stagger" | "ko";
+
+/**
+ * One die kind's or outcome's look in an Attack set: the base VFX with a few changes, or (`own`)
+ * layers of its own. Missing from `variants`: the base look as it is.
+ */
+export interface VfxVariant {
+  /** Layers of its own instead of the base's. */
+  own?: VfxLayer[];
+  /** No VFX at all for this one. */
+  off?: boolean;
+  /** Shifts every color's hue, in degrees. */
+  hue?: number;
+  /** Multiplies every layer's size. */
+  scale?: number;
+  /** Strike layers take this look. */
+  strike?: StrikeStyle;
+  /** Travel layers take this path. */
+  path?: TravelPath;
+  /** Strike layers cut along the line from the attacker. */
+  follow?: boolean;
+  /** Text layers say this (and a Text layer is added if there's none). */
+  text?: string;
+  /** Screen shake, replacing the base's. */
+  shake?: number;
+  /** Hit-stop in ms, replacing the base's. */
+  hitStop?: number;
+}
+
+/** An E.G.O. activation's cinematic: the map dims, a portrait band sweeps in with the Page's name and a line, then the Page resolves. */
+export interface Cinematic {
+  /** How long it plays, in seconds (MIN_CINEMATIC_SECONDS to MAX_CINEMATIC_SECONDS). */
+  seconds: number;
+  /** Where the band comes in from. */
+  from: "left" | "right" | "top";
+  /** The band's tilt, in degrees. */
+  tilt: number;
+  /** The band's main color, its fade color and its edge color. */
+  colors: [string, string, string];
+  /** Speed lines across the band. */
+  lines: boolean;
+  /** How dark the map goes behind it, 0 to MAX_DIM. */
+  dim: number;
+  /** The title. Missing: the Page's name. */
+  title?: string;
+  /** A line the character says. Missing: none. */
+  line?: string;
+  /** A picture for the cut-in. Missing: the character's portrait. */
+  image?: string;
+  /** The title's lettering. Missing: the theme's. */
+  font?: "brush" | "stencil";
+}
+
+export const MAX_GROW = 3;
+export const MAX_TEXT = 24;
+export const MAX_HIT_STOP = 300;
+export const MIN_CINEMATIC_SECONDS = 1;
+export const MAX_CINEMATIC_SECONDS = 4;
+export const MAX_DECAL_ROUNDS = 10;
+/** At most this many marks on a map at once: the oldest goes first. */
+export const MAX_DECALS = 12;
+/** Biggest Area or Rain layer, in tiles out from the middle. */
+export const MAX_AREA_TILES = 5;
 
 /** A VFX's effect on the whole map when it plays once. Never while a "whole time" VFX simply stays on. */
 export interface ScreenFx {
@@ -522,6 +622,8 @@ export interface ScreenFx {
   flashOpacity?: number;
   /** Darkens the whole map for a moment (a boss's big move), up to MAX_DIM. Missing: no dimming. */
   dim?: number;
+  /** Hit-stop: the map freezes this many ms before the hit lands (Strike layers wait for it), up to MAX_HIT_STOP. Missing: none. */
+  hitStop?: number;
 }
 
 export const MAX_SHAKE = 10;
@@ -533,7 +635,8 @@ export const MAX_DIM = 0.8;
 export const DIM_MS = 1400;
 export const FLASH_MS = 420;
 
-export const MAX_LAYERS = 6;
+/** Layers in one VFX. It was 6; the Studio's weight meter (shared/vfxStudio.ts) keeps bigger ones in check. */
+export const MAX_LAYERS = 12;
 export const MAX_PARTICLES = 60;
 /** Biggest size (and motion strength) a layer can have. */
 export const MAX_SIZE = 10;
@@ -566,6 +669,31 @@ export const LAYER_TYPES: { value: VfxLayerType; label: string; hint: string }[]
   { value: "motion", label: "Motion", hint: "Makes the token shake, bob or throb" },
   { value: "travel", label: "Travel", hint: "On the map: flies from the user to the target (Pages and Dice effects)" },
   { value: "strike", label: "Strike", hint: "On the map: a big slash, impact or shockwave over the character" },
+  { value: "text", label: "Text", hint: "On the map: a word stamped over the character (CRITICAL!)" },
+  { value: "area", label: "Area", hint: "On the map: fills tiles around the target (a fire field, a poison pool)" },
+  { value: "rain", label: "Rain", hint: "On the map: arrows, meteors or debris falling over an area" },
+  { value: "decal", label: "Mark", hint: "On the map: a scorch, crater or splatter that stays for a few rounds" },
+  { value: "afterimage", label: "Afterimage", hint: "On the map: fading copies trailing behind the character (dodges, dashes)" },
+  { value: "sound", label: "Sound", hint: "Plays a sound from a link, on screens with sound on" },
+  { value: "weather", label: "Weather", hint: "Over the whole map, set on a map: rain, snow, ash, embers or fog" },
+];
+export const AREA_SHAPES: { value: AreaShape; label: string }[] = [
+  { value: "circle", label: "Round" },
+  { value: "square", label: "Square" },
+];
+export const DECAL_MARKS: { value: DecalMark; label: string }[] = [
+  { value: "scorch", label: "Scorch" },
+  { value: "crater", label: "Crater" },
+  { value: "splatter", label: "Splatter" },
+  { value: "frost", label: "Frost" },
+  { value: "rune", label: "Rune" },
+];
+export const WEATHER_KINDS: { value: WeatherKind; label: string }[] = [
+  { value: "rain", label: "Rain" },
+  { value: "snow", label: "Snow" },
+  { value: "ash", label: "Ash" },
+  { value: "embers", label: "Embers" },
+  { value: "fog", label: "Fog" },
 ];
 export const TRAVEL_PATHS: { value: TravelPath; label: string }[] = [
   { value: "bolt", label: "Bolt (arrow, bullet, fireball)" },
@@ -583,7 +711,10 @@ export const STRIKE_STYLES: { value: StrikeStyle; label: string }[] = [
   { value: "pillar", label: "Pillar of light" },
 ];
 /** Layers drawn on the map, not on a token. */
-export const isBoardLayer = (l: Pick<VfxLayer, "type">) => l.type === "travel" || l.type === "strike";
+export const BOARD_LAYER_TYPES: VfxLayerType[] = ["travel", "strike", "text", "area", "rain", "decal", "afterimage"];
+export const isBoardLayer = (l: Pick<VfxLayer, "type">) => BOARD_LAYER_TYPES.includes(l.type);
+/** Layers drawn neither on a token nor on the map: sounds, and weather (drawn over a whole map that has it). */
+export const isOffTokenLayer = (l: Pick<VfxLayer, "type">) => isBoardLayer(l) || l.type === "sound" || l.type === "weather";
 export const hasBoardLayers = (def: Pick<VfxDef, "layers">) => def.layers.some(isBoardLayer);
 /** How long a Strike layer plays, in ms (Speed 1: 700 ms; faster is shorter). */
 export function strikeMs(l: Pick<VfxLayer, "speed">): number {
@@ -664,6 +795,20 @@ export function newLayer(type: VfxLayerType, color = "#ff8a3d"): VfxLayer {
       return { ...base, path: "bolt", impact: true, color2: "#fff3c4", opacity: 1, speed: 1.5 };
     case "strike":
       return { ...base, strike: "slash", color: "#ffffff", color2: "#ff3d3d", opacity: 1, size: 1.5, speed: 1.4 };
+    case "text":
+      return { ...base, text: "CRITICAL!", color: "#fff6d8", color2: "#ff8a3d", opacity: 1, size: 1.2 };
+    case "area":
+      return { ...base, area: "circle", color: "#ff6a1a", color2: "#ffd27a", opacity: 0.7, size: 1.5, length: 2 };
+    case "rain":
+      return { ...base, color: "#e7e2c8", count: 16, opacity: 0.9, size: 1.5 };
+    case "decal":
+      return { ...base, mark: "scorch", color: "#1a120b", opacity: 0.8, size: 1, rounds: 2 };
+    case "afterimage":
+      return { ...base, color: "#8fb0d9", count: 3, opacity: 0.6 };
+    case "sound":
+      return { ...base, opacity: 0.8 };
+    case "weather":
+      return { ...base, weather: "rain", color: "#cfe3ff", count: 40, opacity: 0.6 };
   }
 }
 
@@ -696,7 +841,13 @@ export function cleanGlyph(v: unknown, d = "✦"): string {
   return parts.slice(0, 2).join("").trim().slice(0, 16) || d;
 }
 
-function cleanLayer(raw: unknown): VfxLayer {
+/** A Text layer's words: one line, at most MAX_TEXT characters. */
+export function cleanText(v: unknown, d = "CRITICAL!"): string {
+  const s = String(v ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_TEXT);
+  return s || d;
+}
+
+export function cleanLayer(raw: unknown): VfxLayer {
   const r = (raw && typeof raw === "object" ? raw : {}) as Partial<VfxLayer>;
   const type = oneOf(r.type, LAYER_TYPES, "aura");
   const l: VfxLayer = {
@@ -728,7 +879,7 @@ function cleanLayer(raw: unknown): VfxLayer {
     }
   }
   if (type !== "motion" && type !== "travel" && type !== "strike") {
-    const colors = cleanColors(r.colors);
+    const colors = isOffTokenLayer(l) ? undefined : cleanColors(r.colors);
     if (colors && !(type === "particles" && l.shape === "image")) l.colors = colors;
     const len = num(r.length, 0, MAX_LAYER_SECONDS, 0);
     if (len > 0) l.length = Math.max(0.1, len);
@@ -750,13 +901,37 @@ function cleanLayer(raw: unknown): VfxLayer {
     } else {
       l.strike = oneOf(r.strike, STRIKE_STYLES, "slash");
       if (r.angle !== undefined && Number.isFinite(Number(r.angle))) l.angle = Math.round(num(r.angle, -180, 180, 0));
+      if (r.follow === true) l.follow = true;
     }
   }
+  if (type === "text" || type === "area" || type === "rain") {
+    if (r.color2 && HEX.test(String(r.color2))) l.color2 = color(r.color2, l.color);
+  }
+  if (type === "text") l.text = cleanText(r.text);
+  if (type === "area") {
+    l.area = oneOf(r.area, AREA_SHAPES, "circle");
+    l.size = Math.min(MAX_AREA_TILES, l.size);
+  }
+  if (type === "rain" || type === "afterimage" || type === "weather") {
+    const max = type === "afterimage" ? 6 : MAX_PARTICLES;
+    l.count = Math.round(num(r.count, 1, max, type === "afterimage" ? 3 : 16));
+  }
+  if (type === "rain") l.size = Math.min(MAX_AREA_TILES, l.size);
+  if (type === "decal") {
+    l.mark = oneOf(r.mark, DECAL_MARKS, "scorch");
+    const rounds = Math.round(num(r.rounds, 0, MAX_DECAL_ROUNDS, 0));
+    if (rounds > 0) l.rounds = rounds;
+  }
+  if (type === "sound") {
+    const link = cleanImageUrl(r.sound);
+    if (link) l.sound = link;
+  }
+  if (type === "weather") l.weather = oneOf(r.weather, WEATHER_KINDS, "rain");
   if (type === "motion") {
     l.motion = oneOf(r.motion, MOTIONS, "shake");
     const d = num(r.duration, 0, MAX_MOTION_SECONDS, 0);
     if (d > 0) l.duration = Math.max(0.1, d);
-  } else if (!isBoardLayer(l)) {
+  } else if (!isOffTokenLayer(l)) {
     const curves = cleanCurves(r.curves);
     // Particles follow their curves over their own lives, so a length doesn't apply.
     if (curves && type === "particles") delete curves.seconds;
@@ -811,6 +986,8 @@ export function cleanScreen(raw: unknown): ScreenFx | undefined {
   }
   const dim = num(r.dim, 0, MAX_DIM, 0);
   if (dim > 0) out.dim = Math.max(0.05, dim);
+  const hitStop = Math.round(num(r.hitStop, 0, MAX_HIT_STOP, 0));
+  if (hitStop > 0) out.hitStop = hitStop;
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -830,8 +1007,115 @@ export function cleanVfx(raw: unknown): VfxDef {
   const screen = cleanScreen(r.screen);
   if (screen) def.screen = screen;
   if (r.target === "them") def.target = "them";
+  const kind = VFX_KINDS.find((k) => k === r.kind);
+  if (kind) def.kind = kind;
+  if (r.perHit === true) def.perHit = true;
+  const variants = cleanVariants(r.variants);
+  if (variants) def.variants = variants;
+  const grow = num(r.grow, 0, MAX_GROW, 0);
+  if (grow > 1) def.grow = Math.max(1.1, grow);
+  const cinematic = cleanCinematic(r.cinematic);
+  if (cinematic) def.cinematic = cinematic;
   if (r.updatedAt) def.updatedAt = Number(r.updatedAt) || 0;
   return keepCredit(def, r);
+}
+
+export const VFX_KINDS: VfxKind[] = ["attack", "outcome", "ego", "item", "status", "passive", "map", "move"];
+export const VARIANT_KEYS: VariantKey[] = ["slash", "pierce", "blunt", "block", "evade", "counter", "won", "crit", "stagger", "ko"];
+
+/** An Attack set's variants as they may be saved: known keys, each with only the changes it makes. Undefined when there are none. */
+export function cleanVariants(raw: unknown): Partial<Record<VariantKey, VfxVariant>> | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const out: Partial<Record<VariantKey, VfxVariant>> = {};
+  for (const key of VARIANT_KEYS) {
+    const v = (raw as Record<string, unknown>)[key];
+    if (!v || typeof v !== "object") continue;
+    const r = v as Partial<VfxVariant>;
+    const c: VfxVariant = {};
+    if (r.off === true) c.off = true;
+    else if (Array.isArray(r.own) && r.own.length) {
+      const own = r.own.slice(0, MAX_LAYERS).map(cleanLayer);
+      const firstMotion = own.findIndex((l) => l.type === "motion");
+      c.own = own.filter((l, i) => l.type !== "motion" || i === firstMotion);
+    } else {
+      const hue = Math.round(num(r.hue, -180, 180, 0));
+      if (hue) c.hue = hue;
+      const scale = num(r.scale, 0.25, 4, 1);
+      if (scale !== 1) c.scale = scale;
+      if (r.strike) c.strike = oneOf(r.strike, STRIKE_STYLES, "slash");
+      if (r.path) c.path = oneOf(r.path, TRAVEL_PATHS, "bolt");
+      if (r.follow === true) c.follow = true;
+      if (typeof r.text === "string" && r.text.trim()) c.text = cleanText(r.text);
+      if (r.shake !== undefined && Number.isFinite(Number(r.shake))) c.shake = num(r.shake, 0, MAX_SHAKE, 0);
+      if (r.hitStop !== undefined && Number.isFinite(Number(r.hitStop))) c.hitStop = Math.round(num(r.hitStop, 0, MAX_HIT_STOP, 0));
+    }
+    if (Object.keys(c).length) out[key] = c;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+export const CINEMATIC_DEFAULT: Cinematic = { seconds: 2.6, from: "right", tilt: -8, colors: ["#d4213d", "#7a0f20", "#f3d9a4"], lines: true, dim: 0.7 };
+
+/** A cinematic as it may be saved. Undefined when there's none. */
+export function cleanCinematic(raw: unknown): Cinematic | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Partial<Cinematic>;
+  const d = CINEMATIC_DEFAULT;
+  const colors = Array.isArray(r.colors) ? r.colors : [];
+  const c: Cinematic = {
+    seconds: num(r.seconds, MIN_CINEMATIC_SECONDS, MAX_CINEMATIC_SECONDS, d.seconds),
+    from: r.from === "left" || r.from === "top" ? r.from : "right",
+    tilt: Math.round(num(r.tilt, -30, 30, d.tilt)),
+    colors: [color(colors[0], d.colors[0]), color(colors[1], d.colors[1]), color(colors[2], d.colors[2])],
+    lines: r.lines !== false,
+    dim: num(r.dim, 0, MAX_DIM, d.dim),
+  };
+  if (typeof r.title === "string" && r.title.trim()) c.title = r.title.trim().slice(0, 40);
+  if (typeof r.line === "string" && r.line.trim()) c.line = r.line.trim().slice(0, 80);
+  const image = cleanImageUrl(r.image);
+  if (image) c.image = image;
+  if (r.font === "brush" || r.font === "stencil") c.font = r.font;
+  return c;
+}
+
+/** A "#rrggbb" color turned around the color wheel by some degrees. */
+export function shiftHue(hex: string, deg: number): string {
+  if (!deg) return hex;
+  const n = parseInt(hex.slice(1), 16);
+  let r = ((n >> 16) & 255) / 255;
+  let g = ((n >> 8) & 255) / 255;
+  let b = (n & 255) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+  let h = 0;
+  let s = 0;
+  if (d) {
+    s = d / (1 - Math.abs(2 * l - 1));
+    h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  }
+  h = (((h * 60 + deg) % 360) + 360) % 360;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  const to = (v: number) => Math.round(Math.min(1, Math.max(0, v + m)) * 255).toString(16).padStart(2, "0");
+  return `#${to(r)}${to(g)}${to(b)}`;
+}
+
+/** Every color in a layer turned around the color wheel. */
+export function recolorLayer(l: VfxLayer, deg: number): VfxLayer {
+  if (!deg) return l;
+  const out: VfxLayer = { ...l, color: shiftHue(l.color, deg) };
+  if (l.color2) out.color2 = shiftHue(l.color2, deg);
+  if (l.colors) out.colors = l.colors.map((k) => ({ ...k, c: shiftHue(k.c, deg) }));
+  return out;
+}
+
+/** A VFX with every color turned (Quick recolor on a Page). */
+export function recolorVfx(def: VfxDef, deg: number): VfxDef {
+  return deg ? { ...def, layers: def.layers.map((l) => recolorLayer(l, deg)) } : def;
 }
 
 /** A copy to change without touching the original: new layer ids, and it plays on nothing yet. */
@@ -1008,6 +1292,8 @@ export interface TokenVfx {
   def: VfxDef;
   /** The most stacks among the Effects it plays for. */
   stacks: number;
+  /** Who it came from (the Page's user, for a VFX played on its target): Strikes that follow the swing cut from there. */
+  from?: string;
 }
 
 /** Stacks of each automated Effect on a character, by library id (stacks from several givers add up). */
@@ -1090,7 +1376,9 @@ export function dieProcVfx(procs: EffectProc[] | undefined, seenUpTo: number, by
       const on = v.def.target === "them" && !p.self ? p.otherId : p.tokenId;
       if (!on) continue;
       const list = out.get(on) ?? [];
-      if (list.length < MAX_VFX_PER_TOKEN && !list.some((x) => x.id === v.id)) list.push({ id: v.id, def: v.def, stacks: 1 });
+      // A Page's VFX that plays on each hit plays from the clash animation instead (shared/vfxStudio.ts stepPlays).
+      if (v.def.perHit && p.defId.startsWith("map:") && !p.self) continue;
+      if (list.length < MAX_VFX_PER_TOKEN && !list.some((x) => x.id === v.id)) list.push({ id: v.id, def: p.hue ? recolorVfx(v.def, p.hue) : v.def, stacks: 1, ...(on !== p.tokenId ? { from: p.tokenId } : {}) });
       out.set(on, list);
     }
   }

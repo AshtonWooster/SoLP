@@ -107,7 +107,8 @@ try {
 
   // A VFX on a Dice effect, played on the one it hits.
   await gm.goto(`${SITE}/games/${gameId}/vfx?open=spray`);
-  const section = gm.locator('section[aria-label="Plays on Dice effects"]');
+  await gm.getByRole("tab", { name: /Where it plays/ }).click({ timeout: 20_000 });
+  const section = gm.locator('section[aria-label="Dice effects"]');
   await section.locator("button >> text=Cleave").click({ timeout: 20_000 });
   await section.locator("text=On the one it goes off against").click();
   await eventually(async () => {

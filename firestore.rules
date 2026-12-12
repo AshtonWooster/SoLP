@@ -557,12 +557,18 @@ service cloud.firestore {
         allow read: if isMember(gameId);
         allow delete: if isGm(gameId);
         allow create, update: if isGm(gameId)
-          && request.resource.data.keys().hasOnly(["name", "layers", "statuses", "play", "scaleWithStacks", "target", "screen", "updatedAt", "credit"])
+          && request.resource.data.keys().hasOnly(["name", "layers", "statuses", "play", "scaleWithStacks", "target", "screen", "kind", "perHit", "variants", "grow", "cinematic", "updatedAt", "credit"])
           && request.resource.data.get("target", "them") == "them"
           && request.resource.data.get("screen", {}) is map
-          && request.resource.data.get("screen", {}).keys().hasOnly(["shake", "flash", "flashOpacity", "dim"])
+          && request.resource.data.get("screen", {}).keys().hasOnly(["shake", "flash", "flashOpacity", "dim", "hitStop"])
+          // The VFX Studio (shared/vfxStudio.ts): what it's for, an Attack set's looks per die kind, an E.G.O. cinematic.
+          && request.resource.data.get("kind", "status") in ["attack", "outcome", "ego", "item", "status", "passive", "map", "move"]
+          && request.resource.data.get("perHit", true) == true
+          && request.resource.data.get("grow", 1) is number && request.resource.data.get("grow", 1) <= 3
+          && request.resource.data.get("variants", {}) is map && request.resource.data.get("variants", {}).size() <= 10
+          && request.resource.data.get("cinematic", {}) is map && request.resource.data.get("cinematic", {}).size() <= 10
           && request.resource.data.name is string && request.resource.data.name.size() <= 60
-          && request.resource.data.layers is list && request.resource.data.layers.size() <= 6
+          && request.resource.data.layers is list && request.resource.data.layers.size() <= 12
           && request.resource.data.statuses is list && request.resource.data.statuses.size() <= 40
           && request.resource.data.play in ["loop", "gain", "proc", "end", "clash"]
           && request.resource.data.get("credit", "") is string && request.resource.data.get("credit", "").size() <= 160;
@@ -573,7 +579,7 @@ service cloud.firestore {
       match /pages/{pageId} {
         allow read, delete: if isGm(gameId);
         allow create, update: if isGm(gameId)
-          && request.resource.data.keys().hasOnly(["id", "name", "kind", "cost", "type", "dice", "effect", "effectIds", "vfxIds", "image", "maxTargets", "instantRange", "updatedAt", "credit"])
+          && request.resource.data.keys().hasOnly(["id", "name", "kind", "cost", "type", "dice", "effect", "effectIds", "vfxIds", "vfxHue", "image", "maxTargets", "instantRange", "updatedAt", "credit"])
           && request.resource.data.get("effectIds", []) is list && request.resource.data.get("effectIds", []).size() <= 3
           && request.resource.data.get("vfxIds", []) is list && request.resource.data.get("vfxIds", []).size() <= 4
           && request.resource.data.id == pageId
@@ -592,7 +598,7 @@ service cloud.firestore {
       match /equipment/{equipmentId} {
         allow read, delete: if isGm(gameId);
         allow create, update: if isGm(gameId)
-          && request.resource.data.keys().hasOnly(["id", "kind", "name", "rank", "description", "passives", "pages", "hands", "category", "property", "style", "offensiveType", "meleeRange", "rangedRange", "resistances", "staggerResistances", "set", "updatedAt", "credit"])
+          && request.resource.data.keys().hasOnly(["id", "kind", "name", "rank", "description", "passives", "pages", "hands", "category", "property", "style", "offensiveType", "meleeRange", "rangedRange", "resistances", "staggerResistances", "set", "vfxId", "updatedAt", "credit"])
           && request.resource.data.get("set", "") is string && request.resource.data.get("set", "").size() <= 40
           && request.resource.data.id == equipmentId
           && request.resource.data.kind in ["weapon", "armor"]
