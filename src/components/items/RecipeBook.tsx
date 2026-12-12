@@ -1,4 +1,4 @@
-// The GM's recipe book (Game setting "Crafting"): every Schematic in the item library on one list,
+// The GM's recipe book: every Schematic in the item library on one list,
 // who holds each one, and Give Schematic to hand one to a player. Players' sheets are read only while
 // the book is open (one read per sheet), and giving writes that one sheet.
 import { useState } from "react";

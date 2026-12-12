@@ -12,7 +12,7 @@ import { ProficiencyPicker, ProficiencySlots, useLibrary } from "../effects/libr
 export function ProficienciesTab({ c, update, npc, ranks = false }: { c: Character; update: (fn: (d: Character) => void) => void; npc?: boolean; ranks?: boolean }) {
   const lib = useLibrary();
   const max = proficiencyCount(c.rank);
-  // Game setting "Proficiency ranks": a Rank II or III Proficiency uses 2 or 3 picks.
+  // a Rank II or III Proficiency uses 2 or 3 picks.
   const used = picksUsed(c, ranks && !npc);
   const tree = useRef<HTMLElement>(null);
   const set = (p: Character["proficiencies"]) => update((d) => void (d.proficiencies = p));

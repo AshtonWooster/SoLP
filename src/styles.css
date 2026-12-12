@@ -4429,7 +4429,7 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .lib-filters-more > summary { cursor: pointer; color: var(--muted); font-size: var(--fs-s); padding: 4px 0; }
 .lib-filters-more > .lib-toolbar { margin-top: 6px; }
 
-/* ---- Crafting (Game setting "Crafting", shared/crafting.ts) ---- */
+/* ---- Crafting (shared/crafting.ts) ---- */
 .recipe-editor { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--panel); }
 .recipe-editor h3 { margin: 0; }
 .recipe-editor p { margin: 0; }
@@ -4562,7 +4562,7 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .choice-pick strong { font-size: var(--fs-md); }
 .choice-pick.fallback { border-style: dashed; }
 
-/* Proficiency paths and ranks (Game setting "Proficiency ranks"). */
+/* Proficiency paths and ranks. */
 .prof-paths { gap: 6px; margin-bottom: 6px; }
 .chip.static.prof-rank { margin-left: 6px; padding: 0 8px; font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.04em; color: var(--accent); border-color: var(--accent); }
 .prof-rank-row { gap: 8px; align-items: center; flex-wrap: wrap; flex-basis: 100%; }
