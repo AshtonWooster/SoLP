@@ -1,6 +1,7 @@
 // A player character, built with the steps in Act 5 of the ruleset ("Creating a Character").
 // Stored at games/{gameId}/characters/{uid}: one character per player per game.
 
+import type { BossPhase } from "./bossPhases.ts";
 import type { Behavior } from "./behavior.ts";
 import type { SheetSecrets } from "./secrets.ts";
 import type { TokenLook } from "./tokenLooks.ts";
@@ -328,4 +329,6 @@ export interface NpcTemplate extends Character {
   folder?: string;
   /** How the Enemy autopilot plays it (shared/autopilot.ts). Missing: Balanced. */
   behavior?: Behavior;
+  /** Boss phases (shared/bossPhases.ts). Missing: none, and it plays as it always has. */
+  phases?: BossPhase[];
 }

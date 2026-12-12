@@ -1087,7 +1087,7 @@ export function dieProcVfx(procs: EffectProc[] | undefined, seenUpTo: number, by
   for (const p of procs ?? []) {
     if (p.id <= seenUpTo || !p.die) continue;
     for (const v of byStatus.get(p.defId) ?? []) {
-      const on = v.def.target === "them" ? p.otherId : p.tokenId;
+      const on = v.def.target === "them" && !p.self ? p.otherId : p.tokenId;
       if (!on) continue;
       const list = out.get(on) ?? [];
       if (list.length < MAX_VFX_PER_TOKEN && !list.some((x) => x.id === v.id)) list.push({ id: v.id, def: v.def, stacks: 1 });

@@ -22,6 +22,9 @@ The biggest update yet: redesigned editors, Pages that do things when they're us
 - **Deck codes:** copy your Weapons, Pages and Combat Deck as text, and paste a friend's into your own sheet.
 - **Rank Up card:** when the GM raises your Rank, your phone shows what you gained and what's left to spend (can be turned off in Account settings).
 
+### Running fights
+- **Boss phases:** give a GM character up to four phases that start at a Health share, a round, an ally going down, or when you press it. Each can swap its Combat Deck, change Passives, recover, gain statuses, play a VFX and say a line. A character without phases plays as before.
+
 ### VFX
 - **Board VFX:** two new layers play on the map, not just on a token. **Travel** flies from the attacker to the target (bolts, beams, slash waves, lobbed shots, chain lightning) with a burst where it lands; **Strike** puts big slashes, claw marks, impacts, shockwaves and pillars of light over a character. The VFX editor previews them on a little map.
 - **Dim the map** for a moment, beside screen shake and flash, for a boss's big move.

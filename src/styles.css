@@ -4530,3 +4530,14 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 /* VFX editor: Travel and Strike layers on a little map */
 .vfx-stage.vfx-board-stage { display: block; height: auto; position: relative; aspect-ratio: 6 / 3; width: 100%; min-height: 0; margin-bottom: 10px; background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: calc(100% / 6) calc(100% / 3); overflow: hidden; }
 .vfx-board-stage .vfx-board-token { position: absolute; width: calc(100% / 6 * 0.8); height: auto; aspect-ratio: 1; translate: -50% -50%; }
+
+/* Boss phases: the Character editor's list, and the GM's token popup */
+.npc-phases .phase-list { display: flex; flex-direction: column; gap: 10px; }
+.phase-card { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); background: var(--t-panel, var(--panel)); }
+.phase-card .phase-name { font: inherit; width: min(18rem, 100%); }
+.phase-card .phase-when, .phase-card .row { gap: 8px; align-items: center; }
+.phase-card .phase-deck { display: flex; flex-direction: column; gap: 4px; max-height: 14rem; overflow: auto; }
+.phase-card .phase-statuses, .phase-card .phase-passives { display: flex; flex-direction: column; gap: 6px; }
+.tp-phase { gap: 8px; align-items: center; padding: 6px 0; }
+.phase-card input[type="number"] { width: 4.5rem; flex: none; }
+.phase-card .phase-statuses .row select { flex: 1; min-width: 0; }

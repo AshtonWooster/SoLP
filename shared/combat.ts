@@ -297,6 +297,24 @@ function setUpDeck(c: CombatState, token: Token, ctx: EngineContext | undefined)
 }
 
 /**
+ * A boss phase changed an enemy's Combat Deck mid-combat (shared/bossPhases.ts): its draw pile and
+ * discard become the new deck, shuffled, and it draws a fresh hand as big as the one it had (at least
+ * the starting hand). Its Auxiliary and E.G.O. Pages stay as they are.
+ */
+export function rebuildEnemyDeck(table: TableState, token: Token) {
+  const c = table.combat;
+  const deck = c?.decks[token.id];
+  if (!c || !deck || token.side === "player") return;
+  const loadout = enemyLoadout(token);
+  Object.assign(c.pages, withReach(token, loadout.pages));
+  const handSize = Math.max(STARTING_HAND, deck.hand.length);
+  deck.draw = shuffle(loadout.deck.map((pageId) => ({ id: newId(), pageId })));
+  deck.hand = [];
+  deck.discard = [];
+  for (let i = 0; i < handSize; i++) draw(c, token.id);
+}
+
+/**
  * The character's Pages with their Passives' and Proficiencies' extra reach written into their range
  * (a Passive made for a Weapon: that Weapon's Pages only). Pages nothing changes are left as they are.
  */
@@ -1168,11 +1186,12 @@ export function tallyFx(c: CombatState, fx: Pick<ClashFx, "a" | "b" | "rounds" |
  * Remember an Effect going off, for its VFX; only the latest few are kept. A Dice effect (or a Page's
  * On Use effect) says so with `die`, and names who it went off against, if anyone.
  */
-export function recordProc(c: CombatState, tokenId: string, defId: string, dieFx?: { die: true; otherId?: string }) {
+export function recordProc(c: CombatState, tokenId: string, defId: string, dieFx?: { die: true; otherId?: string; self?: true }) {
   c.procSeq = (c.procSeq ?? 0) + 1;
   const proc: EffectProc = { id: c.procSeq, tokenId, defId };
   if (dieFx) {
     proc.die = true;
+    if (dieFx.self) proc.self = true;
     if (dieFx.otherId && dieFx.otherId !== tokenId) proc.otherId = dieFx.otherId;
   }
   c.procs = [...(c.procs ?? []), proc].slice(-MAX_PROCS);

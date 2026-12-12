@@ -21,6 +21,7 @@
 //   games/{gameId}/vfx/{id}         VfxDef             members read; GM write (shared/vfx.ts)
 //   games/{gameId}/library/{id}     LibraryEntry       GM read/write; players read shared entries if allowed (shared/library.ts)
 
+import type { BossPhase } from "./bossPhases.ts";
 import type { DiscordSettings } from "./discord.ts";
 import type { Prefs } from "./prefs.ts";
 import type { ThemeId } from "./account.ts";
@@ -577,6 +578,10 @@ export interface Token {
    * uses them up on its own). Tools' Pages make its Auxiliary Deck. Players never get these.
    */
   items?: InventoryItem[];
+  /** The GM's characters: boss phases (shared/bossPhases.ts), copied from its template. Never sent to players. */
+  phases?: BossPhase[];
+  /** How many of its phases have started. Missing: none. */
+  phase?: number;
 }
 
 /** A Resistance changed by an automated effect: the multiplier for one damage type, until the round ends or combat ends. */
@@ -874,6 +879,8 @@ export interface EffectProc {
   die?: true;
   /** Dice effects: who it went off against (the one the die hit or clashed with, the Page's target). */
   otherId?: string;
+  /** A VFX played on this character whoever it's set to play on (a boss phase's VFX). */
+  self?: true;
 }
 
 /** Who just rolled Speed. A new id each roll, so screens play each roll once. */
@@ -1227,6 +1234,8 @@ export interface SpawnData {
   items?: InventoryItem[];
   /** How the Enemy autopilot plays this copy, when its encounter group sets one. */
   behavior?: Behavior;
+  /** Boss phases (shared/bossPhases.ts). */
+  phases?: BossPhase[];
 }
 
 /** Partial resource edits the GM can apply to any token. */
@@ -1259,6 +1268,8 @@ export type TableAction =
   | { type: "teamTactics"; tactics: TeamTactics | null }
   /** A line the GM wrote for one of their characters, said in the log. */
   | { type: "bark"; tokenId: string; text: string }
+  /** The GM starts a character's next boss phase by hand (shared/bossPhases.ts). */
+  | { type: "bossPhase"; tokenId: string }
   | { type: "setResistances"; tokenId: string; resistances: ResistanceSet; staggerResistances?: ResistanceSet }
   /** Replace an enemy token's Pages and deck. */
   | { type: "setEnemyDeck"; tokenId: string; pages: Page[]; deck: DeckEntry[] }

@@ -2,6 +2,7 @@
 // createGame function (for the starting table). Every action from a player or the GM
 // goes through applyAction, which checks whether that person may do it.
 // Combat turns, decks, Pages and clashes live in combat.ts.
+import { cleanPhases, enterPhase, nextPhase, phasesAfter } from "./bossPhases.ts";
 import type { DeckEntry, Page, ResistanceSet } from "./character.ts";
 import {
   activeToken,
@@ -197,7 +198,11 @@ export function applyAction(table: TableState, action: TableAction, actor: Actor
     const before = { combat: !!table.combat, round: table.combat?.round ?? 0 };
     const changed = apply(table, action, actor, ctx);
     // A placed encounter's reinforcements arrive on their round, and its reward pays when combat ends.
-    return (table.encounter ? encounterAfter(table, before, ctx) : false) || changed;
+    const encounter = table.encounter ? encounterAfter(table, before, ctx) : false;
+    // Boss phases whose condition is now met start (shared/bossPhases.ts).
+    const phaseLines = changed || encounter ? phasesAfter(table) : [];
+    for (const line of phaseLines) log(table, line);
+    return encounter || changed || phaseLines.length > 0;
   });
 }
 
@@ -440,6 +445,13 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       else delete c.teamTactics;
       return true;
     }
+    case "bossPhase": {
+      gmOnly();
+      const token = tokenOf(action.tokenId);
+      if (!nextPhase(token)) throw new ActionError(`${token.name} has no phase left.`);
+      for (const line of enterPhase(table, token)) say(line);
+      return true;
+    }
     case "bark": {
       gmOnly();
       const token = tokenOf(action.tokenId);
@@ -499,6 +511,8 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       if (items.length) token.items = items;
       const behavior = cleanBehavior(t.behavior);
       if (behavior) token.behavior = behavior;
+      const phases = cleanPhases(t.phases);
+      if (phases) token.phases = phases;
       // Find a free tile near where it was asked for.
       for (let r = 0; occupied(table, token.x, token.y, token.id) && r < Math.max(width, height); r++) {
         const spot = reachableTiles(table, token, r + 1).values().next().value;

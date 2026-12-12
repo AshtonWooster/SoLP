@@ -141,6 +141,9 @@ export function concealToken(t: Token): Token {
   // How the autopilot plays it, and whom it's allowed to see, are the GM's.
   delete out.behavior;
   delete out.sees;
+  // Boss phases are the GM's surprise.
+  delete out.phases;
+  delete out.phase;
   return out;
 }
 

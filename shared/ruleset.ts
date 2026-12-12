@@ -2,6 +2,7 @@
 //
 // Values marked PLACEHOLDER below stand in for numbers the ruleset doesn't give yet; replace them
 // here when it does and the whole app follows.
+import { cleanPhases } from "./bossPhases.ts";
 import { armorFitsRank, armorLevels, describeLevels } from "./armorRank.ts";
 import { cleanBehavior } from "./behavior.ts";
 import { keepCredit } from "./credit.ts";
@@ -942,6 +943,8 @@ export function npcSpawnData(t: NpcTemplate, formulas: StatFormulas, library?: R
   data.gear = gearNames(t);
   const items = npcItems(t, library);
   if (items.length) data.items = items;
+  const phases = cleanPhases(t.phases);
+  if (phases) data.phases = phases;
   return data;
 }
 
