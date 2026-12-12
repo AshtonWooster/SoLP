@@ -889,11 +889,18 @@ export function effectOps(table: TableState): EffectOps<Token> {
       log(table, secret(t, "resistances", `  ${t.name}'s ${which === "stagger" ? "Stagger " : ""}Resistance${which === "both" ? "s" : ""} to ${kind} ${which === "both" ? "are" : "is"} now ${value}x${until === "round" ? " this round" : ""}.`));
     },
     enemies: (a, b) => opposed(a.side, b.side),
-    skipTurn: (t) => {
+    skipTurn: (t, turns = 1, now = false) => {
       const c = table.combat;
-      if (!c || !c.order.some((x) => x.tokenId === t.id) || c.skip?.includes(t.id)) return;
-      (c.skip ??= []).push(t.id);
-      log(table, `  ${t.name} will skip their next turn.`);
+      if (!c || !c.order.some((x) => x.tokenId === t.id)) return;
+      // "Skip their current turn": during their own Combat Actions, the turn ends once this action is done.
+      const endsNow = now && c.phase === "actions" && activeToken(table)?.id === t.id && !c.endNow;
+      if (endsNow) c.endNow = t.id;
+      // Several skips don't add up: the longest one wins.
+      const want = turns - (endsNow ? 1 : 0);
+      const have = (c.skip ?? []).filter((id) => id === t.id).length;
+      for (let i = have; i < want; i++) (c.skip ??= []).push(t.id);
+      if (endsNow) log(table, `  ${t.name}'s turn ends${want > 0 ? `, and they will skip their next ${want === 1 ? "turn" : `${want} turns`}` : ""}.`);
+      else if (want > have) log(table, `  ${t.name} will skip their next ${want === 1 ? "turn" : `${want} turns`}.`);
     },
     moved: (t) => {
       const from = table.combat?.turnFrom?.[t.id];
@@ -973,12 +980,31 @@ interface LiveDie {
  * Final Power = roll + Base Power, plus anything the roller's effects add (e.g. Strength) and the
  * opponent's take away (Enemy Power Down). Effects can also change the die's Max or give advantage.
  */
-function rollPower(table: TableState, d: Dice, owner: Token, other?: Token, play: PagePlay = {}): number {
+interface RollTriggers {
+  mine: TriggerResult;
+  theirs?: TriggerResult;
+}
+
+/** The rules that run as a die is rolled: the roller's ("When I roll a die") and the other side's ("When someone rolls against me"). */
+function rollTriggers(table: TableState, d: Dice, owner: Token, other?: Token, play: PagePlay = {}): RollTriggers {
   const page = { page: play.page, nth: play.nth };
   const mine = trigger(table, "roll", owner, { other, die: d, ...page });
   const theirs = other ? trigger(table, "theyRoll", other, { other: owner, die: d, dieIsMine: false, ...page }) : undefined;
-  // "Ignore changes to the die's Power, Min and Max", from either side's rules: those changes are left out.
-  const ignore = mine.ignore | (theirs?.ignore ?? 0);
+  return { mine, theirs };
+}
+
+/** "Ignore changes … on the die it clashes with": what a die's roll rules make the other die in the Clash ignore. */
+const ignoreForOther = (t: RollTriggers | undefined) => (t ? t.mine.ignoreThem | (t.theirs?.ignoreThem ?? 0) : 0);
+
+/**
+ * `pre`: the roll rules, when they already ran (both dice of a Clash run theirs before either rolls,
+ * so each can make the other ignore changes). `otherIgnore`: what the die it clashes with makes it ignore.
+ */
+function rollPower(table: TableState, d: Dice, owner: Token, other?: Token, play: PagePlay = {}, pre?: RollTriggers, otherIgnore = 0): number {
+  const page = { page: play.page, nth: play.nth };
+  const { mine, theirs } = pre ?? rollTriggers(table, d, owner, other, play);
+  // "Ignore changes to the die's Power, Min and Max", from either side's rules (or the other die's): those changes are left out.
+  const ignore = mine.ignore | (theirs?.ignore ?? 0) | otherIgnore;
   const min = sumChanges([changeOf(mine, "min"), changeOf(theirs, "min"), changeBy(play.min?.[d.id])], ignore);
   // "Increase the Max of dice on the Page", from when the Page was used: 2-10 becomes 2-11.
   const max = sumChanges([changeOf(mine, "max"), changeOf(theirs, "max"), changeBy(play.max?.[d.id])], ignore);
@@ -1034,9 +1060,15 @@ function clashDice(
   table: TableState,
   a: LiveDie,
   b: LiveDie,
-  fa = rollPower(table, a.die, a.owner, b.owner, a.play),
-  fb = rollPower(table, b.die, b.owner, a.owner, b.play),
+  faGiven?: number,
+  /** What a's roll rules (when a already rolled) make b ignore. */
+  aIgnoresForB = 0,
 ): ClashOutcome {
+  // Both dice's roll rules run before either rolls, so either can make the other ignore changes.
+  const ta = faGiven === undefined ? rollTriggers(table, a.die, a.owner, b.owner, a.play) : undefined;
+  const tb = rollTriggers(table, b.die, b.owner, a.owner, b.play);
+  const fa = faGiven ?? rollPower(table, a.die, a.owner, b.owner, a.play, ta, ignoreForOther(tb));
+  const fb = rollPower(table, b.die, b.owner, a.owner, b.play, tb, faGiven === undefined ? ignoreForOther(ta) : aIgnoresForB);
   const desc = `${a.owner.name}'s ${diceText(a.die)} (${fa}) vs ${b.owner.name}'s ${diceText(b.die)} (${fb})`;
   if (fa === fb || (a.die.kind === "evade" && b.die.kind === "evade")) {
     log(table, ` ${desc}: Draw, both Negated.`);
@@ -1207,7 +1239,7 @@ function usePage(table: TableState, slot: SlottedPage | undefined, usedOn: Token
  * A Counter Die that wins stays first and answers the next die too; one that loses or Draws is spent.
  * Counter Dice used against a Page are added to `used`, to be lost when the Page finishes.
  */
-function oneSidedDie(table: TableState, attacker: Token, target: Token, page: Page, die: Dice, fp: number, play: PagePlay, used: Set<string>): Omit<FxRound, "after"> | undefined {
+function oneSidedDie(table: TableState, attacker: Token, target: Token, page: Page, die: Dice, fp: number, play: PagePlay, used: Set<string>, ignoreForCounter = 0): Omit<FxRound, "after"> | undefined {
   const c = table.combat!;
   const counter = (c.counters[target.id] ?? [])[0];
   if (counter) {
@@ -1218,6 +1250,7 @@ function oneSidedDie(table: TableState, attacker: Token, target: Token, page: Pa
       { die, owner: attacker, pageType: page.type, play },
       { die: counter.die, owner: target, pageType: counterPage?.type ?? "melee", play: { page: counterPage } },
       fp,
+      ignoreForCounter,
     );
     // "On Clash Win, Counter Dice are Recycled": it answers the next die too. Otherwise it's spent.
     if (out.winner !== "b") c.counters[target.id] = (c.counters[target.id] ?? []).filter((x) => x.id !== counter.id);
@@ -1249,8 +1282,9 @@ function oneSided(table: TableState, attacker: Token, target: Token, page: Page,
   for (const die of dice) {
     if (knockedOut(target) || down(attacker)) break;
     const play: PagePlay = { page, nth, ...(cover ? { cover } : {}), ...fx };
-    const fp = rollPower(table, die, attacker, target, play);
-    const round = oneSidedDie(table, attacker, target, page, die, fp, play, used);
+    const pre = rollTriggers(table, die, attacker, target, play);
+    const fp = rollPower(table, die, attacker, target, play, pre);
+    const round = oneSidedDie(table, attacker, target, page, die, fp, play, used, ignoreForOther(pre));
     if (round) rounds.push({ ...round, after: fxState(attacker, target) });
   }
   spendCounters(c, target, used);
@@ -1440,7 +1474,8 @@ function resolveMass(table: TableState, slot: SlottedPage) {
     );
     for (const die of dice) {
       if (down(owner)) break;
-      const fp = rollPower(table, die, owner, undefined, play);
+      const pre = rollTriggers(table, die, owner, undefined, play);
+      const fp = rollPower(table, die, owner, undefined, play, pre);
       const vs: Record<string, FxMassSide> = {};
       const unopposed: Token[] = [];
       for (const { token } of targets) {
@@ -1451,7 +1486,7 @@ function resolveMass(table: TableState, slot: SlottedPage) {
           unopposed.push(token);
           continue;
         }
-        const tf = rollPower(table, theirs, token, owner, { page: q.defence ? c.pages[q.defence.pageId] : undefined, nth: q.defence?.nth, ...(q.defence ? usedFx(q.defence) : {}) });
+        const tf = rollPower(table, theirs, token, owner, { page: q.defence ? c.pages[q.defence.pageId] : undefined, nth: q.defence?.nth, ...(q.defence ? usedFx(q.defence) : {}) }, undefined, ignoreForOther(pre));
         log(table, ` ${owner.name}'s ${diceText(die)} (${fp}) vs ${token.name}'s ${diceText(theirs)} (${tf}).`);
         if (tf >= fp) {
           vs[token.id] = { die: fxDie(theirs, tf), result: tf === fp ? "draw" : "b" };
@@ -1616,9 +1651,10 @@ function runPhases(table: TableState) {
 /** Whether t's turn is skipped ("Skip a turn"): takes them off the list, and says so. */
 function skipping(table: TableState, t: Token): boolean {
   const c = table.combat!;
-  if (!c.skip?.includes(t.id)) return false;
-  c.skip = c.skip.filter((id) => id !== t.id);
-  if (!c.skip.length) delete c.skip;
+  const i = c.skip?.indexOf(t.id) ?? -1;
+  if (i < 0) return false;
+  c.skip!.splice(i, 1);
+  if (!c.skip!.length) delete c.skip;
   log(table, `  ${t.name}'s turn is skipped.`);
   return true;
 }
@@ -1680,6 +1716,7 @@ function startRound(table: TableState) {
 /** Endstep (Effects and Passives), then the next character's turn. */
 export function endTurn(table: TableState) {
   const c = table.combat!;
+  delete c.endNow;
   c.phase = "endstep";
   delete c.aim;
   const token = activeToken(table);

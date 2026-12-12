@@ -16,6 +16,8 @@ import {
   DECAY_OPTIONS,
   DICE_PICKS,
   IGNORE_OPTIONS,
+  IGNORE_WHOSE_OPTIONS,
+  MAX_SKIP_TURNS,
   isPageDiceAction,
   MAX_STACKS,
   MAX_COPIES,
@@ -643,6 +645,46 @@ function ActionPiece({
               onChange={(v) => {
                 const { ignore: _i, ...rest } = action;
                 onChange(v === "both" ? rest : { ...rest, ignore: v });
+              }}
+            />{" "}
+            <Select
+              label="Whose die"
+              value={action.whose ?? "mine"}
+              options={IGNORE_WHOSE_OPTIONS}
+              onChange={(v) => {
+                const { whose: _w, ...rest } = action;
+                onChange(v === "mine" ? rest : { ...rest, whose: v });
+              }}
+            />
+          </>
+        )}
+        {action.kind === "skipTurn" && (
+          <>
+            {" "}for{" "}
+            <span className="piece-num">
+              <NumberInput
+                label="Turns in a row"
+                value={action.turns ?? 1}
+                min={1}
+                max={MAX_SKIP_TURNS}
+                onChange={(n) => {
+                  const { turns: _t, ...rest } = action;
+                  const turns = Math.max(1, Math.min(MAX_SKIP_TURNS, Math.round(n) || 1));
+                  onChange(turns > 1 ? { ...rest, turns } : rest);
+                }}
+              />
+            </span>{" "}
+            {(action.turns ?? 1) === 1 ? "turn" : "turns"},{" "}
+            <Select
+              label="Starting"
+              value={action.now ? "now" : "next"}
+              options={[
+                { value: "next", label: "starting with their next turn" },
+                { value: "now", label: "starting with the current turn" },
+              ]}
+              onChange={(v) => {
+                const { now: _n, ...rest } = action;
+                onChange(v === "now" ? { ...rest, now: true } : rest);
               }}
             />
           </>
