@@ -37,7 +37,7 @@ export function Remote() {
   if (!isGm) return <TableError error="Only the game's GMs can open the GM remote." gameId={id} />;
   const table = snapshot.table;
   if (!table || (snapshot.status !== "connected" && !table)) {
-    return <Waiting snapshot={snapshot} gameId={id} onRetry={() => client?.retryNow()} />;
+    return <Waiting snapshot={snapshot} gameId={id} view="remote" onRetry={() => client?.retryNow()} />;
   }
 
   const act = (action: TableAction, ok?: string) => {

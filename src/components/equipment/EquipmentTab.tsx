@@ -1,3 +1,6 @@
+import { createPortal } from "react-dom";
+import { Download, Shield, Sword, Upload } from "lucide-react";
+import { NewButton } from "../shell/NewButton.tsx";
 // The Equipment library's Weapons and Armor tab (shared/equipmentLibrary.ts): every Weapon and Armor
 // in the game, the library's own and those on characters, each edited in place; plus import and export.
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -138,7 +141,7 @@ interface Opened {
   picked: Set<number>;
 }
 
-export function EquipmentTab({ gameId, game }: { gameId: string; game: GameDoc }) {
+export function EquipmentTab({ gameId, game, actionsSlot }: { gameId: string; game: GameDoc; /** The page header's actions, where New, Import and Export go (design/cohesion-audit). */ actionsSlot?: HTMLElement | null }) {
   const lib = useLibrary();
   const library = useCollection<LibraryEquipment>(`games/${gameId}/equipment`);
   const npcs = useCollection<NpcTemplate>(`games/${gameId}/enemies`);
@@ -311,26 +314,33 @@ export function EquipmentTab({ gameId, game }: { gameId: string; game: GameDoc }
 
   return (
     <div className="equipment-library">
-      <div className="row wrap items-actions equipment-actions">
-        <button type="button" onClick={() => create("weapon")}>
-          + New weapon
-        </button>
-        <button type="button" onClick={() => create("armor")}>
-          + New armor
-        </button>
-        <label className="button-like">
-          Import…
-          <input type="file" accept=".solp,.json,application/zip,application/json" hidden aria-label="Import weapons and armor" onChange={(e) => (void pickFile(e.target.files?.[0]), (e.target.value = ""))} />
-        </label>
-        <button type="button" onClick={exportShown} disabled={!list.length} title="Download what's shown as a file another game can import">
-          Export shown
-        </button>
-        {(message || busy) && (
-          <span className="muted" role="status">
-            {busy || message}
-          </span>
+      {actionsSlot &&
+        createPortal(
+          <>
+            <label className="button-like quiet">
+              <Upload aria-hidden="true" />
+              Import
+              <input type="file" accept=".solp,.json,application/zip,application/json" hidden aria-label="Import weapons and armor" onChange={(e) => (void pickFile(e.target.files?.[0]), (e.target.value = ""))} />
+            </label>
+            <button type="button" className="quiet" onClick={exportShown} disabled={!list.length} title="Download what's shown as a file another game can import">
+              <Download aria-hidden="true" />
+              Export shown
+            </button>
+            <NewButton
+              label="New"
+              choices={[
+                { label: "Weapon", icon: <Sword aria-hidden="true" />, onPick: () => void create("weapon") },
+                { label: "Armor", icon: <Shield aria-hidden="true" />, onPick: () => void create("armor") },
+              ]}
+            />
+          </>,
+          actionsSlot,
         )}
-      </div>
+      {(message || busy) && (
+        <p className="muted" role="status">
+          {busy || message}
+        </p>
+      )}
 
       <div className="equipment-layout">
         <div className="equipment-list">
