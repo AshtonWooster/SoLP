@@ -20,7 +20,8 @@ test("Travel and Strike layers keep their settings when saved, and old VFX stay 
   assert.equal(def.layers[0].impact, true);
   assert.equal(def.layers[0].trail, 2);
   assert.equal(def.layers[0].color2, "#ffffff");
-  assert.equal(def.layers[0].curves, undefined, "board layers have no curves");
+  // Map layers have curves now too (the whole layer over one pass).
+  assert.deepEqual(def.layers[0].curves, { opacity: [{ t: 0, v: 1 }, { t: 1, v: 0 }] });
   assert.equal(def.layers[1].strike, "claw");
   assert.equal(def.layers[1].angle, 180);
   assert.equal(def.layers[2].path, "bolt");

@@ -931,10 +931,12 @@ export function cleanLayer(raw: unknown): VfxLayer {
     l.motion = oneOf(r.motion, MOTIONS, "shake");
     const d = num(r.duration, 0, MAX_MOTION_SECONDS, 0);
     if (d > 0) l.duration = Math.max(0.1, d);
-  } else if (!isOffTokenLayer(l)) {
+  } else if (type !== "sound") {
+    // Every layer but Motion (it moves the token itself) and Sound can have curves: token layers,
+    // map layers (the whole layer over one pass) and weather (looping over the whole map).
     const curves = cleanCurves(r.curves);
-    // Particles follow their curves over their own lives, so a length doesn't apply.
-    if (curves && type === "particles") delete curves.seconds;
+    // Particles and Rain follow their curves over each one's own life, so a length doesn't apply.
+    if (curves && (type === "particles" || type === "rain")) delete curves.seconds;
     if (curves) l.curves = curves;
   }
   return l;

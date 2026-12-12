@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { TILE, tokenCenter } from "../../../shared/boardFx.ts";
 import type { ClashFx, GameDoc, MapInfo, TableState } from "../../../shared/types.ts";
-import { MAX_DECALS, type VfxDef, type VfxLayer } from "../../../shared/vfx.ts";
+import { curveFrames, DEFAULT_CURVE_SECONDS, hasCurves, MAX_DECALS, type VfxDef, type VfxLayer } from "../../../shared/vfx.ts";
 import { cinematicFor, stepPlays, type StudioOptions, type VfxOutcomes } from "../../../shared/vfxStudio.ts";
 
 export { studioOptions, type StudioOptions } from "../../../shared/vfxStudio.ts";
@@ -276,8 +276,23 @@ export function WeatherView({ layer }: { layer: VfxLayer }) {
     const rnd = () => ((h = (h * 16807) % 2147483647) / 2147483647);
     return Array.from({ length: kind === "fog" ? Math.min(6, n) : n }, () => ({ x: rnd() * 100, d: rnd(), s: 0.6 + rnd() * 0.8 }));
   }, [n, kind]);
+  // Curves on weather loop over the whole map (a storm that swells and fades, fog that drifts).
+  const ref = useRef<HTMLDivElement>(null);
+  const curveSig = JSON.stringify(layer.curves);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !layer.curves || !hasCurves(layer) || typeof el.animate !== "function") return;
+    const ms = (layer.curves.seconds ?? DEFAULT_CURVE_SECONDS) * 1000;
+    const anim = el.animate(curveFrames(layer.curves) as unknown as Keyframe[], { duration: ms, iterations: Infinity });
+    if (motionOff()) {
+      anim.pause();
+      anim.currentTime = ms / 2;
+    }
+    return () => anim.cancel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [curveSig]);
   return (
-    <div className={`vfx-weather ${kind}`} style={{ "--c": layer.color, "--op": layer.opacity, "--size": layer.size } as CSSProperties}>
+    <div ref={ref} className={`vfx-weather ${kind}`} style={{ "--c": layer.color, "--op": layer.opacity, "--size": layer.size } as CSSProperties}>
       {items.map((p, i) => (
         <i key={i} style={{ left: `${p.x}%`, animationDuration: `${dur * (kind === "rain" ? 1 : p.s)}s`, animationDelay: `${-p.d * dur}s`, "--s": p.s } as CSSProperties} />
       ))}

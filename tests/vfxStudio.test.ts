@@ -295,3 +295,19 @@ test("a map's weather is a VFX id the GM sets and clears; copies and imports kee
   assert.equal(cleanWeather(42), undefined);
   assert.equal(cleanImportedMap({ id: "x", name: "X", width: 5, height: 5, weather: "snow1" })!.weather, "snow1");
 });
+
+test("curves work on every layer but Motion and Sound; Rain's play on each drop, like particles", () => {
+  const curves = { seconds: 1.5, opacity: [{ t: 0, v: 0 }, { t: 1, v: 1 }], scale: [{ t: 0, v: 0.5 }, { t: 1, v: 2 }] };
+  for (const type of ["strike", "travel", "text", "area", "decal", "afterimage", "weather", "aura"] as const) {
+    const l = cleanVfx({ layers: [{ ...newLayer(type), curves }] }).layers[0];
+    assert.deepEqual(l.curves, curves, type);
+  }
+  const rain = cleanVfx({ layers: [{ ...newLayer("rain"), curves }] }).layers[0];
+  assert.equal(rain.curves!.seconds, undefined, "over each drop's own fall");
+  assert.deepEqual(rain.curves!.opacity, curves.opacity);
+  assert.equal(cleanVfx({ layers: [{ ...newLayer("motion"), curves }] }).layers[0].curves, undefined);
+  assert.equal(cleanVfx({ layers: [{ ...newLayer("sound"), curves }] }).layers[0].curves, undefined);
+  // A map layer saved before keeps exactly what it had.
+  const old = cleanVfx({ layers: [newLayer("strike"), newLayer("travel")] });
+  assert.deepEqual(cleanVfx(old), old);
+});

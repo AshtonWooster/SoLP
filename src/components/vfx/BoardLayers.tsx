@@ -1,9 +1,9 @@
 // The VFX Studio's board layers (shared/vfx.ts): Text, Area, Rain, Afterimage and Mark, drawn as
 // SVG over the map in map units (shared/boardFx.ts TILE), animated with the Web Animations API so
 // the Studio's preview can pause and scrub them. They play once and are gone; nothing is saved.
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { heading, TILE, type Point } from "../../../shared/boardFx.ts";
-import type { VfxLayer } from "../../../shared/vfx.ts";
+import { curveFrames, hasCurves, type VfxLayer } from "../../../shared/vfx.ts";
 
 /** Starts Web Animations on an element once it's drawn; cancelled when it goes. */
 function useAnimate(ref: RefObject<Element | null>, make: (el: HTMLElement) => Animation[] | void, deps: unknown[]) {
@@ -55,6 +55,39 @@ export function studioLayerMs(l: VfxLayer): number {
       return 0;
   }
 }
+
+/**
+ * Keyframe curves on a map layer (the inspector's Curves): fade, grow, spin, move and brighten the
+ * whole layer over one pass (its curves' length, or as long as the layer plays), from its start.
+ * Moves are shares of the layer's own size. People who ask for less motion see it held part-way.
+ */
+export function CurveG({ layer, ms, delay = 0, still, children }: { layer: VfxLayer; ms: number; delay?: number; still: boolean; children: ReactNode }) {
+  const ref = useRef<SVGGElement>(null);
+  const on = hasCurves(layer);
+  const duration = Math.max(50, layer.curves?.seconds ? layer.curves.seconds * 1000 : ms);
+  useAnimate(
+    ref,
+    (el) => {
+      if (!on) return;
+      const anim = el.animate(curveFrames(layer.curves!) as unknown as Keyframe[], { duration, delay, fill: "both" });
+      if (still) {
+        anim.pause();
+        anim.currentTime = delay + duration / 2;
+      }
+      return [anim];
+    },
+    [JSON.stringify(layer.curves), duration, delay, still],
+  );
+  if (!on) return <>{children}</>;
+  return (
+    <g ref={ref} className="board-fx-curves" style={{ transformBox: "fill-box", transformOrigin: "center" }}>
+      {children}
+    </g>
+  );
+}
+
+/** How long one pass of a map layer's curves lasts past its start, in ms (0 with no curves). */
+export const curveMs = (l: VfxLayer) => (hasCurves(l) && l.curves?.seconds ? l.curves.seconds * 1000 : 0);
 
 const fadeOnly = (el: HTMLElement, delay: number, ms: number) => [el.animate([{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], { duration: ms, delay, fill: "both" })];
 
@@ -188,6 +221,10 @@ export function Rain({ layer, at, still, seed, delay: extra = 0 }: { layer: VfxL
         const drop = drops[i];
         if (!drop) return;
         const [streak, puff] = [g.querySelector("line"), g.querySelector("circle")] as unknown as HTMLElement[];
+        const life = g.querySelector(":scope > g.board-fx-life") as unknown as HTMLElement | null;
+        if (life && layer.curves && hasCurves(layer)) {
+          anims.push(life.animate(curveFrames(layer.curves) as unknown as Keyframe[], { duration: fall + 300, delay: delay + drop.t * ms * 0.6, fill: "both" }));
+        }
         anims.push(
           streak.animate([{ transform: "translate(-60px, -260px)", opacity: 0 }, { opacity: 1, offset: 0.2 }, { transform: "translate(0, 0)", opacity: 1, offset: 0.95 }, { transform: "translate(0,0)", opacity: 0 }], {
             duration: fall,
@@ -200,7 +237,7 @@ export function Rain({ layer, at, still, seed, delay: extra = 0 }: { layer: VfxL
       });
       return anims;
     },
-    [ms, delay, still, seed],
+    [ms, delay, still, seed, JSON.stringify(layer.curves)],
   );
   const w = 2 + layer.size;
   return (
@@ -208,8 +245,11 @@ export function Rain({ layer, at, still, seed, delay: extra = 0 }: { layer: VfxL
       <g ref={ref} opacity={layer.opacity}>
         {drops.map((d, i) => (
           <g key={i} transform={`translate(${d.x.toFixed(1)} ${d.y.toFixed(1)})`}>
-            <line x1={12} y1={-40} x2={0} y2={0} stroke={layer.color} strokeWidth={w} strokeLinecap="round" style={{ opacity: 0 }} />
-            <circle r={8 + layer.size * 2} fill={layer.color2 ?? layer.color} style={{ opacity: 0, transformBox: "fill-box", transformOrigin: "center" }} />
+            {/* Curves play on each drop over its own fall, like particles. */}
+            <g className="board-fx-life" style={{ transformBox: "fill-box", transformOrigin: "center" }}>
+              <line x1={12} y1={-40} x2={0} y2={0} stroke={layer.color} strokeWidth={w} strokeLinecap="round" style={{ opacity: 0 }} />
+              <circle r={8 + layer.size * 2} fill={layer.color2 ?? layer.color} style={{ opacity: 0, transformBox: "fill-box", transformOrigin: "center" }} />
+            </g>
           </g>
         ))}
       </g>

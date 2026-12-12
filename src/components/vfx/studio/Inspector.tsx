@@ -116,6 +116,18 @@ const HINTS: Partial<Record<VfxLayer["type"], string>> = {
   weather: "Covers the whole map. Pick this VFX as a map's weather in the Map editor.",
 };
 
+/** What a map layer's curves move. */
+const CURVE_HINTS: Partial<Record<VfxLayer["type"], string>> = {
+  travel: "Over the whole flight: fade it, grow it, spin it or push it off its line.",
+  strike: "Over the whole strike, from its start: fade, grow, spin, move or brighten it.",
+  text: "Over the whole pop: make the word swell, spin, rise or flicker.",
+  area: "Over the area's time on the map: pulse it, grow it out, fade it away.",
+  rain: "On each drop over its own fall, like particles.",
+  decal: "Over the mark as it appears.",
+  afterimage: "Over the whole trail.",
+  weather: "Loops over the whole map: a storm that swells and dies down, fog that drifts.",
+};
+
 export interface LayerInspectorProps {
   gameId: string;
   def: VfxDef;
@@ -252,9 +264,10 @@ export function LayerInspector({ gameId, def, layer, onChange, onMove, onDuplica
           <ColorLife layer={layer} onChange={(colors) => set({ colors })} />
         </Section>
       )}
-      {t !== "motion" && !board && t !== "sound" && t !== "weather" && (
+      {t !== "motion" && t !== "sound" && (
         <Section title="Curves" open={hasCurves(layer)} aside={hasCurves(layer) ? <span className="muted small">on</span> : undefined}>
-          <CurveEditor curves={layer.curves} once={def.play !== "loop"} perParticle={t === "particles"} onChange={(curves) => set({ curves })} />
+          {(board || t === "weather") && <p className="muted small">{CURVE_HINTS[t]}</p>}
+          <CurveEditor curves={layer.curves} once={t === "weather" ? false : board || def.play !== "loop"} perParticle={t === "particles" || t === "rain"} onChange={(curves) => set({ curves })} />
         </Section>
       )}
       <button type="button" className="link small" onClick={onCopy}>
