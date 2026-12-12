@@ -21,7 +21,7 @@ export type SettingsTab = "game" | "settings" | "danger";
 
 export const SETTINGS_TABS: { key: SettingsTab; label: string }[] = [
   { key: "game", label: "Game & players" },
-  { key: "settings", label: "Game settings" },
+  { key: "settings", label: "Rules and switches" },
   { key: "danger", label: "Log & delete" },
 ];
 

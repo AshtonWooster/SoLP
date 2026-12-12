@@ -23,6 +23,10 @@ import { RequirementList } from "../components/effects/library.tsx";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { EffectBuilder, effectText } from "../components/effects/EffectBuilder.tsx";
 import { TopBar } from "../components/TopBar.tsx";
+import { GameShell, PageHeader, gameCrumbs } from "../components/shell/GameShell.tsx";
+import { NewButton } from "../components/shell/NewButton.tsx";
+import { EmptyState } from "../components/shell/EmptyState.tsx";
+import { PLACE_NAMES } from "../../shared/gameNav.ts";
 import { db, friendlyError } from "../firebase.ts";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { StatusVfxPicker } from "../components/vfx/StatusVfxPicker.tsx";
@@ -230,26 +234,31 @@ export function Effects() {
 
   return (
     <>
-      <TopBar />
+      <GameShell gameId={id}>
       <main className="items-page effects-page">
-        <header className="sheet-header">
-          <Link to={`/games/${id}`} className="muted">
-            ← {game.data!.name}
-          </Link>
-          <h1>Effect library</h1>
-          <p className="muted">
-            {isGm
-              ? "Everything shared in this game: Status effects, Passives, Proficiencies and Dice effects. Automate any of them from menus: when it happens, any checks, and what it does. Sheets pick them from menus."
+        <PageHeader
+          crumbs={gameCrumbs(id, game.data!.name, "Prep")}
+          title={PLACE_NAMES.effects}
+          description={
+            isGm
+              ? "Status effects, Passives, Proficiencies and Dice effects. Automate any of them from menus: when it happens, any checks, and what it does."
               : autoApprove
                 ? "Everything shared in this game. Make your own and automate them from menus: your GM lets players' effects work at the table right away."
-                : "Everything shared in this game. Make your own and automate them from menus: an automated one works at the table once your GM approves it."}
-          </p>
+                : "Everything shared in this game. Make your own and automate them from menus: an automated one works at the table once your GM approves it."
+          }
+          actions={
+            <NewButton
+              label={kind === "passive" ? "New Passive" : `New ${info.label}`}
+              choices={kind === "passive" ? PASSIVE_SLOTS.map((o) => ({ label: `${o.label} Passive`, onPick: () => void create(undefined, false, o.value) })) : [{ label: info.label, onPick: () => void create() }]}
+            />
+          }
+        >
           {message && (
             <p className="muted" role="status">
               {message}
             </p>
           )}
-        </header>
+        </PageHeader>
 
         <nav className="tabs effect-tabs" role="tablist" aria-label="Kinds">
           {EFFECT_KINDS.map((k) => (
@@ -328,6 +337,54 @@ export function Effects() {
         )}
 
         <div className={"equip-studio items-studio effects-studio" + (treeView ? " tree-mode" : "")}>
+          {!treeView && (
+          <div className="equip-list">
+            <div className="row wrap library-filters chip-row">
+              {kind === "proficiency" && <ViewToggle view={view} setView={setView} />}
+              <input aria-label="Search" placeholder={`Search ${info.plural.toLowerCase()}`} value={search} onChange={(e) => setSearch(e.target.value)} />
+              {waitingCount(kind) > 0 && (
+                <button type="button" className={"chip" + (onlyWaiting ? " active" : "")} onClick={() => setOnlyWaiting(!onlyWaiting)}>
+                  Waiting for approval ({waitingCount(kind)})
+                </button>
+              )}
+            </div>
+            <ul className="plain effect-list">
+              {list.map(([key, d]) => (
+                <li key={key}>
+                  <button type="button" className={"effect-row" + (key === current ? " selected" : "")} onClick={() => setSelected(key)}>
+                    <span className="row-between">
+                      <span className="row">
+                        {d.kind === "status" && <LibraryStatusIcon id={key} def={d} size={26} />}
+                        <strong>{d.name || "Unnamed"}</strong>
+                      </span>
+                      <span className="row">
+                        {isPreset(key) && <span className="chip static">Built in</span>}
+                        {hiddenIds.has(key) && <span className="chip static">Hidden from players</span>}
+                        {hasVfx.has(key) && <span className="chip static">VFX</span>}
+                        {waiting(d) && <span className="chip static warn">Waiting for approval</span>}
+                        {d.kind === "passive" && <span className={"chip static" + (d.slot ? "" : " warn")}>{passiveSlotLabel(d.slot) ?? "Any gear"}</span>}
+                        {d.kind === "passive" && <span className="chip static">Cost {d.cost ?? 0}</span>}
+                        {d.kind !== "status" && <span className="chip static">{d.rules.length ? "Automated" : "Words only"}</span>}
+                      </span>
+                    </span>
+                    <span className="muted small">{effectText(d, library)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {list.length === 0 &&
+              (search.trim() ? (
+                <p className="muted">No {info.plural.toLowerCase()} match.</p>
+              ) : (
+                <EmptyState title={`No ${info.plural.toLowerCase()} yet`} line={!builtIns && isGm ? <>Make one, or add some from the <Link to="/workshop">Workshop</Link>.</> : "Make the first one."}>
+                  <NewButton
+                    label={kind === "passive" ? "New Passive" : `New ${info.label}`}
+                    choices={kind === "passive" ? PASSIVE_SLOTS.map((o) => ({ label: `${o.label} Passive`, onPick: () => void create(undefined, false, o.value) })) : [{ label: info.label, onPick: () => void create() }]}
+                  />
+                </EmptyState>
+              ))}
+          </div>
+          )}
           <div className="equip-editor">
             {current && def && mayEdit(current, def) ? (
               <DefEditor
@@ -420,72 +477,9 @@ export function Effects() {
               </p>
             )}
           </div>
-          {!treeView && (
-          <div className="equip-list">
-            <div className="row wrap library-filters">
-              {kind === "proficiency" && <ViewToggle view={view} setView={setView} />}
-              <input aria-label="Search" placeholder={`Search ${info.plural.toLowerCase()}`} value={search} onChange={(e) => setSearch(e.target.value)} />
-              {waitingCount(kind) > 0 && (
-                <button type="button" className={"chip" + (onlyWaiting ? " active" : "")} onClick={() => setOnlyWaiting(!onlyWaiting)}>
-                  Waiting for approval ({waitingCount(kind)})
-                </button>
-              )}
-            </div>
-            <ul className="plain effect-list">
-              {kind === "passive" ? (
-                // A Passive says what it's for when it's made: it can only be slotted there.
-                <li className="row wrap new-passive" role="group" aria-label="New Passive for">
-                  {PASSIVE_SLOTS.map((o) => (
-                    <button key={o.value} type="button" className="equip-add-page library-new" onClick={() => create(undefined, false, o.value)}>
-                      + New {o.label} Passive
-                    </button>
-                  ))}
-                </li>
-              ) : (
-                <li>
-                  <button type="button" className="equip-add-page library-new" onClick={() => create()}>
-                    + New {info.label}
-                  </button>
-                </li>
-              )}
-              {list.map(([key, d]) => (
-                <li key={key}>
-                  <button type="button" className={"effect-row" + (key === current ? " selected" : "")} onClick={() => setSelected(key)}>
-                    <span className="row-between">
-                      <span className="row">
-                        {d.kind === "status" && <LibraryStatusIcon id={key} def={d} size={26} />}
-                        <strong>{d.name || "Unnamed"}</strong>
-                      </span>
-                      <span className="row">
-                        {isPreset(key) && <span className="chip static">Built in</span>}
-                        {hiddenIds.has(key) && <span className="chip static">Hidden from players</span>}
-                        {hasVfx.has(key) && <span className="chip static">VFX</span>}
-                        {waiting(d) && <span className="chip static warn">Waiting for approval</span>}
-                        {d.kind === "passive" && <span className={"chip static" + (d.slot ? "" : " warn")}>{passiveSlotLabel(d.slot) ?? "Any gear"}</span>}
-                        {d.kind === "passive" && <span className="chip static">Cost {d.cost ?? 0}</span>}
-                        {d.kind !== "status" && <span className="chip static">{d.rules.length ? "Automated" : "Words only"}</span>}
-                      </span>
-                    </span>
-                    <span className="muted small">{effectText(d, library)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {list.length === 0 && (
-              <p className="muted">
-                No {info.plural.toLowerCase()} {search.trim() ? "match" : "yet"}.
-                {!search.trim() && !builtIns && isGm && (
-                  <>
-                    {" "}
-                    Make one, or add some from the <Link to="/workshop">Workshop</Link>.
-                  </>
-                )}
-              </p>
-            )}
-          </div>
-          )}
         </div>
       </main>
+      </GameShell>
     </>
   );
 }

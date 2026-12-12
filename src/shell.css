@@ -1,0 +1,208 @@
+/* ---------- The game shell, page header and shared kit (design/cohesion-audit) ----------
+   One frame for every page of a game: the game rail on the left (a tab bar on phones), one page header,
+   and two widths. Themes only change colours, type and corners through tokens, plus one flourish under
+   the header (themes-menus.css). */
+
+/* ---------- Top bar on phones: a menu instead of links, and no keyboard hint ---------- */
+.topbar-find .lib-kbd { display: none; }
+@media (pointer: coarse) { .lib-kbd { display: none; } }
+.topbar .topbar-menu-btn { display: none; }
+.topbar-menu { position: absolute; right: 10px; top: calc(100% + 4px); z-index: var(--z-menu); display: flex; flex-direction: column; min-width: 200px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-panel); box-shadow: 0 10px 30px #0008; }
+.topbar-menu a, .topbar-menu button { justify-content: flex-start; display: flex; align-items: center; gap: 10px; padding: 10px 12px; color: var(--text); text-decoration: none; background: none; border: none; border-radius: var(--r-ctl); text-align: left; font: inherit; }
+.topbar-menu a:hover, .topbar-menu button:hover { background: var(--accent-soft); color: var(--accent-hi, var(--accent)); }
+.topbar-menu svg { width: 18px; height: 18px; color: var(--muted); }
+.topbar { position: relative; }
+@media (max-width: 600px) {
+  .topbar:has(.topbar-menu-btn) :is(.topbar-links, .topbar-user) { display: none; }
+  .topbar .topbar-menu-btn { display: inline-grid; place-items: center; width: 38px; height: 38px; padding: 0; margin-left: 4px; }
+  .topbar-menu-btn svg { width: 20px; height: 20px; }
+  .topbar-find { margin-left: auto; margin-right: 0; width: 38px; height: 38px; padding: 0; justify-content: center; }
+  .topbar .brand { margin-right: auto; }
+  .topbar:has(.topbar-find) .brand { margin-right: 0; }
+}
+
+/* ---------- Shell ---------- */
+.shell { display: grid; grid-template-columns: 228px minmax(0, 1fr); min-height: calc(100vh - 60px); align-items: start; }
+.shell:not(:has(.game-rail)) { grid-template-columns: minmax(0, 1fr); }
+.shell.rail-collapsed { grid-template-columns: 62px minmax(0, 1fr); }
+.shell-content { min-width: 0; }
+/* Every page inside the shell starts at the same edge, whatever its own container used to do. */
+.shell-content > main { margin: 0; max-width: none; padding: 18px clamp(16px, 2.2vw, 32px) 40px; }
+.shell-content.reading > main { max-width: 1040px; }
+
+.game-rail { position: sticky; top: 0; max-height: 100vh; min-height: calc(100vh - 61px); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 14px 10px 18px; border-right: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 70%, transparent); }
+.game-rail-group { display: flex; flex-direction: column; gap: 1px; }
+.game-rail-head { padding: 12px 10px 4px; font-size: 0.68rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); opacity: 0.85; }
+.game-rail-link { justify-content: flex-start; display: flex; align-items: center; gap: 10px; padding: 7px 10px; color: var(--text); text-decoration: none; border: none; border-left: 2px solid transparent; border-radius: 0 var(--r-ctl) var(--r-ctl) 0; background: none; font: inherit; font-size: 0.95rem; text-align: left; width: 100%; }
+.game-rail-link svg { width: 18px; height: 18px; flex: none; color: var(--muted); }
+.game-rail-link:hover { background: var(--accent-soft); color: var(--accent-hi, var(--accent)); }
+.game-rail-link.on { background: var(--accent-soft); border-left-color: var(--accent); color: var(--accent-hi, var(--accent)); }
+.game-rail-link.on svg, .game-rail-link:hover svg { color: var(--accent); }
+.game-rail-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Full-screen views (GM screen, board, table view) get a small corner mark. */
+.game-rail-screen { margin-left: auto; width: 9px; height: 9px; border-top: 1.5px solid var(--muted); border-right: 1.5px solid var(--muted); opacity: 0.6; flex: none; }
+.game-rail-switch { position: relative; padding-bottom: 10px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+.game-rail-crest { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; background: none; border: 1px solid transparent; text-align: left; }
+.game-rail-crest:hover { border-color: var(--line); }
+.game-rail-crest > svg { width: 16px; height: 16px; color: var(--muted); flex: none; margin-left: auto; }
+.game-rail-seal { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: var(--r-pill); background: radial-gradient(circle at 35% 30%, var(--accent-hi, var(--accent)), var(--accent)); color: var(--on-accent); font-family: var(--f-display, inherit); font-weight: 700; font-size: 1rem; }
+.game-rail-name { display: flex; flex-direction: column; min-width: 0; }
+.game-rail-name strong { font-family: var(--f-display, inherit); font-weight: var(--t-head-weight, 600); letter-spacing: var(--t-head-spacing, 0.02em); text-transform: var(--t-head-case, none); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.15; }
+.game-rail-name small { color: var(--muted); font-size: var(--fs-xs); }
+.game-rail-menu { position: absolute; left: 0; top: calc(100% - 4px); z-index: var(--z-menu); width: 260px; max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; padding: 6px; }
+.game-rail-menu-item { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; color: var(--text); text-decoration: none; border-radius: var(--r-ctl); }
+.game-rail-menu-item:hover { background: var(--accent-soft); }
+.game-rail-toggle { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 7px 10px; background: none; border: none; color: var(--muted); font-size: var(--fs-sm); }
+.game-rail-toggle svg { width: 16px; height: 16px; }
+.rail-collapsed .game-rail { padding-left: 8px; padding-right: 8px; }
+.rail-collapsed .game-rail-label, .rail-collapsed .game-rail-head, .rail-collapsed .game-rail-screen { display: none; }
+.rail-collapsed .game-rail-link, .rail-collapsed .game-rail-crest, .rail-collapsed .game-rail-toggle { justify-content: center; padding-left: 0; padding-right: 0; }
+.rail-collapsed .game-rail-group + .game-rail-group { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
+
+/* Phones: no rail; a tab bar along the bottom, and More opens the whole rail as a sheet. */
+.game-tabbar, .game-tabbar-sheet { display: none; }
+@media (max-width: 760px) {
+  .shell, .shell.rail-collapsed { grid-template-columns: minmax(0, 1fr); }
+  .game-rail { display: none; }
+  .shell-content > main { padding: 14px 14px 88px; }
+  .game-tabbar { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-sheet); height: calc(60px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: var(--bg); border-top: 1px solid var(--line); }
+  .game-tabbar a, .game-tabbar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--muted); text-decoration: none; font-size: 0.72rem; background: none; border: none; border-radius: 0; padding: 0; }
+  .game-tabbar svg { width: 21px; height: 21px; }
+  .game-tabbar .on { color: var(--accent-hi, var(--accent)); box-shadow: inset 0 2px 0 var(--accent); }
+  .game-tabbar-sheet { display: flex; flex-direction: column; gap: 2px; position: fixed; left: 0; right: 0; bottom: calc(60px + env(safe-area-inset-bottom)); z-index: var(--z-sheet); max-height: 70vh; overflow-y: auto; padding: 8px 12px 14px; background: var(--panel); border-top: 1px solid var(--line); box-shadow: 0 -12px 30px #0009; }
+  .game-tabbar-sheet .game-rail-link { padding: 11px 10px; }
+}
+
+/* ---------- Page header ---------- */
+.page-head { position: relative; margin: 0 0 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); grid-column: 1 / -1; min-width: 0; }
+.page-crumbs { display: flex; flex-wrap: wrap; gap: 6px; font-size: var(--fs-sm); color: var(--muted); margin-bottom: 4px; }
+.page-crumbs a { color: var(--muted); text-decoration: none; }
+.page-crumbs a:hover { color: var(--accent); text-decoration: underline; }
+.page-crumb-sep { margin-left: 6px; opacity: 0.6; }
+.page-crumbs > span:last-child .page-crumb-sep { display: none; }
+.page-head-row { display: flex; align-items: flex-end; gap: 12px 16px; flex-wrap: wrap; }
+.page-head-text { flex: 1 1 320px; min-width: 0; }
+.page-head h1 { margin: 0; font-size: 2rem; line-height: 1.05; }
+.page-head-desc { margin: 6px 0 0; color: var(--muted); font-size: var(--fs-s); max-width: 80ch; }
+.page-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 600px) { .page-head h1 { font-size: 1.6rem; } .page-head-actions { width: 100%; } }
+
+/* ---------- Kit: four kinds of button at one height ---------- */
+.page-head-actions :is(button, .button-like, a.button-like) { min-height: 36px; display: inline-flex; align-items: center; gap: 0.4em; padding-top: 0; padding-bottom: 0; }
+button.quiet, .button-like.quiet { background: none; border-color: transparent; color: var(--muted); }
+button.quiet:hover, .button-like.quiet:hover { color: var(--accent-hi, var(--accent)); border-color: var(--line); }
+.page-head-actions svg { width: 16px; height: 16px; }
+/* A "New ▾" menu, when a page makes more than one kind of thing. */
+.new-menu { position: relative; }
+.new-menu-list.toolbar-dropdown { left: auto; width: auto; }
+.new-menu-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: var(--z-menu); min-width: 200px; display: flex; flex-direction: column; padding: 6px; }
+.new-menu-list button { justify-content: flex-start; display: flex; align-items: center; gap: 10px; background: none; border: none; text-align: left; padding: 8px 10px; }
+.new-menu-list button:hover { background: var(--accent-soft); }
+.new-menu-list svg { width: 16px; height: 16px; color: var(--accent); }
+
+/* One save status, in the same place on every editor. */
+.save-state { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
+.save-state.saved { color: var(--ok); }
+.save-state.saved::before { content: "✓ "; }
+
+/* Filter chips that wrap neatly instead of boxed buttons that break onto two lines. */
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ---------- Waiting card: what a screen waits for, and what you can do meanwhile ---------- */
+.wait-card { max-width: 460px; margin: 12vh auto 0; padding: 24px 26px; display: flex; flex-direction: column; gap: 14px; }
+.wait-card-top { display: flex; gap: 14px; align-items: flex-start; }
+.wait-card-icon { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--r-ctl); color: var(--accent); background: var(--bg); }
+.wait-card-icon svg { width: 22px; height: 22px; }
+.wait-card h2 { margin: 0; font-size: 1.35rem; }
+.wait-card p { margin: 6px 0 0; color: var(--muted); font-size: var(--fs-s); }
+.wait-card-actions, .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px; }
+.wait-card-foot { border-top: 1px solid var(--line); padding-top: 10px; font-size: var(--fs-sm); color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.wait-card-foot .loader-dots { margin: 0; }
+
+/* ---------- Empty states ---------- */
+.empty-state { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 22px 18px; }
+.empty-state-icon svg { width: 30px; height: 30px; color: var(--accent); }
+.empty-state-title { font-family: var(--f-display, inherit); font-weight: var(--t-head-weight, 600); letter-spacing: var(--t-head-spacing, 0.02em); text-transform: var(--t-head-case, none); font-size: 1.1rem; color: var(--t-title, var(--text)); }
+.empty-state p { margin: 0; }
+.empty-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
+
+
+/* ---------- Collection pages on phones: the open editor first, the "pick one" hint hidden ---------- */
+@media (max-width: 760px) {
+  .equip-studio > .equip-editor:not(:has(> .equip-empty)) { order: -1; }
+  .equip-studio > .equip-editor:has(> .equip-empty) { display: none; }
+}
+.page-head + .tabs, .page-head + nav.tabs { margin-top: 0; }
+.page-head-slot { display: contents; }
+.new-menu-link { display: flex; align-items: center; gap: 10px; padding: 8px 10px; color: var(--text); text-decoration: none; border-radius: var(--r-ctl); white-space: nowrap; }
+.new-menu-link:hover { background: var(--accent-soft); }
+.new-menu-list button { white-space: nowrap; }
+
+/* Tab rows that don't fit (a phone, a long sheet) scroll sideways and fade at the edge, so you can tell there's more. */
+@media (max-width: 760px) {
+  .shell-content .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent); mask-image: linear-gradient(90deg, #000 82%, transparent); padding-right: 40px; }
+  .shell-content .tabs::-webkit-scrollbar { display: none; }
+  .shell-content .tabs > * { flex: none; }
+}
+a.button-like.go, .button-like.go { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 700; text-decoration: none; }
+a.button-like.quiet { text-decoration: none; }
+
+/* Account settings: the same section list as Game settings, here jumping down the page. */
+.account-body { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.account-jump .tab { text-decoration: none; }
+.account-body > section { scroll-margin-top: 16px; }
+@media (min-width: 900px) {
+  .settings-page.account-page { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px 24px; align-items: start; max-width: 1180px; }
+  .account-page .page-head { grid-column: 1 / -1; }
+}
+@media (max-width: 899px) { .account-jump { display: none; } }
+
+/* ---- Page header flourishes, one per theme (design/cohesion-audit #13). CSS only, no markup. ---- */
+.page-head::after { content: ""; position: absolute; pointer-events: none; }
+/* Library: a gold rule that fades out, with a diamond where it starts. */
+:root[data-theme="library"] .page-head { border-bottom-color: transparent; }
+:root[data-theme="library"] .page-head::after {
+  left: 0; right: 0; bottom: -1px; height: 1px;
+  background: linear-gradient(90deg, var(--accent) 0, var(--accent) 64px, color-mix(in srgb, var(--accent) 35%, transparent) 160px, var(--line) 60%);
+}
+:root[data-theme="library"] .page-head::before {
+  content: ""; position: absolute; left: 60px; bottom: -4px; width: 7px; height: 7px;
+  background: var(--accent); transform: rotate(45deg); pointer-events: none;
+}
+/* Reception: a cyan underline under the title, like a department plate. */
+:root[data-theme="reception"] .page-head::after { left: 0; bottom: -1px; width: 96px; height: 2px; background: var(--accent); box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 60%, transparent); }
+/* Facility: a monitor-style corner tick at both ends of the rule. */
+:root[data-theme="facility"] .page-head::after { left: 0; right: 0; bottom: -1px; height: 7px; border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); }
+/* Limbus: a crimson slash and an italic title. */
+:root[data-theme="limbus"] .page-head h1 { font-style: italic; }
+:root[data-theme="limbus"] .page-head::after { left: 0; bottom: -2px; width: 140px; height: 3px; background: var(--accent); clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
+/* Backstreets: a short strip of hazard tape. */
+:root[data-theme="backstreets"] .page-head::after { left: 0; bottom: -3px; width: 120px; height: 5px; background: repeating-linear-gradient(-45deg, var(--accent) 0 6px, transparent 6px 12px); }
+/* Daylight stays plain. */
+@media print { .page-head::before, .page-head::after { display: none; } }
+
+/* GM screen header: Open board as a quiet kit button rather than a bare link. */
+.gm-header .gm-open-board { display: inline-flex; align-items: center; gap: 0.4em; min-height: 32px; text-decoration: none; color: var(--text); }
+.gm-header .gm-open-board svg { width: 15px; height: 15px; }
+a.button-like:not(.go) { text-decoration: none; }
+a.button-like.quiet, .page-head-actions a.button-like:not(.go) { color: var(--text); }
+
+/* Phones: long pill rows scroll sideways with a fade instead of spilling off the page. */
+@media (max-width: 760px) {
+  .creator-steps, .workshop-page > .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+  .workshop-subtypes { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+  .sheet-header .page-head-row { flex-wrap: nowrap; align-items: flex-start; }
+  .sheet-header .page-head-actions { width: auto; flex: none; }
+}
+
+/* The Library's three panes beside the (folded) game rail: the same narrower columns its own rules use
+   below 1100px, a little earlier, so names never get squeezed to nothing. */
+@media (max-width: 1260px) {
+  .shell-content .lib-shelves:not(.wide):not(.editing) { grid-template-columns: 210px minmax(0, 1fr) minmax(280px, 34%); }
+  .shell-content .lib-col-links { display: none; }
+  .shell-content :is(.lib-rows-head, .lib-rows-row):not(.lib-rows-assets *) { grid-template-columns: 22px minmax(0, 1fr) 96px 110px 0 52px; }
+}
+@media (max-width: 1100px) {
+  .shell-content .lib-col-kind { display: none; }
+  .shell-content :is(.lib-rows-head, .lib-rows-row):not(.lib-rows-assets *) { grid-template-columns: 22px minmax(0, 1fr) 0 110px 0 52px; }
+}

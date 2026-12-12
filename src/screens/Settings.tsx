@@ -27,6 +27,8 @@ import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { ImageUpload } from "../components/ImageUpload.tsx";
 import { TopBar } from "../components/TopBar.tsx";
+import { GameShell, PageHeader, gameCrumbs } from "../components/shell/GameShell.tsx";
+import { PLACE_NAMES } from "../../shared/gameNav.ts";
 import { db, deleteGameFn, friendlyError, handOverFn, newInviteCodeFn, removePlayerFn, setRoleFn } from "../firebase.ts";
 import { coGms, isGameGm } from "../../shared/gms.ts";
 import { toast } from "../components/feedback/toastStore.ts";
@@ -83,7 +85,8 @@ function PlayerCard({ gameId, uid, displayName, character, formulas, checkOption
  */
 function GameSection({ gameId, game, children }: { gameId: string; game: GameDoc; children?: ReactNode }) {
   const [draft, setDraft] = useState(game.name);
-  // The name's note shows beside Save name, so it doesn't push the page down; the image's shows under it.
+  // Name and description save when you leave the field (or press Enter in the name), like every editor; the
+  // note shows beside the field, so it doesn't push the page down. The image's shows under it.
   const [note, setNote] = useState<{ at: "name" | "image" | "description"; text: string } | null>(null);
   const [about, setAbout] = useState(game.description ?? "");
   // Follow an edit from elsewhere unless the GM is typing here.
@@ -94,10 +97,11 @@ function GameSection({ gameId, game, children }: { gameId: string; game: GameDoc
   }
   const aboutClean = cleanDescription(about);
   const saveAbout = async () => {
+    if (aboutClean === (game.description ?? "")) return;
     try {
       await updateDoc(doc(db, "games", gameId), { description: aboutClean || deleteField() });
       setAbout(aboutClean);
-      setNote({ at: "description", text: "Description saved." });
+      setNote({ at: "description", text: "Saved" });
     } catch (err) {
       setNote({ at: "description", text: friendlyError(err) });
     }
@@ -109,13 +113,13 @@ function GameSection({ gameId, game, children }: { gameId: string; game: GameDoc
     setLastName(game.name);
   }
   const next = draft.trim();
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
+  const save = async (e?: FormEvent) => {
+    e?.preventDefault();
     if (!next || next === game.name) return;
     try {
       await updateDoc(doc(db, "games", gameId), { name: next });
       setDraft(next);
-      setNote({ at: "name", text: "Name saved." });
+      setNote({ at: "name", text: "Saved" });
     } catch (err) {
       setNote({ at: "name", text: friendlyError(err) });
     }
@@ -136,27 +140,21 @@ function GameSection({ gameId, game, children }: { gameId: string; game: GameDoc
       <form className="row wrap game-name-form" onSubmit={save}>
         <label className="field">
           <span>Name</span>
-          <input aria-label="Game name" value={draft} maxLength={60} required onChange={(e) => (setDraft(e.target.value), setNote(null))} />
+          <input aria-label="Game name" value={draft} maxLength={60} required onChange={(e) => (setDraft(e.target.value), setNote(null))} onBlur={() => void save()} />
         </label>
-        <button type="submit" disabled={!next || next === game.name}>
-          Save name
-        </button>
         {note?.at === "name" && (
-          <span className="muted small inline-note" role="status">
+          <span className={"small inline-note " + (note.text === "Saved" ? "save-state saved" : "muted")} role="status">
             {note.text}
           </span>
         )}
       </form>
       <label className="field">
         <span>Description</span>
-        <textarea aria-label="Game description" rows={3} maxLength={GAME_DESCRIPTION_MAX} value={about} placeholder="A few lines for your players: the setting, the tone, when you play." onChange={(e) => (setAbout(e.target.value), setNote(null))} />
+        <textarea aria-label="Game description" rows={3} maxLength={GAME_DESCRIPTION_MAX} value={about} placeholder="A few lines for your players: the setting, the tone, when you play." onChange={(e) => (setAbout(e.target.value), setNote(null))} onBlur={() => void saveAbout()} />
       </label>
       <div className="row wrap">
-        <button type="button" disabled={aboutClean === (game.description ?? "")} onClick={saveAbout}>
-          Save description
-        </button>
         {note?.at === "description" && (
-          <span className="muted small inline-note" role="status">
+          <span className={"small inline-note " + (note.text === "Saved" ? "save-state saved" : "muted")} role="status">
             {note.text}
           </span>
         )}
@@ -530,14 +528,9 @@ export function Settings() {
 
   return (
     <>
-      <TopBar />
+      <GameShell gameId={id}>
       <main className="settings-page">
-        <header className="sheet-header settings-header">
-          <Link to={`/games/${id}`} className="muted">
-            ← {g.name}
-          </Link>
-          <h1>Game settings</h1>
-        </header>
+        <PageHeader className="settings-header" crumbs={gameCrumbs(id, g.name, "Game")} title={PLACE_NAMES.settings} description="The game's name and players, the rules and switches it plays by, and its log." />
 
         <nav className="tabs settings-tabs" role="tablist" aria-label="Settings">
           {SETTINGS_TABS.map((t) => (
@@ -667,6 +660,7 @@ export function Settings() {
           )}
         </div>
       </main>
+      </GameShell>
     </>
   );
 }

@@ -1,5 +1,5 @@
 import { discordEventLabels, discordEventsOn } from "../../shared/discord.ts";
-import { ArrowLeftRight, Flame, Sword, Library as LibraryIcon, Map as MapIcon, MonitorPlay, Package, Settings, Smartphone, Sparkles, Swords, UserPen, Users } from "lucide-react";
+import { ArrowLeftRight, Flame, Layers, Sword, Library as LibraryIcon, Map as MapIcon, MonitorPlay, Package, Settings, Smartphone, Sparkles, Swords, UserPen, Users } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import type { Character } from "../../shared/character.ts";
 import { characterChecks } from "../../shared/ruleset.ts";
@@ -15,6 +15,8 @@ import { ConnectionCheck } from "../components/ConnectionCheck.tsx";
 import { ExportReminder } from "../components/ExportReminder.tsx";
 import { PlayerPreview } from "../components/PlayerPreview.tsx";
 import { TopBar } from "../components/TopBar.tsx";
+import { GameShell } from "../components/shell/GameShell.tsx";
+import { PLACE_NAMES } from "../../shared/gameNav.ts";
 import { SessionsPanel } from "../components/sessions/Sessions.tsx";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 import { isGameGm } from "../../shared/gms.ts";
@@ -48,12 +50,14 @@ export function GamePage() {
 
   return (
     <>
-      <TopBar />
+      <GameShell gameId={id}>
       <main className="game-page">
         <div className="game-page-main">
-          <Link to="/" className="muted game-back">
-            ← Your games
-          </Link>
+          <nav className="page-crumbs game-back" aria-label="You are here">
+            <span>
+              <Link to="/">Your games</Link>
+            </span>
+          </nav>
           {game.data.image && <img className="game-cover" src={game.data.image} alt="" />}
           <h1>
             {game.data.name} <span className={`role-badge role-${isGm ? "gm" : "player"}`}>{isGm ? "GM" : "Player"}</span>
@@ -97,42 +101,47 @@ export function GamePage() {
                 </Link>
                 <Link className="big-button secondary" data-kind="prep" to={`/games/${id}/maps`} onClick={() => markSetupVisited(id, "map")}>
                   <MapIcon className="tool-icon" aria-hidden="true" />
-                  Map editor
+                  {PLACE_NAMES.maps}
                   <small>Build maps in layers: background, images, tokens, pins and notes. Hide anything from players.</small>
                 </Link>
                 <Link className="big-button secondary" data-kind="prep" to={`/library/${id}`}>
                   <LibraryIcon className="tool-icon" aria-hidden="true" />
-                  Campaign library
+                  {PLACE_NAMES.library}
                   <small>Lore, handouts and notes in folders, plus every map, character, item and effect you've made, in one place</small>
                 </Link>
                 <Link className="big-button secondary" data-kind="prep" to={`/games/${id}/npcs`} onClick={() => markSetupVisited(id, "enemies")}>
                   <Users className="tool-icon" aria-hidden="true" />
-                  Character editor
+                  {PLACE_NAMES.characters}
                   <small>Build enemies, allies and other characters to place on the map</small>
                 </Link>
                 <Link className="big-button secondary" data-kind="collection" to={`/games/${id}/items`}>
                   <Package className="tool-icon" aria-hidden="true" />
-                  Item library
+                  {PLACE_NAMES.items}
                   <small>Make the items players add to their inventories</small>
                 </Link>
                 <Link className="big-button secondary" data-kind="collection" to={`/games/${id}/equipment`}>
                   <Sword className="tool-icon" aria-hidden="true" />
-                  Equipment library
-                  <small>Every Weapon and Armor in the game to edit or import, plus Combat Pages, their art and spreadsheet imports</small>
+                  {PLACE_NAMES.equipment}
+                  <small>Every Weapon and Armor in the game, to edit, import or give to a character</small>
+                </Link>
+                <Link className="big-button secondary" data-kind="collection" to={`/games/${id}/pages`}>
+                  <Layers className="tool-icon" aria-hidden="true" />
+                  {PLACE_NAMES.pages}
+                  <small>Combat Pages to copy onto characters, their art, and spreadsheet imports</small>
                 </Link>
                 <Link className="big-button secondary" data-kind="collection" to={`/games/${id}/effects`}>
                   <Sparkles className="tool-icon" aria-hidden="true" />
-                  Effect library
+                  {PLACE_NAMES.effects}
                   <small>Automate Status effects like Burn and Poise, and Passives</small>
                 </Link>
                 <Link className="big-button secondary" data-kind="collection" to={`/games/${id}/vfx`}>
                   <Flame className="tool-icon" aria-hidden="true" />
-                  VFX editor
+                  {PLACE_NAMES.vfx}
                   <small>Build glows, flames and other looks, and play them on status effects on the map</small>
                 </Link>
                 <Link className="big-button secondary" data-kind="system" to={`/games/${id}/packages`}>
                   <ArrowLeftRight className="tool-icon" aria-hidden="true" />
-                  Export and import
+                  {PLACE_NAMES.packages}
                   <small>Move maps, characters, encounters and more between your games, or share them as a .solp file</small>
                 </Link>
                 <Link className="big-button secondary" data-kind="system" data-tour="game-settings" to={`/games/${id}/settings`}>
@@ -179,12 +188,12 @@ export function GamePage() {
               )}
               <Link className="big-button secondary" data-kind="collection" to={`/games/${id}/items`}>
                   <Package className="tool-icon" aria-hidden="true" />
-                Item library
+                {PLACE_NAMES.items}
                 <small>{playersCanCreateItems(game.data) ? "Your GM lets players make items" : "Make items for your GM to approve"}</small>
               </Link>
               <Link className="big-button secondary" data-kind="collection" to={`/games/${id}/effects`}>
                   <Sparkles className="tool-icon" aria-hidden="true" />
-                Effect library
+                {PLACE_NAMES.effects}
                 <small>{playersCanCreateEffects(game.data) ? "Your GM lets players make effects" : "Make effects for your GM to approve"}</small>
               </Link>
             </div>
@@ -232,6 +241,7 @@ export function GamePage() {
           {user && <GameMembership gameId={id} gameName={game.data.name} uid={user.id} isOwner={game.data.gmId === user.id} isCoGm={isGm && game.data.gmId !== user.id} />}
         </aside>
       </main>
+      </GameShell>
       <TourStop page="game" role={isGm ? "gm" : "player"} />
     </>
   );

@@ -84,7 +84,7 @@ export function Board() {
   if (game.error) return <TableError error={game.error} gameId={id} />;
   if (game.loading) return <PageLoader />;
   if (!isMember) return <TableError error={NOT_MEMBER} gameId={id} />;
-  if (!table || snapshot.status === "closed") return <Waiting snapshot={snapshot} gameId={id} onRetry={() => client?.retryNow()} />;
+  if (!table || snapshot.status === "closed") return <Waiting snapshot={snapshot} gameId={id} view="board" onRetry={() => client?.retryNow()} />;
 
   const send = (action: TableAction) =>
     client?.act(action).then(

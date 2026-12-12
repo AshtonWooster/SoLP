@@ -9,6 +9,8 @@ import { buildPackage, type SolpPackage } from "../../shared/packages.ts";
 import type { GameDoc } from "../../shared/types.ts";
 import { useAuth, useDoc } from "../api.ts";
 import { TopBar } from "../components/TopBar.tsx";
+import { GameShell, PageHeader, gameCrumbs } from "../components/shell/GameShell.tsx";
+import { PLACE_NAMES } from "../../shared/gameNav.ts";
 import { PublishForm } from "../components/workshop/PublishForm.tsx";
 import { db, friendlyError } from "../firebase.ts";
 import { PageLoader } from "../components/feedback/Loader.tsx";
@@ -38,11 +40,9 @@ export function PublishCharacter() {
   if (game.loading) return <PageLoader />;
   return (
     <>
-      <TopBar />
+      <GameShell gameId={id} width="reading">
       <main className="packages-page">
-        <Link to={`/games/${id}/characters/${user?.id ?? ""}`} className="muted">
-          ← Your character
-        </Link>
+        <PageHeader crumbs={[...gameCrumbs(id, game.data?.name), { label: PLACE_NAMES.character, to: `/games/${id}/characters/${user?.id ?? ""}` }]} title="Publish my character" />
         {!allowed && <p className="error">You can publish only a character from a game you're in.</p>}
         {error && <p className="error">{error}</p>}
         {allowed && pkg && (
@@ -54,6 +54,7 @@ export function PublishCharacter() {
           />
         )}
       </main>
+      </GameShell>
     </>
   );
 }

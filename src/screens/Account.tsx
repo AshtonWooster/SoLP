@@ -9,6 +9,7 @@ import { deleteEmailMatches } from "../../shared/deleteAccount.ts";
 import type { GameDoc, User, UserDoc } from "../../shared/types.ts";
 import { useAuth, useDoc } from "../api.ts";
 import { TopBar } from "../components/TopBar.tsx";
+import { PageHeader } from "../components/shell/GameShell.tsx";
 import { auth, db, deleteAccountFn, friendlyError, logOut } from "../firebase.ts";
 import { applyTheme, savedTheme } from "../theme.ts";
 import { applyPrefs, usePrefs } from "../prefs.ts";
@@ -72,8 +73,10 @@ export function Account() {
     if (!profile.loading) setTheme(themeOf(stored));
   }, [profile.loading, stored]);
 
-  const saveName = async (e: FormEvent) => {
-    e.preventDefault();
+  // Saves when you leave the field or press Enter, like every editor (design/cohesion-audit); only a real change writes.
+  const saveName = async (e?: FormEvent) => {
+    e?.preventDefault();
+    if (busy || cleanDisplayName(name) === me.displayName) return;
     const error = displayNameError(name);
     if (error) return setNameMsg(error);
     const clean = cleanDisplayName(name);
@@ -89,7 +92,7 @@ export function Account() {
       await batch.commit();
       setUser({ ...me, displayName: clean });
       setName(clean);
-      setNameMsg("Saved.");
+      setNameMsg("Saved");
     } catch (err) {
       setNameMsg(friendlyError(err));
     } finally {
@@ -126,14 +129,17 @@ export function Account() {
     <>
       <TopBar />
       <main className="settings-page account-page">
-        <header className="sheet-header">
-          <Link to="/" className="muted">
-            ← Your games
-          </Link>
-          <h1>Settings</h1>
-        </header>
+        <PageHeader crumbs={[{ label: "Your games", to: "/" }]} title="Account settings" description="Your theme, name, email and password, how SoLP moves and sounds for you, and your data." />
+        <nav className="tabs settings-tabs account-jump" aria-label="Sections">
+          {["Theme", "Account", "Preferences", "Data"].map((s) => (
+            <a key={s} className="tab" href={`#account-${s.toLowerCase()}`}>
+              {s}
+            </a>
+          ))}
+        </nav>
+        <div className="account-body">
 
-        <section className="panel settings-section stack" aria-label="Theme">
+        <section className="panel settings-section stack" aria-label="Theme" id="account-theme">
           <h2>Theme</h2>
           <p className="muted small">Changes the look of every page on your devices. Other people keep their own.</p>
           <div className="theme-options" role="radiogroup" aria-label="Theme">
@@ -163,16 +169,16 @@ export function Account() {
           )}
         </section>
 
-        <section className="panel settings-section stack" aria-label="Account">
+        <section className="panel settings-section stack" aria-label="Account" id="account-account">
           <h2>Account</h2>
           <form className="account-part stack" onSubmit={saveName}>
             <h3>Display name</h3>
             <p className="muted small">What GMs and other players see in every game you're in.</p>
             <div className="row">
-              <input id="display-name" aria-label="Display name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
-              <button disabled={busy || cleanDisplayName(name) === me.displayName}><StableLabel labels={["Save", "Saving…"]} show={busy ? 1 : 0} /></button>
+              <input id="display-name" aria-label="Display name" value={name} onChange={(e) => (setName(e.target.value), setNameMsg(""))} onBlur={() => void saveName()} maxLength={40} />
+              {busy && <span className="save-state small inline-note">Saving…</span>}
               {nameMsg && (
-                <span className={nameMsg === "Saved." ? "muted small inline-note" : "error small inline-note"} role="status">
+                <span className={nameMsg === "Saved" ? "save-state saved small inline-note" : "error small inline-note"} role="status">
                   {nameMsg}
                 </span>
               )}
@@ -182,7 +188,7 @@ export function Account() {
           <ChangePassword email={me.email} />
         </section>
 
-        <section className="panel settings-section stack" aria-label="Preferences">
+        <section className="panel settings-section stack" aria-label="Preferences" id="account-preferences">
           <h2>Preferences</h2>
           <p className="muted small">Saved on your account, so they follow you onto every device.</p>
           <div className="account-part stack">
@@ -239,7 +245,7 @@ export function Account() {
           )}
         </section>
 
-        <section className="panel settings-section stack" aria-label="Data">
+        <section className="panel settings-section stack" aria-label="Data" id="account-data">
           <h2>Data</h2>
           <div className="account-part stack">
             <h3>Download my data</h3>
@@ -251,6 +257,7 @@ export function Account() {
           </div>
           <DeleteAccountSection me={me} />
         </section>
+        </div>
       </main>
       <Footer />
     </>

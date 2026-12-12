@@ -860,8 +860,10 @@ export interface CombatState {
   procSeq?: number;
   /** Pages each character has used this round, by token id. */
   used?: Record<string, number>;
-  /** Token ids whose next turn is skipped ("Skip a turn"): no Combat Actions. Each comes off once its turn is skipped. */
+  /** Token ids whose next turn is skipped ("Skip a turn"): no Combat Actions. One copy comes off for each turn skipped (an id twice: two turns). */
   skip?: string[];
+  /** "Skip their current turn": this token's turn ends as soon as the action that skipped it is done. */
+  endNow?: string;
   /** Where each character stood when their last turn's Movement started, by token id (tiles moved in a straight line). */
   turnFrom?: Record<string, { x: number; y: number }>;
   /** Enemy autopilot: how the GM's characters work together this fight. GM only: never sent to players. */

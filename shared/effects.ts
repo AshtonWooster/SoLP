@@ -501,6 +501,12 @@ export interface Action {
   countBy?: Amount;
   /** ignorePower: only gains or only losses are ignored. Missing: both. */
   ignore?: "gains" | "losses";
+  /** ignorePower: whose die ignores them: the die it clashes with, or both dice. Missing: the die being rolled. */
+  whose?: "them" | "both";
+  /** skipTurn: how many turns in a row (missing: 1). */
+  turns?: number;
+  /** skipTurn: if it's their turn right now, it ends at once (and counts as the first turn skipped). */
+  now?: boolean;
   /**
    * choose ("Let them choose"): 2 or 3 choices, each a few actions. The character's player (or the GM)
    * picks one; if nobody picks before the turn ends, the `fallback` choice happens.
@@ -524,6 +530,19 @@ export const IGNORE_OPTIONS: { value: "both" | "gains" | "losses"; label: string
   { value: "gains", label: "gains only" },
   { value: "losses", label: "losses only" },
 ];
+
+/** "Ignore changes to the die's Power, Min and Max": whose die. */
+export const IGNORE_WHOSE_OPTIONS: { value: "mine" | "them" | "both"; label: string }[] = [
+  { value: "mine", label: "on the rolled die" },
+  { value: "them", label: "on the die it clashes with" },
+  { value: "both", label: "on both dice in the Clash" },
+];
+
+/** EffectDef.cap.effectId for a status's limit on itself: no one can hold more, whatever gives them. */
+export const CAP_SELF = "self";
+
+/** "Skip a turn": most turns in a row. */
+export const MAX_SKIP_TURNS = 10;
 
 /** Every action, its menu label, and which When it makes sense with (missing = any). */
 export const ACTION_OPTIONS: { value: ActionKind; label: string; targets: boolean; only?: When[]; effect?: boolean; noAmount?: boolean }[] = [
@@ -1135,6 +1154,12 @@ function cleanAction(raw: unknown): Action {
     a.until = r.until === "combat" || r.until === "nextRound" ? r.until : "round";
   }
   if (kind === "ignorePower" && (r.ignore === "gains" || r.ignore === "losses")) a.ignore = r.ignore;
+  if (kind === "ignorePower" && (r.whose === "them" || r.whose === "both")) a.whose = r.whose;
+  if (kind === "skipTurn") {
+    const turns = int(r.turns, 1, MAX_SKIP_TURNS, 1);
+    if (turns > 1) a.turns = turns;
+    if (r.now === true) a.now = true;
+  }
   if (kind === "choose") {
     const raw = (Array.isArray(r.choices) ? r.choices : []).slice(0, MAX_CHOICES);
     while (raw.length < 2) raw.push({ label: "", actions: [] });
@@ -1253,7 +1278,7 @@ export function cleanEffect(raw: unknown): EffectDef {
   if (kind === "status" && r.bySource === true) def.bySource = true;
   const icon = kind === "status" ? cleanIcon(r.icon) : undefined;
   if (icon) def.icon = icon;
-  if (r.cap && typeof r.cap === "object" && r.cap.effectId && kind !== "die") {
+  if (r.cap && typeof r.cap === "object" && r.cap.effectId && kind !== "die" && (r.cap.effectId !== CAP_SELF || kind === "status")) {
     def.cap = { effectId: id80(r.cap.effectId), max: int(r.cap.max, 1, MAX_STACKS, 20) };
   }
   if (kind === "proficiency") {
@@ -1548,13 +1573,18 @@ function actionText(a: Action, library: Record<string, EffectDef>, stats?: Recor
     case "lowerMin":
       return `the die's Min goes down by ${amount("")}`;
     case "ignorePower":
-      return `the die ignores ${a.ignore === "gains" ? "anything that raises" : a.ignore === "losses" ? "anything that lowers" : "changes to"} its Power, Min and Max`;
+      return `${a.whose === "both" ? "both dice in the Clash ignore" : a.whose === "them" ? "the die it clashes with ignores" : "the die ignores"} ${a.ignore === "gains" ? "anything that raises" : a.ignore === "losses" ? "anything that lowers" : "changes to"} ${a.whose === "both" ? "their" : "its"} Power, Min and Max`;
     case "lessStaggerTaken":
       return `I take ${pct("less Stagger damage")}`;
     case "moreStaggerTaken":
       return `I take ${pct("more Stagger damage")}`;
-    case "skipTurn":
-      return `${who} skip ${!a.target || a.target.who === "me" ? "my" : "their"} next turn`;
+    case "skipTurn": {
+      const whose = !a.target || a.target.who === "me" ? "my" : "their";
+      const turns = a.turns ?? 1;
+      const next = turns > 1 ? `next ${turns} turns` : "next turn";
+      if (a.now) return `${who} skip ${whose} current (or next) turn${turns > 1 ? ` and the ${turns === 2 ? "one" : turns - 1} after it` : ""}`;
+      return `${who} skip ${whose} ${next}`;
+    }
     case "rollMax":
       return "the die rolls its Max";
     case "rerollMin":
@@ -1685,7 +1715,8 @@ export function describeEffect(def: EffectDef, library: Record<string, EffectDef
   if (def.maxStacks && def.maxStacks < MAX_STACKS) lines.push(`Up to ${def.maxStacks} ${plural(def.maxStacks, "stack")}.`);
   if (def.kind === "status" && def.holds) lines.push(`While this is on me, my ${nameOf(library, def.holds)} doesn't lose stacks on its own.`);
   if (def.kind === "status" && def.bySource) lines.push("Each character's stacks are kept apart.");
-  if (def.cap) lines.push(`${def.kind === "status" ? "While this is on me, I" : "I"} can have up to ${def.cap.max} ${nameOf(library, def.cap.effectId)}.`);
+  if (def.cap?.effectId === CAP_SELF) lines.push(`No one can have more than ${def.cap.max} ${plural(def.cap.max, "stack")} of this, whatever gives them.`);
+  else if (def.cap) lines.push(`${def.kind === "status" ? "While this is on me, I" : "I"} can have up to ${def.cap.max} ${nameOf(library, def.cap.effectId)}.`);
   if (def.reach?.n) lines.push(reachText(def));
   if (def.maxCopies) lines.push(`Up to ${def.maxCopies} ${plural(def.maxCopies, "copy", "copies")} of this work at once.`);
   if (def.note?.trim()) lines.push(def.note.trim());
@@ -1840,7 +1871,7 @@ export interface EffectOps<T extends EffectHolder> {
   /** Whether b is on the other side from a. */
   enemies(a: T, b: T): boolean;
   /** t's next turn is skipped: no Combat Actions (this turn, if it's t's turn start). */
-  skipTurn?(t: T): void;
+  skipTurn?(t: T, turns?: number, now?: boolean): void;
   /** Proficiency ranks: a Proficiency's rank on t (missing: 1), which its rules count as stacks. */
   rankOf?(t: T, defId: string): number;
   /** Worn pieces of a set (Weapons, Armor and the Trinket in the Trinket Slot), by the set's name. */
@@ -1886,6 +1917,8 @@ export interface TriggerResult {
   minDown: number;
   /** The die ignores changes to its Power, Min and Max: IGNORE_GAINS, IGNORE_LOSSES or both. */
   ignore: number;
+  /** The same, for the die it clashes with ("on the die it clashes with"). */
+  ignoreThem: number;
   /** "Take less (or more) Stagger damage": Stagger damage about to be taken, in points and in percent. */
   staggerTaken: number;
   staggerTakenPct: number;
@@ -1987,6 +2020,7 @@ export const noResult = (): TriggerResult => ({
   maxDown: 0,
   minDown: 0,
   ignore: 0,
+  ignoreThem: 0,
   staggerTaken: 0,
   staggerTakenPct: 0,
 });
@@ -2040,7 +2074,9 @@ function maxStacksFor<T extends EffectHolder>(ops: EffectOps<T>, t: T, defId: st
     .map((id) => ops.def(id)?.cap)
     .filter((c): c is NonNullable<EffectDef["cap"]> => !!c && c.effectId === defId)
     .map((c) => c.max);
-  return caps.length ? Math.max(...caps) : (def.maxStacks ?? MAX_STACKS);
+  const most = caps.length ? Math.max(...caps) : (def.maxStacks ?? MAX_STACKS);
+  // A status's limit on itself is a hard one: nothing raises it.
+  return def.cap?.effectId === CAP_SELF ? Math.min(def.cap.max, most) : most;
 }
 
 /** Every stack of an Effect comes off (next round's too). */
@@ -2597,9 +2633,12 @@ function act<T extends EffectHolder>(a: Action, s: Scope<T>, result: TriggerResu
       return change(result, "max", n);
     case "lowerMax":
       return change(result, "max", -n);
-    case "ignorePower":
-      result.ignore |= a.ignore === "gains" ? IGNORE_GAINS : a.ignore === "losses" ? IGNORE_LOSSES : IGNORE_GAINS | IGNORE_LOSSES;
+    case "ignorePower": {
+      const bits = a.ignore === "gains" ? IGNORE_GAINS : a.ignore === "losses" ? IGNORE_LOSSES : IGNORE_GAINS | IGNORE_LOSSES;
+      if (a.whose !== "them") result.ignore |= bits;
+      if (a.whose === "them" || a.whose === "both") result.ignoreThem |= bits;
       return;
+    }
     case "lessStaggerTaken":
     case "moreStaggerTaken": {
       // The one being hit's own rules: only Stagger damage changes ("When I'm about to take damage" runs for each kind).
@@ -2611,7 +2650,7 @@ function act<T extends EffectHolder>(a: Action, s: Scope<T>, result: TriggerResu
       return;
     }
     case "skipTurn":
-      return each((t) => ops.skipTurn?.(t));
+      return each((t) => ops.skipTurn?.(t, a.turns ?? 1, !!a.now));
     case "advantage":
       result.advantage += 1;
       return;

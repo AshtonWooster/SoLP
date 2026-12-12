@@ -1,7 +1,7 @@
 import { RulesTip } from "../components/RulesTip.tsx";
 import { combatSummary, type CombatSummary } from "../../shared/discord.ts";
 import { postToDiscord } from "../discord.ts";
-import { ArrowDown, ArrowUp, Bell, CalendarDays, KeyRound, Clapperboard, CloudFog, History, Shapes, Dices, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, PencilRuler, Play, ScrollText, Swords, Tent, Undo2, Users, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, CalendarDays, KeyRound, Clapperboard, CloudFog, History, Shapes, Dices, ExternalLink, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, PencilRuler, Play, ScrollText, Swords, Tent, Undo2, Users, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTakeoverCheck } from "../net/takeover.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
@@ -311,8 +311,8 @@ export function Gm() {
           <Undo2 aria-hidden="true" /> Undo
         </button>
       )}
-      <a href={`/games/${id}/board`} target="_blank" rel="noreferrer">
-        Open board
+      <a href={`/games/${id}/board`} target="_blank" rel="noreferrer" className="button-like quiet small gm-open-board">
+        <ExternalLink aria-hidden="true" /> Open board
       </a>
       {meta.data && <span className="muted">Invite code: {meta.data.inviteCode}</span>}
       {actionError && <span className="error">{actionError}</span>}

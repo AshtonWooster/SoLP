@@ -1596,7 +1596,7 @@ button.link .stable-label > span { text-decoration: underline; }
 .lock-note { margin: 0; }
 
 /* ---- Effect library: the sentence builder (src/components/effects/EffectBuilder.tsx) ---- */
-.effects-studio { grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); }
+.effects-studio { grid-template-columns: minmax(280px, 1fr) minmax(0, 1.5fr); }
 .effects-studio .equip-editor { position: static; }
 .effect-builder .field textarea { min-height: 3.2rem; height: 3.2rem; }
 .effect-builder { display: flex; flex-direction: column; gap: 12px; }
@@ -3058,12 +3058,18 @@ select:not([multiple], .piece):hover { border-color: var(--accent); }
 
 /* The card a phone or board shows until it reaches the GM's screen. */
 .waiting-screen { min-height: 70vh; justify-content: center; }
-.waiting-card { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; padding: 2rem 1.5rem; text-align: center; }
-.waiting-card h2 { margin: 0.3rem 0 0; }
-.waiting-card p { margin: 0; }
-.waiting-card .loader { font-size: 1.4rem; height: 2.4rem; }
-.waiting-icon { width: 2.2rem; height: 2.2rem; color: var(--hp); }
-.waiting-actions { justify-content: center; align-items: center; gap: 1rem; margin-top: 0.6rem; }
+.waiting-card { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 24px 26px; text-align: left; width: min(480px, calc(100vw - 32px)); }
+.waiting-top { display: flex; gap: 14px; align-items: flex-start; }
+.waiting-badge { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--bg); }
+.waiting-card h2 { margin: 0; font-size: 1.35rem; }
+.waiting-card p { margin: 6px 0 0; }
+.waiting-icon { width: 22px; height: 22px; color: var(--accent); }
+.waiting-card.closed .waiting-icon { color: var(--hp); }
+.waiting-actions { justify-content: flex-end; align-items: center; gap: 10px; flex-wrap: wrap; }
+.waiting-actions .button-like { display: inline-flex; align-items: center; gap: 0.4em; text-decoration: none; }
+.waiting-actions .button-like.go { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 700; }
+.waiting-foot { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; margin: 0; }
+.waiting-foot .loader { font-size: 0.9rem; height: auto; }
 .waiting-back { display: inline-flex; align-items: center; gap: 0.35em; }
 
 /* Toasts: bottom centre, above everything, clear of a phone's home bar. */
@@ -4460,7 +4466,7 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .equip-broken { margin-left: 4px; }
 .equip-broken-switch { margin-bottom: 6px; }
 /* The recipe editor needs room: a wider editor column that scrolls with the page. */
-.items-studio:has(.recipe-editor) { grid-template-columns: minmax(380px, 520px) minmax(0, 1fr); }
+@media (min-width: 761px) { .items-studio:has(.recipe-editor) { grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); } }
 .items-studio:has(.recipe-editor) .equip-editor { position: static; }
 .recipe-material { display: grid; grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr) 4.5rem auto auto; gap: 6px; align-items: center; }
 .recipe-material > select, .recipe-material > input { width: 100%; min-width: 0; }

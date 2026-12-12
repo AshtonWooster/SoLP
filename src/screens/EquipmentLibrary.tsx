@@ -1,6 +1,6 @@
 import { ImageOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { deleteDoc, doc, setDoc } from "firebase/firestore";
 import type { NpcTemplate, Page } from "../../shared/character.ts";
 import { isGameGm } from "../../shared/gms.ts";
@@ -14,6 +14,9 @@ import { EquipmentTab } from "../components/equipment/EquipmentTab.tsx";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 import { ArtPicker, PageCardEditor, PvCard, TypeIcon } from "../components/player/LorCard.tsx";
 import { TopBar } from "../components/TopBar.tsx";
+import { GameShell, PageHeader, gameCrumbs } from "../components/shell/GameShell.tsx";
+import { NewButton } from "../components/shell/NewButton.tsx";
+import { PLACE_NAMES } from "../../shared/gameNav.ts";
 import { db, friendlyError } from "../firebase.ts";
 
 const SAVE_DELAY_MS = 500;
@@ -80,10 +83,15 @@ export function EquipmentLibrary({ initialTab }: { initialTab?: Tab }) {
   const { user } = useAuth();
   const game = useDoc<GameDoc>(`games/${id}`);
   const isGm = isGameGm(game.data, user?.id);
-  const [tab, setTab] = useState<Tab>(() => {
-    const asked = new URLSearchParams(location.search).get("tab") as Tab;
-    return TABS.includes(asked) ? asked : (initialTab ?? "equipment");
-  });
+  // Weapons & Armor (/equipment) and Pages (/pages) are two places on the game rail; the Pages side
+  // has three tabs of its own (?tab=art, ?tab=import). The address decides, so the rail and the tabs agree.
+  const loc = useLocation();
+  const navigate = useNavigate();
+  const asked = new URLSearchParams(loc.search).get("tab") as Tab;
+  const onPagesPath = loc.pathname.endsWith("/pages");
+  const tab: Tab = TABS.includes(asked) && (asked !== "equipment" || !onPagesPath) ? (onPagesPath && asked === "equipment" ? "library" : asked) : onPagesPath ? "library" : (initialTab ?? "equipment");
+  const setTab = (k: Tab) => navigate(k === "equipment" ? `/games/${id}/equipment` : k === "library" ? `/games/${id}/pages` : `/games/${id}/pages?tab=${k}`, { replace: true });
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
   // Pages are read only on the tabs that show them.
   const pages = useCollection<LibraryPage>(isGm && tab !== "equipment" ? `games/${id}/pages` : null);
   // Dice effects and On Use effects are slotted from the effect library on both tabs that edit Pages.
@@ -121,42 +129,43 @@ export function EquipmentLibrary({ initialTab }: { initialTab?: Tab }) {
 
   return (
     <>
-      <TopBar />
+      <GameShell gameId={id}>
       <main className="items-page page-library">
-        <header className="sheet-header">
-          <Link to={`/games/${id}`} className="muted">
-            ← {game.data!.name}
-          </Link>
-          <h1>Equipment library</h1>
-          <p className="muted">
-            {tab === "equipment"
+        <PageHeader
+          crumbs={gameCrumbs(id, game.data!.name, "Prep")}
+          title={tab === "equipment" ? PLACE_NAMES.equipment : PLACE_NAMES.pages}
+          description={
+            tab === "equipment"
               ? "Every Weapon and Armor in this game, in the library and on characters. Edit any of them here, import them from a file, or give the library's to a character."
-              : "Combat Pages you keep for this game. Add copies to any character from the Character editor, give every Page its art, or import a spreadsheet."}
-          </p>
-          <div className="row wrap" role="tablist" aria-label="Equipment library">
+              : "Combat Pages you keep for this game. Add copies to any character from the Character editor, give every Page its art, or import a spreadsheet."
+          }
+          actions={tab === "equipment" ? <span className="page-head-slot" ref={setActionsSlot} /> : <NewButton label="New Page" choices={[{ label: "Page", onPick: () => void (setTab("library"), create()) }]} />}
+        >
+          {message && (
+            <p className="muted" role="status">
+              {message}
+            </p>
+          )}
+        </PageHeader>
+        {tab !== "equipment" && (
+          <nav className="tabs" role="tablist" aria-label="Pages">
             {(
               [
-                ["equipment", "Weapons and Armor"],
-                ["library", "Pages"],
+                ["library", "All Pages"],
                 ["art", "Art for every Page"],
-                ["import", "Import from a spreadsheet"],
+                ["import", "Spreadsheet import"],
               ] as [Tab, string][]
             ).map(([k, label]) => (
-              <button key={k} role="tab" aria-selected={tab === k} className={"tab" + (tab === k ? " active" : "")} onClick={() => setTab(k)}>
+              <button key={k} type="button" role="tab" aria-selected={tab === k} className={"tab" + (tab === k ? " active" : "")} onClick={() => setTab(k)}>
                 {label}
               </button>
             ))}
-            {message && (
-              <span className="muted" role="status">
-                {message}
-              </span>
-            )}
-          </div>
-        </header>
+          </nav>
+        )}
 
         {tab === "equipment" && (
           <EffectLibraryContext.Provider value={effects}>
-            <EquipmentTab gameId={id} game={game.data!} />
+            <EquipmentTab gameId={id} game={game.data!} actionsSlot={actionsSlot} />
           </EffectLibraryContext.Provider>
         )}
         {tab === "library" &&
@@ -174,9 +183,6 @@ export function EquipmentLibrary({ initialTab }: { initialTab?: Tab }) {
                 </label>
               </div>
               <div className="library-grid">
-                <button type="button" className="equip-add-page library-new" onClick={create}>
-                  + New Page
-                </button>
                 {list.map((p) => (
                   <PvCard key={p.id} page={p} size="hand" selected={p.id === selected} onClick={() => setSelected(p.id)} />
                 ))}
@@ -187,6 +193,7 @@ export function EquipmentLibrary({ initialTab }: { initialTab?: Tab }) {
         {tab === "art" && <ArtForEveryPage gameId={id} pages={pages} />}
         {tab === "import" && <CsvImport gameId={id} pages={pages} />}
       </main>
+      </GameShell>
     </>
   );
 }

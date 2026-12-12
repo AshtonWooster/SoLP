@@ -17,6 +17,10 @@ import { gearLibrary } from "../components/npc/GearLibrary.tsx";
 import { NpcEditor } from "../components/npc/NpcEditor.tsx";
 import { EffectLibraryContext, useLibraryValue } from "../components/effects/library.tsx";
 import { TopBar } from "../components/TopBar.tsx";
+import { GameShell, PageHeader, gameCrumbs } from "../components/shell/GameShell.tsx";
+import { NewButton } from "../components/shell/NewButton.tsx";
+import { PLACE_NAMES } from "../../shared/gameNav.ts";
+import { Download, Upload } from "lucide-react";
 import { db, friendlyError } from "../firebase.ts";
 import { PageLoader, InlineLoader } from "../components/feedback/Loader.tsx";
 import { isGameGm } from "../../shared/gms.ts";
@@ -319,46 +323,47 @@ export function Npcs() {
 
   return (
     <EffectLibraryContext.Provider value={effects}>
-      <TopBar />
+      <GameShell gameId={id}>
       <main className="npcs">
-        <header className="sheet-header">
-          <Link to={`/games/${id}`} className="muted">
-            ← {game.data!.name}
-          </Link>
-          <h1>Characters</h1>
-          <p className="muted">Enemies, allies and everyone else in your story. Build one once, then place as many copies as you need from the GM screen; each copy has its own Health, Light and deck.</p>
-          <div className="row wrap items-actions">
-            <button type="button" onClick={exportAll} disabled={list.length === 0}>
-              Export all
-            </button>
-            <label className="button-like">
-              Import
-              <input type="file" accept="application/json,.json" hidden aria-label="Import characters file" onChange={(e) => (e.target.files?.[0] && importFile(e.target.files[0]), (e.target.value = ""))} />
-            </label>
-            {otherGames.length > 0 && (
-              <select aria-label="Copy characters from another game" value="" onChange={(e) => copyFrom(e.target.value)}>
-                <option value="">Copy characters from another game…</option>
-                {otherGames.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
-            )}
-            {message && (
-              <span className="muted" role="status">
-                {message}
-              </span>
-            )}
-          </div>
-        </header>
+        <PageHeader
+          crumbs={gameCrumbs(id, game.data!.name, "Prep")}
+          title={PLACE_NAMES.characters}
+          description="Enemies, allies and everyone else in your story. Build one once, then place as many copies as you need from the GM screen; each copy has its own Health, Light and deck."
+          actions={
+            <>
+              {otherGames.length > 0 && (
+                <select aria-label="Copy characters from another game" value="" onChange={(e) => copyFrom(e.target.value)}>
+                  <option value="">Copy from another game…</option>
+                  {otherGames.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <label className="button-like quiet">
+                <Upload aria-hidden="true" />
+                Import
+                <input type="file" accept="application/json,.json" hidden aria-label="Import characters file" onChange={(e) => (e.target.files?.[0] && importFile(e.target.files[0]), (e.target.value = ""))} />
+              </label>
+              <button type="button" className="quiet" onClick={exportAll} disabled={list.length === 0}>
+                <Download aria-hidden="true" />
+                Export all
+              </button>
+              <NewButton label="New character" choices={[{ label: "Character", onPick: () => void create({ ...blankNpc(), name: "New character" }) }]} />
+            </>
+          }
+        >
+          {message && (
+            <p className="muted" role="status">
+              {message}
+            </p>
+          )}
+        </PageHeader>
 
         <aside className="npc-list" aria-label="Your characters">
-          <button type="button" className="big-button" onClick={() => create({ ...blankNpc(), name: "New character" })}>
-            + New character
-          </button>
+          <input aria-label="Search characters" placeholder="Search characters" value={search} onChange={(e) => setSearch(e.target.value)} />
           <EnemyTemplatePicker onCreate={(t) => create(t)} />
-          <input aria-label="Search characters" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
           {raw === undefined && <InlineLoader />}
           {raw && Object.keys(raw).length === 0 && <p className="muted small">No characters yet. Make one, or import some.</p>}
           {raw && (
@@ -400,6 +405,7 @@ export function Npcs() {
           )}
         </section>
       </main>
+      </GameShell>
     </EffectLibraryContext.Provider>
   );
 }
