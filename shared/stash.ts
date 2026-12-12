@@ -1,12 +1,12 @@
 // The party stash (Game setting "Party stash", off by default): one shared inventory on the table
 // that any player can put items into and take items from. It rides in the table document the host
 // already saves, so it adds no reads, and a write only on the usual autosave. Items move between a
-// player's sheet and the stash through SheetAccess (shared/rewards.ts), like trades. With "Approve
-// item trades" on, taking from the stash waits for the GM like a trade (shared/transfers.ts).
+// player's sheet and the stash through SheetAccess (shared/rewards.ts), like trades, right away. A
+// take left waiting for the GM in a saved table (from the retired "Approve item trades") is settled
+// like a trade (shared/transfers.ts).
 import type { InventoryItem } from "./character.ts";
 import type { EngineContext } from "./combat.ts";
 import { ActionError, log, type Actor } from "./core.ts";
-import { newId } from "./id.ts";
 import { sheetsOf, withItems } from "./rewards.ts";
 import { addCopies } from "./transfers.ts";
 import type { GameDoc, PendingTransfer, TableState } from "./types.ts";
@@ -56,25 +56,16 @@ function takeNow(table: TableState, uid: string, stashId: string, count: number,
   return item;
 }
 
-/** A player takes some of an item from the stash: now, or once the GM approves when trades need approval. */
-export function stashTake(table: TableState, actor: Actor, a: { stashId?: unknown; count?: unknown }, ctx: EngineContext | undefined, needsApproval: boolean): void {
+/** A player takes some of an item from the stash, right away. */
+export function stashTake(table: TableState, actor: Actor, a: { stashId?: unknown; count?: unknown }, ctx: EngineContext | undefined): void {
   const stashId = String(a.stashId ?? "");
   const count = Math.round(Number(a.count ?? 1) || 0);
   const name = nameOf(table, actor.uid, actor.displayName);
-  const item = (table.stash ?? []).find((i) => i.id === stashId);
-  if (!item) throw new ActionError("That item isn't in the stash any more.");
-  if (count < 1 || count > item.count) throw new ActionError(`The stash has only ${item.count}.`);
-  if (needsApproval) {
-    const pending: PendingTransfer = { id: newId(), from: STASH_FROM, to: actor.uid, itemId: stashId, itemName: item.name || "Item", count, at: ctx?.now?.() ?? Date.now() };
-    table.transfers = [...(table.transfers ?? []), pending].slice(-20);
-    log(table, `${name} asks to take ${what(item.name, count)} from the party stash; it waits for the GM's approval.`);
-    return;
-  }
-  takeNow(table, actor.uid, stashId, count, ctx);
+  const item = takeNow(table, actor.uid, stashId, count, ctx);
   log(table, `${name} takes ${what(item.name, count)} from the party stash.`);
 }
 
-/** The GM approves a waiting take from the stash (shared/transfers.ts settleTransfer). */
+/** The GM approves a take left waiting in a saved table (shared/transfers.ts settleTransfer). */
 export function settleStashTake(table: TableState, t: PendingTransfer, ctx: EngineContext | undefined): void {
   takeNow(table, t.to, t.itemId, t.count, ctx);
 }

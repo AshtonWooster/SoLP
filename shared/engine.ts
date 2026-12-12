@@ -765,7 +765,7 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       return true;
     case "giveItem":
       if (isGm) throw new ActionError("Change players' inventories on their sheets instead.");
-      giveItem(table, actor, action, ctx, ctx?.approveTransfers?.() === true);
+      giveItem(table, actor, action, ctx);
       return true;
     case "settleTransfer":
       gmOnly();
@@ -773,7 +773,6 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       return true;
     case "requestCraft":
       if (isGm) throw new ActionError("Players ask to craft from their own Schematics.");
-      if (ctx?.crafting?.() !== true) throw new ActionError("Your GM hasn't turned on crafting.");
       requestCraft(table, actor, action, ctx);
       return true;
     case "approveCraft":
@@ -786,14 +785,12 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       return true;
     case "rollCraft":
       if (isGm) throw new ActionError("Players roll for their own crafting.");
-      if (ctx?.crafting?.() !== true) throw new ActionError("Your GM hasn't turned on crafting.");
       rollCraft(table, actor, action, ctx);
       return true;
     case "dismissCraft":
       return dismissCraft(table, actor, action.craftId);
     case "combineFragments":
       if (isGm) throw new ActionError("Players combine their own fragments.");
-      if (ctx?.crafting?.() !== true) throw new ActionError("Your GM hasn't turned on crafting.");
       combineFragments(table, actor, action, ctx);
       return true;
     case "askItem": {
@@ -810,7 +807,7 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       if (isGm) throw new ActionError("Players put items in the stash and take them out.");
       if (ctx?.partyStash?.() !== true) throw new ActionError("Your GM hasn't turned on the party stash.");
       if (action.type === "stashPut") stashPut(table, actor, action, ctx);
-      else stashTake(table, actor, action, ctx, ctx?.approveTransfers?.() === true);
+      else stashTake(table, actor, action, ctx);
       return true;
     case "askGm":
       askGm(table, actor, action, now(ctx));

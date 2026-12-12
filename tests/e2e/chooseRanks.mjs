@@ -1,7 +1,7 @@
 // End-to-end: "Let them choose", set bonuses and Proficiency paths and ranks on the Firebase emulators.
 // An effect of Mira's asks her to choose on her phone; the GM sees it in Needs you; she picks, and only
 // that choice happens. The GM's effect editor shows the choices. Mira's Proficiency tree filters by
-// path, and with "Proficiency ranks" on she raises one to Rank II.
+// path, and she raises one to Rank II.
 // Run with `npm run test:e2e -- tests/e2e/chooseRanks.mjs`. Set SHOTS_DIR for screenshots.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { chromium, devices } from "playwright";
 import { initializeApp } from "firebase/app";
 import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth, signInWithEmailAndPassword, signOut, updateProfile } from "firebase/auth";
-import { connectFirestoreEmulator, doc, getDoc, getFirestore, setDoc, updateDoc } from "firebase/firestore";
+import { connectFirestoreEmulator, doc, getDoc, getFirestore, setDoc } from "firebase/firestore";
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from "firebase/functions";
 import { blankCharacter } from "../../shared/ruleset.ts";
 import { applyAction } from "../../shared/engine.ts";
@@ -49,7 +49,6 @@ mira.proficiencies = [{ id: "pf1", name: "Bladework", description: "", effectId:
 await setDoc(doc(db, "games", gameId, "characters", miraUid), mira);
 await signOut(auth);
 await signInWithEmailAndPassword(auth, GM.email, GM.password);
-await updateDoc(doc(db, "games", gameId), { "settings.proficiencyRanks": true });
 
 const num = (n) => ({ kind: "number", n });
 const choices = [

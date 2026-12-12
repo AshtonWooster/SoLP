@@ -1,4 +1,4 @@
-// Crafting requests in the GM's Popups menu (Game setting "Crafting", shared/crafting.ts): approve
+// Crafting requests in the GM's Popups menu (shared/crafting.ts): approve
 // one, with another target or a bonus on the roll if you like, or decline it; then see how it went.
 import { useState } from "react";
 import type { Character, ItemTemplate } from "../../shared/character.ts";

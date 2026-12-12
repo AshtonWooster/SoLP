@@ -489,7 +489,7 @@ export function ProficiencySlots({
   disabled?: boolean;
   sheet?: ProficiencySheet;
   onOpenTree?: () => void;
-  /** Game setting "Proficiency ranks": ranks II and III show, and use picks. */
+  /** ranks II and III show, and use picks. */
   ranks?: boolean;
 }) {
   const lib = useLibrary();
@@ -576,7 +576,7 @@ export function ProficiencyPicker({
   max: number;
   disabled?: boolean;
   onChange: (p: Proficiency[]) => void;
-  /** Game setting "Proficiency ranks". */
+  /** Proficiency ranks. */
   ranks?: boolean;
 }) {
   const lib = useLibrary()!;

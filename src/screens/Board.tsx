@@ -32,6 +32,7 @@ import { MapSounds } from "../components/sound/MapSounds.tsx";
 import { TableRollCard } from "../components/library/RollTableParts.tsx";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 import { isGameGm } from "../../shared/gms.ts";
+import { usePrefs } from "../prefs.ts";
 
 /**
  * The shared table display, usually on a big screen; any member can open it. In combat it shows
@@ -65,7 +66,8 @@ export function Board() {
   // Status effect VFX, when they're on in Game settings.
   const vfx = useStatusVfx(isMember ? id : "", game.data);
   const vfxById = useVfxById(vfx);
-  const studio = studioOptions(game.data, snapshot.table?.sound?.volume.effects ?? DEFAULT_VOLUME.effects);
+  const prefs = usePrefs();
+  const studio = studioOptions(game.data, prefs, snapshot.table?.sound?.volume.effects ?? DEFAULT_VOLUME.effects);
   const { step: fx, table } = useClashPlayback(snapshot.table, { introMs: (f) => cinematicMs(f, snapshot.table, vfxById, !!studio.cinematics) });
   const speed = useSpeedRollPlayback(snapshot.table);
   const story = useStoryRollPlayback(snapshot.table);

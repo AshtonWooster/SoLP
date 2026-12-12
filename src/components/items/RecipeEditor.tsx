@@ -1,4 +1,4 @@
-// The GM's recipe on a library item (Game setting "Crafting", shared/crafting.ts): what it makes,
+// The GM's recipe on a library item (shared/crafting.ts): what it makes,
 // the materials and Ahn, the Stats to roll and what each result does. A recipe makes the item a
 // Schematic. Item tags (for materials asked for by tag) are set here too.
 import { useState } from "react";

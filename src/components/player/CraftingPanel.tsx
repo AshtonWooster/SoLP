@@ -1,4 +1,4 @@
-// The player's crafting (Game setting "Crafting", shared/crafting.ts): the Schematics they hold, what
+// The player's crafting (shared/crafting.ts): the Schematics they hold, what
 // each needs and what they have, and their requests: waiting for the GM, ready to roll, or settled.
 import { useState } from "react";
 import type { Character, InventoryItem, ItemTemplate } from "../../../shared/character.ts";

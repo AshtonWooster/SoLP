@@ -64,7 +64,7 @@ interface Props {
   children?: ReactNode;
   /** Lets a tapped arrow's Page be marked in Cover (GM) or answered (its owner). Missing: view only. */
   slotControls?: SlotControls;
-  /** The VFX Studio's extras from Game settings: outcome looks, E.G.O. cinematics, marks, VFX sounds. Missing: outcome looks, cinematics, marks and sounds don't play. */
+  /** The VFX Studio's extras: outcome looks (Game settings), E.G.O. cinematics and marks (the person's preferences), VFX sounds. Missing: outcome looks, cinematics, marks and sounds don't play. */
   studio?: StudioOptions;
 }
 

@@ -2,9 +2,10 @@
 // outcome), how heavy a VFX is to draw, share codes, and which VFX play as a clash animation shows
 // each die landing. All of it is worked out on each screen from what it already has (the clash
 // animation, the combat's Pages, the VFX library), so none of it is saved or sent.
+import type { Prefs } from "./prefs.ts";
 import { deflateSync, inflateSync, strFromU8, strToU8 } from "fflate";
 import type { DiceKind, Page } from "./character.ts";
-import type { ClashFx, FxDie, FxState } from "./types.ts";
+import type { ClashFx, FxDie, FxState, GameDoc } from "./types.ts";
 import {
   cleanVfx,
   recolorLayer,
@@ -432,3 +433,22 @@ export const STUDIO_TEMPLATES: { key: string; name: string; kind: VfxKind; hint:
     make: () => cleanVfx({ name: "Passive flash", kind: "passive", play: "proc", statuses: [], layers: [L("aura", { aura: "ring", color: "#ffd77a", length: 0.6 }), L("text", { text: "Counter!", size: 0.8 })] }),
   },
 ];
+
+/** Options for the Studio's VFX on one screen, from the game's settings and the person's preferences. */
+export interface StudioOptions {
+  outcomes?: VfxOutcomes;
+  /** Account preference "E.G.O. cinematics" (shared/prefs.ts). */
+  cinematics?: boolean;
+  /** Account preference "Marks on the map" (shared/prefs.ts). */
+  marks?: boolean;
+  /** How loud VFX sounds play here (0 or missing: they don't). */
+  sound?: number;
+}
+
+/**
+ * The Studio's options for a screen: outcome looks from the game's settings, cinematics and marks from
+ * the person's own preferences; `sound` is how loud VFX sounds play there (0: not at all).
+ */
+export function studioOptions(game: GameDoc | undefined, prefs: Pick<Prefs, "egoCinematics" | "mapMarks">, sound = 0): StudioOptions {
+  return { outcomes: game?.settings?.vfxOutcomes, cinematics: prefs.egoCinematics, marks: prefs.mapMarks, sound };
+}

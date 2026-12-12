@@ -47,6 +47,8 @@ const PREF_ROWS: [keyof Prefs, string, string][] = [
   ["vibrate", "Vibrate on your turn", "A short buzz on your phone when your turn starts, where the phone allows it."],
   ["largeText", "Larger text", "Makes all text bigger, on every screen you use with this account."],
   ["rankUpCard", "Rank Up card", "When your GM raises your Rank, your phone shows what you gained and what's left to spend."],
+  ["egoCinematics", "E.G.O. cinematics", "Before an E.G.O. Page resolves, the map dims and a band sweeps in with its name. Off: E.G.O. Pages play like any other Page on your screens."],
+  ["mapMarks", "Marks on the map", "Scorches, craters and splatters some VFX leave on the map for a few rounds. Off: your screens don't draw them."],
   ["colorblind", "Colourblind-friendly bars", "Health, Stagger, Sanity and Light get a pattern each (solid, stripes, dots, lines) and colours that stay apart for colourblind eyes."],
 ];
 const GM_PREF_ROWS: [keyof Prefs, string, string][] = [

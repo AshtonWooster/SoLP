@@ -26,12 +26,20 @@ export interface Prefs {
   libraryCards: boolean;
   /** The Rank Up card on a player's phone after the GM raises their Rank (shared/rankUp.ts). */
   rankUpCard: boolean;
+  /**
+   * E.G.O. cinematics (shared/vfxStudio.ts) on this person's map screens: the map dims and a band
+   * sweeps in before an E.G.O. Page resolves. Off: E.G.O. Pages play their VFX like any Page. It was
+   * a Game setting until 12 December; saved games' egoCinematics is ignored.
+   */
+  egoCinematics: boolean;
+  /** Marks on the map: VFX with a Mark layer leave a scorch, crater or splatter for a few rounds on this person's map screens. */
+  mapMarks: boolean;
 }
 
-export const PREF_KEYS = ["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels", "largeText", "colorblind", "libraryCards", "rankUpCard"] as const satisfies readonly (keyof Prefs)[];
+export const PREF_KEYS = ["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels", "largeText", "colorblind", "libraryCards", "rankUpCard", "egoCinematics", "mapMarks"] as const satisfies readonly (keyof Prefs)[];
 
 /** What an account that never changed them gets. */
-export const DEFAULT_PREFS: Prefs = { reduceMotion: false, roundCard: true, ambient: true, vibrate: false, railLabels: false, largeText: false, colorblind: false, libraryCards: false, rankUpCard: true };
+export const DEFAULT_PREFS: Prefs = { reduceMotion: false, roundCard: true, ambient: true, vibrate: false, railLabels: false, largeText: false, colorblind: false, libraryCards: false, rankUpCard: true, egoCinematics: true, mapMarks: true };
 
 /** Any stored value, made safe: missing or broken fields take their default. */
 export function prefsOf(value: unknown): Prefs {

@@ -1,4 +1,4 @@
-// Crafting (Game setting "Crafting", off by default): the GM writes a recipe on an item in the item
+// Crafting (in every game since 12 December, when its Game setting went): the GM writes a recipe on an item in the item
 // library, which makes that item a Schematic. A character holding a Schematic asks the GM to craft
 // what it makes. The GM approves the request (and can change the target or add a bonus), then the
 // player makes the Story Roll, and the recipe says what each result does: on a Fail, a Mixed result,
@@ -8,7 +8,7 @@
 // phone already reads, and requests wait on the table (`table.crafts`), sent over WebRTC and saved
 // with the table's autosave. Settling a craft writes the player's sheet once, like a popup reward.
 //
-// Game setting "Equipment can break" (also off by default): the GM marks a Weapon or Armor Broken on
+// Equipment can break (also in every game): the GM marks a Weapon or Armor Broken on
 // a sheet. Its Passives then do nothing until it's repaired, by the GM or with a repair recipe.
 import type { Armor, Inventory, InventoryItem, ItemTemplate, Weapon } from "./character.ts";
 import type { EngineContext } from "./combat.ts";

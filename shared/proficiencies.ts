@@ -111,12 +111,13 @@ export function canPick(c: Pick<Character, "primary" | "secondary" | "proficienc
   return { ok: why.length === 0, why };
 }
 
-// ---- Proficiency ranks (Game setting) ----
+// ---- Proficiency ranks ----
 
 export const ROMAN = ["I", "II", "III"];
 
-export function proficiencyRanksOn(game: GameDoc | undefined): boolean {
-  return game?.settings?.proficiencyRanks === true;
+/** Always on now (shared/gameSettings.ts RETIRED_SETTINGS), whatever a saved game holds. */
+export function proficiencyRanksOn(_game?: GameDoc): boolean {
+  return true;
 }
 
 /** A picked Proficiency's rank (1 to 3): rank I unless ranks are on and its library entry allows more. */

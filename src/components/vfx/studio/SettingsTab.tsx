@@ -13,7 +13,7 @@ export function CinematicEditor({ def, onChange }: { def: VfxDef; onChange: (d: 
   if (!c) {
     return (
       <div className="studio-callout">
-        <p className="small">An E.G.O. cinematic plays before the Page resolves: the map dims, a band sweeps in with the Page's name and a line, then the hit. Only with the Game setting “E.G.O. cinematics”.</p>
+        <p className="small">An E.G.O. cinematic plays before the Page resolves: the map dims, a band sweeps in with the Page's name and a line, then the hit. Each person can turn cinematics off for their own screens in Account settings.</p>
         <button type="button" className="chip" onClick={() => onChange({ ...def, kind: def.kind ?? "ego", cinematic: { ...CINEMATIC_DEFAULT } })}>
           Add a cinematic
         </button>

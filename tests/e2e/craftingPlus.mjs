@@ -49,7 +49,7 @@ const items = {
   rapier: T("Thorn Rapier Schematic", { stacking: false, maxStack: 1, recipe: { ...recipe("harpoon"), output: { kind: "repair", what: "any" } } }),
   torn: T("Torn plans: Thorn Rapier", { fragmentOf: "rapier", fragments: 3 }),
 };
-await updateDoc(doc(db, "games", gameId), { "settings.crafting": true, "settings.partyStash": true });
+await updateDoc(doc(db, "games", gameId), { "settings.partyStash": true });
 for (const [id, t] of Object.entries(items)) await setDoc(doc(db, "games", gameId, "items", id), t);
 const inv = (list) => ({ slotCount: 9, items: list.map(([id, tid, count]) => ({ ...items[tid], updatedAt: undefined, id, templateId: tid, count })).map(({ updatedAt: _u, recipe: _r, ...i }) => i), trinket: null });
 await signOut(auth);

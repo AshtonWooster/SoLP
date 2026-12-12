@@ -260,12 +260,14 @@ export function withoutBrokenPassives<T extends Pick<Character, "weapons" | "arm
 
 // ---- Settings ----
 
-export function craftingOn(game: GameDoc | undefined): boolean {
-  return game?.settings?.crafting === true;
+/** Always on now (shared/gameSettings.ts RETIRED_SETTINGS), whatever a saved game holds. */
+export function craftingOn(_game?: GameDoc): boolean {
+  return true;
 }
 
-export function equipmentBreaksOn(game: GameDoc | undefined): boolean {
-  return game?.settings?.equipmentBreaks === true;
+/** Always on now (shared/gameSettings.ts RETIRED_SETTINGS), whatever a saved game holds. */
+export function equipmentBreaksOn(_game?: GameDoc): boolean {
+  return true;
 }
 
 

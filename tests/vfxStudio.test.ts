@@ -8,7 +8,9 @@ import { recordProc } from "../shared/combat.ts";
 import { PRESET_EFFECTS } from "../shared/effects.ts";
 import { blankCharacter, withWeaponRanges } from "../shared/ruleset.ts";
 import { SWITCHES } from "../shared/gameSettings.ts";
-import type { ClashFx, FxDie, TableAction, TableState, Token } from "../shared/types.ts";
+import { DEFAULT_PREFS, prefsOf } from "../shared/prefs.ts";
+import { studioOptions } from "../shared/vfxStudio.ts";
+import type { ClashFx, FxDie, GameDoc, TableAction, TableState, Token } from "../shared/types.ts";
 import {
   blankVfx,
   cleanVfx,
@@ -263,12 +265,16 @@ test("a proc can carry a Page's recolor", () => {
   assert.equal(s.table.combat!.procs!.at(-1)!.hue, 90);
 });
 
-test("E.G.O. cinematics and Marks on the map are Game settings, off by default", () => {
-  for (const key of ["egoCinematics", "mapMarks"]) {
-    const s = SWITCHES.find((x) => x.key === key);
-    assert.ok(s, key);
-    assert.equal(s!.defaultOn, false, key);
-  }
+test("E.G.O. cinematics and Marks on the map are each person's preference, on by default, and saved games' old fields are ignored", () => {
+  for (const key of ["egoCinematics", "mapMarks"]) assert.equal(SWITCHES.some((x) => x.key === key), false, key);
+  assert.equal(DEFAULT_PREFS.egoCinematics, true);
+  assert.equal(DEFAULT_PREFS.mapMarks, true);
+  const old = { settings: { egoCinematics: false, mapMarks: false, vfxOutcomes: { won: "w" } } } as unknown as GameDoc;
+  assert.deepEqual(studioOptions(old, DEFAULT_PREFS, 0.5), { outcomes: { won: "w" }, cinematics: true, marks: true, sound: 0.5 });
+  const quiet = prefsOf({ egoCinematics: false, mapMarks: false });
+  const s = studioOptions({ settings: { egoCinematics: true, mapMarks: true } } as unknown as GameDoc, quiet);
+  assert.equal(s.cinematics, false);
+  assert.equal(s.marks, false);
 });
 
 test("a blank character still has no VFX on its gear", () => {

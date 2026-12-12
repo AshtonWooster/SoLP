@@ -1,11 +1,11 @@
-// Proficiency paths, Rank gates and ranks I–III (shared/proficiencies.ts). Ranks are a Game setting,
-// off by default; paths and "opens at Rank" are written on each Proficiency. Run with `npm run test:engine`.
+// Proficiency paths, Rank gates and ranks I–III (shared/proficiencies.ts). Ranks are in every game
+// since their Game setting went (12 December); paths and "opens at Rank" are written on each Proficiency. Run with `npm run test:engine`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "../shared/character.ts";
 import { applyAction, type Actor, type EngineContext, type Loadout } from "../shared/engine.ts";
 import { cleanEffect, type EffectDef } from "../shared/effects.ts";
-import { matchingPreset, newGameSettings, SETTINGS_PRESETS, switchOn, SWITCHES } from "../shared/gameSettings.ts";
+import { newGameSettings, RETIRED_SETTINGS, SWITCHES } from "../shared/gameSettings.ts";
 import { characterLoadout } from "../shared/plannerData.ts";
 import { canPick, canRankUp, picksUsed, proficiencyPaths, proficiencyRanksOn, rankOf, unmetRequirements } from "../shared/proficiencies.ts";
 import { blankCharacter, characterChecks } from "../shared/ruleset.ts";
@@ -14,17 +14,11 @@ import type { GameDoc, TableState, Token } from "../shared/types.ts";
 const game = (settings: Record<string, unknown> = {}) => ({ settings }) as unknown as GameDoc;
 const prof = (extra: Partial<EffectDef> = {}): EffectDef => ({ name: "Bladework", kind: "proficiency", decay: "none", rules: [], ...extra });
 
-test("Proficiency ranks is a Game setting, off by default and in no preset", () => {
-  const s = SWITCHES.find((x) => x.key === "proficiencyRanks")!;
-  assert.equal(s.defaultOn, false);
-  assert.equal(s.kind, "rules");
-  assert.equal(switchOn(game(), "proficiencyRanks"), false);
-  assert.equal(newGameSettings().proficiencyRanks, false);
-  for (const p of SETTINGS_PRESETS) assert.equal("proficiencyRanks" in p.values, false, p.id);
-  assert.equal(proficiencyRanksOn(undefined), false);
-  assert.equal(proficiencyRanksOn(game()), false);
-  assert.equal(proficiencyRanksOn(game({ proficiencyRanks: true })), true);
-  assert.equal(matchingPreset(game({ proficiencyRanks: true }), "rules")?.id, matchingPreset(game(), "rules")?.id);
+test("Proficiency ranks are in every game, whatever a saved game holds", () => {
+  assert.equal(SWITCHES.some((x) => (x.key as string) === "proficiencyRanks"), false);
+  assert.equal(RETIRED_SETTINGS.proficiencyRanks, true);
+  assert.equal("proficiencyRanks" in newGameSettings(), false);
+  for (const g of [undefined, game(), game({ proficiencyRanks: false }), game({ proficiencyRanks: true })]) assert.equal(proficiencyRanksOn(g), true);
 });
 
 test("path, opens-at-Rank and highest rank are saved on Proficiencies only, and older ones stay the same", () => {
