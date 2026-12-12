@@ -10,7 +10,7 @@ import { blankCharacter, linkInventory, loadedAmmo, moveCost, pageRange, PANIC_T
 import { partsNeedingApproval, proposeEdits, withProposals } from "../../shared/permissions.ts";
 import { ammoSwitchedFromInventory, playersCanOpenRules, playersCanSeeQuests, playersCanRollTables, playersCanStoryRoll, rangedPagesUseAmmo, transfersNeedApproval, wallsBlockMovementOn, playersUseMapOn, playersSeeClashOddsOn, weaponPropertiesOn, massAttackWeaponRangeOn, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
 import { QuestLog, usePlayerQuests } from "../components/quests/QuestParts.tsx";
-import { RulesButton, RulesProvider } from "../components/rules/RulesRef.tsx";
+import { RulesButton, RulesProvider, RulesText } from "../components/rules/RulesRef.tsx";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { ConnectionBadge } from "../components/Status.tsx";
 import { Waiting } from "../components/Waiting.tsx";
@@ -44,6 +44,7 @@ import { ResourceTile, type HudResource } from "../components/player/Hud.tsx";
 import { buzz } from "../prefs.ts";
 import { useWakeLock } from "../components/player/wakeLock.ts";
 import { Check, CircleHelp, Dices, Flag, Footprints, Hammer, RefreshCw, Scroll, ScrollText } from "lucide-react";
+import { WhyButton } from "../components/WhyButton.tsx";
 import { AskGm, newAnswers } from "../components/player/AskGm.tsx";
 import { toast } from "../components/feedback/toastStore.ts";
 import { MoveMap } from "../components/player/MoveMap.tsx";
@@ -633,7 +634,8 @@ export function Play() {
             <ol className="log phone-log">
               {logLines.map((l, i) => (
                 <li key={`${table.log.length}-${i}`} className={l.detail ? "detail" : ""}>
-                  {l.text}
+                  <RulesText text={l.text} />
+                  {l.why && <WhyButton why={l.why} label={t("play.why")} />}
                 </li>
               ))}
             </ol>

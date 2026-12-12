@@ -3,7 +3,8 @@
 import type { Dice, InventoryItem, Page, ResistanceSet } from "./character.ts";
 import type { SheetAccess } from "./rewards.ts";
 import { ActionError, clamp, log, occupied, type Actor } from "./core.ts";
-import { secret } from "./secrets.ts";
+import { isSecret, secret } from "./secrets.ts";
+import { damageWhyLine, powerWhyLine } from "./why.ts";
 export type { Actor };
 import {
   arriveAtRoundStart,
@@ -362,6 +363,7 @@ function resistance(t: Token, set: ResistanceSet | undefined, kind: Dice["kind"]
  */
 function dealDamage(table: TableState, target: Token, amount: number, kind: Dice["kind"], attacker?: Token, die?: Dice, play: PagePlay = {}) {
   const page = { page: play.page, nth: play.nth, oneSided: play.oneSided };
+  const power0 = amount;
   // Effects of the one hitting (e.g. Poise) can add damage before Resistances.
   const hit = attacker && die ? trigger(table, "hit", attacker, { other: target, die, ...page }) : noResult();
   amount = withPct(Math.max(0, amount + hit.damage), hit.pct);
@@ -377,6 +379,21 @@ function dealDamage(table: TableState, target: Token, amount: number, kind: Dice
   const stagger = withPct(Math.max(0, dealt + taking.staggerTaken), taking.staggerTakenPct);
   const r = target.resources;
   r.hp = Math.max(0, r.hp - dmg);
+  // "Why?": what changed the damage, by name (shared/why.ts). Logged before the line it explains.
+  const why = damageWhyLine({
+    who: target.name,
+    final: dmg,
+    power: power0,
+    hit: hit.why,
+    taking: taking.why,
+    hitterName: attacker?.name,
+    pct: (hit.pct || 0) + (taking.pct || 0),
+    resist: resistance(target, target.resistances, kind, false),
+    kind: kind[0].toUpperCase() + kind.slice(1),
+    after: hit.health || undefined,
+  });
+  // Hidden Health hides the whole line (its labels keep their own secret marks otherwise).
+  if (why) log(table, isSecret(target, "hp") ? secret(target, "hp", why) : why);
   log(table, `  ${target.name} takes ${secret(target, "hp", `${dmg} `)}${kind} damage${secret(target, "hp", ` (${r.hp}/${r.maxHp} Health)`)}.`);
   staggerDamage(table, target, stagger, source, die);
   checkKnockedOut(table, target, attacker, play.page);
@@ -1003,7 +1020,23 @@ function rollPower(table: TableState, d: Dice, owner: Token, other?: Token, play
   if (min.ignored || max.ignored || changes.ignored) log(table, `  ${owner.name}'s die ignores ${ignoredText(ignore)}.`);
   const bonus = changes.total;
   const final = bonus ? Math.max(0, power + bonus) : power;
-  return play.cover ? partialCover(table, final) : final;
+  const out = play.cover ? partialCover(table, final) : final;
+  // "Why?": what changed the die's Power, by name (shared/why.ts). Logged before the line it explains.
+  const ignored = min.ignored || max.ignored || changes.ignored;
+  const why = powerWhyLine({
+    who: owner.name,
+    final: out,
+    rolled: power,
+    range: [d.basePower + 1 + Math.max(0, fx.min), d.basePower + Math.max(1, sides)],
+    mine: ignore ? undefined : [...(mine.why ?? []), ...(rolled.why ?? []), ...(maxed?.why ?? [])],
+    theirs: ignore ? undefined : theirs?.why,
+    theirName: other?.name,
+    onUse: ignore ? undefined : onUse,
+    cover: out - final || undefined,
+    ignored,
+  });
+  if (why) log(table, why);
+  return out;
 }
 
 /** Partial Cover takes 2 off a Ranged Page's Final Power, but never takes it below 1. */

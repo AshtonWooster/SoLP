@@ -73,6 +73,8 @@ import { PageLoader } from "../components/feedback/Loader.tsx";
 import { TourStop } from "../tours.tsx";
 import { NeedsYou } from "../components/NeedsYou.tsx";
 import { GroupBar } from "../components/GroupBar.tsx";
+import { WhyButton } from "../components/WhyButton.tsx";
+import { withWhy } from "../../shared/why.ts";
 import { inboxItems } from "../../shared/gmInbox.ts";
 
 /** The GM's laptop: runs the table and can override anything. */
@@ -800,14 +802,15 @@ export function Gm() {
         <div className="gm-log" data-tour="gm-log">
           <h3>Log</h3>
           <ol className="log">
-            {table?.log
-              .slice(-200)
-              .reverse()
-              .map((line, i) => (
-                <li key={`${table.log.length}-${i}`} className={line.startsWith(" ") ? "detail" : ""}>
-                  <RulesText text={line.trim()} />
-                </li>
-              ))}
+            {table &&
+              withWhy(table.log.slice(-200))
+                .reverse()
+                .map(({ line, why }, i) => (
+                  <li key={`${table.log.length}-${i}`} className={line.startsWith(" ") ? "detail" : ""}>
+                    <RulesText text={line.trim()} />
+                    {why && <WhyButton why={why} />}
+                  </li>
+                ))}
           </ol>
         </div>
       </section>

@@ -364,6 +364,7 @@ export const en = {
   // ---- Crafting (phone) ----
   "play.crafting": "Crafting",
   "play.askGm": "Ask the GM",
+  "play.why": "Why?",
   "play.ask": "Ask",
   "ask.placeholder": "Can I clash the second die? Is the door locked?",
   "ask.question": "Your question",

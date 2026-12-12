@@ -1802,6 +1802,19 @@ export interface TriggerResult {
   /** "Take less (or more) Stagger damage": Stagger damage about to be taken, in points and in percent. */
   staggerTaken: number;
   staggerTakenPct: number;
+  /**
+   * What changed a die's Power or an attack's damage, by name, for the log's "Why?" breakdown
+   * (shared/why.ts). Labels may carry secret markers (shared/secrets.ts), so players don't learn a
+   * hidden Passive from it. Missing: nothing changed them.
+   */
+  why?: WhyPart[];
+}
+
+/** One effect's part in a "Why?" breakdown: its name and what it added (or took away). */
+export interface WhyPart {
+  label: string;
+  power?: number;
+  damage?: number;
 }
 
 /** TriggerResult.ignore: changes that raise the die, and changes that lower it. */
@@ -2066,7 +2079,12 @@ function fire<T extends EffectHolder>(ops: EffectOps<T>, holder: T, src: Source,
     if (rule.limit && rule.limit !== "always") (holder.effectUses ??= {})[key] = ops.round();
     firedWith ||= stacks;
     ops.log(secretOf(holder, def, `  ${holder.name}'s ${def.name}${entry ? ` ${stacks}` : ""} triggers.`));
+    const before = { power: result.power, damage: result.damage - result.reduce };
     for (const action of rule.actions) act(action, scope, result);
+    // For the log's "Why?" breakdown: what this rule did to a die's Power or an attack's damage.
+    const power = result.power - before.power;
+    const damage = result.damage - result.reduce - before.damage;
+    if (power || damage) (result.why ??= []).push({ label: secretOf(holder, def, `${def.name}${entry ? ` ${stacks}` : ""}`), ...(power ? { power } : {}), ...(damage ? { damage } : {}) });
     if (rule.stop) break;
   }
   // A Dice effect has no stacks to lose: it only tells screens, for any VFX that plays on it.

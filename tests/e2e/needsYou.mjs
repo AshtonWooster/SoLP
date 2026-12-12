@@ -62,7 +62,15 @@ await setDoc(doc(db, "games", gameId, "table", "state"), {
     t2: foe("t2", "Thug 2", 9, 3),
     t3: foe("t3", "Thug 3", 8, 5),
   },
-  log: [],
+  // A Clash already in the log, with its "Why?" breakdowns (shared/why.ts).
+  log: [
+    "Mira's Lunge clashes Thug's Heavy Swing.",
+    "  ⓘ Why Mira's die is 9: rolled 6 (4–8) · Strength 2 +2 · Riposte Training +2 · Feeble 1 (Thug) −1",
+    "  ⓘ Why Thug's die is 7: rolled 7 (5–9)",
+    " Die 1: Mira 9 vs Thug 7. Mira wins.",
+    "  ⓘ Why Thug takes 11: 9 Power · Poise 2 (Mira) +2",
+    "  Thug takes 11 slash damage.",
+  ],
 });
 
 async function eventually(check, ms = 15_000) {
@@ -126,6 +134,19 @@ try {
   await phone.locator(".ask-gm-answer", { hasText: "Yes" }).waitFor({ timeout: 10_000 });
   console.log("Mira's phone shows the answer");
   await gm.keyboard.press("Escape");
+
+  // The log shows "Why?" on the lines effects changed; it opens the breakdown.
+  const why = gm.locator(".gm-log li", { hasText: "Die 1: Mira 9 vs Thug 7" }).getByRole("button", { name: "Why?" });
+  await why.click();
+  await gm.locator(".gm-log .why-box", { hasText: "Riposte Training +2" }).waitFor({ timeout: 5_000 });
+  await shot(gm, "4-why", gm.locator(".gm-log"));
+  console.log("The GM's log explains Mira's 9 Power");
+  await phone.locator(".overlay").getByRole("button", { name: "Close" }).first().click();
+  await phone.getByRole("button", { name: "Table log" }).click();
+  await phone.locator(".phone-log li", { hasText: "Die 1" }).getByRole("button", { name: "Why?" }).click();
+  await phone.locator(".phone-log .why-box", { hasText: "Strength 2 +2" }).waitFor({ timeout: 5_000 });
+  await shot(phone, "5-phone-why");
+  console.log("Mira's phone log explains it too");
 
   // Shift-click two Thugs, then deal 6 damage to both at once.
   const tokenBtn = (name) => gm.locator(`.gm-map-frame .token[title="${name}"]`);

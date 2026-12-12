@@ -2,13 +2,6 @@
 
 What changed in each release of SoLP. Every release opens games saved by the ones before it.
 
-## Unreleased
-
-### Running the table
-- **Needs you:** one tray on the GM screen for everything waiting on you (questions, crafting requests, item trades, sheet changes, characters near something hidden), oldest first, with a count on the rail.
-- **Ask the GM:** players send a quick question from their phone, and the answer pops up when it arrives.
-- **Act on several tokens at once:** shift-click tokens, then deal damage, heal, give a status, hide or remove them together. One Undo takes it back.
-
 ## 0.7.0-beta
 
 The biggest update yet: redesigned editors, Pages that do things when they're used, finer VFX, and an Equipment library. New Game settings start off, so your games play the same until you turn them on.
@@ -24,6 +17,11 @@ The biggest update yet: redesigned editors, Pages that do things when they're us
 - **Token maker** with a frame for every theme, **enemy templates** by Rank, and **Workshop forks and collections**.
 
 ### At the table
+- **Needs you:** one tray on the GM screen for everything waiting on you (questions, crafting requests, item trades, sheet changes, characters near something hidden), oldest first, with a count on the rail.
+- **Ask the GM:** players send a quick question from their phone, and the answer pops up when it arrives.
+- **“Why?” on the log:** when effects change a die's Power or a hit's damage, a Why? button lists each change by name (Strength +2, Feeble −1…). Hidden enemy Passives stay hidden.
+- **Rules links in more places:** status names in the phone's log and in Passive and item descriptions open the rules.
+- **Act on several tokens at once:** shift-click tokens, then deal damage, heal, give a status, hide or remove them together. One Undo takes it back.
 - **Rulers** on every screen, plus burst, line and cone **area templates**.
 - **Combat replay** and a **spectator link** with a stream overlay.
 - **Larger text** and **colourblind-friendly bars** in Account settings, and the app can now be **translated**.

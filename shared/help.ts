@@ -200,6 +200,8 @@ Your Pages, split into **Combat**, **E.G.O.** and **Auxiliary**. Tap a Page to s
 - **Ask:** send your GM a quick question ("Can I clash the second die?"). Their answer shows there, and pops up when it arrives.
 - **Popups** from your GM show on top until you close them. Some ask for a Story Roll.
 
+Tap **Why?** on a log line to see what changed a die's Power or a hit's damage, effect by effect.
+
 Opening panels never loses what you had selected.`,
   },
   {

@@ -1,4 +1,5 @@
 /** Small helpers behind the usability fixes (design/usability-audit.md). */
+import { withWhy, type WhyView } from "./why.ts";
 
 /**
  * An error message as players should see it: without the status code or Firebase code some
@@ -49,11 +50,11 @@ export function phoneTurnOrder(
 }
 
 /** The table log for a phone: newest first, at most `max` lines, with indented detail lines kept as details. */
-export function phoneLog(log: string[] | undefined, max = 60): { text: string; detail: boolean }[] {
-  return (log ?? [])
-    .slice(-max)
+export function phoneLog(log: string[] | undefined, max = 60): { text: string; detail: boolean; why?: WhyView[] }[] {
+  // "Why?" breakdown lines ride on the line they explain (shared/why.ts).
+  return withWhy((log ?? []).slice(-max))
     .reverse()
-    .map((line) => ({ text: line.trim(), detail: line.startsWith(" ") }))
+    .map(({ line, why }) => ({ text: line.trim(), detail: line.startsWith(" "), ...(why ? { why } : {}) }))
     .filter((l) => l.text);
 }
 

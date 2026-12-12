@@ -4491,3 +4491,11 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .ask-gm-item { border: 1px solid var(--line); border-radius: var(--r-panel); padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .ask-gm-item.answered { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
 .ask-gm-answer strong { color: var(--accent); }
+
+/* "Why?" on a log line (src/components/WhyButton.tsx, shared/why.ts). */
+.why-btn { margin-left: 6px; padding: 0 6px; font-size: var(--fs-xs); line-height: 1.5; border: 1px dashed var(--accent); border-radius: var(--r-pill); color: var(--accent); background: transparent; vertical-align: baseline; min-height: 0; }
+.why-btn[aria-expanded="true"] { border-style: solid; background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.why-box { margin: 4px 0 2px; padding: 6px 10px; border: 1px solid var(--accent); border-radius: var(--r-panel); background: var(--panel); display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); }
+.why-one ul { margin: 2px 0 0; }
+.why-one li { padding: 1px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
+.why-one li:last-child { border-bottom: 0; }
