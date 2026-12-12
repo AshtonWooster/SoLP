@@ -2,6 +2,7 @@
 //
 // Values marked PLACEHOLDER below stand in for numbers the ruleset doesn't give yet; replace them
 // here when it does and the whole app follows.
+import { cleanSetName } from "./sets.ts";
 import { cleanPhases } from "./bossPhases.ts";
 import { armorFitsRank, armorLevels, describeLevels } from "./armorRank.ts";
 import { cleanBehavior } from "./behavior.ts";
@@ -480,7 +481,11 @@ export function cleanTemplate(raw: unknown): ItemTemplate | null {
     maxStack: Math.max(1, num(r.maxStack, 1)),
     updatedAt: Date.now(),
   };
-  if (kind === "trinket") t.stacking = false;
+  if (kind === "trinket") {
+    t.stacking = false;
+    const set = cleanSetName(r.set);
+    if (set) t.set = set;
+  }
   if (!t.stacking) t.maxStack = 1;
   const image = str(r.image, 2000);
   if (/^https?:\/\//.test(image)) t.image = image;
@@ -1128,8 +1133,10 @@ function armorRankChecks(a: Armor, rank: number): Check[] {
 }
 
 /** Everything Act 5 asks for, as a checklist. A character is ready when every check passes. */
-export function characterChecks(c: Character, opts: { weaponProperties?: boolean; armorByRank?: boolean } = {}): Check[] {
+export function characterChecks(c: Character, opts: { weaponProperties?: boolean; armorByRank?: boolean; proficiencyRanks?: boolean } = {}): Check[] {
   const t = rankTable(c.rank);
+  // Game setting "Proficiency ranks": a Rank II or III Proficiency uses 2 or 3 picks (shared/proficiencies.ts picksUsed).
+  const picks = opts.proficiencyRanks ? sum(c.proficiencies.map((p) => Math.max(1, Math.min(3, p.rank ?? 1)))) : c.proficiencies.length;
   const primarySpent = sum(Object.values(c.primary));
   const secondarySpent = sum(Object.values(c.secondary));
   const hands = sum(c.weapons.map((w) => w.hands));
@@ -1138,8 +1145,8 @@ export function characterChecks(c: Character, opts: { weaponProperties?: boolean
     { step: "Stats", ok: secondarySpent === t.secondaryPoints, text: `Secondary Stat Points: ${secondarySpent} of ${t.secondaryPoints} spent` },
     {
       step: "Proficiencies",
-      ok: c.proficiencies.length === proficiencyCount(c.rank) && c.proficiencies.every((p) => p.name.trim()),
-      text: `Proficiencies: ${c.proficiencies.length} of ${proficiencyCount(c.rank)} chosen`,
+      ok: picks === proficiencyCount(c.rank) && c.proficiencies.every((p) => p.name.trim()),
+      text: `Proficiencies: ${picks} of ${proficiencyCount(c.rank)} chosen`,
     },
     { step: "Augment", ok: !!c.augment.name.trim(), text: "Augment has a name" },
     ...passiveChecks("Augment", "Augment", c.augment.passives, t.augmentMaxCost),

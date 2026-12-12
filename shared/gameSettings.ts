@@ -177,6 +177,14 @@ export const SWITCHES: SettingSwitch[] = [
     defaultOn: false,
   },
   {
+    key: "proficiencyRanks",
+    kind: "rules",
+    label: "Proficiency ranks",
+    hint: "Proficiencies you allow can be taken again, to Rank II or III, each rank costing a pick.",
+    more: "In the Proficiency editor, set how many ranks one can reach (2 or 3). A player who has it can raise it on the Proficiency tree with a free pick. Its rules count the rank as their stacks: \"1 per stack\" is 1 at Rank I, 2 at Rank II and 3 at Rank III. Off: every Proficiency is Rank I, and saved ranks wait until you turn it on again.",
+    defaultOn: false,
+  },
+  {
     key: "equipmentBreaks",
     kind: "rules",
     label: "Equipment can break",
@@ -334,6 +342,7 @@ export interface SettingsPreset {
 export const PRESET_FREE: SwitchKey[] = [
   "approveTransfers",
   "crafting",
+  "proficiencyRanks",
   "equipmentBreaks",
   "lineOfSight",
   "wallsBlockMovement",

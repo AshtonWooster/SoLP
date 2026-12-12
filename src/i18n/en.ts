@@ -125,6 +125,8 @@ export const en = {
   "play.onEachShot": "On each shot: {effects}",
   "play.fullCover": "Full Cover",
   "play.yourTarget": "Your target",
+  "play.choose.title": "{name}: pick one",
+  "play.choose.later": "If you don't pick before this turn ends, {label} happens.",
   "play.coverLater": "If you don't answer, it holds fire when it would resolve.",
   "play.targetsHint": "For {page}: highlighted names are in range. You can also tap a lit token on the board.",
   "play.thisPage": "this Page",

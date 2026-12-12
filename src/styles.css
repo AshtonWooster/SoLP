@@ -1617,6 +1617,14 @@ select.piece-tag.piece-join { appearance: none; -webkit-appearance: none; cursor
 .piece-row.check.or { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
 .piece-row.check.or .piece-tag { background: #2c1f3f; color: #c59bff; }
 .rule-card.reach .piece-row .piece-tag { background: #12302a; color: #6fdcbf; }
+/* "Let them choose": its choices sit under the action, each a small card. */
+.choices-editor { flex-basis: 100%; display: grid; grid-template-columns: 1fr; gap: 8px; padding-left: 14px; }
+.choices-editor > p, .choices-editor > .link { grid-column: 1 / -1; margin: 0; }
+.choice-card { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 8px; border: 1px dashed #ff8a8066; border-radius: var(--r-ctl); background: var(--bg); min-width: 0; }
+.choice-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.choice-head > input:not([type]) { flex: 1; min-width: 8rem; font-weight: 700; }
+.choice-card .piece-row.action { padding-left: 0; }
+.choice-card .piece-tag { display: none; }
 .piece-sentence { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0; }
 .piece-group { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .piece-adjust { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: var(--fs-s); }
@@ -4541,3 +4549,15 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .tp-phase { gap: 8px; align-items: center; padding: 6px 0; }
 .phase-card input[type="number"] { width: 4.5rem; flex: none; }
 .phase-card .phase-statuses .row select { flex: 1; min-width: 0; }
+
+/* "Let them choose" on the player's phone: one big button per choice; the fallback is outlined. */
+.choice-picks { display: flex; flex-direction: column; gap: 8px; }
+.choice-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; text-align: left; border-radius: var(--r-panel); }
+.choice-pick strong { font-size: var(--fs-md); }
+.choice-pick.fallback { border-style: dashed; }
+
+/* Proficiency paths and ranks (Game setting "Proficiency ranks"). */
+.prof-paths { gap: 6px; margin-bottom: 6px; }
+.chip.static.prof-rank { margin-left: 6px; padding: 0 8px; font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.04em; color: var(--accent); border-color: var(--accent); }
+.prof-rank-row { gap: 8px; align-items: center; flex-wrap: wrap; flex-basis: 100%; }
+.prof-meta { margin: 2px 0 0; }

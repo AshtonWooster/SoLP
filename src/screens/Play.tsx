@@ -1,4 +1,6 @@
+import { proficiencyRanksOn } from "../../shared/proficiencies.ts";
 import { craftingOn, equipmentBreaksOn } from "../../shared/recipe.ts";
+import { describeChoice } from "../../shared/effects.ts";
 import { RulesTip } from "../components/RulesTip.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -166,6 +168,8 @@ export function Play() {
   const [giving, setGiving] = useState<InventoryItem | null>(null);
   // My Ranged Pages whose target the GM says is moving into Full Cover: fire now or hold fire.
   const coverAsk = (combat?.slots ?? []).find((s) => s.ownerId === mine?.id && s.cover === "full" && !later.includes(s.id));
+  // "Let them choose": an Effect of mine waits for my pick (the fallback happens when the turn ends).
+  const choiceAsk = (combat?.choices ?? []).find((p) => p.tokenId === mine?.id && !later.includes(p.id));
 
   const cardsIn = (cat: Category): Card[] => (!deck ? [] : cat === "combat" ? (deck.hand ?? []) : cat === "ego" ? (deck.ego ?? []) : (deck.aux ?? []));
   const selectedCard = cardsIn(category).find((x) => x.id === selected[category]);
@@ -720,7 +724,7 @@ export function Play() {
             // Only when the GM shows the target's Passives: the odds then use what this player can see.
             const target = table.tokens[pending.target];
             if (!mine || !c || !target || !isShown(target, "gear") || !playersSeeClashOddsOn(gameDoc.data)) return undefined;
-            const loadout = characterLoadout(c, effectLibrary, { weaponProperties: weaponPropertiesOn(gameDoc.data), massAttackWeaponRange: massAttackWeaponRangeOn(gameDoc.data), equipmentBreaks: equipmentBreaksOn(gameDoc.data) });
+            const loadout = characterLoadout(c, effectLibrary, { weaponProperties: weaponPropertiesOn(gameDoc.data), massAttackWeaponRange: massAttackWeaponRangeOn(gameDoc.data), equipmentBreaks: equipmentBreaksOn(gameDoc.data), proficiencyRanks: proficiencyRanksOn(gameDoc.data) });
             const ctx = contextFrom({ loadouts: { [mine.id]: loadout }, effects: effectLibrary, flags: {} });
             return simulatedOdds(table, { uid: user!.id, role: "player", displayName: "" }, mine.id, sourceOf(pending.category), pending.card.id, pending.target, targetDie, ctx, 30);
           }}
@@ -812,6 +816,19 @@ export function Play() {
             act={(a) => void act(a)}
           />
           <p className="muted small">{t("play.coverLater")}</p>
+        </Overlay>
+      )}
+      {choiceAsk && !coverAsk && (
+        <Overlay title={t("play.choose.title", { name: choiceAsk.name })} onClose={() => setLater((x) => [...x, choiceAsk.id])}>
+          <div className="choice-picks">
+            {choiceAsk.choices.map((ch, i) => (
+              <button key={i} type="button" className={"choice-pick" + (i === choiceAsk.fallback ? " fallback" : "")} onClick={() => void act({ type: "chooseEffect", choiceId: choiceAsk.id, index: i })}>
+                <strong>{ch.label}</strong>
+                <span className="muted small">{describeChoice(ch, effectLibrary)}</span>
+              </button>
+            ))}
+          </div>
+          <p className="muted small">{t("play.choose.later", { label: choiceAsk.choices[choiceAsk.fallback]?.label ?? "" })}</p>
         </Overlay>
       )}
       {overlay === "targets" && (

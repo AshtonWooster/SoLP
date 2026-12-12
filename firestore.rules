@@ -592,7 +592,8 @@ service cloud.firestore {
       match /equipment/{equipmentId} {
         allow read, delete: if isGm(gameId);
         allow create, update: if isGm(gameId)
-          && request.resource.data.keys().hasOnly(["id", "kind", "name", "rank", "description", "passives", "pages", "hands", "category", "property", "style", "offensiveType", "meleeRange", "rangedRange", "resistances", "staggerResistances", "updatedAt", "credit"])
+          && request.resource.data.keys().hasOnly(["id", "kind", "name", "rank", "description", "passives", "pages", "hands", "category", "property", "style", "offensiveType", "meleeRange", "rangedRange", "resistances", "staggerResistances", "set", "updatedAt", "credit"])
+          && request.resource.data.get("set", "") is string && request.resource.data.get("set", "").size() <= 40
           && request.resource.data.id == equipmentId
           && request.resource.data.kind in ["weapon", "armor"]
           && request.resource.data.name is string && request.resource.data.name.size() <= 120

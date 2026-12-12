@@ -3,6 +3,7 @@
 // goes through applyAction, which checks whether that person may do it.
 // Combat turns, decks, Pages and clashes live in combat.ts.
 import { cleanPhases, enterPhase, nextPhase, phasesAfter } from "./bossPhases.ts";
+import { chooseEffect, choicesAfter } from "./choices.ts";
 import type { DeckEntry, Page, ResistanceSet } from "./character.ts";
 import {
   activeToken,
@@ -202,7 +203,9 @@ export function applyAction(table: TableState, action: TableAction, actor: Actor
     // Boss phases whose condition is now met start (shared/bossPhases.ts).
     const phaseLines = changed || encounter ? phasesAfter(table) : [];
     for (const line of phaseLines) log(table, line);
-    return encounter || changed || phaseLines.length > 0;
+    // "Let them choose" picks nobody made before the turn moved on take their fallback.
+    const chose = changed || encounter ? choicesAfter(table) : false;
+    return encounter || changed || phaseLines.length > 0 || chose;
   });
 }
 
@@ -445,6 +448,8 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       else delete c.teamTactics;
       return true;
     }
+    case "chooseEffect":
+      return chooseEffect(table, String(action.choiceId ?? ""), Number(action.index), actor);
     case "bossPhase": {
       gmOnly();
       const token = tokenOf(action.tokenId);

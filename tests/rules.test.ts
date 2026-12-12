@@ -540,6 +540,10 @@ test("Equipment library is GM-only, one small Weapon or Armor per document under
   await assertFails(setDoc(ref("gm"), { ...weapon, name: "x".repeat(121) }));
   await assertFails(setDoc(ref("gm"), { ...weapon, pages: Array(31).fill({}) }));
   await assertSucceeds(setDoc(ref("gm"), { ...weapon, property: "heavy", category: "melee", style: "offensive", meleeRange: 2, credit: "From the Workshop, by Ada" }));
+  // Set bonuses (shared/sets.ts): a short set name.
+  await assertSucceeds(setDoc(ref("gm"), { ...weapon, set: "Ashen Vow" }));
+  await assertFails(setDoc(ref("gm"), { ...weapon, set: "x".repeat(41) }));
+  await assertFails(setDoc(ref("gm"), { ...weapon, set: 3 }));
   await assertFails(deleteDoc(ref("p1")));
   await assertSucceeds(deleteDoc(ref("gm")));
 });

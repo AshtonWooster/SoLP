@@ -1,3 +1,4 @@
+import { proficiencyRanksOn } from "../../shared/proficiencies.ts";
 import { discordConnected, discordEventLabels } from "../../shared/discord.ts";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -337,7 +338,7 @@ export function CharacterSheet() {
         {tab === "proficiencies" && (
           <fieldset disabled={!canEdit} className="sheet-body">
             {approvalNote("augment")}
-            <ProficienciesTab c={sheet} update={update} />
+            <ProficienciesTab c={sheet} update={update} ranks={proficiencyRanksOn(game.data)} />
           </fieldset>
         )}
 

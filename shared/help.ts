@@ -208,6 +208,8 @@ Your Pages, split into **Combat**, **E.G.O.** and **Auxiliary**. Tap a Page to s
 
 Tap **Why?** on a log line to see what changed a die's Power or a hit's damage, effect by effect.
 
+When one of your effects lets you choose (heal, or mark the enemy…), your phone asks. Pick before the turn ends, or the marked choice happens.
+
 Opening panels never loses what you had selected.`,
   },
   {
@@ -314,6 +316,9 @@ New settings start off, so a game behaves the same until you change it. Next: [[
 
 - **Item library:** every item players can own: Usable items (Pages for the Auxiliary Deck), plain Items, Ammo and Trinkets. Items and Trinkets can carry automated effects with no dice: a medkit heals whoever uses it, Ammo adds its effect to the shot.
 - **Effect library:** Status effects (Burn, Bleed, Poise and others are built in), Passives, Proficiencies and Dice effects. Build automated ones from menus (no code), and **Try it** against a Dummy.
+- **Let them choose:** an action that offers 2 or 3 choices (heal, or give the target Burn…). The character's player picks on their phone, or you pick from **Needs you**. Combat doesn't wait: if nobody picks before the turn ends, the marked choice happens.
+- **Set bonuses:** name a set on Weapons, Armor and Trinkets, then give a Passive the check **Pieces of a set I wear**. Worn gear and the Trinket in the Trinket Slot count.
+- **Proficiency paths and ranks:** a Proficiency can belong to a path (the tree filters by path) and open at a Rank. With the Game setting **Proficiency ranks** on, one can go up to Rank II or III, each rank a pick, and its rules count the rank as stacks.
 - **VFX editor:** looks for statuses, Pages and Dice effects, built from layers. Two layers play on the map itself: **Travel** flies from the one using a Page or Dice effect to the one it's used on (a bolt, beam, slash wave, lobbed shot or chain lightning, with a burst where it lands), and **Strike** puts a big slash, cross slash, claw marks, impact, shockwave or pillar of light over a character, bigger than the token. Add **Dim the map** to a big move. Ready-made looks include Big slash, Ground slam, Fire bolt, Arrow and Chain lightning.
 
 ## Notes and lore

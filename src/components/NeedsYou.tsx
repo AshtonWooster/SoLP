@@ -1,7 +1,7 @@
 // The GM screen's "Needs you" tray (shared/gmInbox.ts): questions, crafting requests, item trades,
 // sheet changes and notice prompts, oldest first, each with its own buttons. Nothing here is stored:
 // the buttons send the same table actions (or the same sheet write) the other menus do.
-import { ArrowLeftRight, Check, CircleHelp, Eye, Hammer, PencilLine, X } from "lucide-react";
+import { ArrowLeftRight, Check, CircleHelp, Eye, Hammer, PencilLine, Split, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { doc, setDoc } from "firebase/firestore";
@@ -19,6 +19,7 @@ const ICONS: Record<InboxKind, ReactNode> = {
   trade: <ArrowLeftRight aria-hidden="true" />,
   edit: <PencilLine aria-hidden="true" />,
   notice: <Eye aria-hidden="true" />,
+  choice: <Split aria-hidden="true" />,
 };
 
 export function NeedsYou({
@@ -155,6 +156,14 @@ function Actions({ item, gameId, characters, act, onDone }: { item: InboxItem; g
         </div>
       );
     }
+    case "choice":
+      return (
+        <div className="row wrap needs-you-actions">
+          {(r.options ?? []).map((label, i) => (
+            <span key={i}>{btn(label, () => act({ type: "chooseEffect", choiceId: r.choiceId!, index: i }), i === r.fallback)}</span>
+          ))}
+        </div>
+      );
     case "notice":
       return (
         <div className="row wrap needs-you-actions">

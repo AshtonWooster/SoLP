@@ -7,7 +7,7 @@ import type { PlayerEditKey, TableState } from "./types.ts";
 import { PLAYER_EDIT_OPTIONS } from "./types.ts";
 import { describeEdits } from "./permissions.ts";
 
-export type InboxKind = "question" | "craft" | "trade" | "edit" | "notice";
+export type InboxKind = "question" | "craft" | "trade" | "edit" | "notice" | "choice";
 
 export interface InboxItem {
   kind: InboxKind;
@@ -22,7 +22,7 @@ export interface InboxItem {
   /** More detail on a second line. */
   detail?: string;
   /** What the buttons act on. */
-  ref: { questionId?: string; craftId?: string; transferId?: string; uid?: string; editKey?: PlayerEditKey; tokenId?: string; itemId?: string; wallId?: string };
+  ref: { questionId?: string; craftId?: string; transferId?: string; uid?: string; editKey?: PlayerEditKey; tokenId?: string; itemId?: string; wallId?: string; choiceId?: string; options?: string[]; fallback?: number };
 }
 
 export const INBOX_KIND_LABELS: Record<InboxKind, string> = {
@@ -31,6 +31,7 @@ export const INBOX_KIND_LABELS: Record<InboxKind, string> = {
   trade: "Trades",
   edit: "Sheet changes",
   notice: "Secrets",
+  choice: "Choices",
 };
 
 export interface InboxSources {
@@ -89,6 +90,19 @@ export function inboxItems(s: InboxSources): InboxItem[] {
       text: `is near something hidden: ${n.label}`,
       detail: `Insight ${n.need} to notice it`,
       ref: { tokenId: n.tokenId, itemId: n.itemId, wallId: n.wallId },
+    });
+  }
+  // "Let them choose" Effects waiting in combat (shared/choices.ts): the GM can pick for anyone.
+  for (const p of s.table.combat?.choices ?? []) {
+    const t = s.table.tokens[p.tokenId];
+    out.push({
+      kind: "choice",
+      key: `ch:${p.id}`,
+      at: Number.MAX_SAFE_INTEGER,
+      who: t?.name ?? "Someone",
+      text: `chooses what ${p.name} does`,
+      detail: `If nobody picks before the turn ends: ${p.choices[p.fallback]?.label ?? "the first"}`,
+      ref: { choiceId: p.id, options: p.choices.map((c) => c.label), fallback: p.fallback },
     });
   }
   return out.sort((a, b) => a.at - b.at);

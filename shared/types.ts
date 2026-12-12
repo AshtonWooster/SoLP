@@ -245,6 +245,11 @@ export interface GameSettings {
    */
   equipmentBreaks?: boolean;
   /**
+   * Proficiency ranks (shared/proficiencies.ts): a Proficiency whose library entry allows it can be
+   * taken to Rank II or III, each rank a pick, and its rules count the rank as stacks. Off: rank I.
+   */
+  proficiencyRanks?: boolean;
+  /**
    * Posting to a Discord channel (shared/discord.ts): whether a webhook is connected and which events
    * post. Missing: nothing posts. The webhook URL itself is never here (games/{id}/secret/discord).
    */
@@ -456,8 +461,8 @@ export function roundOrderOn(_game?: GameDoc): boolean {
 }
 
 /** The Game settings "Still to do" reads (characterChecks in shared/ruleset.ts). */
-export function sheetCheckOptions(game: GameDoc | undefined): { weaponProperties: boolean; armorByRank: boolean } {
-  return { weaponProperties: weaponPropertiesOn(game), armorByRank: armorByRankOn(game) };
+export function sheetCheckOptions(game: GameDoc | undefined): { weaponProperties: boolean; armorByRank: boolean; proficiencyRanks: boolean } {
+  return { weaponProperties: weaponPropertiesOn(game), armorByRank: armorByRankOn(game), proficiencyRanks: game?.settings?.proficiencyRanks === true };
 }
 
 export const PLAYER_EDIT_OPTIONS: { key: PlayerEditKey; label: string; hint: string; fields: string[] }[] = [
@@ -861,6 +866,26 @@ export interface CombatState {
   teamTactics?: TeamTactics;
   /** Each character's Clashes won, damage dealt and best roll this combat, by token id, for the Discord combat summary (shared/discord.ts). */
   tally?: Record<string, CombatTally>;
+  /** "Let them choose" Effects waiting for a pick (shared/choices.ts). Players get only their own. */
+  choices?: PendingChoice[];
+}
+
+/** An Effect that asked its character's player (or the GM) to pick one of its choices. */
+export interface PendingChoice {
+  id: string;
+  tokenId: string;
+  /** Who it went off against, if anyone. */
+  otherId?: string;
+  defId: string;
+  /** The Effect's name, for the phone. */
+  name: string;
+  stacks: number;
+  choices: import("./effects.ts").Choice[];
+  /** The choice that happens if nobody picks before the turn ends. */
+  fallback: number;
+  /** The round and turn it asked on: once either moves on, the fallback happens. */
+  round: number;
+  turn: number;
 }
 
 export interface CombatTally {
@@ -1270,6 +1295,7 @@ export type TableAction =
   | { type: "bark"; tokenId: string; text: string }
   /** The GM starts a character's next boss phase by hand (shared/bossPhases.ts). */
   | { type: "bossPhase"; tokenId: string }
+  | { type: "chooseEffect"; choiceId: string; index: number }
   | { type: "setResistances"; tokenId: string; resistances: ResistanceSet; staggerResistances?: ResistanceSet }
   /** Replace an enemy token's Pages and deck. */
   | { type: "setEnemyDeck"; tokenId: string; pages: Page[]; deck: DeckEntry[] }

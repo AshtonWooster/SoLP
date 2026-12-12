@@ -81,6 +81,7 @@ test("armor by Rank: every game since the 5 December rulebook; Still to do check
   assert.deepEqual(sheetCheckOptions(game({})), {
     weaponProperties: true,
     armorByRank: true,
+    proficiencyRanks: false,
   });
   const c = blankCharacter("u", "Roland");
   c.armor = {

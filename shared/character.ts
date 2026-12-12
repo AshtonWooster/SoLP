@@ -111,6 +111,8 @@ export interface Equipment {
    * do nothing until it's repaired. Missing: not broken.
    */
   broken?: boolean;
+  /** The set it belongs to ("Ashen Vow"): Passives can ask how many pieces of a set a character wears (shared/sets.ts). */
+  set?: string;
 }
 
 /** Act 4, "Creating a Weapon": a Weapon is Melee or Ranged. */
@@ -159,6 +161,11 @@ export interface Proficiency {
   description: string;
   /** An automated Passive effect from the game's effect library, like a Passive's. */
   effectId?: string;
+  /**
+   * Game setting "Proficiency ranks": its rank, 2 or 3 (II or III), when its library entry allows
+   * that many. Each rank costs a pick. Missing: rank I.
+   */
+  rank?: number;
 }
 
 export interface CharacterDetails {
@@ -211,6 +218,8 @@ export interface InventoryItem {
   effectIds?: string[];
   /** Set by the GM: what kind of Material it is ("Metal", "Rope"), so a recipe can ask for any item with the tag (shared/crafting.ts). */
   tags?: string[];
+  /** Trinkets: the set it belongs to, counted with Weapons and Armor of the same set (shared/sets.ts). */
+  set?: string;
 }
 
 /**

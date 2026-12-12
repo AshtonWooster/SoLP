@@ -221,7 +221,13 @@ export function tableForPlayers(full: TableState, opts: { calendar?: boolean; di
     tokens: Object.fromEntries(Object.entries(tokens).map(([id, t]) => [id, concealToken(t)])),
     log: table.log.map((l) => concealLine(l, hidden)).filter((l): l is string => l !== null),
   };
-  if (table.combat) out.combat = concealCombat(table.combat, tokens);
+  if (table.combat) {
+    out.combat = concealCombat(table.combat, tokens);
+    // "Let them choose": each player gets only the picks for characters they control (shared/choices.ts).
+    const choices = opts.viewer ? (full.combat?.choices ?? []).filter((p) => full.tokens[p.tokenId]?.ownerId === opts.viewer) : [];
+    if (choices.length) out.combat.choices = choices;
+    else delete out.combat.choices;
+  }
   // A phone gets its own player's crafting requests (shared/crafting.ts); the board gets none.
   const crafts = craftsFor(full, opts.viewer);
   if (crafts) out.crafts = crafts;

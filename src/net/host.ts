@@ -1,3 +1,4 @@
+import { proficiencyRanksOn } from "../../shared/proficiencies.ts";
 // The live table, hosted in the GM's browser. Phones and the board connect straight to it
 // over WebRTC data channels, so gameplay never calls a Cloud Function or writes Firestore
 // per action. Firestore is used only to hand over connection details and to autosave.
@@ -640,7 +641,7 @@ export class Host {
       const ownerId = this.table?.tokens[tokenId]?.ownerId;
       const c = ownerId ? this.character(ownerId) : undefined;
       if (!c) return undefined;
-      return characterLoadout(c, this.effects, { weaponProperties: weaponPropertiesOn(this.game), massAttackWeaponRange: massAttackWeaponRangeOn(this.game), equipmentBreaks: equipmentBreaksOn(this.game) });
+      return characterLoadout(c, this.effects, { weaponProperties: weaponPropertiesOn(this.game), massAttackWeaponRange: massAttackWeaponRangeOn(this.game), equipmentBreaks: equipmentBreaksOn(this.game), proficiencyRanks: proficiencyRanksOn(this.game) });
     },
     effectDef: (id: string) => this.effects[id],
     clearEffectsAfterCombat: () => effectsClearAfterCombat(this.game),

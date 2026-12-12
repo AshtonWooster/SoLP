@@ -21,8 +21,12 @@ The biggest update yet: redesigned editors, Pages that do things when they're us
 - **Share a character as a picture** for Discord, with your Stats and deck, or without them. Made on your device, nothing uploaded.
 - **Deck codes:** copy your Weapons, Pages and Combat Deck as text, and paste a friend's into your own sheet.
 - **Rank Up card:** when the GM raises your Rank, your phone shows what you gained and what's left to spend (can be turned off in Account settings).
+- **Proficiency paths:** group Proficiencies into paths and filter the tree by them, and make one open only at a Rank.
+- **Proficiency ranks** (Game setting, off): a Proficiency you allow can be taken to Rank II or III, each rank a pick, and its rules grow with the rank.
 
 ### Running fights
+- **Let them choose:** an effect can offer 2 or 3 choices. The player picks on their phone (or you, from Needs you); if nobody picks before the turn ends, the default happens, so combat never waits.
+- **Set bonuses:** Weapons, Armor and Trinkets can belong to a named set, and a Passive can turn on with 2 or 3 pieces worn.
 - **Boss phases:** give a GM character up to four phases that start at a Health share, a round, an ally going down, or when you press it. Each can swap its Combat Deck, change Passives, recover, gain statuses, play a VFX and say a line. A character without phases plays as before.
 
 ### VFX

@@ -32,6 +32,7 @@ import {
 } from "./effects.ts";
 import { newId, rollDie } from "./id.ts";
 import { directVfxKey } from "./vfx.ts";
+import { setKey } from "./sets.ts";
 import { walkSteps } from "./sight.ts";
 import { blocksMove } from "./walls.ts";
 import {
@@ -112,6 +113,10 @@ export interface Loadout {
   rank?: number;
   /** Library ids of the automated effects the character's Passives and Proficiencies link to. */
   passiveEffects?: string[];
+  /** Worn pieces of each set, by set name in lower case (shared/sets.ts). */
+  sets?: Record<string, number>;
+  /** Game setting "Proficiency ranks": each Proficiency's rank (2 or 3) by library id; missing ones are rank I. */
+  ranks?: Record<string, number>;
   resistances?: ResistanceSet;
   staggerResistances?: ResistanceSet;
 }
@@ -924,6 +929,25 @@ export function effectOps(table: TableState): EffectOps<Token> {
       log(table, secret(t, "resistances", `  ${t.name}'s ${which === "stagger" ? "Stagger " : ""}Resistance${which === "both" ? "s" : ""} to ${kind} ${which === "both" ? "are" : "is"} now ${value}x${until === "round" ? " this round" : ""}.`));
     },
     enemies: (a, b) => opposed(a.side, b.side),
+    rankOf: (t, defId) => engineCtx?.loadout(t.id)?.ranks?.[defId] ?? 1,
+    setPieces: (t, name) => engineCtx?.loadout(t.id)?.sets?.[setKey(name)] ?? 0,
+    ask: (t, q) => {
+      const c = table.combat;
+      if (!c || !c.order.some((x) => x.tokenId === t.id) || (c.choices?.length ?? 0) >= MAX_CHOICES_WAITING) return false;
+      (c.choices ??= []).push({
+        id: newId(),
+        tokenId: t.id,
+        ...(q.other && q.other.id !== t.id ? { otherId: q.other.id } : {}),
+        defId: q.defId,
+        name: q.name,
+        stacks: q.stacks,
+        choices: q.choices,
+        fallback: q.fallback,
+        round: c.round,
+        turn: c.turn,
+      });
+      return true;
+    },
     skipTurn: (t) => {
       const c = table.combat;
       if (!c || !c.order.some((x) => x.tokenId === t.id) || c.skip?.includes(t.id)) return;
@@ -1186,6 +1210,9 @@ export function tallyFx(c: CombatState, fx: Pick<ClashFx, "a" | "b" | "rounds" |
  * Remember an Effect going off, for its VFX; only the latest few are kept. A Dice effect (or a Page's
  * On Use effect) says so with `die`, and names who it went off against, if anyone.
  */
+/** "Let them choose" Effects waiting at once; past this, a new one takes its fallback right away. */
+export const MAX_CHOICES_WAITING = 8;
+
 export function recordProc(c: CombatState, tokenId: string, defId: string, dieFx?: { die: true; otherId?: string; self?: true }) {
   c.procSeq = (c.procSeq ?? 0) + 1;
   const proc: EffectProc = { id: c.procSeq, tokenId, defId };

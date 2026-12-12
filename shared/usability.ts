@@ -149,6 +149,7 @@ const UNDO_LABELS: Record<string, string> = {
   removeClock: "removed clock",
   groupAct: "change to several tokens",
   bossPhase: "boss phase",
+  chooseEffect: "choice",
 };
 
 /** What Undo says it will take back, e.g. "Undo move". */

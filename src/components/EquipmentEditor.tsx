@@ -184,6 +184,14 @@ function EquipmentCardEditor<T extends Weapon | Armor>({
         <PassiveList passives={item.passives} max={max} slot={isWeapon ? "weapon" : "armor"} onChange={(passives) => set({ passives })} />
       </section>
 
+      <section className="bench-sec equip-set" aria-label="Set">
+        <label className="inline small">
+          Set
+          <input aria-label={`${label} set`} placeholder="None (e.g. Ashen Vow)" maxLength={40} value={item.set ?? ""} onChange={(e) => set({ set: e.target.value || undefined })} />
+        </label>
+        <span className="muted small">Passives can ask how many pieces of a set someone wears.</span>
+      </section>
+
       <section className="bench-sec" aria-label="Description">
         <h4 className="bench-head">Description</h4>
         <textarea className="pv-effect-in" aria-label={`${label} description`} placeholder="Description" value={item.description} onChange={(e) => set({ description: e.target.value })} />

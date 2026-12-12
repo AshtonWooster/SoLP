@@ -8,6 +8,7 @@
 //
 // Files: the tab's own export ("solp-equipment", plain JSON) and any .solp package or older export
 // (shared/packageZip.ts), whose characters' Weapons and Armor are offered to add to the library.
+import { cleanSetName } from "./sets.ts";
 import type { Armor, Character, Dice, Equipment, NpcTemplate, Page, Passive, ResistanceSet, Weapon, WeaponCategory, WeaponProperty, WeaponStyle } from "./character.ts";
 import { resistancesOrNormal } from "./armorRank.ts";
 import { keepCredit } from "./credit.ts";
@@ -80,6 +81,8 @@ export function cleanEquipment(raw: unknown, opts: { fileRefs?: boolean } = {}):
     pages: (Array.isArray(r.pages) ? r.pages : []).slice(0, MAX_EQUIPMENT_PAGES).map((p) => cleanPage(p, !!opts.fileRefs)),
   };
   if (RANKS.includes(Number(r.rank))) base.rank = Number(r.rank);
+  const set = cleanSetName(r.set);
+  if (set) base.set = set;
   const kind = r.kind === "armor" || (r.kind !== "weapon" && !("hands" in r) && ("resistances" in r || "staggerResistances" in r)) ? "armor" : "weapon";
   if (kind === "armor") return { ...base, resistances: cleanResistances(r.resistances), staggerResistances: cleanResistances(r.staggerResistances) };
   const w: Weapon = { ...base, hands: r.hands === 2 ? 2 : 1 };
