@@ -1,7 +1,7 @@
 // End-to-end: the effect options added 12 December 2026, in the effect editor on the Firebase emulators
 // in a real browser. The GM opens a Passive whose dice make the die they clash with ignore Power
 // changes and switches it to both dice, then opens a Daze status that skips two turns starting with
-// the current one and makes it three. Run with `npm run test:e2e -- tests/e2e/effectOptionsDec12.mjs`.
+// the current one and makes it three, and gives a Charge status a hard limit on itself. Run with `npm run test:e2e -- tests/e2e/effectOptionsDec12.mjs`.
 // Set SHOTS_DIR to save dark-theme screenshots.
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -47,6 +47,8 @@ await setDoc(doc(db, "games", gameId, "effects", "daze"), {
   updatedAt: 1,
   rules: [{ id: "s1", when: "gained", checks: [], actions: [{ kind: "skipTurn", target: { who: "me" }, amount: n1, turns: 2, now: true }] }],
 });
+
+await setDoc(doc(db, "games", gameId, "effects", "charge"), { name: "Charge", kind: "status", decay: "none", updatedAt: 1, rules: [] });
 
 async function eventually(check, ms = 10_000) {
   const end = Date.now() + ms;
@@ -109,6 +111,23 @@ try {
     await gm.waitForTimeout(500);
     await gm.screenshot({ path: join(SHOTS, "2-skip-turns.png"), fullPage: true });
     await daze.screenshot({ path: join(SHOTS, "3-skip-turns-rule.png") });
+  }
+
+  // A status's limit on itself: "Charge (itself)" in the Limit menu, a hard limit of 10.
+  await gm.goto(`${SITE}/games/${gameId}/effects?kind=status&open=charge`);
+  const limit = gm.locator('section[aria-label="Stack limit"]');
+  await limit.waitFor({ timeout: 20_000 });
+  await limit.locator('select[aria-label="Limit stacks of"]').selectOption("on");
+  await limit.locator('select[aria-label="Limited Effect"]').selectOption("self");
+  await limit.locator('input[aria-label="Most stacks"]').fill("10");
+  await limit.locator('input[aria-label="Most stacks"]').blur();
+  await gm.locator("text=No one can have more than 10 stacks of this, whatever gives them.").first().waitFor();
+  await eventually(async () => assert.deepEqual((await saved("charge")).cap, { effectId: "self", max: 10 }));
+  console.log("Effect editor: a status's hard limit on itself");
+  if (SHOTS) {
+    await gm.waitForTimeout(500);
+    await gm.screenshot({ path: join(SHOTS, "4-charge-limit.png"), fullPage: true });
+    await limit.screenshot({ path: join(SHOTS, "5-charge-limit-card.png") });
   }
   assert.deepEqual(errors, []);
 } finally {
