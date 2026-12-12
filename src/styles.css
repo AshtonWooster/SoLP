@@ -4499,3 +4499,30 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .why-one ul { margin: 2px 0 0; }
 .why-one li { padding: 1px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
 .why-one li:last-child { border-bottom: 0; }
+
+/* Share a character as a picture, and deck codes */
+.share-btn { margin-left: 6px; }
+.share-canvas { width: 100%; height: auto; aspect-ratio: 16 / 9; border: 1px solid var(--line); background: var(--bg); display: block; }
+.share-dialog .share-row { gap: 10px; align-items: center; margin: 10px 0; }
+.share-dialog h3 { margin: 16px 0 4px; }
+.share-dialog .share-code { flex: 1; min-width: 0; font-family: ui-monospace, monospace; font-size: var(--fs-sm); }
+.share-confirm { padding: 10px; border: 1px solid var(--accent); background: var(--t-panel, var(--panel)); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+
+/* Starting kits */
+.kits-btn { margin-left: 6px; }
+.kit-list { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.kit-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); background: var(--t-panel, var(--panel)); }
+.kit-form { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.kit-form label { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.kit-picker { max-width: 760px; text-align: center; }
+.kit-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+.kit-card { text-align: left; height: 100%; }
+
+/* The Rank Up card on the phone */
+.rank-up .rank-up-head { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
+.rank-up .rank-up-head > svg { width: 40px; height: 40px; color: var(--accent-hi, var(--accent)); flex: none; }
+.rank-up .rank-up-ranks { font-family: var(--f-display); font-size: 1.5rem; color: var(--accent-hi, var(--accent)); }
+.rank-up .rank-up-gains { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px; }
+.rank-up .rank-up-gains li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+.rank-up .rank-up-todo { margin: 4px 0 12px; padding-left: 1.2rem; }
+.rank-up .row { gap: 10px; align-items: center; }

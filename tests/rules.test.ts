@@ -171,6 +171,8 @@ test("account settings: you set your own display name and theme, within limits",
   // The Campaign library's layout: Shelves (off) or the Card catalog (on).
   await assertSucceeds(updateDoc(me, { prefs: { libraryCards: true } }));
   await assertFails(updateDoc(me, { prefs: { libraryCards: "cards" } }));
+  await assertSucceeds(updateDoc(me, { prefs: { rankUpCard: false } }));
+  await assertFails(updateDoc(me, { prefs: { rankUpCard: 1 } }));
   await assertFails(updateDoc(me, { prefs: { largeText: "big" } }));
   await assertFails(updateDoc(me, { prefs: { railLabels: "on" } }));
   await assertFails(updateDoc(me, { prefs: { vibrate: "yes" } }));
@@ -1655,4 +1657,17 @@ test("a spectator registers with the current code, then may read the session and
 
 test("the saved table may hold area templates", async () => {
   await assertSucceeds(setDoc(doc(as("gm"), "games", GAME, "table", "state"), { map: { name: "m", width: 4, height: 4 }, tokens: {}, log: [], areas: [] }));
+});
+
+test("starting kits: members read them, only the GM writes them, within limits", async () => {
+  const kit = { name: "Blade", description: "Quick blade", build: { weapons: [] }, createdAt: 1 };
+  const ref = (who: string, id = "k1") => doc(as(who), "games", GAME, "kits", id);
+  await assertSucceeds(setDoc(ref("gm"), kit));
+  await assertSucceeds(getDocs(collection(as("p1"), "games", GAME, "kits")));
+  await assertFails(getDocs(collection(as("stranger"), "games", GAME, "kits")));
+  await assertFails(setDoc(ref("p1", "k2"), kit));
+  await assertFails(deleteDoc(ref("p1")));
+  await assertFails(setDoc(ref("gm", "k3"), { ...kit, name: "x".repeat(61) }));
+  await assertFails(setDoc(ref("gm", "k4"), { ...kit, secret: true }));
+  await assertSucceeds(deleteDoc(ref("gm")));
 });

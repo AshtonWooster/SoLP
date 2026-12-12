@@ -332,12 +332,12 @@ service cloud.firestore {
     // Account settings (shared/account.ts): display name and theme.
     // Motion and feedback preferences (shared/prefs.ts): only known switches, each on or off.
     function validPrefs(p) {
-      return p is map && p.keys().hasOnly(["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels", "largeText", "colorblind", "libraryCards"])
+      return p is map && p.keys().hasOnly(["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels", "largeText", "colorblind", "libraryCards", "rankUpCard"])
         && p.get("reduceMotion", false) is bool && p.get("roundCard", true) is bool
         && p.get("ambient", true) is bool && p.get("vibrate", false) is bool
         && p.get("railLabels", false) is bool
         && p.get("largeText", false) is bool && p.get("colorblind", false) is bool
-        && p.get("libraryCards", false) is bool;
+        && p.get("libraryCards", false) is bool && p.get("rankUpCard", true) is bool;
     }
 
     // Watch links (shared/watch.ts): a code names the game it watches. Opened one at a time by its
@@ -476,6 +476,18 @@ service cloud.firestore {
               && (!inCombat(gameId)
                   || request.resource.data.get("deck", null) == resource.data.get("deck", null)));
         allow delete: if isGm(gameId) || (signedIn() && request.auth.uid == uid);
+      }
+
+      // Starting kits (shared/kits.ts): builds the GM shares for new characters. Players read them
+      // on the "Create your character" page; only the GM writes them.
+      match /kits/{kitId} {
+        allow read: if isMember(gameId);
+        allow write: if isGm(gameId)
+          && request.resource.data.keys().hasOnly(["name", "description", "build", "createdAt"])
+          && request.resource.data.name is string && request.resource.data.name.size() <= 60
+          && request.resource.data.description is string && request.resource.data.description.size() <= 300
+          && request.resource.data.build is map;
+        allow delete: if isGm(gameId);
       }
 
       // The item library: players browse it to fill their inventories; the GM edits it. Players add

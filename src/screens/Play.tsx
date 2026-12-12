@@ -41,11 +41,13 @@ import { PhoneSoundControls, SoundPlayer, useLocalVolume } from "../components/s
 import { PlayerTables } from "../components/library/PlayerTables.tsx";
 import { CraftingPanel } from "../components/player/CraftingPanel.tsx";
 import { ResourceTile, type HudResource } from "../components/player/Hud.tsx";
-import { buzz } from "../prefs.ts";
+import { buzz, usePrefs } from "../prefs.ts";
+import { gameStatFormulas } from "../../shared/formulas.ts";
 import { useWakeLock } from "../components/player/wakeLock.ts";
 import { Check, CircleHelp, Dices, Flag, Footprints, Hammer, RefreshCw, Scroll, ScrollText } from "lucide-react";
 import { WhyButton } from "../components/WhyButton.tsx";
 import { AskGm, newAnswers } from "../components/player/AskGm.tsx";
+import { RankUpCard } from "../components/player/RankUpCard.tsx";
 import { toast } from "../components/feedback/toastStore.ts";
 import { MoveMap } from "../components/player/MoveMap.tsx";
 import { MapSounds } from "../components/sound/MapSounds.tsx";
@@ -95,6 +97,7 @@ export function Play() {
   const characterDoc = useDoc<Character>(user ? `games/${id}/characters/${user.id}` : null);
   // What the GM lets players change from their phone (game settings).
   const gameDoc = useDoc<GameDoc>(`games/${id}`);
+  const prefs = usePrefs();
   // "Players can see the quest log" (Game settings): a Quests button with what the GM shares.
   const questsOn = playersCanSeeQuests(gameDoc.data);
   const tablesOn = playersCanRollTables(gameDoc.data);
@@ -652,6 +655,7 @@ export function Play() {
           {c ? <CraftingPanel c={c} library={library ?? {}} crafts={table?.crafts ?? []} online={!!client} act={act} /> : <p className="muted">{t("play.createCharacter")}</p>}
         </Overlay>
       )}
+      {user && <RankUpCard gameId={id} uid={user.id} c={c} formulas={gameStatFormulas(gameDoc.data)} enabled={prefs.rankUpCard} sheetUrl={sheetUrl} />}
       {overlay === "ask" && (
         <Overlay title={t("play.askGm")} onClose={() => setOverlay(null)}>
           <AskGm questions={table?.questions ?? []} online={!!client} act={act} />

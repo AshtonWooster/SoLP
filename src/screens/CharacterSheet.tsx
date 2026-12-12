@@ -20,6 +20,9 @@ import { TopBar } from "../components/TopBar.tsx";
 import { PrintSheet } from "../components/PrintSheet.tsx";
 import { Printer } from "lucide-react";
 import { gameStatFormulas } from "../../shared/formulas.ts";
+import { ShareButton } from "../components/share/ShareCard.tsx";
+import { KitPicker, KitsButton } from "../components/creator/Kits.tsx";
+import { applyKit, type StartingKit } from "../../shared/kits.ts";
 import { db, friendlyError } from "../firebase.ts";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 import { isGameGm } from "../../shared/gms.ts";
@@ -114,12 +117,14 @@ function useCharacter(gameId: string, uid: string, fallbackName: string, canEdit
     timer.current = setTimeout(write, SAVE_DELAY_MS);
   };
 
-  const create = () => {
+  /** A blank sheet, saved; then a starting kit's build through the usual save, so parts the GM approves wait for approval. */
+  const create = async (kit?: StartingKit) => {
     const c = blankCharacter(uid, fallbackName);
     latest.current = c;
     setCharacter(c);
     dirty.current = true;
-    void write();
+    await write();
+    if (kit && saved.current) update((d) => Object.assign(d, applyKit(d, kit)));
   };
 
   /** The player takes back their changes to a part waiting for approval. */
@@ -244,15 +249,13 @@ export function CharacterSheet() {
             <>
               <h1>Create your character</h1>
               <p className="muted">Everything saves as you go, so you can stop and come back anytime.</p>
-              <button
-                className="big-button"
-                onClick={() => {
-                  create();
-                  setParams({ step: "intro" }, { replace: true });
+              <KitPicker
+                gameId={id}
+                onStart={(kit) => {
+                  void create(kit);
+                  setParams({ step: kit ? "license" : "intro" }, { replace: true });
                 }}
-              >
-                Start
-              </button>
+              />
             </>
           ) : (
             <p className="muted">{owner.displayName} hasn't created a character yet.</p>
@@ -293,6 +296,8 @@ export function CharacterSheet() {
           <button type="button" className="small print-btn" onClick={() => window.print()}>
             <Printer aria-hidden="true" /> Print or save as PDF
           </button>
+          {isGm && <KitsButton gameId={id} c={sheet} />}
+          <ShareButton c={linkInventory(sheet, library)} formulas={gameStatFormulas(game.data)} gameName={game.data!.name} canEdit={canEdit} update={update} />
           {isMine && (
             <p className="small">
               <Link to={`/games/${id}/publish-character`}>Publish this character to the Workshop</Link>

@@ -5,7 +5,7 @@ import { deltaKind, deltaLabel, diffWatched } from "../src/motion/deltas.ts";
 import { DEFAULT_PREFS, prefsOf } from "../shared/prefs.ts";
 
 test("motion preferences: round card and ambient on, reduce motion and vibration off, by default", () => {
-  assert.deepEqual(DEFAULT_PREFS, { reduceMotion: false, roundCard: true, ambient: true, vibrate: false, railLabels: false, largeText: false, colorblind: false, libraryCards: false });
+  assert.deepEqual(DEFAULT_PREFS, { reduceMotion: false, roundCard: true, ambient: true, vibrate: false, railLabels: false, largeText: false, colorblind: false, libraryCards: false, rankUpCard: true });
   assert.deepEqual(prefsOf(undefined), DEFAULT_PREFS);
   assert.deepEqual(prefsOf("junk"), DEFAULT_PREFS);
 });
@@ -47,4 +47,10 @@ test("larger text and colourblind-friendly bars are off until chosen, and saved 
   assert.equal(saved.colorblind, false);
   assert.equal(saved.reduceMotion, true);
   assert.deepEqual(prefsOf({ largeText: true, colorblind: "yes" }), { ...DEFAULT_PREFS, largeText: true });
+});
+
+test("the Rank Up card is on unless the account turned it off", () => {
+  assert.equal(prefsOf({}).rankUpCard, true);
+  assert.equal(prefsOf({ rankUpCard: false }).rankUpCard, false);
+  assert.equal(prefsOf({ rankUpCard: "no" }).rankUpCard, true);
 });

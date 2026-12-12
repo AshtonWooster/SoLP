@@ -157,7 +157,13 @@ The other tabs finish the build:
 - **Equipment & Decks:** your Weapons and Armor, and the Pages your Weapons give you (Armor slots Passives and resistances, no Pages). Build your **Combat Deck** here. See [[Build your deck]].
 - **Inventory:** your Ahn (money) and items. Items come from your GM's item library.
 
-Your GM can lock parts of the sheet (for example Stats once the campaign starts) and can see and edit everything on it.`,
+Your GM can lock parts of the sheet (for example Stats once the campaign starts) and can see and edit everything on it.
+
+**Starting kits.** If your GM made some, **Create your character** offers them: pick one to get its Stats, Weapons, Armor, Combat Deck, Augment and Proficiencies, then fill in your License and change anything you like.
+
+**Share.** On your sheet, **Share** draws your character as a picture to save or paste into Discord (tick boxes leave out your Stats or deck). It also gives a **deck code**: text with your Weapons, their Pages and your Combat Deck that a friend pastes into **Use a deck code** on their own sheet. Nothing is uploaded.
+
+**Rank Up.** When your GM raises your Rank, your phone shows what you gained and the points and Proficiencies left to spend. Turn it off under **Rank Up card** in Account settings.`,
   },
   {
     id: "build-your-deck",
@@ -295,6 +301,8 @@ New settings start off, so a game behaves the same until you change it. Next: [[
 **Secrets and things to use.** Draw a **secret door** (players see a wall until it's found), or pick a wall with the walls' **Change** tool to lock a door to a key item, give a secret door an Insight total that notices it, or make any wall breakable. Pick an asset or pin and choose under **Use** what players can do with it: **search** it (a Story Roll finds a note, an item, Ahn, or hidden things and secret doors nearby), **read** a handout, a **trap** that goes off when a player's character steps on it, a **lever** that opens linked doors, or a **portal** to another spot. Hidden things can have a notice total too. On the GM screen, **Secrets** lists them all with buttons to set them off, reveal, lock, unlock and damage them, and tells you when a character comes near something they might notice, with a button to roll their Insight. With **Players use things on the map** on in Game settings, players do this themselves from their phone when their character stands beside it.
 
 ## Characters
+
+**Starting kits:** open any character sheet and press **Starting kits** to save its build as a kit for new players (up to 12). Players see them only on **Create your character**, and choosing one goes through your edit approvals like any other change.
 
 **Character editor** is where enemies, allies and everyone else in the story live. Each has a portrait, Rank, Stats, Weapons, Armor, a Combat Deck and an Inventory. **Duplicate** makes a variant, and **Reuse gear** copies Weapons and Pages from anyone in the game. On the GM screen, **Characters → Place** drops a copy on the map. **From a template** makes a ready-to-adjust enemy for any Rank (Brute, Duelist, Tank, Marksman or Support), and **Make a token** turns any picture into a round, framed token for its portrait. **Token looks** gives a character other pictures; switch a placed token's look from its popup on the map.
 

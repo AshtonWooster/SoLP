@@ -16,6 +16,12 @@ The biggest update yet: redesigned editors, Pages that do things when they're us
 - Armor no longer holds Pages, and each Passive says if it's for an Augment, a Weapon or Armor.
 - **Token maker** with a frame for every theme, **enemy templates** by Rank, and **Workshop forks and collections**.
 
+### Making and sharing characters
+- **Starting kits:** the GM saves a few ready builds from any character sheet; new players pick one and start playing, then change anything.
+- **Share a character as a picture** for Discord, with your Stats and deck, or without them. Made on your device, nothing uploaded.
+- **Deck codes:** copy your Weapons, Pages and Combat Deck as text, and paste a friend's into your own sheet.
+- **Rank Up card:** when the GM raises your Rank, your phone shows what you gained and what's left to spend (can be turned off in Account settings).
+
 ### At the table
 - **Needs you:** one tray on the GM screen for everything waiting on you (questions, crafting requests, item trades, sheet changes, characters near something hidden), oldest first, with a count on the rail.
 - **Ask the GM:** players send a quick question from their phone, and the answer pops up when it arrives.
