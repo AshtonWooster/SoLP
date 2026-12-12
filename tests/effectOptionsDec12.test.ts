@@ -6,7 +6,7 @@ import { test } from "node:test";
 import type { Dice, DiceKind, Inventory, InventoryItem, Page } from "../shared/character.ts";
 import { activeToken } from "../shared/combat.ts";
 import { applyAction, type Actor, type EngineContext, type Loadout } from "../shared/engine.ts";
-import { cleanEffect, describeEffect, IGNORE_WHOSE_OPTIONS, MAX_SKIP_TURNS, type Action, type EffectDef, type Rule } from "../shared/effects.ts";
+import { CAP_SELF, cleanEffect, describeEffect, IGNORE_WHOSE_OPTIONS, MAX_SKIP_TURNS, type Action, type EffectDef, type Rule } from "../shared/effects.ts";
 import type { TableAction, TableState, Token } from "../shared/types.ts";
 
 const gm: Actor = { uid: "gm", role: "gm", displayName: "GM" };
@@ -205,4 +205,34 @@ test("a saved game's skip list (one id per character) still works", () => {
   s.act({ type: "endTurn" }, p1);
   assert.equal(activeToken(s.table)?.id, "roland");
   assert.equal(s.table.combat!.skip, undefined);
+});
+
+// ---- A status's limit on itself: a hard limit from every source ----
+
+test("a status can limit itself: no one holds more, whatever gives it, and nothing raises it", () => {
+  const charge: EffectDef = { name: "Charge", kind: "status", decay: "none", rules: [], cap: { effectId: CAP_SELF, max: 10 } };
+  const gain = (k: number) => passive([{ when: "hit", checks: [], actions: [{ kind: "give", target: { who: "me" }, amount: num(k), effectId: "charge" }] }]);
+  const s = setup({ library: { charge, g: gain(7) }, passives: ["g"] });
+  s.land();
+  assert.equal(s.table.tokens.roland.effects?.find((e) => e.defId === "charge")?.count, 7);
+  s.land();
+  assert.equal(s.table.tokens.roland.effects?.find((e) => e.defId === "charge")?.count, 10, "7 + 7, held to 10");
+  // A Passive's "I can have up to 20 Charge" can't go past it; a lower one still counts.
+  const raised = setup({ library: { charge, g: gain(15), up: passive([], { cap: { effectId: "charge", max: 20 } }) }, passives: ["g", "up"] });
+  raised.land();
+  assert.equal(raised.table.tokens.roland.effects?.find((e) => e.defId === "charge")?.count, 10);
+  const lower = setup({ library: { charge, g: gain(15), down: passive([], { cap: { effectId: "charge", max: 4 } }) }, passives: ["g", "down"] });
+  lower.land();
+  assert.equal(lower.table.tokens.roland.effects?.find((e) => e.defId === "charge")?.count, 4);
+  // The Rat is held to it too.
+  const them = setup({ library: { charge, g: passive([{ when: "hit", checks: [], actions: [{ kind: "give", target: { who: "them" }, amount: num(30), effectId: "charge" }] }]) }, passives: ["g"] });
+  them.land();
+  assert.equal(them.table.tokens.rat.effects?.find((e) => e.defId === "charge")?.count, 10);
+});
+
+test("a status's limit on itself: words and cleaning; only statuses can have one", () => {
+  const charge: EffectDef = { name: "Charge", kind: "status", decay: "none", rules: [], cap: { effectId: CAP_SELF, max: 10 } };
+  assert.deepEqual(cleanEffect(charge), charge);
+  assert.equal(describeEffect(charge), "No one can have more than 10 stacks of this, whatever gives them.");
+  assert.equal(cleanEffect({ ...charge, kind: "passive", cost: 1 }).cap, undefined);
 });

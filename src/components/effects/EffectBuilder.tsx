@@ -15,6 +15,7 @@ import {
   CHECK_OPTIONS,
   DECAY_OPTIONS,
   DICE_PICKS,
+  CAP_SELF,
   IGNORE_OPTIONS,
   IGNORE_WHOSE_OPTIONS,
   MAX_SKIP_TURNS,
@@ -1122,8 +1123,11 @@ export function EffectBuilder({
  * whoever has this can hold at once (more or fewer than that Effect's own "Up to N stacks").
  */
 function StackLimitFields({ def, library, selfId, onChange }: { def: EffectDef; library: Record<string, EffectDef>; selfId?: string; onChange: (d: EffectDef) => void }) {
-  const options = statusOptions(library).filter((o) => o.value !== selfId);
+  // A status can limit itself: a hard limit, from every source.
+  const others = statusOptions(library).filter((o) => o.value !== selfId);
+  const options = def.kind === "status" ? [{ value: CAP_SELF, label: `${def.name.trim() || "this status"} (itself)` }, ...others] : others;
   const cap = def.cap;
+  const self = cap?.effectId === CAP_SELF;
   const set = (next: EffectDef["cap"]) => {
     const { cap: _c, ...rest } = def;
     onChange(next ? { ...rest, cap: next } : rest);
@@ -1133,7 +1137,7 @@ function StackLimitFields({ def, library, selfId, onChange }: { def: EffectDef; 
       <div className="piece-row">
         <span className="piece-tag">limit</span>
         <span className="piece-sentence">
-          {def.kind === "status" ? "While this is on me, I" : "I"} can have{" "}
+          {self ? "Anyone" : def.kind === "status" ? "While this is on me, I" : "I"} can have{" "}
           <Select
             label="Limit stacks of"
             value={cap ? "on" : "off"}
@@ -1149,7 +1153,13 @@ function StackLimitFields({ def, library, selfId, onChange }: { def: EffectDef; 
           )}
         </span>
       </div>
-      {cap && <p className="muted small">Extra stacks given past the limit are lost. With several limits on the same Effect, the highest counts.</p>}
+      {cap && (
+        <p className="muted small">
+          {self
+            ? "A hard limit on this status, whatever gives it: no Passive, Proficiency or other status can raise it. Extra stacks past it are lost."
+            : "Extra stacks given past the limit are lost. With several limits on the same Effect, the highest counts (a status's limit on itself still wins)."}
+        </p>
+      )}
     </section>
   );
 }

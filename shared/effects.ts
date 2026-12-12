@@ -520,6 +520,9 @@ export const IGNORE_WHOSE_OPTIONS: { value: "mine" | "them" | "both"; label: str
   { value: "both", label: "on both dice in the Clash" },
 ];
 
+/** EffectDef.cap.effectId for a status's limit on itself: no one can hold more, whatever gives them. */
+export const CAP_SELF = "self";
+
 /** "Skip a turn": most turns in a row. */
 export const MAX_SKIP_TURNS = 10;
 
@@ -1213,7 +1216,7 @@ export function cleanEffect(raw: unknown): EffectDef {
   if (kind === "status" && r.bySource === true) def.bySource = true;
   const icon = kind === "status" ? cleanIcon(r.icon) : undefined;
   if (icon) def.icon = icon;
-  if (r.cap && typeof r.cap === "object" && r.cap.effectId && kind !== "die") {
+  if (r.cap && typeof r.cap === "object" && r.cap.effectId && kind !== "die" && (r.cap.effectId !== CAP_SELF || kind === "status")) {
     def.cap = { effectId: id80(r.cap.effectId), max: int(r.cap.max, 1, MAX_STACKS, 20) };
   }
   if (kind === "proficiency") {
@@ -1634,7 +1637,8 @@ export function describeEffect(def: EffectDef, library: Record<string, EffectDef
   if (def.maxStacks && def.maxStacks < MAX_STACKS) lines.push(`Up to ${def.maxStacks} ${plural(def.maxStacks, "stack")}.`);
   if (def.kind === "status" && def.holds) lines.push(`While this is on me, my ${nameOf(library, def.holds)} doesn't lose stacks on its own.`);
   if (def.kind === "status" && def.bySource) lines.push("Each character's stacks are kept apart.");
-  if (def.cap) lines.push(`${def.kind === "status" ? "While this is on me, I" : "I"} can have up to ${def.cap.max} ${nameOf(library, def.cap.effectId)}.`);
+  if (def.cap?.effectId === CAP_SELF) lines.push(`No one can have more than ${def.cap.max} ${plural(def.cap.max, "stack")} of this, whatever gives them.`);
+  else if (def.cap) lines.push(`${def.kind === "status" ? "While this is on me, I" : "I"} can have up to ${def.cap.max} ${nameOf(library, def.cap.effectId)}.`);
   if (def.reach?.n) lines.push(reachText(def));
   if (def.maxCopies) lines.push(`Up to ${def.maxCopies} ${plural(def.maxCopies, "copy", "copies")} of this work at once.`);
   if (def.note?.trim()) lines.push(def.note.trim());
@@ -1970,7 +1974,9 @@ function maxStacksFor<T extends EffectHolder>(ops: EffectOps<T>, t: T, defId: st
     .map((id) => ops.def(id)?.cap)
     .filter((c): c is NonNullable<EffectDef["cap"]> => !!c && c.effectId === defId)
     .map((c) => c.max);
-  return caps.length ? Math.max(...caps) : (def.maxStacks ?? MAX_STACKS);
+  const most = caps.length ? Math.max(...caps) : (def.maxStacks ?? MAX_STACKS);
+  // A status's limit on itself is a hard one: nothing raises it.
+  return def.cap?.effectId === CAP_SELF ? Math.min(def.cap.max, most) : most;
 }
 
 /** Every stack of an Effect comes off (next round's too). */
