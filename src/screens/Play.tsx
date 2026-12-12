@@ -43,7 +43,9 @@ import { CraftingPanel } from "../components/player/CraftingPanel.tsx";
 import { ResourceTile, type HudResource } from "../components/player/Hud.tsx";
 import { buzz } from "../prefs.ts";
 import { useWakeLock } from "../components/player/wakeLock.ts";
-import { Check, Dices, Flag, Footprints, Hammer, RefreshCw, Scroll, ScrollText } from "lucide-react";
+import { Check, CircleHelp, Dices, Flag, Footprints, Hammer, RefreshCw, Scroll, ScrollText } from "lucide-react";
+import { AskGm, newAnswers } from "../components/player/AskGm.tsx";
+import { toast } from "../components/feedback/toastStore.ts";
 import { MoveMap } from "../components/player/MoveMap.tsx";
 import { MapSounds } from "../components/sound/MapSounds.tsx";
 import { NearbyStrip } from "../components/player/NearbyStrip.tsx";
@@ -67,7 +69,7 @@ const sourceOf = (cat: Category) => CATEGORIES.find((x) => x.key === cat)!.sourc
 /** The buttons in the Character information popup, in order. */
 const INFO_BUTTONS: PanelKey[] = ["I", "S", "W", "A", "AU", "P"];
 
-type OverlayKey = "cycle" | "info" | "story" | "targets" | "quests" | "tables" | "log" | "move" | "crafting";
+type OverlayKey = "cycle" | "info" | "story" | "targets" | "quests" | "tables" | "log" | "move" | "crafting" | "ask";
 
 /** A single-target Page about to be slotted, waiting on Clash or Unopposed (and which Speed Die). */
 /** How a Page is slotted: on which of the target's Speed Dice, Unopposed, and with which Ammo. */
@@ -184,6 +186,22 @@ export function Play() {
   useEffect(() => {
     if (selectedId && deck && !stillThere) setSelected((s) => ({ ...s, [category]: undefined }));
   }, [selectedId, stillThere, deck, category]);
+
+  // A toast when the GM answers one of this player's questions (shared/questions.ts).
+  const questions = snapshot.table?.questions;
+  const [seenAnswers] = useState(() => new Set<string>());
+  const [answersPrimed, setAnswersPrimed] = useState(false);
+  useEffect(() => {
+    if (!snapshot.table) return;
+    const fresh = newAnswers(questions, seenAnswers);
+    for (const q of fresh) {
+      seenAnswers.add(q.id);
+      // Answers already there when the phone connected were seen before.
+      if (answersPrimed) toast(t("ask.answered", { answer: q.answer! }), "info");
+    }
+    if (!answersPrimed) setAnswersPrimed(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [questions, !!snapshot.table]);
 
   const act = (action: TableAction) =>
     client
@@ -389,6 +407,10 @@ export function Play() {
               <span className="act-label">{t("play.quests")}</span>
             </button>
           )}
+          <button type="button" className="act" aria-label={t("play.askGm")} onClick={() => setOverlay("ask")}>
+            <CircleHelp aria-hidden="true" />
+            <span className="act-label">{t("play.ask")}</span>
+          </button>
           <button type="button" className="act" aria-label={t("play.tableLog")} onClick={() => setOverlay("log")}>
             <ScrollText aria-hidden="true" />
             <span className="act-label">{t("play.log")}</span>
@@ -626,6 +648,11 @@ export function Play() {
       {overlay === "crafting" && (
         <Overlay title={t("play.crafting")} onClose={() => setOverlay(null)}>
           {c ? <CraftingPanel c={c} library={library ?? {}} crafts={table?.crafts ?? []} online={!!client} act={act} /> : <p className="muted">{t("play.createCharacter")}</p>}
+        </Overlay>
+      )}
+      {overlay === "ask" && (
+        <Overlay title={t("play.askGm")} onClose={() => setOverlay(null)}>
+          <AskGm questions={table?.questions ?? []} online={!!client} act={act} />
         </Overlay>
       )}
       {overlay === "quests" && (

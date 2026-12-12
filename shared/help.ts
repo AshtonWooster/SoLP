@@ -197,6 +197,7 @@ Your Pages, split into **Combat**, **E.G.O.** and **Auxiliary**. Tap a Page to s
 
 - **Rules:** look up any keyword (if your GM allows it). Words in the log and on Pages link to the rules too.
 - **Messages:** private messages with your GM.
+- **Ask:** send your GM a quick question ("Can I clash the second die?"). Their answer shows there, and pops up when it arrives.
 - **Popups** from your GM show on top until you close them. Some ask for a Story Roll.
 
 Opening panels never loses what you had selected.`,
@@ -324,6 +325,7 @@ The **Campaign library** keeps documents, images, PDFs and audio in folders. Eac
 
 The map is in the middle. The toolbar holds everything else:
 
+- **Needs you:** everything waiting on you in one list, oldest first: players' questions, crafting requests, item trades, sheet changes and characters near something hidden. Each has its own buttons.
 - **Maps:** switch which map the party is on, or open one in the editor.
 - **Characters:** place enemies and allies on the map.
 - **Fog of war:** hide and reveal areas by dragging across tiles.
@@ -332,6 +334,8 @@ The map is in the middle. The toolbar holds everything else:
 - **Scenes**, **Music and soundboard**, **Clocks and calendar** and **Quests** set the mood and track the story.
 - **Messages:** private messages with each player.
 - **Rest** and **End the session** when it's time.
+
+Shift-click tokens on the map to pick several, then deal damage, heal, give a status, hide or remove them all at once. One Undo takes it back.
 
 Click any token to edit its Health, Stagger, Sanity, Light and Effects, or open its Pages and deck.
 

@@ -363,6 +363,16 @@ export const en = {
   // ---- Language picker (Account settings) ----
   // ---- Crafting (phone) ----
   "play.crafting": "Crafting",
+  "play.askGm": "Ask the GM",
+  "play.ask": "Ask",
+  "ask.placeholder": "Can I clash the second die? Is the door locked?",
+  "ask.question": "Your question",
+  "ask.send": "Send to the GM",
+  "ask.full": "Your GM hasn't answered your last questions yet.",
+  "ask.gmSays": "GM:",
+  "ask.waiting": "Waiting for the GM…",
+  "ask.clear": "Clear",
+  "ask.answered": "The GM answered: {answer}",
   "craft.requests": "Your requests",
   "craft.schematics": "Schematics you hold",
   "craft.none": "No Schematics yet. Your GM hands them out like any item.",

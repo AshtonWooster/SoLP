@@ -782,7 +782,7 @@ select { font: inherit; color: var(--text); background: var(--bg); border: 1px s
 .hud-pips i.on { background: radial-gradient(circle at 35% 30%, #fff6c8, var(--p-light)); box-shadow: 0 0 6px color-mix(in srgb, var(--p-light) 60%, transparent); }
 
 /* Actions: an icon over a short label, at least 44px tall for a thumb. */
-.pt-actions { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(54px, 1fr)); gap: 6px; }
+.pt-actions { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 5px; }
 .pt-actions .act { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; min-height: 46px; padding: 4px 2px; font-size: var(--fs-xs); line-height: 1.1; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pt-actions .act svg { width: 18px; height: 18px; flex: none; color: var(--accent); stroke-width: 1.7; }
 .pt-actions .act.on { border-color: var(--accent); }
@@ -4458,3 +4458,36 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .recipe-material > select, .recipe-material > input { width: 100%; min-width: 0; }
 .recipe-material input[aria-label$="tag"] { width: 100%; }
 .recipe-material input[type="number"], .recipe-band input[type="number"], .gm-craft-adjust input[type="number"], .recipe-editor label.inline input[type="number"] { width: 4.5rem; }
+
+/* The GM screen's "Needs you" tray (src/components/NeedsYou.tsx). */
+.needs-you { display: flex; flex-direction: column; gap: 8px; min-width: min(380px, 90vw); }
+.needs-you-filters { gap: 4px; }
+.needs-you-list { display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow: auto; }
+.needs-you-item { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--panel); }
+.needs-you-item:first-child { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+.needs-you-icon { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--r-ctl, 3px); color: var(--accent); }
+.needs-you-icon svg { width: 16px; height: 16px; }
+.needs-you-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.needs-you-age { flex: none; margin-left: 8px; }
+.needs-you-actions { gap: 6px; margin-top: 4px; align-items: center; }
+.needs-you-actions button svg { width: 14px; height: 14px; }
+.needs-you-actions input { flex: 1; min-width: 0; }
+
+/* Several tokens picked on the GM screen (src/components/GroupBar.tsx). */
+.token.grouped { outline: calc(3px * var(--unzoom, 1)) dashed var(--accent); outline-offset: calc(3px * var(--unzoom, 1)); }
+.group-bar { position: absolute; right: 12px; bottom: 12px; z-index: 30; width: min(340px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; }
+.group-bar-title { font-weight: 600; }
+.group-bar-names { margin: 0; }
+.group-bar-row { gap: 6px; align-items: center; }
+.group-bar .group-bar-row input[type="number"] { width: 4.5rem; flex: none; }
+.group-bar-row select { flex: 1; min-width: 0; }
+.group-bar button svg { width: 14px; height: 14px; }
+
+/* Ask the GM, on the phone (src/components/player/AskGm.tsx). */
+.ask-gm { display: flex; flex-direction: column; gap: 12px; }
+.ask-gm-form { display: flex; flex-direction: column; gap: 8px; }
+.ask-gm-form textarea { width: 100%; resize: vertical; }
+.ask-gm-list { display: flex; flex-direction: column; gap: 6px; }
+.ask-gm-item { border: 1px solid var(--line); border-radius: var(--r-panel); padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.ask-gm-item.answered { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+.ask-gm-answer strong { color: var(--accent); }

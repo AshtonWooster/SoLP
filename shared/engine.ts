@@ -70,6 +70,8 @@ import { addPopup, clearPopups, closePopup, popupBuy, popupRoll, popupTakeLoot, 
 import { lootPopup, lootSummary } from "./loot.ts";
 import { giveItem, settleTransfer } from "./transfers.ts";
 import { approveCraft, declineCraft, dismissCraft, requestCraft, rollCraft } from "./crafting.ts";
+import { answerGm, askGm, dismissQuestion } from "./questions.ts";
+import { groupActions } from "./groupActions.ts";
 import { payQuest } from "./quests.ts";
 import { postTableRoll } from "./randomTables.ts";
 import { importTableParts } from "./packageTable.ts";
@@ -763,6 +765,21 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       return true;
     case "dismissCraft":
       return dismissCraft(table, actor, action.craftId);
+    case "askGm":
+      askGm(table, actor, action, now(ctx));
+      return true;
+    case "answerGm":
+      gmOnly();
+      answerGm(table, action, now(ctx));
+      return true;
+    case "dismissQuestion":
+      return dismissQuestion(table, actor, action.questionId);
+    case "groupAct": {
+      gmOnly();
+      let changed = false;
+      for (const a of groupActions(table, action.tokenIds, action.op, newId)) changed = apply(table, a, actor, ctx) || changed;
+      return changed;
+    }
     case "takeLoot":
       if (isGm) throw new ActionError("Players take from the loot themselves.");
       popupTakeLoot(table, actor, action.popupId, action.itemId, ctx);

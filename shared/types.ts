@@ -27,6 +27,8 @@ import type { ThemeId } from "./account.ts";
 import type { DeckEntry, Dice, InventoryItem, NpcSide, Page, ResistanceSet } from "./character.ts";
 import type { Calendar, Clock, Timer, TimerOp } from "./clocks.ts";
 import type { CraftRequest } from "./recipe.ts";
+import type { GmQuestion } from "./questions.ts";
+import type { GroupOp } from "./groupActions.ts";
 import type { Fog, FogRect } from "./fog.ts";
 import type { MapLight } from "./lighting.ts";
 import type { MapArea, MapSound, MapZone } from "./mapZones.ts";
@@ -1048,6 +1050,8 @@ export interface TableState {
   transfers?: PendingTransfer[];
   /** Crafting requests (shared/crafting.ts). The GM's screens get them all; a phone only its player's own. */
   crafts?: CraftRequest[];
+  /** Questions players asked the GM from their phones (shared/questions.ts). A phone gets only its player's own. */
+  questions?: GmQuestion[];
   /** Quests whose reward the host paid, by quest id, with when (shared/quests.ts): none pays twice. */
   questsPaid?: Record<string, number>;
   /** The latest Story Roll, for screens to play its dice (shared/combat.ts). */
@@ -1386,6 +1390,14 @@ export type TableAction =
   | { type: "rollCraft"; craftId: string; stat: string }
   /** Take a finished crafting request away (a player their own; the GM any). */
   | { type: "dismissCraft"; craftId: string }
+  /** A player asks the GM a short question (shared/questions.ts). */
+  | { type: "askGm"; text: string }
+  /** GM: answer a player's question. */
+  | { type: "answerGm"; questionId: string; answer: string }
+  /** The asker or the GM clears a question. */
+  | { type: "dismissQuestion"; questionId: string }
+  /** GM: the same change on several tokens at once (shared/groupActions.ts), as one Undo step. */
+  | { type: "groupAct"; tokenIds: string[]; op: GroupOp }
   /** GM: set a player's Ahn (Game setting "Rewards and costs in popups"). */
   | { type: "setAhn"; uid: string; ahn: number }
   | { type: "setEffects"; tokenId: string; effects: Effect[] }

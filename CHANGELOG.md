@@ -2,6 +2,13 @@
 
 What changed in each release of SoLP. Every release opens games saved by the ones before it.
 
+## Unreleased
+
+### Running the table
+- **Needs you:** one tray on the GM screen for everything waiting on you (questions, crafting requests, item trades, sheet changes, characters near something hidden), oldest first, with a count on the rail.
+- **Ask the GM:** players send a quick question from their phone, and the answer pops up when it arrives.
+- **Act on several tokens at once:** shift-click tokens, then deal damage, heal, give a status, hide or remove them together. One Undo takes it back.
+
 ## 0.7.0-beta
 
 The biggest update yet: redesigned editors, Pages that do things when they're used, finer VFX, and an Equipment library. New Game settings start off, so your games play the same until you turn them on.

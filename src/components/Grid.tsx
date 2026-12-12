@@ -32,7 +32,10 @@ interface Props {
   activeId?: string;
   /** Tiles the selected token can move to, as "x,y". */
   reachable?: Set<string>;
-  onTokenClick?: (t: Token) => void;
+  /** `add` is a shift-, Ctrl- or Cmd-click: the GM screen picks several tokens that way. */
+  onTokenClick?: (t: Token, how?: { add: boolean }) => void;
+  /** Tokens picked together on the GM screen (shared/groupActions.ts). */
+  groupIds?: ReadonlySet<string>;
   onCellClick?: (x: number, y: number) => void;
   /** The clash animation step to draw above the characters, if any. */
   fx?: FxStep | null;
@@ -78,7 +81,7 @@ export function aimTargets(table: TableState): { targetable: Set<string>; picked
  * The battle map: the background image, the assets layer, a tile grid with tokens on it, and pins on
  * top. Used full-screen on the board, smaller on the GM screen (where hidden things show faded).
  */
-export function Grid({ state, selectedId, activeId, reachable, onTokenClick, onCellClick, fx, speed, story, fog, layer = "tokens", snap = true, onMoveItem, vfx, onDoor, children, slotControls }: Props) {
+export function Grid({ state, selectedId, groupIds, activeId, reachable, onTokenClick, onCellClick, fx, speed, story, fog, layer = "tokens", snap = true, onMoveItem, vfx, onDoor, children, slotControls }: Props) {
   const { width, height } = state.map;
   const { targetable, picked } = aimTargets(state);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -226,6 +229,7 @@ export function Grid({ state, selectedId, activeId, reachable, onTokenClick, onC
           "token",
           t.side,
           t.id === selectedId && "selected",
+          groupIds?.has(t.id) && "grouped",
           t.id === activeId && "active",
           targetable.has(t.id) && "targetable",
           picked.has(t.id) && "picked",
@@ -254,7 +258,7 @@ export function Grid({ state, selectedId, activeId, reachable, onTokenClick, onC
             }}
             onClick={(e) => {
               e.stopPropagation();
-              onTokenClick?.(t);
+              onTokenClick?.(t, { add: e.shiftKey || e.ctrlKey || e.metaKey });
             }}
             title={t.hidden ? `${t.name} (hidden from players)` : t.name}
           >

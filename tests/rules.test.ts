@@ -320,6 +320,8 @@ test("only the GM's hosting tab can save the table", async () => {
       crafts: [{ id: "c", uid: "p1", who: "Mira", schematicId: "s", templateId: "plan", name: "Harpoon", state: "asked", at: 1 }],
     }),
   );
+  // And players' questions to the GM (shared/questions.ts).
+  await assertSucceeds(setDoc(doc(as("gm"), "games", GAME, "table", "state"), { ...table, questions: [{ id: "q", uid: "p1", who: "Mira", text: "Locked?", at: 1 }] }));
   // Autosave while combat is running.
   const combat = { round: 1, order: [], turn: 0, movementLeft: 3 };
   await assertSucceeds(setDoc(doc(as("gm"), "games", GAME, "table", "state"), { ...table, combat }));
