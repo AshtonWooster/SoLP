@@ -105,6 +105,7 @@ export function createMap(
     // A copy takes the source's look (background, assets, pins) but none of its tokens.
     if (source.backgroundHidden) map.backgroundHidden = true;
     if (source.hideGrid) map.hideGrid = true;
+    if (source.weather) map.weather = source.weather;
     // A duplicate lands next to the original, in the same folder.
     if (source.folder && table.mapFolders?.[source.folder]) map.folder = source.folder;
     if (source.items?.length) map.items = source.items.map((i) => ({ ...structuredClone(i), id: newId() }));
@@ -132,6 +133,7 @@ export function updateMap(
     background?: unknown;
     backgroundHidden?: unknown;
     hideGrid?: unknown;
+    weather?: unknown;
     dungeon?: unknown;
   },
 ) {
@@ -152,6 +154,12 @@ export function updateMap(
   }
   if (a.backgroundHidden !== undefined) setFlag(map, "backgroundHidden", a.backgroundHidden === true);
   if (a.hideGrid !== undefined) setFlag(map, "hideGrid", a.hideGrid === true);
+  // A VFX from the library whose Weather layers play over the whole map (the VFX Studio); null takes it off.
+  if (a.weather !== undefined) {
+    const w = cleanWeather(a.weather);
+    if (w) map.weather = w;
+    else delete map.weather;
+  }
   if (a.dungeon !== undefined) {
     const recipe = cleanRecipe(a.dungeon);
     if (recipe) map.dungeon = recipe;
@@ -697,6 +705,8 @@ export function cleanImportedMap(raw: unknown): SavedMap | undefined {
   if (bg) map.background = bg;
   if (r.backgroundHidden === true) map.backgroundHidden = true;
   if (r.hideGrid === true) map.hideGrid = true;
+  const weather = cleanWeather(r.weather);
+  if (weather) map.weather = weather;
   if (r.dark === true) map.dark = true;
   const recipe = cleanRecipe(r.dungeon);
   if (recipe) map.dungeon = recipe;
@@ -723,4 +733,9 @@ export function cleanImportedMap(raw: unknown): SavedMap | undefined {
   const zones = cleanZones(map, r.zones);
   if (zones.length) map.zones = zones;
   return keepCredit(map, r);
+}
+
+/** A map's weather: a VFX library id, or nothing. */
+export function cleanWeather(raw: unknown): string | undefined {
+  return typeof raw === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(raw) ? raw : undefined;
 }

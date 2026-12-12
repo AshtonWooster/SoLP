@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Sword } from "lucide-react";
 import { validTargets } from "../../shared/engine.ts";
 import { asThrown, canThrow } from "../../shared/ruleset.ts";
@@ -25,6 +25,7 @@ import { EASE_OUT, SETTLE_IN } from "../motion/useFlip.ts";
 import { FloatNumbers, useResourceDeltas } from "../motion/FloatNumbers.tsx";
 import { motionStyle, useScreenFx, useVfxBursts, VfxView, type VfxByStatus } from "./vfx/VfxView.tsx";
 import { BoardFx, useBoardPlays } from "./vfx/BoardFx.tsx";
+import { CinematicOverlay, MarkLayer, mergeBursts, useHitStop, useStepBursts, useVfxById, useVfxSounds, WeatherLayer, type StudioOptions } from "./vfx/StudioFx.tsx";
 
 interface Props {
   state: TableState;
@@ -63,6 +64,8 @@ interface Props {
   children?: ReactNode;
   /** Lets a tapped arrow's Page be marked in Cover (GM) or answered (its owner). Missing: view only. */
   slotControls?: SlotControls;
+  /** The VFX Studio's extras from Game settings: outcome looks, E.G.O. cinematics, marks, VFX sounds. Missing: outcome looks, cinematics, marks and sounds don't play. */
+  studio?: StudioOptions;
 }
 
 type ItemDrag = { item: MapItem; pointer: number; sx: number; sy: number; to?: { x: number; y: number } };
@@ -82,7 +85,7 @@ export function aimTargets(table: TableState): { targetable: Set<string>; picked
  * The battle map: the background image, the assets layer, a tile grid with tokens on it, and pins on
  * top. Used full-screen on the board, smaller on the GM screen (where hidden things show faded).
  */
-export function Grid({ state, selectedId, groupIds, activeId, reachable, onTokenClick, onCellClick, fx, speed, story, fog, layer = "tokens", snap = true, onMoveItem, vfx, onDoor, children, slotControls }: Props) {
+export function Grid({ state, selectedId, groupIds, activeId, reachable, onTokenClick, onCellClick, fx, speed, story, fog, layer = "tokens", snap = true, onMoveItem, vfx, onDoor, children, slotControls, studio }: Props) {
   const { width, height } = state.map;
   const { targetable, picked } = aimTargets(state);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -90,7 +93,13 @@ export function Grid({ state, selectedId, groupIds, activeId, reachable, onToken
   const last = useRef<{ mapId?: string; at: Map<string, { x: number; y: number }> }>({ at: new Map() });
   // The arrow tapped to see its Page(s), by the slots it stands for.
   const [openSlots, setOpenSlots] = useState<string[] | null>(null);
-  const bursts = useVfxBursts(state.tokens, vfx, state.combat?.procs, fx?.fx);
+  const vfxById = useVfxById(vfx);
+  const effectBursts = useVfxBursts(state.tokens, vfx, state.combat?.procs, fx?.fx);
+  // Attack sets play on each die as the clash animation shows it landing (shared/vfxStudio.ts).
+  const stepBursts = useStepBursts(fx, state, vfxById, studio?.outcomes);
+  const bursts = useMemo(() => mergeBursts(effectBursts, stepBursts), [effectBursts, stepBursts]);
+  useHitStop(gridRef, bursts, motionOff());
+  useVfxSounds(bursts, studio?.sound);
   // One-time VFX with a screen shake or flash play it on the whole map.
   useScreenFx(gridRef, bursts, motionOff());
   // Travel and Strike layers: shots flying between characters, big slashes and impacts on the map.
@@ -209,12 +218,15 @@ export function Grid({ state, selectedId, groupIds, activeId, reachable, onToken
       {cells}
       <AreaLayer map={state.map} areas={state.areas} mass={massAttackArea(state)?.tiles} />
       <ZoneLayer map={state.map} />
+      <MarkLayer bursts={bursts} table={state} on={!!studio?.marks} />
       <ItemVfxLayer map={state.map} vfx={vfx} />
+      <WeatherLayer map={state.map} library={vfxById} />
       <LightLayer map={state.map} tokens={Object.values(state.tokens)} gm={fog === "gm"} />
       {fog && <FogLayer map={state.map} gm={fog === "gm"} />}
       {fog === "gm" && <MapAreaLayer map={state.map} />}
       <WallLayer map={state.map} gm={fog === "gm"} onDoor={onDoor} />
       <BoardFx plays={boardPlays} width={width} height={height} still={motionOff()} />
+      <CinematicOverlay step={fx} table={state} library={vfxById} on={!!studio?.cinematics} />
       {/* Thrown Weapons lie where they landed until their owners pick them up (Throwing a Weapon). */}
       {(state.combat?.thrown ?? []).map((w) => (
         <span

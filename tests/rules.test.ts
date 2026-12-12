@@ -519,6 +519,7 @@ test("Page library is GM-only, one small Page per document under its own id", as
   await assertFails(setDoc(ref("gm"), { ...page, effectIds: "focus" }));
   // Several VFX that play when the Page is used: up to four.
   await assertSucceeds(setDoc(ref("gm"), { ...page, vfxIds: ["glow", "slash"] }));
+  await assertSucceeds(setDoc(ref("gm"), { ...page, vfxIds: ["glow"], vfxHue: 120 }));
   await assertFails(setDoc(ref("gm"), { ...page, vfxIds: ["a", "b", "c", "d", "e"] }));
   await assertFails(deleteDoc(ref("p1")));
   await assertSucceeds(deleteDoc(ref("gm")));
@@ -530,6 +531,8 @@ test("Equipment library is GM-only, one small Weapon or Armor per document under
   const armor = { id: "eq2", kind: "armor", name: "Coat", description: "", passives: [], pages: [], resistances: { slash: 1, pierce: 1, blunt: 1 }, staggerResistances: { slash: 1, pierce: 1, blunt: 1 }, rank: 7, updatedAt: 1 };
   await assertSucceeds(setDoc(ref("gm"), weapon));
   await assertSucceeds(setDoc(ref("gm", "eq2"), armor));
+  // A Weapon's VFX (the VFX Studio): a library id.
+  await assertSucceeds(setDoc(ref("gm"), { ...weapon, vfxId: "blade" }));
   await assertSucceeds(getDocs(collection(as("gm"), "games", GAME, "equipment")));
   await assertFails(getDoc(ref("p1")));
   await assertFails(getDocs(collection(as("p1"), "games", GAME, "equipment")));
@@ -680,7 +683,8 @@ test("VFX library: members read it; only the GM makes, changes and deletes VFX, 
   await assertFails(deleteDoc(v("p1", "flames")));
   // Only small data: no unknown fields (like rendered media), and a cap on layers and status links.
   await assertFails(setDoc(v("gm", "video"), { ...flames, video: "data:video/mp4;base64,AAAA" }));
-  await assertFails(setDoc(v("gm", "many"), { ...flames, layers: Array(7).fill(layer) }));
+  await assertFails(setDoc(v("gm", "many"), { ...flames, layers: Array(13).fill(layer) }));
+  await assertSucceeds(setDoc(v("gm", "twelve"), { ...flames, layers: Array(12).fill(layer) }));
   await assertFails(setDoc(v("gm", "odd"), { ...flames, play: "sometimes" }));
   await assertSucceeds(updateDoc(v("gm", "flames"), { play: "gain", scaleWithStacks: true }));
   await assertSucceeds(updateDoc(v("gm", "flames"), { play: "proc" }));
@@ -707,6 +711,14 @@ test("VFX library: members read it; only the GM makes, changes and deletes VFX, 
   await assertFails(updateDoc(v("gm", "flames"), { screen: { shake: 4, video: "x" } }));
   await assertFails(updateDoc(v("gm", "flames"), { screen: "shake" }));
   await assertFails(updateDoc(v("p1", "flames"), { screen: { shake: 1 } }));
+  // The VFX Studio: a kind, an Attack set with variants, growing with damage, hit-stop, an E.G.O. cinematic.
+  await assertSucceeds(updateDoc(v("gm", "flames"), { kind: "attack", perHit: true, grow: 1.6, variants: { blunt: { strike: "impact" }, evade: { off: true } }, screen: { shake: 2, hitStop: 120 } }));
+  await assertSucceeds(updateDoc(v("gm", "flames"), { kind: "ego", cinematic: { seconds: 2.6, from: "right", tilt: -8, colors: ["#d4213d", "#7a0f20", "#f3d9a4"], lines: true, dim: 0.7 } }));
+  await assertFails(updateDoc(v("gm", "flames"), { kind: "video" }));
+  await assertFails(updateDoc(v("gm", "flames"), { perHit: "yes" }));
+  await assertFails(updateDoc(v("gm", "flames"), { grow: 50 }));
+  await assertFails(updateDoc(v("gm", "flames"), { variants: "all" }));
+  await assertFails(updateDoc(v("p1", "flames"), { kind: "attack" }));
   await assertSucceeds(deleteDoc(v("gm", "flames")));
 });
 

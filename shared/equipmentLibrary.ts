@@ -83,6 +83,7 @@ export function cleanEquipment(raw: unknown, opts: { fileRefs?: boolean } = {}):
   if (RANKS.includes(Number(r.rank))) base.rank = Number(r.rank);
   const set = cleanSetName(r.set);
   if (set) base.set = set;
+  if (typeof r.vfxId === "string" && r.vfxId) base.vfxId = r.vfxId.slice(0, 80);
   const kind = r.kind === "armor" || (r.kind !== "weapon" && !("hands" in r) && ("resistances" in r || "staggerResistances" in r)) ? "armor" : "weapon";
   if (kind === "armor") return { ...base, resistances: cleanResistances(r.resistances), staggerResistances: cleanResistances(r.staggerResistances) };
   const w: Weapon = { ...base, hands: r.hands === 2 ? 2 : 1 };

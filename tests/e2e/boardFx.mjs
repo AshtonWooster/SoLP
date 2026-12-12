@@ -83,21 +83,28 @@ try {
   await fx.waitFor({ state: "detached", timeout: 15_000 });
   console.log("…and are gone once played");
 
+  // The VFX Studio's stage: back to the start, then play.
+  const replay = async () => {
+    await gm.locator(".studio-scrub").fill("0");
+    await gm.getByRole("button", { name: "Play", exact: true }).click();
+  };
   await gm.goto(`${SITE}/games/${gameId}/vfx?open=bolt`);
-  const stage = gm.locator(".vfx-board-stage");
+  const stage = gm.locator(".studio-stage");
   await stage.waitFor({ timeout: 15_000 });
-  await gm.getByRole("button", { name: "Play again" }).click();
-  await gm.waitForTimeout(700);
+  await gm.getByRole("radio", { name: "Attack", exact: true }).click();
+  await replay();
+  await stage.locator(".board-fx").waitFor({ timeout: 5_000 });
+  await gm.waitForTimeout(500);
   await shot(gm, "board-3-bolt", stage);
-  await gm.getByRole("button", { name: "Play again" }).click();
+  await replay();
   await gm.waitForTimeout(700);
   await shot(gm, "board-2-bolt-editor");
-  console.log("The VFX editor previews a Travel layer from user to target");
+  console.log("The VFX Studio previews a Travel layer from user to target");
   await gm.goto(`${SITE}/games/${gameId}/vfx?open=cross`);
-  await gm.locator(".vfx-board-stage").waitFor({ timeout: 15_000 });
-  await gm.getByRole("button", { name: "Play again" }).click();
+  await stage.waitFor({ timeout: 15_000 });
+  await replay();
   await gm.waitForTimeout(900);
-  await shot(gm, "board-4-cross", gm.locator(".vfx-board-stage"));
+  await shot(gm, "board-4-cross", stage);
 
   assert.deepEqual(errors, []);
   console.log("Board VFX e2e passed");

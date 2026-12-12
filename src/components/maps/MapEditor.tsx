@@ -1,3 +1,4 @@
+import { VfxPick } from "../vfx/VfxPick.tsx";
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, BrickWall, Castle, Download, Printer, CloudFog, Eye, EyeOff, Grid3x3, ImagePlus, Images, Layers as LayersIcon, Lock, LockOpen, MapPin, MousePointer2, Redo2, RotateCcw, SlidersHorizontal, Stamp, Undo2, Users, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { NpcTemplate } from "../../../shared/character.ts";
@@ -953,6 +954,14 @@ function MapSettings({ gameId, map, act, table }: { gameId: string; map: MapInfo
       <label className="me-check">
         <input type="checkbox" checked={!map.hideGrid} onChange={(e) => act({ type: "updateMap", mapId: map.id, hideGrid: !e.target.checked })} /> Show grid lines
       </label>
+      <VfxPick
+        gameId={gameId}
+        label="Weather"
+        value={map.weather}
+        onChange={(weather) => act({ type: "updateMap", mapId: map.id, weather: weather ?? null })}
+        filter={(d) => d.layers.some((l) => l.type === "weather")}
+        hint="A VFX with Weather layers (rain, snow, ash, embers, fog) over the whole map."
+      />
       <label className="me-check" title="With the Game setting Lighting on, players see only what a light reaches and the tiles around their characters">
         <input type="checkbox" checked={!!map.dark} onChange={(e) => act({ type: "setMapLight", mapId: map.id, dark: e.target.checked })} /> Dark (needs Lighting in Game settings)
       </label>

@@ -252,6 +252,15 @@ export interface GameSettings {
   /** Party stash (shared/stash.ts): one shared inventory on the table for the whole party. Off: no stash. */
   partyStash?: boolean;
   /**
+   * E.G.O. cinematics (shared/vfxStudio.ts): an E.G.O. Page whose VFX has a cinematic plays it on the
+   * map (dim, portrait band, title, line) as it resolves. Off: E.G.O. Pages play their VFX like any Page.
+   */
+  egoCinematics?: boolean;
+  /** Marks on the map: VFX with a Mark layer leave a scorch, crater or splatter for a few rounds. Off: Mark layers don't draw. */
+  mapMarks?: boolean;
+  /** Game-wide VFX for clash outcomes (won, critical, Staggered, Panic, knocked out), by VFX id. Missing: none. */
+  vfxOutcomes?: import("./vfxStudio.ts").VfxOutcomes;
+  /**
    * Posting to a Discord channel (shared/discord.ts): whether a webhook is connected and which events
    * post. Missing: nothing posts. The webhook URL itself is never here (games/{id}/secret/discord).
    */
@@ -910,6 +919,8 @@ export interface EffectProc {
   otherId?: string;
   /** A VFX played on this character whoever it's set to play on (a boss phase's VFX). */
   self?: true;
+  /** Quick recolor (Page.vfxHue): its colors turned this many degrees. Missing: as made. */
+  hue?: number;
 }
 
 /** Who just rolled Speed. A new id each roll, so screens play each roll once. */
@@ -969,6 +980,14 @@ export interface ClashFx {
   targets?: string[];
   /** A Mass Attack: the Page each target defends with, by token id. */
   pages?: Record<string, string>;
+  /** The Pages' ids in combat.pages (pageA and pageB are their names), for each die's VFX (shared/vfxStudio.ts). */
+  idA?: string;
+  idB?: string;
+  /** A Mass Attack: the Page id each target defends with, by token id. */
+  ids?: Record<string, string>;
+  /** Side a's (or b's) Page is an E.G.O. Page, so its cinematic can play first (Game setting "E.G.O. cinematics"). */
+  egoA?: true;
+  egoB?: true;
 }
 
 /** Everything on the table that every member may see. GM-only data lives under games/{id}/gm. */
@@ -981,6 +1000,8 @@ export interface MapInfo {
   height: number;
   /** Image URL stretched over the whole grid: the map's bottom layer. */
   background?: string;
+  /** A VFX from the game's library whose Weather layers play over the whole map (rain, snow, fog). Missing: none. */
+  weather?: string;
   /** The background is only shown to the GM. */
   backgroundHidden?: boolean;
   /** Don't draw tile lines over the map. */
@@ -1323,6 +1344,8 @@ export type TableAction =
       background?: string | null;
       backgroundHidden?: boolean;
       hideGrid?: boolean;
+      /** A VFX whose Weather layers play over the whole map; null takes it off. */
+      weather?: string | null;
       /** The dungeon generator's recipe; null forgets it. */
       dungeon?: DungeonRecipe | null;
     }

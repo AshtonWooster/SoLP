@@ -70,6 +70,8 @@ test("one list of switches, each once, with the retired ones gone", () => {
     "rangedAmmo",
     "crafting",
     "partyStash",
+    "egoCinematics",
+    "mapMarks",
     "proficiencyRanks",
     "equipmentBreaks",
     "lineOfSight",

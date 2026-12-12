@@ -3,7 +3,8 @@ import { useState } from "react";
 import type { Armor, Dice, DiceKind, Equipment, Page, PageType, OffensiveType, Passive, Weapon, WeaponProperty, WeaponStyle } from "../../shared/character.ts";
 import { addDiceCost, dieCost, extraWeaponPoints, MAX_ADDED_DICE, MAX_RAISES, newDieBaseRoll, RAISE_MAX_COST, RAISE_MIN_COST, weaponPagePoints } from "../../shared/pagePoints.ts";
 import { blankArmor, blankPage, blankPassive, blankWeapon, clonePage, equipmentMaxCost, MAX_WEAPON_RANGE, OFFENSIVE_TYPES, RANKS, WEAPON_PROPERTIES, WEAPON_STYLES, weaponRange, withWeaponProperty } from "../../shared/ruleset.ts";
-import { PassiveSlots } from "./effects/library.tsx";
+import { PassiveSlots, useLibrary } from "./effects/library.tsx";
+import { VfxPick } from "./vfx/VfxPick.tsx";
 import { NumberInput, Stepper, TextField } from "./Fields.tsx";
 import { ResistanceGrid } from "./LorIcons.tsx";
 import { PageCardEditor, PvCard } from "./player/LorCard.tsx";
@@ -163,6 +164,10 @@ function EquipmentCardEditor<T extends Weapon | Armor>({
           </div>
         </section>
       )}
+      {isWeapon && <WeaponVfx value={weapon.vfxId} onChange={(vfxId) => {
+        const { vfxId: _old, ...rest } = item as Equipment;
+        onChange((vfxId ? { ...rest, vfxId } : rest) as T);
+      }} />}
       {isWeapon && weaponProperties && weapon.property && <WeaponPointsGuide weapon={weapon} characterRank={characterRank} />}
 
       {"resistances" in item && (
@@ -647,5 +652,16 @@ function ArmorRankHint({ armor, rank, onFit }: { armor: Armor; rank: number; onF
         </button>
       )}
     </div>
+  );
+}
+
+/** A Weapon's VFX (the VFX Studio): plays for its Pages that have no VFX of their own. Only in a game, for the GM. */
+function WeaponVfx({ value, onChange }: { value?: string; onChange: (id: string | undefined) => void }) {
+  const lib = useLibrary();
+  if (!lib?.gameId || !lib.isGm) return null;
+  return (
+    <section className="bench-sec equip-vfx" aria-label="Weapon VFX">
+      <VfxPick gameId={lib.gameId} label="VFX" value={value} onChange={onChange} want={["attack"]} hint="Plays when its Pages are used, unless a Page has its own. An Attack set plays on each hit." />
+    </section>
   );
 }

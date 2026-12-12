@@ -36,7 +36,7 @@ function shownTable(table: TableState, step: FxStep | null, waiting: ClashFx[]):
  * Final Power, then win, lose or Draw. Resolutions that happened before this screen opened are skipped.
  * Returns the step to draw, and the table to show (damage held back until its die has played).
  */
-export function useClashPlayback<T extends TableState | undefined>(table: T): { step: FxStep | null; table: T } {
+export function useClashPlayback<T extends TableState | undefined>(table: T, opts: { introMs?: (fx: ClashFx) => number } = {}): { step: FxStep | null; table: T } {
   const c = table?.combat;
   const seq = c?.fxSeq ?? 0;
   const seen = useRef<number | null>(null);
@@ -66,7 +66,9 @@ export function useClashPlayback<T extends TableState | undefined>(table: T): { 
       return;
     }
     // Catch up faster when several resolutions are waiting.
-    const t = setTimeout(() => setStep(nextStep(step)), TIMES[step.stage] * (queue.length > 1 ? 0.5 : 1));
+    // An E.G.O. cinematic (shared/vfxStudio.ts) holds the start of its resolution until it has played.
+    const hold = step.stage === "intro" ? (opts.introMs?.(step.fx) ?? 0) : 0;
+    const t = setTimeout(() => setStep(nextStep(step)), Math.max(hold, TIMES[step.stage] * (queue.length > 1 ? 0.5 : 1)));
     return () => clearTimeout(t);
   }, [step, queue]);
 

@@ -4,8 +4,9 @@
 import { useEffect, useRef, useState } from "react";
 import { heading, strikePaths, strikeRadius, TILE, tilesBetween, tokenCenter, travelPlays, travelPoints, type Point } from "../../../shared/boardFx.ts";
 import type { EffectProc, Token } from "../../../shared/types.ts";
-import { strikeMs, travelMs, travelTotalMs, type VfxDef, type VfxLayer } from "../../../shared/vfx.ts";
+import { isBoardLayer, strikeMs, travelMs, travelTotalMs, type VfxDef, type VfxLayer } from "../../../shared/vfx.ts";
 import type { Burst, VfxByStatus } from "./VfxView.tsx";
+import { AreaFill, Afterimage, DecalIn, Rain, studioLayerMs, TextPop } from "./BoardLayers.tsx";
 
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -21,9 +22,10 @@ export interface BoardPlay {
 /** How long a play lasts, so it can be taken off once it's done. */
 export function boardPlayMs(p: BoardPlay): number {
   const tiles = p.from ? tilesBetween(p.from, p.to) : 0;
+  const stop = p.def.screen?.hitStop ?? 0;
   return Math.max(
     0,
-    ...p.def.layers.map((l) => (l.delay ?? 0) * 1000 + (l.type === "strike" ? strikeMs(l) : l.type === "travel" && p.from ? travelTotalMs(l, tiles) : 0)),
+    ...p.def.layers.map((l) => (l.delay ?? 0) * 1000 + (l.type === "strike" ? strikeMs(l) + stop : l.type === "travel" && p.from ? travelTotalMs(l, tiles) : studioLayerMs(l) + (l.type === "text" ? stop : 0))),
   );
 }
 
@@ -67,9 +69,12 @@ export function useBoardPlays(tokens: Record<string, Token>, byStatus: VfxByStat
     for (const [id, bs] of Object.entries(bursts)) {
       for (const b of bs) {
         now.add(b.key);
-        if (seenBursts.current.has(b.key) || !b.def.layers.some((l) => l.type === "strike")) continue;
+        // Every board layer but Travel (which flies from the Page's user: travelPlays above) plays over the character.
+        const layers = b.def.layers.filter((l) => isBoardLayer(l) && l.type !== "travel");
+        if (seenBursts.current.has(b.key) || !layers.length) continue;
         const t = tokens[id];
-        if (t) list.push({ key: `s:${b.key}`, def: { ...b.def, layers: b.def.layers.filter((l) => l.type === "strike") }, to: tokenCenter(t) });
+        const from = b.from ? tokens[b.from] : undefined;
+        if (t) list.push({ key: `s:${b.key}`, def: { ...b.def, layers }, to: tokenCenter(t), ...(from ? { from: tokenCenter(from) } : {}) });
       }
     }
     seenBursts.current = now;
@@ -197,11 +202,11 @@ function Travel({ layer, from, to, seed, still }: { layer: VfxLayer; from: Point
   );
 }
 
-function Strike({ layer, at, still }: { layer: VfxLayer; at: Point; still: boolean }) {
+function Strike({ layer, at, from, still, hitStop = 0 }: { layer: VfxLayer; at: Point; from?: Point; still: boolean; hitStop?: number }) {
   const style = layer.strike ?? "slash";
   const r = strikeRadius(layer);
   const ms = strikeMs(layer);
-  const delay = (layer.delay ?? 0) * 1000;
+  const delay = (layer.delay ?? 0) * 1000 + hitStop;
   const ref = useRef<SVGGElement>(null);
   const glow = layer.color2 ?? layer.color;
   const w = Math.max(2, 7 * layer.size);
@@ -245,7 +250,8 @@ function Strike({ layer, at, still }: { layer: VfxLayer; at: Point; still: boole
     },
     [style, ms, delay, still, r],
   );
-  const angle = style === "slash" || style === "cross" || style === "claw" ? (layer.angle ?? -25) : 0;
+  // "Follow the swing": the cut runs along the line from the attacker, when there is one.
+  const angle = style === "slash" || style === "cross" || style === "claw" ? (layer.follow && from ? heading(from, at) + 90 : (layer.angle ?? -25)) : 0;
   const paths = strikePaths(style, r);
   return (
     <g transform={`translate(${at.x} ${at.y}) rotate(${angle})`}>
@@ -279,21 +285,39 @@ function Strike({ layer, at, still }: { layer: VfxLayer; at: Point; still: boole
 }
 
 /** Every board VFX playing now, over a map `width` by `height` tiles. */
-export function BoardFx({ plays, width, height, still = reducedMotion() }: { plays: BoardPlay[]; width: number; height: number; still?: boolean }) {
+/**
+ * Every board VFX playing now, over a map `width` by `height` tiles. Marks show only with `decals`
+ * (the Studio's preview): on the map they stay on their own layer (MarkLayer) for their rounds.
+ */
+export function BoardFx({ plays, width, height, still = reducedMotion(), decals = false }: { plays: BoardPlay[]; width: number; height: number; still?: boolean; decals?: boolean }) {
   if (!plays.length) return null;
   return (
     <svg className="map-layer board-fx" viewBox={`0 0 ${width * TILE} ${height * TILE}`} aria-hidden="true">
-      {plays.map((p) => (
-        <g key={p.key}>
-          {p.def.layers.map((l) =>
-            l.type === "strike" ? (
-              <Strike key={l.id} layer={l} at={p.to} still={still} />
-            ) : l.type === "travel" && p.from ? (
-              <Travel key={l.id} layer={l} from={p.from} to={p.to} seed={p.key + l.id} still={still} />
-            ) : null,
-          )}
-        </g>
-      ))}
+      {plays.map((p) => {
+        const stop = still ? 0 : (p.def.screen?.hitStop ?? 0);
+        const seed = (l: VfxLayer) => p.key + l.id;
+        return (
+          <g key={p.key}>
+            {/* Marks and areas under the rest. */}
+            {p.def.layers.map((l) =>
+              l.type === "decal" && decals ? <DecalIn key={l.id} layer={l} at={p.to} still={still} seed={seed(l)} /> : l.type === "area" ? <AreaFill key={l.id} layer={l} at={p.to} still={still} seed={seed(l)} /> : null,
+            )}
+            {p.def.layers.map((l) =>
+              l.type === "strike" ? (
+                <Strike key={l.id} layer={l} at={p.to} from={p.from} still={still} hitStop={stop} />
+              ) : l.type === "travel" && p.from ? (
+                <Travel key={l.id} layer={l} from={p.from} to={p.to} seed={seed(l)} still={still} />
+              ) : l.type === "text" ? (
+                <TextPop key={l.id} layer={l} at={p.to} still={still} delay={stop} />
+              ) : l.type === "rain" ? (
+                <Rain key={l.id} layer={l} at={p.to} still={still} seed={seed(l)} />
+              ) : l.type === "afterimage" ? (
+                <Afterimage key={l.id} layer={l} at={p.to} from={p.from} still={still} />
+              ) : null,
+            )}
+          </g>
+        );
+      })}
     </svg>
   );
 }

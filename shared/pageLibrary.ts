@@ -65,6 +65,7 @@ export function cleanLibraryPage(raw: unknown, now = Date.now()): LibraryPage {
   if (effectIds) p.effectIds = effectIds;
   const vfxIds = cleanEffectIds(r.vfxIds, MAX_PAGE_VFX);
   if (vfxIds) p.vfxIds = vfxIds;
+  if (Number.isFinite(Number(r.vfxHue)) && Math.round(Number(r.vfxHue)) % 360 !== 0) p.vfxHue = Math.max(-180, Math.min(180, Math.round(Number(r.vfxHue))));
   const image = str(r.image, 2000);
   if (/^https?:\/\//.test(image)) p.image = image;
   if ((p.type === "massSummation" || p.type === "massIndividual") && r.maxTargets !== undefined) p.maxTargets = int(r.maxTargets, 1, MAX_PAGE_TARGETS, 1);
@@ -95,7 +96,7 @@ export function pageFromLibrary(lp: LibraryPage): Page {
 
 /** A character's Page saved to the library (its id kept, so saving it twice updates one entry). */
 export function pageToLibrary(page: Page, now = Date.now()): LibraryPage {
-  const { range: _r, meleeRange: _m, noAmmo: _n, nonLethal: _nl, weaponStyle: _w, weaponId: _wi, weaponName: _wn, throwRange: _tr, thrown: _t, ...rest } = page;
+  const { range: _r, meleeRange: _m, noAmmo: _n, nonLethal: _nl, weaponStyle: _w, weaponId: _wi, weaponName: _wn, throwRange: _tr, thrown: _t, weaponVfx: _wv, ...rest } = page;
   return cleanLibraryPage(rest, now);
 }
 
