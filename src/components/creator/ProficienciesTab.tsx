@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import type { Character } from "../../../shared/character.ts";
 import { proficiencyCount } from "../../../shared/ruleset.ts";
+import { picksUsed } from "../../../shared/proficiencies.ts";
 import { ProficiencyPicker, ProficiencySlots, useLibrary } from "../effects/library.tsx";
 
 /**
@@ -8,9 +9,11 @@ import { ProficiencyPicker, ProficiencySlots, useLibrary } from "../effects/libr
  * Proficiency tree on the right to filter by required Stats and pick from. A GM's character picks
  * from a menu instead, without the picks limit or requirements.
  */
-export function ProficienciesTab({ c, update, npc }: { c: Character; update: (fn: (d: Character) => void) => void; npc?: boolean }) {
+export function ProficienciesTab({ c, update, npc, ranks = false }: { c: Character; update: (fn: (d: Character) => void) => void; npc?: boolean; ranks?: boolean }) {
   const lib = useLibrary();
   const max = proficiencyCount(c.rank);
+  // Game setting "Proficiency ranks": a Rank II or III Proficiency uses 2 or 3 picks.
+  const used = picksUsed(c, ranks && !npc);
   const tree = useRef<HTMLElement>(null);
   const set = (p: Character["proficiencies"]) => update((d) => void (d.proficiencies = p));
   const withTree = !npc && !!lib;
@@ -23,8 +26,8 @@ export function ProficienciesTab({ c, update, npc }: { c: Character; update: (fn
           {npc ? (
             <span className="muted">{c.proficiencies.length}</span>
           ) : (
-            <span className={c.proficiencies.length > max ? "error" : c.proficiencies.length === max ? "ok-text" : "warn-text"}>
-              {c.proficiencies.length} / {max}
+            <span className={used > max ? "error" : used === max ? "ok-text" : "warn-text"}>
+              {used} / {max}
             </span>
           )}
         </div>
@@ -38,6 +41,7 @@ export function ProficienciesTab({ c, update, npc }: { c: Character; update: (fn
           max={npc ? undefined : max}
           sheet={npc ? undefined : c}
           onChange={set}
+          ranks={ranks && !npc}
           onOpenTree={() => tree.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
         />
       </aside>
@@ -49,7 +53,7 @@ export function ProficienciesTab({ c, update, npc }: { c: Character; update: (fn
             <span className="muted small">Shared by everyone in the game</span>
           </div>
           <p className="muted small">Some need other Proficiencies or minimum Stats first. Filter by the Stats they need, then tap one to see it and pick it.</p>
-          <ProficiencyPicker proficiencies={c.proficiencies} sheet={c} max={max} onChange={set} />
+          <ProficiencyPicker proficiencies={c.proficiencies} sheet={c} max={max} onChange={set} ranks={ranks} />
         </section>
       )}
     </div>

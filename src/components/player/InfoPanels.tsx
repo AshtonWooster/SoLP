@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { RulesText } from "../rules/RulesRef.tsx";
 import type { Character, InventoryItem, Page } from "../../../shared/character.ts";
 import { hasUse, isAmmo, isUsable, loadedAmmo, PRIMARY_STATS, rankTable, secondaryStatsFor } from "../../../shared/ruleset.ts";
 import { SecondaryStatIcon, StatIcon } from "../LorIcons.tsx";
@@ -45,7 +46,7 @@ function NameDescription({ rows, empty }: { rows: { id: string; name: string; de
               )}
               {r.extra}
             </td>
-            <td className="pre">{r.description || <span className="muted">—</span>}</td>
+            <td className="pre">{r.description ? <RulesText text={r.description} /> : <span className="muted">—</span>}</td>
           </tr>
         ))}
         {rows.length === 0 && (

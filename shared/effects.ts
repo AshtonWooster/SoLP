@@ -296,7 +296,8 @@ export type CheckKind =
   | "oneSided"
   | "rolled"
   | "unique"
-  | "moved";
+  | "moved"
+  | "setPieces";
 
 /** What a "the Page" check asks about the Page being used. */
 export type PageIs = "melee" | "ranged" | "mass" | "first" | "firstDie" | "cost" | "dice" | "kinds" | "named" | "gives";
@@ -393,6 +394,7 @@ export const CHECK_OPTIONS: { value: CheckKind; label: string }[] = [
   { value: "rolled", label: "What the die rolled" },
   { value: "unique", label: "Different Pages in my decks" },
   { value: "moved", label: "Tiles moved in a straight line" },
+  { value: "setPieces", label: "Pieces of a set I wear" },
 ];
 
 export type ActionKind =
@@ -453,7 +455,8 @@ export type ActionKind =
   | "lessStaggerTaken"
   | "moreStaggerTaken"
   | "skipTurn"
-  | "unpanic";
+  | "unpanic"
+  | "choose";
 
 /** Which dice on the Page being used. */
 export type DicePick = "all" | "random" | "first" | "last" | "offensive" | "defensive";
@@ -504,7 +507,22 @@ export interface Action {
   turns?: number;
   /** skipTurn: if it's their turn right now, it ends at once (and counts as the first turn skipped). */
   now?: boolean;
+  /**
+   * choose ("Let them choose"): 2 or 3 choices, each a few actions. The character's player (or the GM)
+   * picks one; if nobody picks before the turn ends, the `fallback` choice happens.
+   */
+  choices?: Choice[];
+  fallback?: number;
 }
+
+/** One choice of "Let them choose": a label and the actions it runs. */
+export interface Choice {
+  label: string;
+  actions: Action[];
+}
+
+export const MAX_CHOICES = 3;
+export const MAX_CHOICE_ACTIONS = 3;
 
 /** "Ignore changes to the die's Power, Min and Max": which changes. */
 export const IGNORE_OPTIONS: { value: "both" | "gains" | "losses"; label: string }[] = [
@@ -586,6 +604,16 @@ export const ACTION_OPTIONS: { value: ActionKind; label: string; targets: boolea
   { value: "moreStaggerTaken", label: "Take more Stagger damage", targets: false, only: DAMAGE_WHENS },
   { value: "skipTurn", label: "Skip a turn", targets: true, noAmount: true },
   { value: "unpanic", label: "Recover from Panic", targets: true, noAmount: true },
+  { value: "choose", label: "Let them choose one of…", targets: false, noAmount: true },
+];
+
+/**
+ * Actions a choice of "Let them choose" may run. The choice can be made later (on the player's phone),
+ * when the die or the damage it came from is long gone, so only actions that stand on their own fit.
+ */
+export const CHOICE_ACTIONS: ActionKind[] = [
+  "damage", "staggerDamage", "heal", "recoverStagger", "gainLight", "loseLight", "gainSanity", "loseSanity",
+  "give", "take", "clear", "gainStacks", "loseStacks", "gainMovement", "draw", "unpanic",
 ];
 
 /** On Use actions that change some of the used Page's dice (which ones: Action.pick / count). */
@@ -732,6 +760,16 @@ export interface EffectDef {
   requires?: string[];
   /** Proficiencies: the lowest Primary and Secondary Stats (by key) a character needs to pick it. */
   minStats?: Record<string, number>;
+  /** Proficiencies: the path it belongs to ("Blade", "Medicine"), which groups the tree. */
+  path?: string;
+  /** Proficiencies: it opens at this character Rank (9 to 1): a Rank 9 character can't pick one that opens at Rank 7. */
+  minRank?: number;
+  /**
+   * Proficiencies, with the Game setting "Proficiency ranks" on: it can be taken up to this many
+   * times (2 or 3), each rank costing a pick. Its rules count the rank as their stacks, so "1 per
+   * stack" is 1 at Rank I, 2 at Rank II and 3 at Rank III.
+   */
+  maxRank?: number;
   /** Proficiencies: a Page it adds to its owner's Auxiliary Deck. */
   page?: Page;
   /**
@@ -882,6 +920,14 @@ export const blankAction = (kind: ActionKind = "damage"): Action => {
   if (kind === "counterDie") Object.assign(a, { dieKind: "block", base: 0, amount: { kind: "number", n: 6 } });
   if (kind === "resist") Object.assign(a, { target: { who: "me" }, dmgType: "die", level: 50, which: "both", until: "round" });
   if (isPageDiceAction(kind)) Object.assign(a, { pick: "random", count: 1 });
+  if (kind === "choose")
+    Object.assign(a, {
+      choices: [
+        { label: "Mend", actions: [{ kind: "heal", target: { who: "me" }, amount: { kind: "number", n: 3 } }] },
+        { label: "Press on", actions: [{ kind: "gainLight", target: { who: "me" }, amount: { kind: "number", n: 1 } }] },
+      ],
+      fallback: 0,
+    });
   return a;
 };
 
@@ -931,6 +977,8 @@ export function blankCheck(kind: CheckKind = "roll"): Check {
       return { kind, cmp: "atLeast", n: 6 };
     case "moved":
       return { kind, cmp: "atLeast", n: 3 };
+    case "setPieces":
+      return { kind, text: "", cmp: "atLeast", n: 2 };
   }
 }
 
@@ -1079,6 +1127,8 @@ export function cleanCheck(raw: unknown): Check {
       return { kind: "unique", cmp, n: int(r.n, 0, 99, 6), ...(r.all === true ? { all: true } : {}) };
     case "moved":
       return { kind: "moved", ...WHOSE(r), cmp, n: int(r.n, 0, 99, 3) };
+    case "setPieces":
+      return { kind: "setPieces", text: String(r.text ?? "").replace(/\s+/g, " ").trim().slice(0, 40), cmp, n: int(r.n, 0, 9, 2) };
   }
 }
 
@@ -1109,6 +1159,18 @@ function cleanAction(raw: unknown): Action {
     const turns = int(r.turns, 1, MAX_SKIP_TURNS, 1);
     if (turns > 1) a.turns = turns;
     if (r.now === true) a.now = true;
+  }
+  if (kind === "choose") {
+    const raw = (Array.isArray(r.choices) ? r.choices : []).slice(0, MAX_CHOICES);
+    while (raw.length < 2) raw.push({ label: "", actions: [] });
+    a.choices = raw.map((c, i) => ({
+      label: String((c as Partial<Choice>)?.label ?? "").replace(/\s+/g, " ").trim().slice(0, 40) || `Choice ${i + 1}`,
+      actions: (Array.isArray((c as Partial<Choice>)?.actions) ? (c as Choice).actions : [])
+        .map(cleanAction)
+        .filter((x) => CHOICE_ACTIONS.includes(x.kind))
+        .slice(0, MAX_CHOICE_ACTIONS),
+    }));
+    a.fallback = int(r.fallback, 0, a.choices.length - 1, 0);
   }
   if (isPageDiceAction(kind)) {
     a.pick = oneOf(r.pick, DICE_PICKS, "random");
@@ -1230,6 +1292,10 @@ export function cleanEffect(raw: unknown): EffectDef {
     if (stats.length) def.minStats = Object.fromEntries(stats);
     const page = cleanPage(r.page);
     if (page) def.page = page;
+    const path = typeof r.path === "string" ? r.path.replace(/\s+/g, " ").trim().slice(0, 30) : "";
+    if (path) def.path = path;
+    if (r.minRank !== undefined && Number(r.minRank) >= 1 && Number(r.minRank) <= 8) def.minRank = int(r.minRank, 1, 8, 8);
+    if (r.maxRank !== undefined && Number(r.maxRank) >= 2) def.maxRank = int(r.maxRank, 2, 3, 2);
     if (r.createdBy && r.pending === true) def.pending = true;
   }
   if (r.createdBy) def.createdBy = String(r.createdBy);
@@ -1415,7 +1481,15 @@ function checkText(c: Check, library: Record<string, EffectDef>): string {
       return `I have ${cmp} ${c.n} different ${plural(c.n ?? 0, "Page")} ${c.all ? "across my decks" : "in my Combat Deck"}`;
     case "moved":
       return `${them ? "they" : "I"} moved ${cmp} ${c.n} ${plural(c.n ?? 0, "tile")} in a straight line this turn`;
+    case "setPieces":
+      return `I wear ${cmp} ${c.n} ${plural(c.n ?? 0, "piece")} of the ${c.text ? `"${c.text}"` : "(unnamed)"} set`;
   }
+}
+
+/** One choice of "Let them choose" in words, for the buttons on the player's phone. */
+export function describeChoice(c: Choice, library: Record<string, EffectDef>): string {
+  const text = c.actions.map((x) => actionText(x, library)).join(", ");
+  return text ? capital(text) : "Nothing happens";
 }
 
 function actionText(a: Action, library: Record<string, EffectDef>, stats?: Record<string, string>): string {
@@ -1552,6 +1626,10 @@ function actionText(a: Action, library: Record<string, EffectDef>, stats?: Recor
     }
     case "unpanic":
       return `${who} recover from Panic`;
+    case "choose": {
+      const list = (a.choices ?? []).map((c, i) => `${c.label} (${c.actions.map((x) => actionText(x, library, stats)).join(", ") || "nothing"})${i === (a.fallback ?? 0) ? " [if nobody picks]" : ""}`);
+      return `I choose one: ${list.join("; or ")}`;
+    }
     case "resist": {
       const type = a.dmgType === "die" ? "the die's damage type" : a.dmgType === "random" ? "a random damage type" : capital(a.dmgType ?? "slash");
       const which = a.which === "health" ? "" : a.which === "stagger" ? "Stagger " : "and Stagger ";
@@ -1794,6 +1872,15 @@ export interface EffectOps<T extends EffectHolder> {
   enemies(a: T, b: T): boolean;
   /** t's next turn is skipped: no Combat Actions (this turn, if it's t's turn start). */
   skipTurn?(t: T, turns?: number, now?: boolean): void;
+  /** Proficiency ranks: a Proficiency's rank on t (missing: 1), which its rules count as stacks. */
+  rankOf?(t: T, defId: string): number;
+  /** Worn pieces of a set (Weapons, Armor and the Trinket in the Trinket Slot), by the set's name. */
+  setPieces?(t: T, name: string): number;
+  /**
+   * "Let them choose": asks t's player (or the GM) to pick one of the choices later. Returns false when
+   * nobody can be asked (out of combat), so the fallback choice happens now.
+   */
+  ask?(t: T, q: { defId: string; name: string; stacks: number; other?: T; choices: Choice[]; fallback: number }): boolean;
 }
 
 /** What a trigger hands back: Power and damage to add, damage to take off, the die's Max, and advantage (+) or disadvantage (−). */
@@ -1835,6 +1922,19 @@ export interface TriggerResult {
   /** "Take less (or more) Stagger damage": Stagger damage about to be taken, in points and in percent. */
   staggerTaken: number;
   staggerTakenPct: number;
+  /**
+   * What changed a die's Power or an attack's damage, by name, for the log's "Why?" breakdown
+   * (shared/why.ts). Labels may carry secret markers (shared/secrets.ts), so players don't learn a
+   * hidden Passive from it. Missing: nothing changed them.
+   */
+  why?: WhyPart[];
+}
+
+/** One effect's part in a "Why?" breakdown: its name and what it added (or took away). */
+export interface WhyPart {
+  label: string;
+  power?: number;
+  damage?: number;
 }
 
 /** TriggerResult.ignore: changes that raise the die, and changes that lower it. */
@@ -2074,7 +2174,7 @@ function fire<T extends EffectHolder>(ops: EffectOps<T>, holder: T, src: Source,
     if ((rule.limit === "round" || rule.limit === "roundTarget") && used === ops.round()) continue;
     if (rule.limit === "combat" && used !== undefined) continue;
     if (entry && entry.count <= 0) break;
-    const stacks = entry ? entry.count : 1;
+    const stacks = entry ? entry.count : (ops.rankOf?.(holder, src.defId) ?? 1);
     const scope: Scope<T> = {
       ops,
       holder,
@@ -2102,7 +2202,12 @@ function fire<T extends EffectHolder>(ops: EffectOps<T>, holder: T, src: Source,
     if (rule.limit && rule.limit !== "always") (holder.effectUses ??= {})[key] = ops.round();
     firedWith ||= stacks;
     ops.log(secretOf(holder, def, `  ${holder.name}'s ${def.name}${entry ? ` ${stacks}` : ""} triggers.`));
+    const before = { power: result.power, damage: result.damage - result.reduce };
     for (const action of rule.actions) act(action, scope, result);
+    // For the log's "Why?" breakdown: what this rule did to a die's Power or an attack's damage.
+    const power = result.power - before.power;
+    const damage = result.damage - result.reduce - before.damage;
+    if (power || damage) (result.why ??= []).push({ label: secretOf(holder, def, `${def.name}${entry ? ` ${stacks}` : ""}`), ...(power ? { power } : {}), ...(damage ? { damage } : {}) });
     if (rule.stop) break;
   }
   // A Dice effect has no stacks to lose: it only tells screens, for any VFX that plays on it.
@@ -2137,6 +2242,18 @@ function announce<T extends EffectHolder>(ops: EffectOps<T>, when: When, holder:
   } finally {
     busy.delete(key);
   }
+}
+
+/**
+ * Runs the actions of the choice someone picked for "Let them choose" (shared/choices.ts), on the
+ * character who has the Effect, with the stacks it had when it asked.
+ */
+export function runChoice<T extends EffectHolder>(ops: EffectOps<T>, holder: T, other: T | undefined, defId: string, actions: Action[], stacks: number) {
+  const def = ops.def(defId);
+  if (!def) return;
+  const scope: Scope<T> = { ops, holder, other, dieIsMine: true, stacks, def, defId, entry: holder.effects?.find((e) => e.defId === defId) };
+  const result = noResult();
+  for (const a of actions) if (CHOICE_ACTIONS.includes(a.kind)) act(a, scope, result);
 }
 
 /** The rules an Effect runs on its own clock, which "Set off an Effect now" runs early. */
@@ -2366,6 +2483,8 @@ function passes<T extends EffectHolder>(c: Check, s: Scope<T>): boolean {
       return cmp(s.ops.uniquePages?.(s.holder, !!c.all) ?? 0, c.n ?? 0);
     case "moved":
       return !!who && cmp(s.ops.moved?.(who) ?? 0, c.n ?? 0);
+    case "setPieces":
+      return !!c.text && cmp(s.ops.setPieces?.(s.holder, c.text) ?? 0, c.n ?? 0);
   }
 }
 
@@ -2648,6 +2767,18 @@ function act<T extends EffectHolder>(a: Action, s: Scope<T>, result: TriggerResu
       return ops.draw(s.holder, n);
     case "unpanic":
       return each((t) => ops.state(t, "panic") && ops.unpanic?.(t));
+    case "choose": {
+      const choices = a.choices ?? [];
+      if (choices.length < 2) return;
+      const fallback = Math.min(a.fallback ?? 0, choices.length - 1);
+      if (ops.ask?.(s.holder, { defId: s.defId, name: def.name, stacks: s.stacks, other: s.other, choices, fallback })) {
+        ops.log(`  ${s.holder.name} chooses what ${def.name} does.`);
+        return;
+      }
+      ops.log(`  ${def.name}: ${choices[fallback].label}.`);
+      for (const x of choices[fallback].actions) act(x, s, result);
+      return;
+    }
     case "pagePower":
     case "pageLowerPower":
     case "pageRaiseMax":

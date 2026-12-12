@@ -16,7 +16,36 @@ The biggest update yet: redesigned editors, Pages that do things when they're us
 - Armor no longer holds Pages, and each Passive says if it's for an Augment, a Weapon or Armor.
 - **Token maker** with a frame for every theme, **enemy templates** by Rank, and **Workshop forks and collections**.
 
+### Making and sharing characters
+- **Starting kits:** the GM saves a few ready builds from any character sheet; new players pick one and start playing, then change anything.
+- **Share a character as a picture** for Discord, with your Stats and deck, or without them. Made on your device, nothing uploaded.
+- **Deck codes:** copy your Weapons, Pages and Combat Deck as text, and paste a friend's into your own sheet.
+- **Rank Up card:** when the GM raises your Rank, your phone shows what you gained and what's left to spend (can be turned off in Account settings).
+- **Proficiency paths:** group Proficiencies into paths and filter the tree by them, and make one open only at a Rank.
+- **Proficiency ranks** (Game setting, off): a Proficiency you allow can be taken to Rank II or III, each rank a pick, and its rules grow with the rank.
+
+### Running fights
+- **Let them choose:** an effect can offer 2 or 3 choices. The player picks on their phone (or you, from Needs you); if nobody picks before the turn ends, the default happens, so combat never waits.
+- **Set bonuses:** Weapons, Armor and Trinkets can belong to a named set, and a Passive can turn on with 2 or 3 pieces worn.
+- **Boss phases:** give a GM character up to four phases that start at a Health share, a round, an ally going down, or when you press it. Each can swap its Combat Deck, change Passives, recover, gain statuses, play a VFX and say a line. A character without phases plays as before.
+
+### Crafting
+- **Recipe book:** every Schematic on one list in the Item library, who holds each one, and **Give Schematic**.
+- **What am I missing:** a Schematic on the phone shows which party members carry a missing material, with **Ask** to request it, and how many are in the party stash.
+- **Schematic fragments:** "Torn plans" items that combine into a Schematic once a player has enough.
+- **Party stash** (Game setting, off): one shared inventory for the whole party, saved with the table. Taking from it waits for the GM when "Approve item trades" is on.
+
+### VFX
+- **Board VFX:** two new layers play on the map, not just on a token. **Travel** flies from the attacker to the target (bolts, beams, slash waves, lobbed shots, chain lightning) with a burst where it lands; **Strike** puts big slashes, claw marks, impacts, shockwaves and pillars of light over a character. The VFX editor previews them on a little map.
+- **Dim the map** for a moment, beside screen shake and flash, for a boss's big move.
+- New ready-made looks: Big slash, Cross slash, Ground slam, Fire bolt, Arrow, Thrown weapon, Chain lightning and Pillar of light.
+
 ### At the table
+- **Needs you:** one tray on the GM screen for everything waiting on you (questions, crafting requests, item trades, sheet changes, characters near something hidden), oldest first, with a count on the rail.
+- **Ask the GM:** players send a quick question from their phone, and the answer pops up when it arrives.
+- **“Why?” on the log:** when effects change a die's Power or a hit's damage, a Why? button lists each change by name (Strength +2, Feeble −1…). Hidden enemy Passives stay hidden.
+- **Rules links in more places:** status names in the phone's log and in Passive and item descriptions open the rules.
+- **Act on several tokens at once:** shift-click tokens, then deal damage, heal, give a status, hide or remove them together. One Undo takes it back.
 - **Rulers** on every screen, plus burst, line and cone **area templates**.
 - **Combat replay** and a **spectator link** with a stream overlay.
 - **Larger text** and **colourblind-friendly bars** in Account settings, and the app can now be **translated**.

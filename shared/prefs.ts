@@ -24,12 +24,14 @@ export interface Prefs {
    * layout (a rail, a list and a reading drawer). Off: the shelves layout.
    */
   libraryCards: boolean;
+  /** The Rank Up card on a player's phone after the GM raises their Rank (shared/rankUp.ts). */
+  rankUpCard: boolean;
 }
 
-export const PREF_KEYS = ["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels", "largeText", "colorblind", "libraryCards"] as const satisfies readonly (keyof Prefs)[];
+export const PREF_KEYS = ["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels", "largeText", "colorblind", "libraryCards", "rankUpCard"] as const satisfies readonly (keyof Prefs)[];
 
 /** What an account that never changed them gets. */
-export const DEFAULT_PREFS: Prefs = { reduceMotion: false, roundCard: true, ambient: true, vibrate: false, railLabels: false, largeText: false, colorblind: false, libraryCards: false };
+export const DEFAULT_PREFS: Prefs = { reduceMotion: false, roundCard: true, ambient: true, vibrate: false, railLabels: false, largeText: false, colorblind: false, libraryCards: false, rankUpCard: true };
 
 /** Any stored value, made safe: missing or broken fields take their default. */
 export function prefsOf(value: unknown): Prefs {

@@ -21,12 +21,15 @@
 //   games/{gameId}/vfx/{id}         VfxDef             members read; GM write (shared/vfx.ts)
 //   games/{gameId}/library/{id}     LibraryEntry       GM read/write; players read shared entries if allowed (shared/library.ts)
 
+import type { BossPhase } from "./bossPhases.ts";
 import type { DiscordSettings } from "./discord.ts";
 import type { Prefs } from "./prefs.ts";
 import type { ThemeId } from "./account.ts";
 import type { DeckEntry, Dice, InventoryItem, NpcSide, Page, ResistanceSet } from "./character.ts";
 import type { Calendar, Clock, Timer, TimerOp } from "./clocks.ts";
 import type { CraftRequest } from "./recipe.ts";
+import type { GmQuestion } from "./questions.ts";
+import type { GroupOp } from "./groupActions.ts";
 import type { Fog, FogRect } from "./fog.ts";
 import type { MapLight } from "./lighting.ts";
 import type { MapArea, MapSound, MapZone } from "./mapZones.ts";
@@ -242,6 +245,13 @@ export interface GameSettings {
    */
   equipmentBreaks?: boolean;
   /**
+   * Proficiency ranks (shared/proficiencies.ts): a Proficiency whose library entry allows it can be
+   * taken to Rank II or III, each rank a pick, and its rules count the rank as stacks. Off: rank I.
+   */
+  proficiencyRanks?: boolean;
+  /** Party stash (shared/stash.ts): one shared inventory on the table for the whole party. Off: no stash. */
+  partyStash?: boolean;
+  /**
    * Posting to a Discord channel (shared/discord.ts): whether a webhook is connected and which events
    * post. Missing: nothing posts. The webhook URL itself is never here (games/{id}/secret/discord).
    */
@@ -453,8 +463,8 @@ export function roundOrderOn(_game?: GameDoc): boolean {
 }
 
 /** The Game settings "Still to do" reads (characterChecks in shared/ruleset.ts). */
-export function sheetCheckOptions(game: GameDoc | undefined): { weaponProperties: boolean; armorByRank: boolean } {
-  return { weaponProperties: weaponPropertiesOn(game), armorByRank: armorByRankOn(game) };
+export function sheetCheckOptions(game: GameDoc | undefined): { weaponProperties: boolean; armorByRank: boolean; proficiencyRanks: boolean } {
+  return { weaponProperties: weaponPropertiesOn(game), armorByRank: armorByRankOn(game), proficiencyRanks: game?.settings?.proficiencyRanks === true };
 }
 
 export const PLAYER_EDIT_OPTIONS: { key: PlayerEditKey; label: string; hint: string; fields: string[] }[] = [
@@ -575,6 +585,10 @@ export interface Token {
    * uses them up on its own). Tools' Pages make its Auxiliary Deck. Players never get these.
    */
   items?: InventoryItem[];
+  /** The GM's characters: boss phases (shared/bossPhases.ts), copied from its template. Never sent to players. */
+  phases?: BossPhase[];
+  /** How many of its phases have started. Missing: none. */
+  phase?: number;
 }
 
 /** A Resistance changed by an automated effect: the multiplier for one damage type, until the round ends or combat ends. */
@@ -856,6 +870,26 @@ export interface CombatState {
   teamTactics?: TeamTactics;
   /** Each character's Clashes won, damage dealt and best roll this combat, by token id, for the Discord combat summary (shared/discord.ts). */
   tally?: Record<string, CombatTally>;
+  /** "Let them choose" Effects waiting for a pick (shared/choices.ts). Players get only their own. */
+  choices?: PendingChoice[];
+}
+
+/** An Effect that asked its character's player (or the GM) to pick one of its choices. */
+export interface PendingChoice {
+  id: string;
+  tokenId: string;
+  /** Who it went off against, if anyone. */
+  otherId?: string;
+  defId: string;
+  /** The Effect's name, for the phone. */
+  name: string;
+  stacks: number;
+  choices: import("./effects.ts").Choice[];
+  /** The choice that happens if nobody picks before the turn ends. */
+  fallback: number;
+  /** The round and turn it asked on: once either moves on, the fallback happens. */
+  round: number;
+  turn: number;
 }
 
 export interface CombatTally {
@@ -874,6 +908,8 @@ export interface EffectProc {
   die?: true;
   /** Dice effects: who it went off against (the one the die hit or clashed with, the Page's target). */
   otherId?: string;
+  /** A VFX played on this character whoever it's set to play on (a boss phase's VFX). */
+  self?: true;
 }
 
 /** Who just rolled Speed. A new id each roll, so screens play each roll once. */
@@ -1050,6 +1086,10 @@ export interface TableState {
   transfers?: PendingTransfer[];
   /** Crafting requests (shared/crafting.ts). The GM's screens get them all; a phone only its player's own. */
   crafts?: CraftRequest[];
+  /** The party stash (Game setting "Party stash", shared/stash.ts): items any player can put in and take out. */
+  stash?: import("./character.ts").InventoryItem[];
+  /** Questions players asked the GM from their phones (shared/questions.ts). A phone gets only its player's own. */
+  questions?: GmQuestion[];
   /** Quests whose reward the host paid, by quest id, with when (shared/quests.ts): none pays twice. */
   questsPaid?: Record<string, number>;
   /** The latest Story Roll, for screens to play its dice (shared/combat.ts). */
@@ -1225,6 +1265,8 @@ export interface SpawnData {
   items?: InventoryItem[];
   /** How the Enemy autopilot plays this copy, when its encounter group sets one. */
   behavior?: Behavior;
+  /** Boss phases (shared/bossPhases.ts). */
+  phases?: BossPhase[];
 }
 
 /** Partial resource edits the GM can apply to any token. */
@@ -1257,6 +1299,13 @@ export type TableAction =
   | { type: "teamTactics"; tactics: TeamTactics | null }
   /** A line the GM wrote for one of their characters, said in the log. */
   | { type: "bark"; tokenId: string; text: string }
+  /** The GM starts a character's next boss phase by hand (shared/bossPhases.ts). */
+  | { type: "bossPhase"; tokenId: string }
+  | { type: "chooseEffect"; choiceId: string; index: number }
+  | { type: "stashPut"; itemId: string; count?: number }
+  | { type: "stashTake"; stashId: string; count?: number }
+  | { type: "combineFragments"; templateId: string }
+  | { type: "askItem"; to: string; name: string }
   | { type: "setResistances"; tokenId: string; resistances: ResistanceSet; staggerResistances?: ResistanceSet }
   /** Replace an enemy token's Pages and deck. */
   | { type: "setEnemyDeck"; tokenId: string; pages: Page[]; deck: DeckEntry[] }
@@ -1388,6 +1437,14 @@ export type TableAction =
   | { type: "rollCraft"; craftId: string; stat: string }
   /** Take a finished crafting request away (a player their own; the GM any). */
   | { type: "dismissCraft"; craftId: string }
+  /** A player asks the GM a short question (shared/questions.ts). */
+  | { type: "askGm"; text: string }
+  /** GM: answer a player's question. */
+  | { type: "answerGm"; questionId: string; answer: string }
+  /** The asker or the GM clears a question. */
+  | { type: "dismissQuestion"; questionId: string }
+  /** GM: the same change on several tokens at once (shared/groupActions.ts), as one Undo step. */
+  | { type: "groupAct"; tokenIds: string[]; op: GroupOp }
   /** GM: set a player's Ahn (Game setting "Rewards and costs in popups"). */
   | { type: "setAhn"; uid: string; ahn: number }
   | { type: "setEffects"; tokenId: string; effects: Effect[] }

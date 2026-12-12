@@ -11,6 +11,7 @@ import { encounterForPlayers } from "./encounters.ts";
 import { soundForPlayers } from "./sound.ts";
 import { scenesForPlayers } from "./scenes.ts";
 import { craftsFor } from "./recipe.ts";
+import { questionsFor } from "./questions.ts";
 
 export type SheetPart = "hp" | "stagger" | "light" | "sanity" | "justice" | "effects" | "resistances" | "deck" | "gear";
 
@@ -140,6 +141,9 @@ export function concealToken(t: Token): Token {
   // How the autopilot plays it, and whom it's allowed to see, are the GM's.
   delete out.behavior;
   delete out.sees;
+  // Boss phases are the GM's surprise.
+  delete out.phases;
+  delete out.phase;
   return out;
 }
 
@@ -205,7 +209,7 @@ function concealCombat(c: CombatState, tokens: Record<string, Token>): CombatSta
  */
 export function tableForPlayers(full: TableState, opts: { calendar?: boolean; difficulty?: boolean; sound?: boolean; viewer?: string } = {}): TableState {
   // Popups go only to the players they're for (shared/popups.ts), not in the shared table.
-  const { maps: _maps, mapFolders: _folders, popups: _popups, questsPaid: _paid, transfers: _transfers, crafts: _crafts, ...table } = full;
+  const { maps: _maps, mapFolders: _folders, popups: _popups, questsPaid: _paid, transfers: _transfers, crafts: _crafts, questions: _questions, ...table } = full;
   const tokens = table.tokens;
   const hidden = (id: string, part: SheetPart) => {
     const t = tokens[id];
@@ -217,10 +221,19 @@ export function tableForPlayers(full: TableState, opts: { calendar?: boolean; di
     tokens: Object.fromEntries(Object.entries(tokens).map(([id, t]) => [id, concealToken(t)])),
     log: table.log.map((l) => concealLine(l, hidden)).filter((l): l is string => l !== null),
   };
-  if (table.combat) out.combat = concealCombat(table.combat, tokens);
+  if (table.combat) {
+    out.combat = concealCombat(table.combat, tokens);
+    // "Let them choose": each player gets only the picks for characters they control (shared/choices.ts).
+    const choices = opts.viewer ? (full.combat?.choices ?? []).filter((p) => full.tokens[p.tokenId]?.ownerId === opts.viewer) : [];
+    if (choices.length) out.combat.choices = choices;
+    else delete out.combat.choices;
+  }
   // A phone gets its own player's crafting requests (shared/crafting.ts); the board gets none.
   const crafts = craftsFor(full, opts.viewer);
   if (crafts) out.crafts = crafts;
+  // And its own questions to the GM (shared/questions.ts).
+  const questions = questionsFor(full, opts.viewer);
+  if (questions) out.questions = questions;
   // Clocks and timers the GM hasn't shown, and the calendar unless it's shown to players (shared/clocks.ts).
   trackersForPlayers(out, opts.calendar === true);
   // A placed encounter's plans are the GM's; its difficulty only with "Show encounter difficulty to players".

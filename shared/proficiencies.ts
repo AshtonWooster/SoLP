@@ -9,7 +9,8 @@
 //
 // GMs and players add nodes to the shared tree. With the Game setting "Approve changes to the
 // Proficiency tree" on, a player's new or changed node is pending until the GM approves it.
-import type { Character, Page } from "./character.ts";
+import type { Character, Page, Proficiency } from "./character.ts";
+import type { GameDoc } from "./types.ts";
 import { isLive, type EffectDef } from "./effects.ts";
 import { newId } from "./id.ts";
 import { PRIMARY_STATS, proficiencyCount, SECONDARY_STATS, type Check } from "./ruleset.ts";
@@ -76,7 +77,7 @@ export function wouldLoop(library: Record<string, EffectDef>, id: string, requir
 /** Whether anyone can pick it: not waiting on the GM. */
 export const isPickable = (def: EffectDef | undefined) => !!def && def.kind === "proficiency" && def.pending !== true;
 
-type StatSheet = Pick<Character, "primary" | "secondary">;
+type StatSheet = Pick<Character, "primary" | "secondary"> & { rank?: number };
 const statOf = (c: StatSheet, key: string) => Number((c.primary as Record<string, number>)[key] ?? c.secondary?.[key] ?? 0);
 
 /**
@@ -92,6 +93,7 @@ export function unmetRequirements(c: StatSheet, def: EffectDef, have: string[], 
   for (const [key, min] of Object.entries(def.minStats ?? {})) {
     if (statOf(c, key) < min) out.push(`Needs ${statLabel(key)} ${min}`);
   }
+  if (def.minRank && c.rank !== undefined && c.rank > def.minRank) out.push(`Opens at Rank ${def.minRank}`);
   return out;
 }
 
@@ -99,14 +101,58 @@ export function unmetRequirements(c: StatSheet, def: EffectDef, have: string[], 
 export const pickedIds = (c: Pick<Character, "proficiencies">) => (c.proficiencies ?? []).map((p) => p.effectId).filter((id): id is string => !!id);
 
 /** Whether a player can pick this Proficiency now: it's pickable, not taken, with a free pick and every requirement met. */
-export function canPick(c: Pick<Character, "primary" | "secondary" | "proficiencies" | "rank">, id: string, library: Record<string, EffectDef>, max = proficiencyCount(c.rank)): { ok: boolean; why: string[] } {
+export function canPick(c: Pick<Character, "primary" | "secondary" | "proficiencies" | "rank">, id: string, library: Record<string, EffectDef>, max = proficiencyCount(c.rank), ranks = false): { ok: boolean; why: string[] } {
   const def = library[id];
   const have = pickedIds(c);
   if (!isPickable(def)) return { ok: false, why: [def?.pending ? "Waiting for the GM's approval" : "Not in the tree"] };
   if (have.includes(id)) return { ok: false, why: ["Already picked"] };
   const why = unmetRequirements(c, def, have, library);
-  if (c.proficiencies.length >= max) why.unshift(`All ${max} picks used`);
+  if (picksUsed(c, ranks) >= max) why.unshift(`All ${max} picks used`);
   return { ok: why.length === 0, why };
+}
+
+// ---- Proficiency ranks (Game setting) ----
+
+export const ROMAN = ["I", "II", "III"];
+
+export function proficiencyRanksOn(game: GameDoc | undefined): boolean {
+  return game?.settings?.proficiencyRanks === true;
+}
+
+/** A picked Proficiency's rank (1 to 3): rank I unless ranks are on and its library entry allows more. */
+export function rankOf(p: Proficiency, def: EffectDef | undefined, ranks: boolean): number {
+  if (!ranks || !def?.maxRank) return 1;
+  return Math.max(1, Math.min(def.maxRank, p.rank ?? 1));
+}
+
+/** Picks a character's Proficiencies use: one each, plus one for each rank past I when ranks are on. */
+export function picksUsed(c: Pick<Character, "proficiencies">, ranks = false): number {
+  return (c.proficiencies ?? []).reduce((n, p) => n + (ranks ? Math.max(1, Math.min(3, p.rank ?? 1)) : 1), 0);
+}
+
+/** Whether a picked Proficiency can go up a rank now: ranks on, it allows more, and a pick is free. */
+export function canRankUp(c: Pick<Character, "proficiencies" | "rank">, id: string, library: Record<string, EffectDef>, max = proficiencyCount(c.rank)): { ok: boolean; why?: string } {
+  const p = c.proficiencies.find((x) => x.effectId === id);
+  const def = library[id];
+  if (!p || !def?.maxRank) return { ok: false };
+  if ((p.rank ?? 1) >= def.maxRank) return { ok: false, why: `Rank ${ROMAN[def.maxRank - 1]} is its highest` };
+  if (picksUsed(c, true) >= max) return { ok: false, why: `All ${max} picks used` };
+  return { ok: true };
+}
+
+/** For combat: each picked Proficiency above rank I, by library id (Loadout.ranks). */
+export function proficiencyRanks(c: Pick<Character, "proficiencies">, library: Record<string, EffectDef> | undefined): Record<string, number> | undefined {
+  const out: Record<string, number> = {};
+  for (const p of c.proficiencies ?? []) {
+    const r = p.effectId ? rankOf(p, library?.[p.effectId], true) : 1;
+    if (r > 1) out[p.effectId!] = r;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** The paths the library's Proficiencies belong to, A to Z. */
+export function proficiencyPaths(library: Record<string, EffectDef>): string[] {
+  return [...new Set(Object.values(library).filter((d) => d.kind === "proficiency" && d.path).map((d) => d.path!))].sort((a, b) => a.localeCompare(b));
 }
 
 /** Picked Proficiencies that other picks still need: taking one away would break them. */

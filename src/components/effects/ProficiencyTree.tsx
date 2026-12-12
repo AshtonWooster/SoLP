@@ -27,9 +27,7 @@ const MODE_BADGE: Record<ProficiencyMode, { icon: React.ReactNode; label: string
 
 /** "Justice 2 · Prudence 3": a node's Stat requirements, short. */
 export function statNeeds(def: EffectDef): string {
-  return Object.entries(def.minStats ?? {})
-    .map(([k, v]) => `${statLabel(k)} ${v}`)
-    .join(" · ");
+  return [...(def.minRank ? [`Rank ${def.minRank}`] : []), ...Object.entries(def.minStats ?? {}).map(([k, v]) => `${statLabel(k)} ${v}`)].join(" · ");
 }
 
 interface Line {

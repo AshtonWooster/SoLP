@@ -9,7 +9,12 @@ import { MAX_PAGE_EFFECTS } from "../../../shared/ruleset.ts";
 import type { GameDoc } from "../../../shared/types.ts";
 import {
   canPick,
+  canRankUp,
   emptyStatFilter,
+  picksUsed,
+  proficiencyPaths,
+  rankOf,
+  ROMAN,
   matchesStatFilter,
   neededBy,
   pickedIds,
@@ -295,6 +300,7 @@ export function EffectPicker({ label, exclude = [], onPick }: { label: string; e
 function SlotRow({
   name,
   cost,
+  rank,
   text,
   def,
   unmet,
@@ -305,6 +311,8 @@ function SlotRow({
 }: {
   name: string;
   cost?: number;
+  /** Proficiency ranks: its rank, shown as II or III. */
+  rank?: number;
   text: string;
   def?: EffectDef;
   /** Proficiencies: requirements this character doesn't meet. Passives: it's made for other gear. */
@@ -318,7 +326,10 @@ function SlotRow({
   return (
     <div className="slot-row">
       <div className="row-between">
-        <strong>{name || "Unnamed"}</strong>
+        <strong>
+          {name || "Unnamed"}
+          {rank && rank > 1 ? <span className="chip static prof-rank"> {ROMAN[rank - 1]}</span> : null}
+        </strong>
         <span className="row">
           {def && automated(def) && <span className={"chip static" + (isLive(def) ? " ok" : " warn")}>{isLive(def) ? "Automated" : "Waiting for approval"}</span>}
           {cost != null && <span className="chip static">Cost {cost}</span>}
@@ -470,6 +481,7 @@ export function ProficiencySlots({
   disabled,
   sheet,
   onOpenTree,
+  ranks = false,
 }: {
   proficiencies: Proficiency[];
   max?: number;
@@ -477,10 +489,13 @@ export function ProficiencySlots({
   disabled?: boolean;
   sheet?: ProficiencySheet;
   onOpenTree?: () => void;
+  /** Game setting "Proficiency ranks": ranks II and III show, and use picks. */
+  ranks?: boolean;
 }) {
   const lib = useLibrary();
   const pick = useRef<HTMLSelectElement>(null);
-  const full = max != null && proficiencies.length >= max;
+  const used = picksUsed({ proficiencies }, ranks);
+  const full = max != null && used >= max;
   const onTree = !!lib && !!sheet && max != null;
   const remove = (i: number) => onChange(proficiencies.filter((_, j) => j !== i));
   return (
@@ -489,6 +504,7 @@ export function ProficiencySlots({
         <SlotRow
           key={p.id}
           name={p.name}
+          rank={p.effectId ? rankOf(p, lib?.library[p.effectId], ranks) : 1}
           text={p.description}
           def={p.effectId ? lib?.library[p.effectId] : undefined}
           unmet={onTree && p.effectId && lib.library[p.effectId] ? unmetRequirements(sheet, lib.library[p.effectId], pickedIds({ proficiencies }), lib.library) : undefined}
@@ -506,7 +522,7 @@ export function ProficiencySlots({
         />
       ))}
       {max != null &&
-        Array.from({ length: Math.max(0, max - proficiencies.length) }, (_, i) => (
+        Array.from({ length: Math.max(0, max - used) }, (_, i) => (
           <button
             type="button"
             className="inv-row empty open-slot"
@@ -553,32 +569,56 @@ export function ProficiencyPicker({
   max,
   disabled,
   onChange,
+  ranks = false,
 }: {
   proficiencies: Proficiency[];
   sheet: ProficiencySheet;
   max: number;
   disabled?: boolean;
   onChange: (p: Proficiency[]) => void;
+  /** Game setting "Proficiency ranks". */
+  ranks?: boolean;
 }) {
   const lib = useLibrary()!;
   const [selected, setSelected] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
   const [filter, setFilter] = useState<StatFilter>(emptyStatFilter);
+  const [path, setPath] = useState<string | null>(null);
+  const paths = proficiencyPaths(lib.library);
+  // A path picked: the tree shows only that path's Proficiencies (and the links between them).
+  const shownLibrary = path && paths.includes(path) ? Object.fromEntries(Object.entries(lib.library).filter(([, d]) => d.kind !== "proficiency" || d.path === path)) : lib.library;
   const c = { ...sheet, proficiencies };
   const have = pickedIds(c);
   const stateOf = (id: string, d: EffectDef): NodeState =>
     have.includes(id) ? "picked" : d.pending ? "pending" : unmetRequirements(sheet, d, have, lib.library).length ? "locked" : "open";
   const def = selected ? lib.library[selected] : undefined;
-  const check = selected ? canPick(c, selected, lib.library, max) : undefined;
+  const check = selected ? canPick(c, selected, lib.library, max, ranks) : undefined;
   const all = Object.values(lib.library).filter((d) => d.kind === "proficiency");
   return (
     <div className="tree-picker">
       <StatFilterBar filter={filter} onChange={setFilter} matches={all.filter((d) => matchesStatFilter(d, filter)).length} total={all.length} />
-      <ProficiencyTree library={lib.library} stateOf={stateOf} selected={selected} onSelect={setSelected} filter={filter} />
+      {paths.length > 0 && (
+        <div className="row wrap prof-paths" role="group" aria-label="Path">
+          <button type="button" className={"chip" + (!path ? " active" : "")} aria-pressed={!path} onClick={() => setPath(null)}>
+            Every path
+          </button>
+          {paths.map((p) => (
+            <button key={p} type="button" className={"chip" + (path === p ? " active" : "")} aria-pressed={path === p} onClick={() => setPath(p)}>
+              {p}
+            </button>
+          ))}
+        </div>
+      )}
+      <ProficiencyTree library={shownLibrary} stateOf={stateOf} selected={selected} onSelect={setSelected} filter={filter} />
       <TreeLegend picking />
       {def && selected && (
         <div className="effect-card prof-detail" aria-label="Proficiency">
           <strong>{def.name || "Unnamed"}</strong>
+          {(def.path || (ranks && def.maxRank)) && (
+            <p className="muted small prof-meta">
+              {[def.path && `${def.path} path`, ranks && def.maxRank && `Up to Rank ${ROMAN[def.maxRank - 1]}: each rank is a pick, and its rules count the rank as stacks`].filter(Boolean).join(" · ")}
+            </p>
+          )}
           <p>{effectText(def, lib.library) || "No description yet."}</p>
           {def.page && <p className="small">Adds the Page <strong>{def.page.name || "Unnamed"}</strong> to your Auxiliary Deck.</p>}
           <RequirementList def={def} sheet={c} library={lib.library} />
@@ -588,14 +628,38 @@ export function ProficiencyPicker({
                 const i = proficiencies.findIndex((p) => p.effectId === selected);
                 const remove = () => onChange(proficiencies.filter((_, j) => j !== i));
                 const note = neededNote(proficiencies, i, lib.library);
-                return note ? (
-                  <ConfirmButton confirmLabel="Remove anyway?" confirmHint={note} ms={4000} disabled={disabled} onConfirm={remove}>
-                    Remove it
-                  </ConfirmButton>
-                ) : (
-                  <button type="button" disabled={disabled} onClick={remove}>
-                    Remove it
-                  </button>
+                const p = proficiencies[i];
+                const r = rankOf(p, def, ranks);
+                const up = ranks ? canRankUp(c, selected, lib.library, max) : undefined;
+                const setRank = (n: number) => onChange(proficiencies.map((x, j) => (j === i ? (n > 1 ? { ...x, rank: n } : (({ rank: _r, ...rest }) => rest)(x)) : x)));
+                const rankRow =
+                  ranks && def.maxRank ? (
+                    <span className="row prof-rank-row">
+                      <span className="chip static prof-rank">Rank {ROMAN[r - 1]}</span>
+                      <button type="button" className="small" disabled={disabled || !up?.ok} onClick={() => setRank(r + 1)}>
+                        Raise to Rank {ROMAN[Math.min(r, 2)]}
+                      </button>
+                      {r > 1 && (
+                        <button type="button" className="link small" disabled={disabled} onClick={() => setRank(r - 1)}>
+                          Lower a rank
+                        </button>
+                      )}
+                      {up && !up.ok && up.why && <span className="muted small">{up.why}</span>}
+                    </span>
+                  ) : null;
+                return (
+                  <>
+                    {rankRow}
+                    {note ? (
+                      <ConfirmButton confirmLabel="Remove anyway?" confirmHint={note} ms={4000} disabled={disabled} onConfirm={remove}>
+                        Remove it
+                      </ConfirmButton>
+                    ) : (
+                      <button type="button" disabled={disabled} onClick={remove}>
+                        Remove it
+                      </button>
+                    )}
+                  </>
                 );
               })()
             ) : (
@@ -618,10 +682,10 @@ export function ProficiencyPicker({
 }
 
 /** What a Proficiency needs, each marked met or not for this character. */
-export function RequirementList({ def, sheet, library }: { def: EffectDef; sheet?: Pick<Character, "primary" | "secondary" | "proficiencies">; library: Record<string, EffectDef> }) {
+export function RequirementList({ def, sheet, library }: { def: EffectDef; sheet?: Pick<Character, "primary" | "secondary" | "proficiencies"> & { rank?: number }; library: Record<string, EffectDef> }) {
   const reqs = (def.requires ?? []).filter((r) => library[r]);
   const stats = Object.entries(def.minStats ?? {});
-  if (!reqs.length && !stats.length) return <p className="muted small">Needs nothing first.</p>;
+  if (!reqs.length && !stats.length && !def.minRank) return <p className="muted small">Needs nothing first.</p>;
   const have = sheet ? pickedIds(sheet) : [];
   const unmet = sheet ? unmetRequirements(sheet, def, have, library) : [];
   const mark = (text: string) => (sheet ? (unmet.includes(text) ? "✗ " : "✓ ") : "");
@@ -636,6 +700,11 @@ export function RequirementList({ def, sheet, library }: { def: EffectDef; sheet
           </li>
         );
       })}
+      {def.minRank && (
+        <li className={sheet ? (unmet.includes(`Opens at Rank ${def.minRank}`) ? "warn-text" : "ok-text") : ""}>
+          {mark(`Opens at Rank ${def.minRank}`)}Opens at Rank {def.minRank}
+        </li>
+      )}
       {stats.map(([k, v]) => {
         const text = `Needs ${statLabel(k)} ${v}`;
         return (

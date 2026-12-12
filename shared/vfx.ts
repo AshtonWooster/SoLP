@@ -10,7 +10,15 @@ import { keepCredit } from "./credit.ts";
 import { newId } from "./id.ts";
 import type { ClashFx, Effect, EffectProc, GameDoc } from "./types.ts";
 
-export type VfxLayerType = "aura" | "particles" | "tint" | "icon" | "motion";
+export type VfxLayerType = "aura" | "particles" | "tint" | "icon" | "motion" | "travel" | "strike";
+/**
+ * Board layers (shared/boardFx.ts) play on the map itself, not on a token, and only when the VFX plays
+ * once. "travel": from the one using a Page or Dice effect to the one it's used on: a bolt, a beam, a
+ * slash wave, a lobbed shot or a chain of lightning. "strike": a big slash, claw, impact, shockwave or
+ * pillar of light over the character it plays on, bigger than the token.
+ */
+export type TravelPath = "bolt" | "beam" | "wave" | "lob" | "chain";
+export type StrikeStyle = "slash" | "cross" | "claw" | "impact" | "shockwave" | "pillar";
 export type AuraStyle = "glow" | "ripple" | "ring";
 export type ParticleShape = "dot" | "spark" | "flame" | "bubble" | "star" | "drop" | "glyph" | "image";
 /** "custom": no movement of its own; particles start at the token's center, for curves to move. */
@@ -74,6 +82,14 @@ export interface VfxLayer {
   delay?: number;
   /** Advanced: seconds the layer shows for, then it's gone. Missing: as long as the VFX plays. Not on Motion (it has duration). */
   length?: number;
+  /** Travel layers: the way it goes from the user to the target. */
+  path?: TravelPath;
+  /** Travel layers: a burst where it lands. */
+  impact?: boolean;
+  /** Strike layers: the look. */
+  strike?: StrikeStyle;
+  /** Strike layers: the direction of the cut, in degrees (0: left to right, 90: top to bottom). Missing: a diagonal. */
+  angle?: number;
 }
 
 /** A color at a point in time: t from 0 (start) to 1 (end). */
@@ -504,12 +520,17 @@ export interface ScreenFx {
   flash?: string;
   /** How strong the flash is, up to MAX_FLASH. */
   flashOpacity?: number;
+  /** Darkens the whole map for a moment (a boss's big move), up to MAX_DIM. Missing: no dimming. */
+  dim?: number;
 }
 
 export const MAX_SHAKE = 10;
 /** Flashes never go fully solid, so they can't blind anyone. */
 export const MAX_FLASH = 0.7;
 export const SHAKE_MS = 450;
+/** The map is never dimmed all the way to black. */
+export const MAX_DIM = 0.8;
+export const DIM_MS = 1400;
 export const FLASH_MS = 420;
 
 export const MAX_LAYERS = 6;
@@ -543,7 +564,40 @@ export const LAYER_TYPES: { value: VfxLayerType; label: string; hint: string }[]
   { value: "tint", label: "Tint", hint: "Colors the character" },
   { value: "icon", label: "Icon", hint: "A symbol or emoji on the token" },
   { value: "motion", label: "Motion", hint: "Makes the token shake, bob or throb" },
+  { value: "travel", label: "Travel", hint: "On the map: flies from the user to the target (Pages and Dice effects)" },
+  { value: "strike", label: "Strike", hint: "On the map: a big slash, impact or shockwave over the character" },
 ];
+export const TRAVEL_PATHS: { value: TravelPath; label: string }[] = [
+  { value: "bolt", label: "Bolt (arrow, bullet, fireball)" },
+  { value: "beam", label: "Beam" },
+  { value: "wave", label: "Slash wave" },
+  { value: "lob", label: "Lobbed (grenade, thrown axe)" },
+  { value: "chain", label: "Chain lightning" },
+];
+export const STRIKE_STYLES: { value: StrikeStyle; label: string }[] = [
+  { value: "slash", label: "Slash" },
+  { value: "cross", label: "Cross slash" },
+  { value: "claw", label: "Claw marks" },
+  { value: "impact", label: "Big impact" },
+  { value: "shockwave", label: "Shockwave" },
+  { value: "pillar", label: "Pillar of light" },
+];
+/** Layers drawn on the map, not on a token. */
+export const isBoardLayer = (l: Pick<VfxLayer, "type">) => l.type === "travel" || l.type === "strike";
+export const hasBoardLayers = (def: Pick<VfxDef, "layers">) => def.layers.some(isBoardLayer);
+/** How long a Strike layer plays, in ms (Speed 1: 700 ms; faster is shorter). */
+export function strikeMs(l: Pick<VfxLayer, "speed">): number {
+  return Math.round(700 / Math.max(0.25, l.speed || 1));
+}
+/** How long a Travel layer takes to arrive over some tiles, in ms (Speed 1: 90 ms a tile, at least 220 ms). A beam is there at once. */
+export function travelMs(l: Pick<VfxLayer, "speed" | "path">, tiles: number): number {
+  if (l.path === "beam") return 0;
+  return Math.round(Math.max(220, 90 * tiles) / Math.max(0.25, l.speed || 1));
+}
+/** How long a Travel layer is seen in all, arriving and its landing burst (or a beam's flash). */
+export function travelTotalMs(l: Pick<VfxLayer, "speed" | "path" | "impact">, tiles: number): number {
+  return travelMs(l, tiles) + (l.path === "beam" || l.path === "chain" ? strikeMs(l) : l.impact ? Math.round(strikeMs(l) * 0.8) : 0);
+}
 export const AURA_STYLES: { value: AuraStyle; label: string }[] = [
   { value: "glow", label: "Soft glow" },
   { value: "ripple", label: "Ripples" },
@@ -606,6 +660,10 @@ export function newLayer(type: VfxLayerType, color = "#ff8a3d"): VfxLayer {
       return { ...base, glyph: "✦", spot: "topRight", opacity: 1 };
     case "motion":
       return { ...base, motion: "shake" };
+    case "travel":
+      return { ...base, path: "bolt", impact: true, color2: "#fff3c4", opacity: 1, speed: 1.5 };
+    case "strike":
+      return { ...base, strike: "slash", color: "#ffffff", color2: "#ff3d3d", opacity: 1, size: 1.5, speed: 1.4 };
   }
 }
 
@@ -669,7 +727,7 @@ function cleanLayer(raw: unknown): VfxLayer {
       if (trail > 0) l.trail = Math.max(0.1, trail);
     }
   }
-  if (type !== "motion") {
+  if (type !== "motion" && type !== "travel" && type !== "strike") {
     const colors = cleanColors(r.colors);
     if (colors && !(type === "particles" && l.shape === "image")) l.colors = colors;
     const len = num(r.length, 0, MAX_LAYER_SECONDS, 0);
@@ -682,11 +740,23 @@ function cleanLayer(raw: unknown): VfxLayer {
     l.glyph = cleanGlyph(r.glyph);
     l.spot = oneOf(r.spot, ICON_SPOTS, "topRight");
   }
+  if (type === "travel" || type === "strike") {
+    if (r.color2 && HEX.test(String(r.color2))) l.color2 = color(r.color2, l.color);
+    if (type === "travel") {
+      l.path = oneOf(r.path, TRAVEL_PATHS, "bolt");
+      if (r.impact === true) l.impact = true;
+      const trail = num(r.trail, 0, MAX_TRAIL, 0);
+      if (trail > 0) l.trail = Math.max(0.1, trail);
+    } else {
+      l.strike = oneOf(r.strike, STRIKE_STYLES, "slash");
+      if (r.angle !== undefined && Number.isFinite(Number(r.angle))) l.angle = Math.round(num(r.angle, -180, 180, 0));
+    }
+  }
   if (type === "motion") {
     l.motion = oneOf(r.motion, MOTIONS, "shake");
     const d = num(r.duration, 0, MAX_MOTION_SECONDS, 0);
     if (d > 0) l.duration = Math.max(0.1, d);
-  } else {
+  } else if (!isBoardLayer(l)) {
     const curves = cleanCurves(r.curves);
     // Particles follow their curves over their own lives, so a length doesn't apply.
     if (curves && type === "particles") delete curves.seconds;
@@ -739,6 +809,8 @@ export function cleanScreen(raw: unknown): ScreenFx | undefined {
     out.flash = r.flash.toLowerCase();
     out.flashOpacity = Math.max(0.05, num(r.flashOpacity, 0, MAX_FLASH, 0.4));
   }
+  const dim = num(r.dim, 0, MAX_DIM, 0);
+  if (dim > 0) out.dim = Math.max(0.05, dim);
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -870,6 +942,46 @@ export const VFX_TEMPLATES: { key: string; name: string; make: () => VfxDef }[] 
     key: "dread",
     name: "Dread",
     make: () => ({ name: "Dread", play: "loop", statuses: [], layers: [L("tint", { tint: "flicker", color: "#2b0a3d", opacity: 0.45 }), L("particles", { shape: "dot", flow: "rise", color: "#3a1a4f", color2: "#000000", count: 10, size: 1.6, speed: 0.5, opacity: 0.6 }), L("motion", { motion: "sway", size: 0.6 })] }),
+  },  // Board VFX for Pages and Dice effects: they play on the map, from the user to the target.
+  {
+    key: "bigSlash",
+    name: "Big slash",
+    make: () => ({ name: "Big slash", play: "proc", target: "them", statuses: [], screen: { shake: 2 }, layers: [L("strike", { strike: "slash", color: "#ffffff", color2: "#ff3d3d", size: 1.8, speed: 1.4 }), L("particles", { shape: "spark", flow: "burst", color: "#ffffff", color2: "#ff9a9a", count: 10, speed: 1.6, trail: 1.5 })] }),
+  },
+  {
+    key: "crossSlash",
+    name: "Cross slash",
+    make: () => ({ name: "Cross slash", play: "proc", target: "them", statuses: [], screen: { shake: 3, flash: "#ffffff", flashOpacity: 0.2 }, layers: [L("strike", { strike: "cross", color: "#e8f4ff", color2: "#4da3ff", size: 2.2, speed: 1.1 })] }),
+  },
+  {
+    key: "groundSlam",
+    name: "Ground slam",
+    make: () => ({ name: "Ground slam", play: "proc", target: "them", statuses: [], screen: { shake: 6, flash: "#ffcf8a", flashOpacity: 0.25 }, layers: [L("strike", { strike: "impact", color: "#ffd27a", color2: "#ff6a1a", size: 2.4, speed: 1 }), L("strike", { strike: "shockwave", color: "#ffe3b0", color2: "#ff8a3d", size: 3.2, speed: 0.9, delay: 0.08 }), L("motion", { motion: "shake", size: 1.5, duration: 0.5 })] }),
+  },
+  {
+    key: "fireBolt",
+    name: "Fire bolt",
+    make: () => ({ name: "Fire bolt", play: "proc", statuses: [], layers: [L("travel", { path: "bolt", impact: true, color: "#ff8a3d", color2: "#ffd23d", size: 1.4, speed: 1.4, trail: 2 })] }),
+  },
+  {
+    key: "arrow",
+    name: "Arrow",
+    make: () => ({ name: "Arrow", play: "proc", statuses: [], layers: [L("travel", { path: "bolt", impact: undefined, color: "#e8dcc0", color2: "#8a6a3d", size: 0.6, speed: 2.4, trail: 3 })] }),
+  },
+  {
+    key: "thrown",
+    name: "Thrown weapon",
+    make: () => ({ name: "Thrown weapon", play: "proc", statuses: [], layers: [L("travel", { path: "lob", impact: true, color: "#c9c9c9", color2: "#ffffff", size: 1, speed: 1 })] }),
+  },
+  {
+    key: "lightning",
+    name: "Chain lightning",
+    make: () => ({ name: "Chain lightning", play: "proc", statuses: [], screen: { flash: "#bfe3ff", flashOpacity: 0.2 }, layers: [L("travel", { path: "chain", color: "#e6f4ff", color2: "#4da3ff", size: 1.2, speed: 1.2 })] }),
+  },
+  {
+    key: "judgement",
+    name: "Pillar of light",
+    make: () => ({ name: "Pillar of light", play: "proc", target: "them", statuses: [], screen: { dim: 0.5, shake: 2 }, layers: [L("strike", { strike: "pillar", color: "#fff6cf", color2: "#ffd86b", size: 2, speed: 0.8 }), L("strike", { strike: "shockwave", color: "#fff6cf", color2: "#ffd86b", size: 2.2, speed: 0.9, delay: 0.3 })] }),
   },
 ];
 
@@ -975,7 +1087,7 @@ export function dieProcVfx(procs: EffectProc[] | undefined, seenUpTo: number, by
   for (const p of procs ?? []) {
     if (p.id <= seenUpTo || !p.die) continue;
     for (const v of byStatus.get(p.defId) ?? []) {
-      const on = v.def.target === "them" ? p.otherId : p.tokenId;
+      const on = v.def.target === "them" && !p.self ? p.otherId : p.tokenId;
       if (!on) continue;
       const list = out.get(on) ?? [];
       if (list.length < MAX_VFX_PER_TOKEN && !list.some((x) => x.id === v.id)) list.push({ id: v.id, def: v.def, stacks: 1 });
@@ -1099,7 +1211,8 @@ export function onceMs(def: Pick<VfxDef, "layers">): number {
   const curves = Math.max(0, ...def.layers.filter((l) => l.type !== "particles").map((l) => (l.delay ?? 0) + (l.curves?.seconds ?? 0)));
   // A timed layer plays its part: from its delay, for its length (or the usual play time).
   const timed = Math.max(0, ...def.layers.map((l) => (l.delay ?? 0) + (l.type === "motion" ? (l.duration ?? 0) : (l.length ?? (l.delay ? GAIN_MS / 1000 : 0)))));
-  return Math.max(Math.round(GAIN_MS / slowest), Math.round(motion * 1000), Math.round(curves * 1000), Math.round(timed * 1000));
+  const board = Math.max(0, ...def.layers.filter((l) => l.type === "strike").map((l) => (l.delay ?? 0) * 1000 + strikeMs(l)));
+  return Math.max(Math.round(GAIN_MS / slowest), Math.round(motion * 1000), Math.round(curves * 1000), Math.round(timed * 1000), board);
 }
 
 /** The characters in a clash (or any Page resolving): the attacker and every target. "When a clash starts" VFX play on these. */

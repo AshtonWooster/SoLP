@@ -3,7 +3,8 @@
 import type { Dice, InventoryItem, Page, ResistanceSet } from "./character.ts";
 import type { SheetAccess } from "./rewards.ts";
 import { ActionError, clamp, log, occupied, type Actor } from "./core.ts";
-import { secret } from "./secrets.ts";
+import { isSecret, secret } from "./secrets.ts";
+import { damageWhyLine, powerWhyLine } from "./why.ts";
 export type { Actor };
 import {
   arriveAtRoundStart,
@@ -31,6 +32,7 @@ import {
 } from "./effects.ts";
 import { newId, rollDie } from "./id.ts";
 import { directVfxKey } from "./vfx.ts";
+import { setKey } from "./sets.ts";
 import { walkSteps } from "./sight.ts";
 import { blocksMove } from "./walls.ts";
 import {
@@ -111,6 +113,10 @@ export interface Loadout {
   rank?: number;
   /** Library ids of the automated effects the character's Passives and Proficiencies link to. */
   passiveEffects?: string[];
+  /** Worn pieces of each set, by set name in lower case (shared/sets.ts). */
+  sets?: Record<string, number>;
+  /** Game setting "Proficiency ranks": each Proficiency's rank (2 or 3) by library id; missing ones are rank I. */
+  ranks?: Record<string, number>;
   resistances?: ResistanceSet;
   staggerResistances?: ResistanceSet;
 }
@@ -148,6 +154,8 @@ export interface EngineContext {
   approveTransfers?(): boolean;
   /** The Game setting "Crafting" (shared/crafting.ts). Missing: off. */
   crafting?(): boolean;
+  /** The Game setting "Party stash" (shared/stash.ts). Missing: off. */
+  partyStash?(): boolean;
   /** Players' Ahn and inventories, for popups that hand out or take away items and Ahn (shared/rewards.ts). */
   sheets?: SheetAccess;
   /** The host's clock, for timers (shared/clocks.ts). Missing: Date.now(). */
@@ -296,6 +304,24 @@ function setUpDeck(c: CombatState, token: Token, ctx: EngineContext | undefined)
 }
 
 /**
+ * A boss phase changed an enemy's Combat Deck mid-combat (shared/bossPhases.ts): its draw pile and
+ * discard become the new deck, shuffled, and it draws a fresh hand as big as the one it had (at least
+ * the starting hand). Its Auxiliary and E.G.O. Pages stay as they are.
+ */
+export function rebuildEnemyDeck(table: TableState, token: Token) {
+  const c = table.combat;
+  const deck = c?.decks[token.id];
+  if (!c || !deck || token.side === "player") return;
+  const loadout = enemyLoadout(token);
+  Object.assign(c.pages, withReach(token, loadout.pages));
+  const handSize = Math.max(STARTING_HAND, deck.hand.length);
+  deck.draw = shuffle(loadout.deck.map((pageId) => ({ id: newId(), pageId })));
+  deck.hand = [];
+  deck.discard = [];
+  for (let i = 0; i < handSize; i++) draw(c, token.id);
+}
+
+/**
  * The character's Pages with their Passives' and Proficiencies' extra reach written into their range
  * (a Passive made for a Weapon: that Weapon's Pages only). Pages nothing changes are left as they are.
  */
@@ -362,6 +388,7 @@ function resistance(t: Token, set: ResistanceSet | undefined, kind: Dice["kind"]
  */
 function dealDamage(table: TableState, target: Token, amount: number, kind: Dice["kind"], attacker?: Token, die?: Dice, play: PagePlay = {}) {
   const page = { page: play.page, nth: play.nth, oneSided: play.oneSided };
+  const power0 = amount;
   // Effects of the one hitting (e.g. Poise) can add damage before Resistances.
   const hit = attacker && die ? trigger(table, "hit", attacker, { other: target, die, ...page }) : noResult();
   amount = withPct(Math.max(0, amount + hit.damage), hit.pct);
@@ -377,6 +404,21 @@ function dealDamage(table: TableState, target: Token, amount: number, kind: Dice
   const stagger = withPct(Math.max(0, dealt + taking.staggerTaken), taking.staggerTakenPct);
   const r = target.resources;
   r.hp = Math.max(0, r.hp - dmg);
+  // "Why?": what changed the damage, by name (shared/why.ts). Logged before the line it explains.
+  const why = damageWhyLine({
+    who: target.name,
+    final: dmg,
+    power: power0,
+    hit: hit.why,
+    taking: taking.why,
+    hitterName: attacker?.name,
+    pct: (hit.pct || 0) + (taking.pct || 0),
+    resist: resistance(target, target.resistances, kind, false),
+    kind: kind[0].toUpperCase() + kind.slice(1),
+    after: hit.health || undefined,
+  });
+  // Hidden Health hides the whole line (its labels keep their own secret marks otherwise).
+  if (why) log(table, isSecret(target, "hp") ? secret(target, "hp", why) : why);
   log(table, `  ${target.name} takes ${secret(target, "hp", `${dmg} `)}${kind} damage${secret(target, "hp", ` (${r.hp}/${r.maxHp} Health)`)}.`);
   staggerDamage(table, target, stagger, source, die);
   checkKnockedOut(table, target, attacker, play.page);
@@ -889,6 +931,25 @@ export function effectOps(table: TableState): EffectOps<Token> {
       log(table, secret(t, "resistances", `  ${t.name}'s ${which === "stagger" ? "Stagger " : ""}Resistance${which === "both" ? "s" : ""} to ${kind} ${which === "both" ? "are" : "is"} now ${value}x${until === "round" ? " this round" : ""}.`));
     },
     enemies: (a, b) => opposed(a.side, b.side),
+    rankOf: (t, defId) => engineCtx?.loadout(t.id)?.ranks?.[defId] ?? 1,
+    setPieces: (t, name) => engineCtx?.loadout(t.id)?.sets?.[setKey(name)] ?? 0,
+    ask: (t, q) => {
+      const c = table.combat;
+      if (!c || !c.order.some((x) => x.tokenId === t.id) || (c.choices?.length ?? 0) >= MAX_CHOICES_WAITING) return false;
+      (c.choices ??= []).push({
+        id: newId(),
+        tokenId: t.id,
+        ...(q.other && q.other.id !== t.id ? { otherId: q.other.id } : {}),
+        defId: q.defId,
+        name: q.name,
+        stacks: q.stacks,
+        choices: q.choices,
+        fallback: q.fallback,
+        round: c.round,
+        turn: c.turn,
+      });
+      return true;
+    },
     skipTurn: (t, turns = 1, now = false) => {
       const c = table.combat;
       if (!c || !c.order.some((x) => x.tokenId === t.id)) return;
@@ -1029,7 +1090,23 @@ function rollPower(table: TableState, d: Dice, owner: Token, other?: Token, play
   if (min.ignored || max.ignored || changes.ignored) log(table, `  ${owner.name}'s die ignores ${ignoredText(ignore)}.`);
   const bonus = changes.total;
   const final = bonus ? Math.max(0, power + bonus) : power;
-  return play.cover ? partialCover(table, final) : final;
+  const out = play.cover ? partialCover(table, final) : final;
+  // "Why?": what changed the die's Power, by name (shared/why.ts). Logged before the line it explains.
+  const ignored = min.ignored || max.ignored || changes.ignored;
+  const why = powerWhyLine({
+    who: owner.name,
+    final: out,
+    rolled: power,
+    range: [d.basePower + 1 + Math.max(0, fx.min), d.basePower + Math.max(1, sides)],
+    mine: ignore ? undefined : [...(mine.why ?? []), ...(rolled.why ?? []), ...(maxed?.why ?? [])],
+    theirs: ignore ? undefined : theirs?.why,
+    theirName: other?.name,
+    onUse: ignore ? undefined : onUse,
+    cover: out - final || undefined,
+    ignored,
+  });
+  if (why) log(table, why);
+  return out;
 }
 
 /** Partial Cover takes 2 off a Ranged Page's Final Power, but never takes it below 1. */
@@ -1167,11 +1244,15 @@ export function tallyFx(c: CombatState, fx: Pick<ClashFx, "a" | "b" | "rounds" |
  * Remember an Effect going off, for its VFX; only the latest few are kept. A Dice effect (or a Page's
  * On Use effect) says so with `die`, and names who it went off against, if anyone.
  */
-export function recordProc(c: CombatState, tokenId: string, defId: string, dieFx?: { die: true; otherId?: string }) {
+/** "Let them choose" Effects waiting at once; past this, a new one takes its fallback right away. */
+export const MAX_CHOICES_WAITING = 8;
+
+export function recordProc(c: CombatState, tokenId: string, defId: string, dieFx?: { die: true; otherId?: string; self?: true }) {
   c.procSeq = (c.procSeq ?? 0) + 1;
   const proc: EffectProc = { id: c.procSeq, tokenId, defId };
   if (dieFx) {
     proc.die = true;
+    if (dieFx.self) proc.self = true;
     if (dieFx.otherId && dieFx.otherId !== tokenId) proc.otherId = dieFx.otherId;
   }
   c.procs = [...(c.procs ?? []), proc].slice(-MAX_PROCS);
