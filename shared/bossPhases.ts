@@ -4,6 +4,7 @@
 // play a VFX and say a line. They're written on the character in the Character editor and copied onto
 // each token placed from it, so the table needs no extra reads; a character without phases plays as
 // before. Players never get them (shared/secrets.ts).
+import { teamOf } from "./teams.ts";
 import { effectOps, rebuildEnemyDeck, recordProc } from "./combat.ts";
 import type { DeckEntry } from "./character.ts";
 import { giveEffect } from "./effects.ts";
@@ -141,7 +142,7 @@ export function phaseDue(table: TableState, t: Token): boolean {
     case "round":
       return !!table.combat && table.combat.round >= p.when.n;
     case "allyDown":
-      return Object.values(table.tokens).some((o) => o.id !== t.id && o.side === t.side && isDown(o));
+      return Object.values(table.tokens).some((o) => o.id !== t.id && teamOf(table, o) === teamOf(table, t) && isDown(o));
     case "manual":
       return false;
   }

@@ -1704,6 +1704,11 @@ test("the saved table may hold area templates", async () => {
   await assertSucceeds(setDoc(doc(as("gm"), "games", GAME, "table", "state"), { map: { name: "m", width: 4, height: 4 }, tokens: {}, log: [], areas: [] }));
 });
 
+test("the saved table may hold combat teams", async () => {
+  await assertSucceeds(setDoc(doc(as("gm"), "games", GAME, "table", "state"), { map: { name: "m", width: 4, height: 4 }, tokens: {}, log: [], teams: [{ id: "watch", name: "City Watch", color: "#8fb35a", peace: ["party"] }] }));
+  await assertFails(setDoc(doc(as("p1"), "games", GAME, "table", "state"), { map: { name: "m", width: 4, height: 4 }, tokens: {}, log: [], teams: [] }));
+});
+
 test("starting kits: members read them, only the GM writes them, within limits", async () => {
   const kit = { name: "Blade", description: "Quick blade", build: { weapons: [] }, createdAt: 1 };
   const ref = (who: string, id = "k1") => doc(as(who), "games", GAME, "kits", id);

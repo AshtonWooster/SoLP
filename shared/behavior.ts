@@ -7,7 +7,12 @@
 // group), which wins over its template's. Every field is optional: missing means today's behaviour.
 import { cleanCheck, type Check } from "./effects.ts";
 
-export type BehaviorPreset = "balanced" | "aggressive" | "defensive" | "hunter" | "guardian" | "skirmisher" | "support" | "berserker" | "flee";
+export type BehaviorPreset = "balanced" | "aggressive" | "defensive" | "hunter" | "guardian" | "skirmisher" | "support" | "healer" | "berserker" | "flee";
+/** The Health percent below which allies get its support Pages (Behavior.healBelow). */
+export function healBelowOf(b: Behavior | undefined): number {
+  return b?.healBelow ?? (b?.preset === "healer" ? 70 : 50);
+}
+
 export type Trait = "aggression" | "caution" | "focus" | "loyalty" | "thrift" | "cruelty";
 export type TargetPriority = "none" | "lowestHealth" | "lowestStagger" | "mostDangerous" | "nearest";
 /** A nudge on one of the character's Pages. */
@@ -39,6 +44,11 @@ export interface Behavior {
   morale?: Morale;
   /** Its side's leader, for allies' morale. */
   leader?: boolean;
+  /**
+   * Allies at or below this percent of their Health get its healing and support Pages (Healer, Support,
+   * or any preset when that's its best move). Missing: 70 for a Healer, 50 for the rest.
+   */
+  healBelow?: number;
   /** Lines the GM wrote for it to say, suggested at the right moment. */
   barks?: Bark[];
 }
@@ -112,6 +122,7 @@ export const BEHAVIOR_PRESETS: { value: BehaviorPreset; label: string; hint: str
   { value: "guardian", label: "Guardian", hint: "Clashes the Pages aimed at its allies.", traits: { aggression: 4, caution: 6, focus: 4, loyalty: 10, thrift: 5, cruelty: 3 }, priority: "mostDangerous" },
   { value: "skirmisher", label: "Skirmisher", hint: "Keeps at the edge of its range and avoids getting caught.", traits: { aggression: 6, caution: 8, focus: 5, loyalty: 3, thrift: 5, cruelty: 5 }, priority: "nearest" },
   { value: "support", label: "Support", hint: "Heals and helps allies before it attacks.", traits: { aggression: 3, caution: 6, focus: 3, loyalty: 9, thrift: 4, cruelty: 3 }, priority: "none" },
+  { value: "healer", label: "Healer", hint: "Keeps its allies standing: heals, shields and cleanses them first, and attacks only when nobody needs it.", traits: { aggression: 2, caution: 6, focus: 3, loyalty: 10, thrift: 4, cruelty: 2 }, priority: "none" },
   { value: "berserker", label: "Berserker", hint: "Biggest hit every time, whatever it costs.", traits: { aggression: 10, caution: 0, focus: 7, loyalty: 0, thrift: 0, cruelty: 7 }, priority: "none" },
   { value: "flee", label: "Flee", hint: "Runs from its enemies; fights only when cornered.", traits: { aggression: 1, caution: 10, focus: 3, loyalty: 3, thrift: 8, cruelty: 1 }, priority: "nearest" },
 ];
@@ -192,6 +203,7 @@ export function cleanBehavior(raw: unknown): Behavior | undefined {
     if (Object.keys(morale).length) out.morale = morale;
   }
   if (r.leader === true) out.leader = true;
+  if (typeof r.healBelow === "number" && Number.isFinite(r.healBelow)) out.healBelow = Math.max(5, Math.min(100, Math.round(r.healBelow)));
   if (Array.isArray(r.barks)) {
     const whens = BARK_WHENS.map((b) => b.value);
     const barks = r.barks

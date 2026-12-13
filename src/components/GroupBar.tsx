@@ -5,12 +5,13 @@ import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { isLive } from "../../shared/effects.ts";
 import type { GroupOp } from "../../shared/groupActions.ts";
-import type { TableAction, Token } from "../../shared/types.ts";
+import type { TableAction, TableState, Token } from "../../shared/types.ts";
+import { TeamPicker } from "./TeamsMenu.tsx";
 import { effectText } from "./effects/EffectBuilder.tsx";
 import { useEffectLibrary } from "./effects/library.tsx";
 import { ConfirmButton } from "./ConfirmButton.tsx";
 
-export function GroupBar({ tokens, act, onClear }: { tokens: Token[]; act: (a: TableAction) => boolean; onClear: () => void }) {
+export function GroupBar({ tokens, act, onClear, table }: { tokens: Token[]; act: (a: TableAction) => boolean; onClear: () => void; table?: TableState }) {
   const { id = "" } = useParams();
   const library = useEffectLibrary(id, true);
   const statuses = Object.entries(library).filter(([, d]) => d.kind === "status" && isLive(d));
@@ -73,6 +74,11 @@ export function GroupBar({ tokens, act, onClear }: { tokens: Token[]; act: (a: T
         </ConfirmButton>
         <span className="muted small">One change, so one Undo.</span>
       </div>
+      {table && (
+        <div className="row wrap group-bar-row">
+          <TeamPicker table={table} tokens={tokens} act={act} label="Put them on team" />
+        </div>
+      )}
     </section>
   );
 }

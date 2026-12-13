@@ -1,3 +1,5 @@
+import { TeamChip, TeamPicker, withParty } from "./TeamsMenu.tsx";
+import { teamShown, usesTeams } from "../../shared/teams.ts";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
@@ -8,7 +10,7 @@ import { isLive } from "../../shared/effects.ts";
 import { KO_UPKEEPS, NPC_SIDES, PANIC_TYPES } from "../../shared/ruleset.ts";
 import { isShown, SHEET_PARTS, showPart, withheld, type SheetPart } from "../../shared/secrets.ts";
 import type { TokenGear } from "../../shared/tokenPreview.ts";
-import type { Resources, TableAction, Token } from "../../shared/types.ts";
+import type { Resources, TableAction, TableState, Token } from "../../shared/types.ts";
 import { effectText } from "./effects/EffectBuilder.tsx";
 import { useEffectLibrary } from "./effects/library.tsx";
 import { EffectsBar } from "./effects/StatusIcons.tsx";
@@ -36,6 +38,8 @@ export interface GmControls {
   egoUnlocked?: boolean;
   /** In combat, a player's hand: the GM sees it (the Enemy autopilot never does). */
   hand?: Page[];
+  /** The table, for the combat team picker (shared/teams.ts). */
+  table?: TableState;
 }
 
 /**
@@ -43,7 +47,7 @@ export interface GmControls {
  * Combat Deck and effects. Read-only unless `gm` is given. `gear` is left out where the viewer
  * shouldn't see it (a GM character's deck, for players).
  */
-export function TokenPopup({ token, gear, gm, onClose }: { token: Token; gear?: TokenGear; gm?: GmControls; onClose: () => void }) {
+export function TokenPopup({ token, gear, gm, teams, onClose }: { token: Token; gear?: TokenGear; gm?: GmControls; teams?: Pick<TableState, "teams">; onClose: () => void }) {
   const [viewing, setViewing] = useState<Page | null>(null);
   const drag = useDrag();
   const { id: gameId = "" } = useParams();
@@ -74,6 +78,11 @@ export function TokenPopup({ token, gear, gm, onClose }: { token: Token; gear?: 
             {side}
             {shown("justice") && ` · Justice ${token.justice ?? 0}`}
           </span>
+          {!gm && teams && (() => {
+            // Only teams the GM shared reach players (shared/teams.ts).
+            const team = teamShown(teams, token);
+            return team && usesTeams(teams) ? <TeamChip team={team} withYou={withParty(teams, team.id)} /> : null;
+          })()}
           {(st.knockedOut || st.staggered || st.panic) && (
             <span className="row wrap tp-status">
               {st.knockedOut && <span className="chip static warn">{st.dead ? "Dead" : st.koUpkeeps !== undefined ? `Knocked out: Dead in ${KO_UPKEEPS - st.koUpkeeps}` : "Knocked out"}</span>}
@@ -140,6 +149,11 @@ export function TokenPopup({ token, gear, gm, onClose }: { token: Token; gear?: 
               >
                 {gm.egoUnlocked ? "Unlocked · Lock again" : "Unlock E.G.O. Pages"}
               </button>
+            </div>
+          )}
+          {gm?.table && (
+            <div className="tp-team">
+              <TeamPicker table={gm.table} tokens={[token]} act={gm.act} />
             </div>
           )}
           {gm && token.side !== "player" && (

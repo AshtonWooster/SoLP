@@ -3,6 +3,7 @@
 // behaviour the GM picks (Balanced by default), with hands dealt at random every fight. Runs in the
 // GM's browser (a Web Worker, src/net/planner.ts): nothing is saved and nothing is sent. A balance
 // check, not a prediction.
+import { hostile } from "./teams.ts";
 import type { Loadout } from "./combat.ts";
 import { planTurn, stepActions, type Behavior } from "./autopilot.ts";
 import { activeToken, applyAction, seatPlayer, type SeatProfile } from "./engine.ts";
@@ -75,7 +76,8 @@ export function dryRun(input: DryRunInput, progress?: (done: number, partial: Dr
   const maxRounds = Math.max(2, Math.min(20, input.maxRounds ?? 10));
   const ids = Object.keys(base.tokens);
   const party = (t: TableState) => Object.values(t.tokens).filter((x) => x.side === "player");
-  const foes = (t: TableState) => Object.values(t.tokens).filter((x) => x.side === "enemy");
+  // Everyone the party fights (shared/teams.ts): with no teams, the enemies.
+  const foes = (t: TableState) => Object.values(t.tokens).filter((x) => x.side !== "player" && hostile(t, { side: "player" }, x));
   const down = (list: Token[]) => list.length > 0 && list.every((x) => x.status?.knockedOut);
   const result: DryRunResult = { fights: 0, partyWins: 0, enemyWins: 0, unfinished: 0, rounds: [], characters: [], partyDowns: 0, ms: 0 };
   const per: Record<string, { name: string; side: "party" | "enemy"; knockedOut: number; dealt: number }> = Object.fromEntries(

@@ -14,7 +14,8 @@
 // Runs on the hosting GM screen only (in a Web Worker, src/net/planner.ts), from data already in
 // memory: no database reads or writes.
 import type { Page } from "./character.ts";
-import { clashableDice, effectOps, egoLocked, opposed, pinnedBy, resolveSlotNow, slot as slotPage, aim as aimPage, threatDice, unopposedDice, validTargets, weaponDown, withContext, type EngineContext } from "./combat.ts";
+import { clashableDice, effectOps, egoLocked, pinnedBy, resolveSlotNow, slot as slotPage, aim as aimPage, threatDice, unopposedDice, validTargets, weaponDown, withContext, type EngineContext } from "./combat.ts";
+import { allied, hostile } from "./teams.ts";
 import { checksHold, type Check, type EffectDef } from "./effects.ts";
 import { applyAction, reachableTiles } from "./engine.ts";
 import { fogMask } from "./fog.ts";
@@ -26,7 +27,7 @@ import { unseenMask } from "./sight.ts";
 import type { Card, ClashFx, PageSource, TableAction, TableState, TeamTactics, Token } from "./types.ts";
 import type { Actor } from "./core.ts";
 
-import { BEHAVIOR_PRESETS, blunderRate, PAGE_HINTS, priorityOf, traitsOf, type Behavior, type BehaviorPreset, type Like, type PageHint, type Tactic, type TargetPriority, type Trait } from "./behavior.ts";
+import { BEHAVIOR_PRESETS, blunderRate, healBelowOf, PAGE_HINTS, priorityOf, traitsOf, type Behavior, type BehaviorPreset, type Like, type PageHint, type Tactic, type TargetPriority, type Trait } from "./behavior.ts";
 export * from "./behavior.ts";
 
 // ---- The plan ----
@@ -191,6 +192,8 @@ export function copyTable(table: TableState): TableState {
     tokens: structuredClone(table.tokens),
     combat: { ...structuredClone(rest), pages: { ...pages } },
     log: [],
+    // Who fights whom (shared/teams.ts): read only here.
+    ...(table.teams ? { teams: table.teams } : {}),
   };
 }
 
@@ -202,7 +205,7 @@ function redeal(table: TableState, me: Token, rng: () => number) {
   const c = table.combat!;
   for (const [id, deck] of Object.entries(c.decks)) {
     const t = table.tokens[id];
-    if (!t || id === me.id || !(opposed(me.side, t.side) || (me.side !== "player" && t.side === "player"))) continue;
+    if (!t || id === me.id || !(hostile(table, me, t) || (me.side !== "player" && t.side === "player"))) continue;
     // Sorted first, so what they actually hold can't change the result.
     const pool = [...deck.hand, ...deck.draw].sort((a, b) => (a.pageId < b.pageId ? -1 : a.pageId > b.pageId ? 1 : 0));
     for (let i = pool.length - 1; i > 0; i--) {
@@ -322,7 +325,7 @@ function measure(before: ReturnType<typeof snapshot>, after: TableState, me: Tok
     const hp = b.hp - t.resources.hp;
     const st = b.stagger - t.resources.stagger;
     const loss = hp + st / 2;
-    const foe = opposed(me.side, t.side);
+    const foe = hostile(after, me, t);
     if (t.id === me.id) {
       o.taken += Math.max(0, loss);
       o.healed += Math.max(0, -hp);
@@ -334,15 +337,22 @@ function measure(before: ReturnType<typeof snapshot>, after: TableState, me: Tok
         o.koBy[t.id] = 1;
       }
       if (!b.staggered && t.status?.staggered) o.staggers += 1;
-    } else if (t.side !== "neutral") {
+    } else if (allied(after, me, t)) {
       o.allyTaken += loss;
       if ((b.panic && !t.status?.panic) || (b.ko && !t.status?.knockedOut)) o.recovered += 1;
     }
+    const now: Record<string, number> = {};
     for (const e of t.effects ?? []) {
       if (!e.defId) continue;
+      now[e.defId] = (now[e.defId] ?? 0) + e.count + (e.pending ?? 0);
       const gained = e.count + (e.pending ?? 0) - (b.stacks[e.defId] ?? 0);
       if (gained <= 0) continue;
       o.status += gained * statusWorth(e.defId, ctx.effectDef?.(e.defId), foe, likes);
+    }
+    // Stacks taken away count the other way: cleansing an ally's Bleed is good, so is stripping a foe's Strength.
+    for (const [defId, had] of Object.entries(b.stacks)) {
+      const lost = had - (now[defId] ?? 0);
+      if (lost > 0) o.status -= lost * statusWorth(defId, ctx.effectDef?.(defId), foe, likes);
     }
   }
   // How its dice did in any Clash it was part of.
@@ -552,6 +562,10 @@ interface Mind {
   holds: (i: number, target: Token | undefined) => boolean;
   /** Whom it can see from where it stands. */
   sees: (me: Token, t: Token) => boolean;
+  /** Whether a Page helps whoever it's aimed at (heals, shields, good statuses, cleansing): worth trying on allies. */
+  supports: (page: Page) => boolean;
+  /** Whether an ally could use its help: hurt below its healBelow, Panicking, or under a harmful status. */
+  needs: (t: Token) => boolean;
 }
 
 function mindOf(table: TableState, me: Token, base: Behavior | undefined, ctx: EngineContext, opts: PlanOptions, seed: number): Mind {
@@ -603,9 +617,21 @@ function mindOf(table: TableState, me: Token, base: Behavior | undefined, ctx: E
   };
   const leaders = new Set<string>();
   if (opts.behaviorOf) {
-    for (const t of Object.values(table.tokens)) if (!opposed(me.side, t.side) && t.side !== "neutral" && opts.behaviorOf(t)?.leader) leaders.add(t.id);
+    for (const t of Object.values(table.tokens)) if (allied(table, me, t) && opts.behaviorOf(t)?.leader) leaders.add(t.id);
   }
-  return { base, b, tactics, goals, notes, holdLight, helpAllies, keepAway, team: table.combat?.teamTactics, leaders, holds, sees };
+  const supportCache = new Map<string, boolean>();
+  const supports = (page: Page) => {
+    const k = page.id + ":" + (page.effectIds ?? []).join() + ":" + page.dice.map((d) => (d.effectIds ?? []).join()).join("|");
+    if (!supportCache.has(k)) supportCache.set(k, supportKinds(page, ctx.effectDef).length > 0);
+    return supportCache.get(k)!;
+  };
+  const below = healBelowOf(b) / 100;
+  const needs = (t: Token) =>
+    !t.status?.knockedOut &&
+    (healthPct(t) < below ||
+      !!t.status?.panic ||
+      (t.effects ?? []).some((e) => e.defId && e.count > 0 && statusLean(ctx.effectDef?.(e.defId)) < 0));
+  return { base, b, tactics, goals, notes, holdLight, helpAllies, keepAway, team: table.combat?.teamTactics, leaders, holds, sees, supports, needs };
 }
 
 // ---- Choosing ----
@@ -647,11 +673,11 @@ function choicesFor(table: TableState, me: Token, die: number, p: { source: Page
   const c = table.combat!;
   const page = p.page;
   const avoidDown = mind.b?.avoidDown !== false;
-  const usable = (t: Token) => !(avoidDown && t.status?.knockedOut) && !t.hidden && (!opposed(me.side, t.side) || mind.sees(me, t));
+  const usable = (t: Token) => !(avoidDown && t.status?.knockedOut) && !t.hidden && (!hostile(table, me, t) || mind.sees(me, t));
   const targets = validTargets(table, me, page).filter(usable);
   const base = { kind: "slot" as const, die, source: p.source, card: p.card, page };
   if (page.type === "instant") return targets.map((t) => ({ ...base, targets: [t.id] }));
-  const foes = targets.filter((t) => opposed(me.side, t.side));
+  const foes = targets.filter((t) => hostile(table, me, t));
   if (isMassAttack(page.type)) {
     if (!foes.length) return [];
     // The weakest first, up to the Page's limit; and those aimed at us first.
@@ -677,7 +703,45 @@ function choicesFor(table: TableState, me: Token, die: number, p: { source: Page
     if (empty !== undefined) out.push({ ...base, targets: [t.id], targetDie: empty, unopposed: true });
     if (!clashable.length && busy === undefined && empty === undefined) out.push({ ...base, targets: [t.id] });
   }
+  // Support Pages on allies who need them: onto a free die of theirs, Unopposed, so nothing Clashes it.
+  if (mind.supports(page)) {
+    for (const t of targets) {
+      if (t.id === me.id || !allied(table, me, t) || !mind.needs(t)) continue;
+      const open = unopposedDice(table, me, t.id);
+      const die = open.find((d) => !c.slots.some((s) => s.ownerId === t.id && s.die === d)) ?? open[0];
+      if (die !== undefined) out.push({ ...base, targets: [t.id], targetDie: die, unopposed: true });
+    }
+  }
   return out;
+}
+
+/** Whether an ally in the fight needs help that one of the Pages it can play now could give. */
+function needyAllies(table: TableState, me: Token, mind: Mind): boolean {
+  const c = table.combat;
+  if (!c || mind.b?.preset !== "healer") return false;
+  if (!playable(table, me, mind).some((p) => mind.supports(p.page))) return false;
+  return Object.values(table.tokens).some((t) => t.id !== me.id && c.order.some((x) => x.tokenId === t.id) && allied(table, me, t) && mind.needs(t));
+}
+
+/** What a Page does for whoever it's aimed at, from its effects ("they" actions): empty for a plain attack. */
+export type SupportKind = "heals" | "shields" | "buffs" | "cleanses" | "calms";
+export function supportKinds(page: Page, def: ((id: string) => EffectDef | undefined) | undefined): SupportKind[] {
+  if (!def) return [];
+  const out = new Set<SupportKind>();
+  const ids = [...(page.effectIds ?? []), ...page.dice.flatMap((d) => d.effectIds ?? [])];
+  for (const id of ids) {
+    for (const r of def(id)?.rules ?? []) {
+      for (const a of r.actions) {
+        if (a.target?.who !== "them") continue;
+        if (a.kind === "heal" || a.kind === "recoverStagger" || a.kind === "gainSanity" || a.kind === "gainLight") out.add("heals");
+        else if (a.kind === "shield" || a.kind === "reduceDamage" || a.kind === "lessHealthDamage" || a.kind === "lessStaggerHit" || a.kind === "resist") out.add("shields");
+        else if (a.kind === "unpanic") out.add("calms");
+        else if (a.kind === "give" && a.effectId && statusLean(def(a.effectId)) > 0) out.add("buffs");
+        else if ((a.kind === "take" || a.kind === "clear") && (!a.effectId || statusLean(def(a.effectId)) < 0)) out.add("cleanses");
+      }
+    }
+  }
+  return [...out];
 }
 
 /** How dangerous each character is to our side right now: what their slotted Pages would deal. */
@@ -686,7 +750,7 @@ function dangerOf(table: TableState, me: Token): Record<string, number> {
   const out: Record<string, number> = {};
   for (const s of c.slots) {
     const owner = table.tokens[s.ownerId];
-    if (!owner || !opposed(me.side, owner.side)) continue;
+    if (!owner || !hostile(table, me, owner)) continue;
     out[owner.id] = (out[owner.id] ?? 0) + averageHit(c.pages[s.pageId]);
   }
   return out;
@@ -701,7 +765,7 @@ function pressureOn(table: TableState, me: Token, skipDie?: number): Record<stri
   const out: Record<string, { dmg: number; n: number }> = {};
   for (const s of c.slots) {
     const owner = table.tokens[s.ownerId];
-    if (!owner || opposed(me.side, owner.side) || owner.side === "neutral") continue;
+    if (!owner || !allied(table, me, owner)) continue;
     if (owner.id === me.id && s.die === skipDie) continue;
     const page = c.pages[s.pageId];
     const share = averageHit(page) / Math.max(1, s.targets.length);
@@ -715,7 +779,7 @@ function pressureOn(table: TableState, me: Token, skipDie?: number): Record<stri
 }
 
 function priorityRank(table: TableState, me: Token, prio: TargetPriority): Record<string, number> {
-  const foes = Object.values(table.tokens).filter((t) => opposed(me.side, t.side) && !t.status?.knockedOut && !t.hidden && table.combat!.order.some((x) => x.tokenId === t.id));
+  const foes = Object.values(table.tokens).filter((t) => hostile(table, me, t) && !t.status?.knockedOut && !t.hidden && table.combat!.order.some((x) => x.tokenId === t.id));
   if (prio === "none" || !foes.length) return {};
   const danger = prio === "mostDangerous" ? dangerOf(table, me) : {};
   const key = (t: Token): number =>
@@ -748,6 +812,8 @@ interface Ctx {
   threatCache: Map<string, number>;
   focus: Set<string>;
   seed: number;
+  /** Allies in the fight who could use its support Pages right now (Healer). */
+  needy?: boolean;
 }
 
 function score(k: Ctx, choice: Choice, o: Outcome): Scored {
@@ -781,7 +847,7 @@ function score(k: Ctx, choice: Choice, o: Outcome): Scored {
     if (free) dealt *= 0.65;
   }
   // No overkill: what our side already has aimed at a target counts against hitting it more.
-  if (slot && page && !isMassAttack(page.type) && page.type !== "instant" && target && opposed(me.side, target.side)) {
+  if (slot && page && !isMassAttack(page.type) && page.type !== "instant" && target && hostile(table, me, target)) {
     const pressure = pressureOn(table, me, slot.die)[target.id];
     if (pressure) {
       const left = target.resources.hp - pressure.dmg;
@@ -800,14 +866,22 @@ function score(k: Ctx, choice: Choice, o: Outcome): Scored {
   add("Heals allies", w("loyalty") * Math.max(0, -o.allyTaken) * 0.8);
   add("Heals itself", w("caution") * o.healed * 0.8);
   add("Knock Outs and Staggers", w("cruelty") * (o.kos * 14 + o.staggers * 8));
-  add("Statuses", w("cruelty") * o.status * 1.2);
+  // A Page aimed at an ally: its statuses are support, which loyalty weighs, not cruelty.
+  const onAlly = !!slot && !!target && target.id !== me.id && !hostile(table, me, target);
+  if (onAlly) add("Supports allies", w("loyalty") * o.status * 1.2);
+  else add("Statuses", w("cruelty") * o.status * 1.2);
+  // A Healer looks after the most hurt first, and holds back its attacks while someone needs it.
+  if (b?.preset === "healer" && slot) {
+    if (onAlly && target && mind.needs(target)) add(`Healer: ${target.name} needs it`, 6 * (1 - healthPct(target)) + 2);
+    else if (target && hostile(table, me, target) && k.needy) add("Healer: an ally needs help", -4);
+  }
 
   // Clashing a Page aimed at us or an ally takes its hit away.
   if (slot?.versus) {
     const theirs = c.slots.find((x) => x.id === slot.versus);
     const victimId = theirs?.targets[0]?.tokenId;
     const victim = victimId ? table.tokens[victimId] : undefined;
-    if (theirs && victim && !opposed(me.side, victim.side)) {
+    if (theirs && victim && !hostile(table, me, victim)) {
       if (!k.threatCache.has(theirs.id)) k.threatCache.set(theirs.id, threatOutcome(table, theirs.id, victim, ctx, 6, k.seed + 31));
       const saved = k.threatCache.get(theirs.id)!;
       const leader = mind.leaders.has(victim.id) && victim.id !== me.id;
@@ -843,7 +917,7 @@ function score(k: Ctx, choice: Choice, o: Outcome): Scored {
   }
 
   // Who it goes after.
-  if (slot && target && opposed(me.side, target.side)) {
+  if (slot && target && hostile(table, me, target)) {
     const rank = priorityRank(table, me, priorityOf(b))[target.id];
     if (rank !== undefined) add("Who it goes after", 4 * rank);
     if (k.focus.has(target.id)) add("Focus", (w("focus") - 1) * 3);
@@ -895,7 +969,7 @@ function score(k: Ctx, choice: Choice, o: Outcome): Scored {
     add(choice.how === "panic" ? `Calms ${target.name}` : `Revives ${target.name}`, value);
     facts.push({ text: `${pct(o.recovered)} to ${choice.how === "panic" ? "calm" : "revive"}`, tone: "ally" });
   }
-  if (choice.kind !== "slot" && mind.helpAllies) add("Helps allies first (tactic)", 6);
+  if ((choice.kind !== "slot" || onAlly) && mind.helpAllies) add("Helps allies first (tactic)", 6);
 
   if (o.dealt >= 1 && slot) {
     facts.push({ text: `~${Math.round(dealt)} damage` });
@@ -910,7 +984,7 @@ function score(k: Ctx, choice: Choice, o: Outcome): Scored {
     notes.push(`${pct(o.staggers)} chance to Stagger`);
   }
   if (o.status >= 1) {
-    facts.push({ text: "Good statuses", tone: "good" });
+    facts.push(onAlly ? { text: `Helps ${target!.name}`, tone: "ally" } : { text: "Good statuses", tone: "good" });
     notes.push("good statuses");
   }
   if (o.healed >= 1) {
@@ -1013,7 +1087,7 @@ function rankHelp(k: Ctx, samples: number, skip: Set<string>): Scored[] {
     out.push({ kind: "item", itemId: item.id, name: item.name || "an item" });
   }
   for (const t of Object.values(table.tokens)) {
-    if (t.id === me.id || opposed(me.side, t.side) || t.side === "neutral" || skip.has(`recover:${t.id}`)) continue;
+    if (t.id === me.id || !allied(table, me, t) || skip.has(`recover:${t.id}`)) continue;
     if (t.status?.panic) out.push({ kind: "recover", how: "panic", tokenId: t.id });
     else if (t.status?.knockedOut && !t.status.dead && table.combat!.knockOutRules) out.push({ kind: "recover", how: "ko", tokenId: t.id });
   }
@@ -1056,7 +1130,7 @@ function spots(table: TableState, me: Token, mind: Mind, walls: boolean, fast: b
   const pages = playable(table, me, mind).map((p) => p.page).filter((p) => p.type !== "instant");
   const reach = pages.length ? Math.max(...pages.map(pageRange)) : 1;
   const kite = tr.caution >= 8;
-  const foes = Object.values(table.tokens).filter((t) => opposed(me.side, t.side) && !t.status?.knockedOut && !t.hidden && c.order.some((x) => x.tokenId === t.id));
+  const foes = Object.values(table.tokens).filter((t) => hostile(table, me, t) && !t.status?.knockedOut && !t.hidden && c.order.some((x) => x.tokenId === t.id));
   const at = (x: number, y: number) => ({ x, y });
   const nearestFoe = (x: number, y: number) => Math.min(99, ...foes.map((f) => moveCost(at(x, y), f)));
   const out: Spot[] = [here];
@@ -1102,7 +1176,7 @@ function spots(table: TableState, me: Token, mind: Mind, walls: boolean, fast: b
   // Allies to help: stand next to one who's down or Panicking.
   if (tr.loyalty >= 6 || mind.helpAllies) {
     for (const a of Object.values(table.tokens)) {
-      if (a.id === me.id || opposed(me.side, a.side) || a.side === "neutral" || !(a.status?.panic || (a.status?.knockedOut && c.knockOutRules && !a.status.dead))) continue;
+      if (a.id === me.id || !allied(table, me, a) || !(a.status?.panic || (a.status?.knockedOut && c.knockOutRules && !a.status.dead))) continue;
       const next = tiles.filter(([x, y]) => moveCost(at(x, y), a) <= 1).sort((p, q) => moveCost(me, at(p[0], p[1])) - moveCost(me, at(q[0], q[1])))[0];
       if (next) push({ x: next[0], y: next[1], why: `Goes to help ${a.name}` });
     }
@@ -1119,7 +1193,7 @@ function spots(table: TableState, me: Token, mind: Mind, walls: boolean, fast: b
   // Near allies, for a Passive that wants them close.
   const nearAllies = mind.goals.find((g) => g.kind === "nearAllies");
   if (nearAllies && !fast) {
-    const allies = Object.values(table.tokens).filter((t) => t.id !== me.id && !opposed(me.side, t.side) && t.side !== "neutral" && !t.status?.knockedOut);
+    const allies = Object.values(table.tokens).filter((t) => t.id !== me.id && allied(table, me, t) && !t.status?.knockedOut);
     if (allies.length && !allies.some((a) => moveCost(me, a) <= (nearAllies.n ?? 2))) {
       const close = tiles.filter(([x, y]) => allies.some((a) => moveCost(at(x, y), a) <= (nearAllies.n ?? 2))).sort((p, q) => moveCost(me, at(p[0], p[1])) - moveCost(me, at(q[0], q[1])))[0];
       if (close) push({ x: close[0], y: close[1], why: `Stays near its allies (${nearAllies.from})`, bonus: 2 });
@@ -1168,7 +1242,7 @@ function planDice(work: TableState, tokenId: string, dice: number[], mind: Mind,
   const c0 = work.combat!;
   for (const die of dice) {
     const me = work.tokens[tokenId];
-    const k: Ctx = { table: work, me, mind, ctx, threatCache, focus, seed: seed + 77 * (die + 1) };
+    const k: Ctx = { table: work, me, mind, ctx, threatCache, focus, seed: seed + 77 * (die + 1), needy: needyAllies(work, me, mind) };
     const ranked = rankDie(k, die, samples, fast);
     let pick = 0;
     // Difficulty: now and then a lesser idea on purpose. The same each time for this turn and die, so the plan holds still.
@@ -1219,7 +1293,7 @@ export function planTurn(table: TableState, tokenId: string, behavior: Behavior 
   const steps: PlanStep[] = [];
   const notes: PlanNote[] = [...mind.notes];
   const threatCache = new Map<string, number>();
-  const focus = new Set(c.slots.filter((s) => s.ownerId !== tokenId && !opposed(me0.side, table.tokens[s.ownerId]?.side ?? me0.side)).flatMap((s) => s.targets.map((t) => t.tokenId)));
+  const focus = new Set(c.slots.filter((s) => s.ownerId !== tokenId && !hostile(table, me0, table.tokens[s.ownerId] ?? me0)).flatMap((s) => s.targets.map((t) => t.tokenId)));
   const count = c.order[c.turn]?.dice ?? 0;
   const freeDice = (w: TableState) => Array.from({ length: count }, (_, i) => i).filter((i) => !skip.has(i) && !w.combat!.slots.some((s) => s.ownerId === tokenId && s.die === i));
 
@@ -1231,7 +1305,7 @@ export function planTurn(table: TableState, tokenId: string, behavior: Behavior 
   }
 
   // Whom it can't see.
-  const unseen = Object.values(work.tokens).filter((t) => opposed(me0.side, t.side) && !t.hidden && !t.status?.knockedOut && c.order.some((x) => x.tokenId === t.id) && !mind.sees(me0, t));
+  const unseen = Object.values(work.tokens).filter((t) => hostile(work, me0, t) && !t.hidden && !t.status?.knockedOut && c.order.some((x) => x.tokenId === t.id) && !mind.sees(me0, t));
   for (const t of unseen) notes.push({ kind: "sight", text: `${me0.name} can't see ${t.name}, so it leaves them alone.`, action: { type: "setSees", tokenId, targetId: t.id, on: true }, actionLabel: `Let it see ${t.name}` });
 
   // Where to stand: whichever spot gives the best first Page (and help), a little against moving for nothing.
@@ -1242,7 +1316,7 @@ export function planTurn(table: TableState, tokenId: string, behavior: Behavior 
       const there = copyTable(work);
       there.tokens[tokenId].x = spot.x;
       there.tokens[tokenId].y = spot.y;
-      const k: Ctx = { table: there, me: there.tokens[tokenId], mind, ctx, threatCache, focus, seed: seed + i * 1000 };
+      const k: Ctx = { table: there, me: there.tokens[tokenId], mind, ctx, threatCache, focus, seed: seed + i * 1000, needy: needyAllies(there, there.tokens[tokenId], mind) };
       const top = first !== undefined ? rankDie(k, first, Math.min(fast ? 1 : 6, samples), fast)[0] : undefined;
       const help = fast ? undefined : rankHelp(k, 4, skipped)[0];
       // A little against moving for nothing; closing in on someone out of reach beats standing still.
@@ -1259,7 +1333,7 @@ export function planTurn(table: TableState, tokenId: string, behavior: Behavior 
   // Items and helping allies, best first, while they're worth it.
   if (!fast) {
     for (let n = 0; n < 3; n++) {
-      const k: Ctx = { table: work, me: work.tokens[tokenId], mind, ctx, threatCache, focus, seed: seed + 3000 + n };
+      const k: Ctx = { table: work, me: work.tokens[tokenId], mind, ctx, threatCache, focus, seed: seed + 3000 + n, needy: needyAllies(work, work.tokens[tokenId], mind) };
       const top = rankHelp(k, samples, skipped).find((x) => !steps.some((s) => stepKey(s) === stepKey(toPlanned(x))));
       if (!top || top.score < 1.5) break;
       steps.push(toPlanned(top));

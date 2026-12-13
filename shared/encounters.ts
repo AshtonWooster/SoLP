@@ -45,6 +45,8 @@ export interface EncounterGroup {
   round?: number;
   /** How the Enemy autopilot plays this group in this encounter, over the template's. Missing: the template's. */
   behavior?: Behavior;
+  /** The combat team its copies join, by name (shared/teams.ts); placing adds the team if the game has none by that name. */
+  team?: string;
 }
 
 export interface EncounterReward {
@@ -78,6 +80,8 @@ export interface EncounterSpawn {
   round?: number;
   /** How the Enemy autopilot plays these copies, over their template's. */
   behavior?: Behavior;
+  /** The combat team they join, by name. */
+  team?: string;
 }
 
 /** A random table, as the GM's tab sends it for a reward roll (the table and any it leads to). */
@@ -154,6 +158,7 @@ export function cleanGroup(raw: unknown): EncounterGroup | undefined {
   const round = whole(r.round, 0, MAX_ROUND);
   const effects = cleanEffects(r.effects);
   const behavior = cleanBehavior(r.behavior);
+  const team = text(r.team, 40);
   return {
     id: idOf(r.id) || newId(),
     templateId,
@@ -164,6 +169,7 @@ export function cleanGroup(raw: unknown): EncounterGroup | undefined {
     ...(effects.length ? { effects } : {}),
     ...(round >= 2 ? { round } : {}),
     ...(behavior ? { behavior } : {}),
+    ...(team ? { team } : {}),
   };
 }
 
@@ -532,7 +538,7 @@ export function encounterPlacement(
   groups.forEach((g, gi) => {
     templates[g.templateId] = a.templates[g.templateId]!.spawn;
     for (const spot of spots[gi]) {
-      spawns.push({ templateId: g.templateId, ...spot, ...(g.hidden ? { hidden: true } : {}), ...(g.effects?.length ? { effects: g.effects } : {}), ...(g.round ? { round: g.round } : {}), ...(g.behavior ? { behavior: mergeBehavior(a.templates[g.templateId]!.behavior, g.behavior) } : {}) });
+      spawns.push({ templateId: g.templateId, ...spot, ...(g.hidden ? { hidden: true } : {}), ...(g.effects?.length ? { effects: g.effects } : {}), ...(g.round ? { round: g.round } : {}), ...(g.behavior ? { behavior: mergeBehavior(a.templates[g.templateId]!.behavior, g.behavior) } : {}), ...(g.team ? { team: g.team } : {}) });
     }
   });
   let rewardTables: RewardTables | undefined;

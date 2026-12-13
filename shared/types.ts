@@ -504,6 +504,8 @@ export interface Token {
   id: string;
   name: string;
   side: Side;
+  /** The combat team the GM put it on (shared/teams.ts). Missing: its side's (players and allies the Party, others the Enemies). */
+  team?: string;
   x: number;
   y: number;
   color: string;
@@ -1086,6 +1088,8 @@ export interface TableState {
   questsPaid?: Record<string, number>;
   /** The latest Story Roll, for screens to play its dice (shared/combat.ts). */
   storyRoll?: StoryRoll;
+  /** Combat teams and who fights whom (shared/teams.ts). Missing: Party against Enemies. Players get only the shared ones. */
+  teams?: import("./teams.ts").Team[];
   /** Progress clocks the GM fills (shared/clocks.ts). Players get only the shown ones. */
   clocks?: Clock[];
   /** Countdown timers (shared/clocks.ts). Players get only the shown ones. */
@@ -1288,6 +1292,10 @@ export type TableAction =
   | { type: "setSecret"; tokenId: string; secret: SheetSecrets }
   /** Enemy autopilot (shared/autopilot.ts): how one placed GM character plays, this fight; null: back to its template's. */
   | { type: "setBehavior"; tokenId: string; behavior: Behavior | null }
+  /** Combat teams (shared/teams.ts): add, rename, recolour, remove, share, or Fights / Peace between two. GM only. */
+  | { type: "teams"; op: import("./teams.ts").TeamOp }
+  /** Put a character on a team; "" puts it back on its side's. GM only. */
+  | { type: "setTeam"; tokenId: string; team: string }
   /** Enemy autopilot: let a GM character see someone whatever the walls say, or stop. */
   | { type: "setSees"; tokenId: string; targetId: string; on: boolean }
   /** Enemy autopilot: how the GM's characters work together this fight; null: each on its own. */

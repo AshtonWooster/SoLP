@@ -171,6 +171,7 @@ export function Board() {
               token={peek}
               // Players see their party's gear; a GM character's only what the GM shows (shared/secrets.ts).
               gear={tokenGear(peek, peek.side === "player" && peek.ownerId ? characters?.[peek.ownerId] : undefined)}
+              teams={table}
               onClose={() => setPeekId(null)}
             />
           )}

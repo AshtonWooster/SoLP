@@ -31,6 +31,7 @@ import {
   type When,
 } from "./effects.ts";
 import { newId, rollDie } from "./id.ts";
+import { allied, hostile } from "./teams.ts";
 import { directVfxKey } from "./vfx.ts";
 import { setKey } from "./sets.ts";
 import { walkSteps } from "./sight.ts";
@@ -237,7 +238,10 @@ export function speedText(t: Token, c: Combatant) {
   return `${t.name} ${c.speed}${secret(t, "justice", ` (${c.roll}${c.bonus >= 0 ? "+" : ""}${c.bonus})`)}`;
 }
 
-/** Enemies oppose the party (players and allies); neutral characters oppose everyone. */
+/**
+ * Enemies oppose the party (players and allies); neutral characters oppose everyone. Sides only:
+ * with combat teams (shared/teams.ts), ask `hostile(table, a, b)` instead.
+ */
 export function opposed(a: Side, b: Side): boolean {
   const team = (s: Side) => (s === "player" || s === "ally" ? "party" : s);
   return a !== b && (team(a) !== team(b) || a === "neutral" || b === "neutral");
@@ -612,8 +616,8 @@ function recoverFromPanic(table: TableState, t: Token) {
 }
 
 /** Allies a character can help out of Panic: Panicking, on their side, and not themselves. */
-export function canRecoverFromPanic(helper: Token | undefined, t: Token | undefined): boolean {
-  return !!helper && !!t && helper.id !== t.id && !!t.status?.panic && !opposed(helper.side, t.side) && helper.side !== "neutral";
+export function canRecoverFromPanic(table: Pick<TableState, "teams">, helper: Token | undefined, t: Token | undefined): boolean {
+  return !!helper && !!t && helper.id !== t.id && !!t.status?.panic && allied(table, helper, t);
 }
 
 /**
@@ -627,7 +631,7 @@ export function panicRecovery(table: TableState, actor: Actor, tokenId: string, 
   const ally = table.tokens[tokenId];
   if (!ally) throw new ActionError("Token not found.");
   if (!ally.status?.panic) throw new ActionError(`${ally.name} isn't Panicking.`);
-  if (!canRecoverFromPanic(helper, ally)) throw new ActionError(`${helper.name} can only help an ally out of Panic.`);
+  if (!canRecoverFromPanic(table, helper, ally)) throw new ActionError(`${helper.name} can only help an ally out of Panic.`);
   if (c.panicRecoveryUsed) throw new ActionError(`${helper.name} already tried Panic recovery this turn.`);
   c.panicRecoveryUsed = true;
   const fails = ally.status.panicRecoveryFails ?? 0;
@@ -690,7 +694,7 @@ function gainRecoverySanity(table: TableState, t: Token) {
 
 /** Allies a character can revive: Knocked Out (not Dead) players' characters on their side, not themselves. */
 export function canRevive(table: TableState, helper: Token | undefined, t: Token | undefined): boolean {
-  return !!helper && !!t && helper.id !== t.id && revivable(table, t) && !opposed(helper.side, t.side) && helper.side !== "neutral";
+  return !!helper && !!t && helper.id !== t.id && revivable(table, t) && allied(table, helper, t);
 }
 
 /**
@@ -792,10 +796,10 @@ export function effectOps(table: TableState): EffectOps<Token> {
     state: (t, s) => (s === "panic" ? !!t.status?.panic : staggered(t)),
     round: () => table.combat?.round ?? 0,
     near: (t, range, enemies) =>
-      Object.values(table.tokens).filter((x) => x.id !== t.id && !knockedOut(x) && distance(t, x) <= range && opposed(t.side, x.side) === enemies),
+      Object.values(table.tokens).filter((x) => x.id !== t.id && !knockedOut(x) && distance(t, x) <= range && hostile(table, t, x) === enemies),
     count: (t, enemies, isDown, range) =>
       Object.values(table.tokens).filter(
-        (x) => x.id !== t.id && !x.hidden && knockedOut(x) === isDown && opposed(t.side, x.side) === enemies && (range === undefined || distance(t, x) <= range),
+        (x) => x.id !== t.id && !x.hidden && knockedOut(x) === isDown && hostile(table, t, x) === enemies && (range === undefined || distance(t, x) <= range),
       ).length,
     out: knockedOut,
     damage: (t, n, source) => {
@@ -926,7 +930,7 @@ export function effectOps(table: TableState): EffectOps<Token> {
       }
       log(table, secret(t, "resistances", `  ${t.name}'s ${which === "stagger" ? "Stagger " : ""}Resistance${which === "both" ? "s" : ""} to ${kind} ${which === "both" ? "are" : "is"} now ${value}x${until === "round" ? " this round" : ""}.`));
     },
-    enemies: (a, b) => opposed(a.side, b.side),
+    enemies: (a, b) => hostile(table, a, b),
     rankOf: (t, defId) => engineCtx?.loadout(t.id)?.ranks?.[defId] ?? 1,
     setPieces: (t, name) => engineCtx?.loadout(t.id)?.sets?.[setKey(name)] ?? 0,
     ask: (t, q) => {
@@ -2042,7 +2046,7 @@ export function pinnedBy(table: TableState, token: Token): Token | undefined {
   if (!c) return;
   const slot = c.slots.find((s) => {
     const owner = table.tokens[s.ownerId];
-    return owner && opposed(owner.side, token.side) && !isMassAttack(c.pages[s.pageId]?.type) && s.targets.some((t) => t.tokenId === token.id);
+    return owner && hostile(table, owner, token) && !isMassAttack(c.pages[s.pageId]?.type) && s.targets.some((t) => t.tokenId === token.id);
   });
   return slot ? table.tokens[slot.ownerId] : undefined;
 }
@@ -2191,14 +2195,14 @@ export function validTargets(table: TableState, user: Token, page: Page): Token[
 export function guardDice(table: TableState, user: Token, page: Page, targetId: string): number[] {
   const c = table.combat;
   const them = table.tokens[targetId];
-  if (!c || !them || page.weaponStyle !== "defensive" || isMassAttack(page.type) || page.type === "instant" || !opposed(user.side, them.side)) return [];
+  if (!c || !them || page.weaponStyle !== "defensive" || isMassAttack(page.type) || page.type === "instant" || !hostile(table, user, them)) return [];
   return c.slots
     .filter((s) => {
       const p = c.pages[s.pageId];
       if (s.ownerId !== targetId || s.clashWith || !p || p.type === "instant" || isMassAttack(p.type)) return false;
       return s.targets.some((ref) => {
         const ally = table.tokens[ref.tokenId];
-        return !!ally && ally.id !== user.id && !knockedOut(ally) && !opposed(user.side, ally.side) && distance(user, ally) <= pageRange(page);
+        return !!ally && ally.id !== user.id && !knockedOut(ally) && allied(table, user, ally) && distance(user, ally) <= pageRange(page);
       });
     })
     .map((s) => s.die);

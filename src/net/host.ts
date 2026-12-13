@@ -357,7 +357,8 @@ export class Host {
     // The fight only: the other maps, the log and so on stay here.
     const t = this.table;
     return {
-      table: { map: t.map, tokens: t.tokens, ...(t.combat ? { combat: t.combat } : {}), log: [] },
+      // Teams too: who fights whom (shared/teams.ts).
+      table: { map: t.map, tokens: t.tokens, ...(t.combat ? { combat: t.combat } : {}), ...(t.teams ? { teams: t.teams } : {}), log: [] },
       data: {
         loadouts,
         effects: this.effects,

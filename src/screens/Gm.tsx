@@ -1,7 +1,9 @@
+import { TeamsMenu } from "../components/TeamsMenu.tsx";
+import { teamList, usesTeams } from "../../shared/teams.ts";
 import { RulesTip } from "../components/RulesTip.tsx";
 import { combatSummary, type CombatSummary } from "../../shared/discord.ts";
 import { postToDiscord } from "../discord.ts";
-import { ArrowDown, ArrowUp, Bell, CalendarDays, KeyRound, Clapperboard, CloudFog, History, Shapes, Dices, ExternalLink, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, PencilRuler, Play, ScrollText, Swords, Tent, Undo2, Users, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, Flag, CalendarDays, KeyRound, Clapperboard, CloudFog, History, Shapes, Dices, ExternalLink, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, PencilRuler, Play, ScrollText, Swords, Tent, Undo2, Users, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTakeoverCheck } from "../net/takeover.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
@@ -512,6 +514,9 @@ export function Gm() {
             >
               {(close) => <CombatStart table={table} act={act} onStarted={close} />}
             </ToolbarMenu>
+            <ToolbarMenu icon={Flag} title="Teams: who fights whom" label="Teams" wide badge={usesTeams(table) ? <span className="count-badge" aria-label={`${teamList(table).length} teams`}>{teamList(table).length}</span> : null}>
+              {() => <TeamsMenu table={table} act={act} />}
+            </ToolbarMenu>
             <ToolbarMenu icon={History} title="Combat replay" label="Replay" disabled={!!table.combat} disabledTitle="Replay the combat once it ends">
               {(close) => (
                 <div className="replay-menu">
@@ -660,7 +665,7 @@ export function Gm() {
                   />
                 }
               >
-                <Grid
+                <Grid gmTeams
                   state={mapTable ?? table}
                   fx={fx}
                   speed={speed}
@@ -746,7 +751,7 @@ export function Gm() {
               }}
             />
           )}
-          {groupTokens.length > 0 && <GroupBar tokens={groupTokens} act={act} onClear={() => setGroupIds([])} />}
+          {groupTokens.length > 0 && <GroupBar tokens={groupTokens} act={act} onClear={() => setGroupIds([])} {...(snapshot.table ? { table: snapshot.table } : {})} />}
           {selected && (
             <TokenPopup
               key={selected.id}
@@ -754,6 +759,7 @@ export function Gm() {
               gear={tokenGear(selected, gearSource(selected))}
               gm={{ act, note: snapshot.notes[selected.id] ?? "", sheetHref: sheetHref(selected), onRemoved: () => setSelectedId(null),
                 others: Object.values(snapshot.table?.tokens ?? {}).filter((t) => t.id !== selected.id),
+                ...(snapshot.table ? { table: snapshot.table } : {}),
                 ...(() => {
                   // E.G.O. Pages, locked in combat until the GM unlocks them (5 December rulebook).
                   const c = snapshot.table?.combat;

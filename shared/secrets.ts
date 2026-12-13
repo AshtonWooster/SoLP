@@ -5,6 +5,7 @@
 //
 // Log lines name these values through `secret(...)` markers, so each viewer's copy can keep or
 // drop them: `revealLog` (the GM) keeps the text, `tableForPlayers` drops what's hidden.
+import { teamsForPlayers } from "./teams.ts";
 import type { ClashFx, CombatState, FxState, Resources, TableState, Token } from "./types.ts";
 import { trackersForPlayers } from "./clocks.ts";
 import { encounterForPlayers } from "./encounters.ts";
@@ -242,6 +243,8 @@ export function tableForPlayers(full: TableState, opts: { calendar?: boolean; di
   soundForPlayers(out, opts.sound === true);
   // The GM's scenes are their plans.
   scenesForPlayers(out);
+  // Combat teams: only the ones the GM shared (shared/teams.ts).
+  teamsForPlayers(out);
   // A Story Roll's bonus is the character's Justice: hidden when the log hides it.
   const story = table.storyRoll;
   if (story && hidden(story.tokenId, "justice")) {

@@ -5,6 +5,8 @@
 // The plan holds still: a step played as suggested is ticked off and the rest stays as it was. It's
 // planned again only when something it didn't expect happens (the GM played something else, moved a
 // token by hand, skipped a step). Planning runs in a Web Worker (src/net/planner.ts).
+import { TeamChip } from "./TeamsMenu.tsx";
+import { findTeam, foesOf, teamOf, usesTeams } from "../../shared/teams.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Page } from "../../shared/character.ts";
 import { BEHAVIOR_PRESETS, stepActions, stepKey, type Behavior, type BehaviorPreset, type Fact, type PlannedSlot, type PlanStep, type TurnPlan } from "../../shared/autopilot.ts";
@@ -500,6 +502,16 @@ export function Autopilot({ table, token, behavior, templateBehavior, plan, act 
           </button>
         )}
       </header>
+      {usesTeams(table) && (
+        <div className="ap-fights small">
+          <span className="muted">Fights</span>
+          {foesOf(table, teamOf(table, token)).map((id) => {
+            const t = findTeam(table, id);
+            return t ? <TeamChip key={id} team={t} /> : null;
+          })}
+          {foesOf(table, teamOf(table, token)).length === 0 && <span className="muted">nobody: at peace with every team</span>}
+        </div>
+      )}
       {thinking ? (
         <p className="muted small" role="status">Thinking…</p>
       ) : (

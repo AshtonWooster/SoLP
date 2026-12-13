@@ -4599,3 +4599,46 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .recipe-book-row > select { grid-column: 2; grid-row: 1 / span 3; }
 .recipe-book-row > :not(select) { grid-column: 1; }
 .recipe-book-name { justify-self: start; padding: 0; }
+
+/* ---- Combat teams (src/components/TeamsMenu.tsx, shared/teams.ts) ---- */
+.token.has-team { box-shadow: 0 0 0 calc(3px * var(--unzoom, 1)) var(--team), 0 2px 6px #0009; }
+.turn-order li.has-team { border-left: 4px solid var(--team); }
+.team-swatch { display: inline-block; border-radius: 50%; flex: none; box-shadow: 0 0 0 1px #0006; }
+.teams-menu { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.toolbar-dropdown.wide:has(.teams-menu) { width: min(580px, calc(100vw - 24px)); }
+.fight-grid { overflow-x: auto; }
+.team-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.team-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid var(--line); border-left: 4px solid var(--team); border-radius: var(--r-ctl); }
+.team-row input { flex: 1; min-width: 0; }
+.team-name { font-weight: 600; color: var(--text); text-decoration: none; padding: 0; background: none; border: 0; }
+.team-name:hover { text-decoration: underline; }
+.team-count { min-width: 3.2em; }
+.team-members { margin-left: auto; display: inline-flex; align-items: center; }
+.team-members i { width: 20px; height: 20px; border-radius: 50%; margin-left: -6px; display: grid; place-items: center; font-style: normal; font-size: 10px; font-weight: 700; color: #fff; border: 2px solid var(--panel); }
+.team-share { opacity: 0.55; }
+.team-share.on { opacity: 1; color: var(--accent); }
+.team-color { position: relative; display: inline-flex; }
+.team-color-btn { padding: 3px; background: none; border: 0; display: inline-flex; }
+.team-color-pick { position: absolute; top: 100%; left: 0; z-index: var(--z-menu, 40); display: grid; grid-template-columns: repeat(5, auto); gap: 4px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-ctl); box-shadow: 0 8px 20px #0009; }
+.team-color-pick button { padding: 3px; background: none; border: 1px solid transparent; border-radius: 50%; display: inline-flex; }
+.team-color-pick button.on { border-color: var(--accent); }
+.team-add input { flex: 1; min-width: 0; }
+.fight-grid { display: grid; gap: 4px; font-size: var(--fs-sm); align-items: stretch; }
+.fight-row { display: contents; }
+.fight-head { display: flex; align-items: center; gap: 5px; color: var(--muted); justify-content: center; overflow: hidden; white-space: nowrap; }
+.fight-head span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.fight-head.row-head { justify-content: flex-start; color: var(--text); }
+.fight-cell { min-height: 30px; padding: 2px 4px; border-radius: var(--r-ctl); border: 1px solid var(--line); font-size: var(--fs-sm); }
+.fight-cell.fights { background: color-mix(in srgb, var(--hp) 20%, transparent); border-color: color-mix(in srgb, var(--hp) 60%, transparent); }
+.fight-cell.peace { background: color-mix(in srgb, var(--ok) 16%, transparent); border-color: color-mix(in srgb, var(--ok) 55%, transparent); }
+.fight-cell.self { border-style: dashed; opacity: 0.35; }
+.team-picker { display: flex; flex-direction: column; gap: 2px; }
+.team-picker .row { gap: 8px; align-items: center; }
+.team-picker-select { display: inline-flex; align-items: center; border-left: 4px solid var(--team); border-radius: var(--r-ctl); }
+.team-picker-note { margin: 0; }
+.tp-team { grid-column: 1 / -1; padding: 4px 0; }
+.team-chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border: 1px solid color-mix(in srgb, var(--team) 60%, transparent); border-radius: var(--r-pill); font-size: var(--fs-sm); width: fit-content; }
+.enc-team { width: 9em; }
+.ap-fights { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.behavior-heal { display: flex; flex-direction: column; gap: 8px; margin: 6px 0; }
+.behavior-support { display: flex; flex-direction: column; gap: 4px; }

@@ -2,6 +2,7 @@
 // createGame function (for the starting table). Every action from a player or the GM
 // goes through applyAction, which checks whether that person may do it.
 // Combat turns, decks, Pages and clashes live in combat.ts.
+import { changeTeams, setTeam, teamByName } from "./teams.ts";
 import { stashPut, stashTake } from "./stash.ts";
 import { cleanPhases, enterPhase, nextPhase, phasesAfter } from "./bossPhases.ts";
 import { chooseEffect, choicesAfter } from "./choices.ts";
@@ -229,6 +230,9 @@ function spawnCopy(table: TableState, s: EncounterSpawn, template: SpawnData, ma
   const id = Object.keys(tokens).find((k) => !had.has(k));
   const effects = startingEffects(s.effects);
   if (id && effects.length) tokens[id].effects = effects;
+  // Its encounter group's team, by name (added, fighting everyone, when the game has none by that name).
+  const team = id && s.team ? teamByName(table, s.team, true, newId) : undefined;
+  if (id && team) setTeam(table, tokens[id], team);
   return id;
 }
 
@@ -432,6 +436,21 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       if (next) token.behavior = next;
       else delete token.behavior;
       return true;
+    }
+    case "teams": {
+      gmOnly();
+      const before = JSON.stringify(table.teams ?? null);
+      const err = changeTeams(table, action.op);
+      if (err) throw new ActionError(err);
+      return JSON.stringify(table.teams ?? null) !== before || action.op?.op === "remove";
+    }
+    case "setTeam": {
+      gmOnly();
+      const token = tokenOf(action.tokenId);
+      const before = token.team;
+      const err = setTeam(table, token, String(action.team ?? ""));
+      if (err) throw new ActionError(err);
+      return token.team !== before;
     }
     case "setSees": {
       gmOnly();
@@ -971,6 +990,7 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
         const spawn: EncounterSpawn = { templateId: String(x.templateId), x: clamp(x.x, 0, 999), y: clamp(x.y, 0, 999), ...(x.hidden ? { hidden: true } : {}), ...(x.effects ? { effects: x.effects } : {}) };
         const behavior = cleanBehavior(x.behavior);
         if (behavior) spawn.behavior = behavior;
+        if (typeof x.team === "string" && x.team.trim()) spawn.team = x.team.trim().slice(0, 40);
         // Reinforcements wait (unless combat is already past their round).
         if (round >= 2 && !(combat && combat.round >= round)) waiting.push({ ...spawn, round });
         else {
