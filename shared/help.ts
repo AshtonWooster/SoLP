@@ -215,6 +215,10 @@ Tap **Why?** on a log line to see what changed a die's Power or a hit's damage, 
 
 **Pings:** hold a spot on the map (or Alt-click it) to ping it for everyone for a few seconds.
 
+**Chat:** talk to the whole table. It sits above the log, and the button counts new lines. **React** floats an emote over your character on every screen; anyone who'd rather not see them turns off *Show emotes* in Account settings.
+
+**Character file:** your sheet's More menu downloads your character as a file, pictures and all, and loads one into any game. Your GM still sets your Rank, and parts they approve wait for them.
+
 When one of your effects lets you choose (heal, or mark the enemy…), your phone asks. Pick before the turn ends, or the marked choice happens.
 
 Opening panels never loses what you had selected.`,
@@ -365,6 +369,8 @@ The map is in the middle. The toolbar holds everything else:
 Shift-click tokens on the map to pick several, then deal damage, heal, give a status, hide or remove them all at once. One Undo takes it back.
 
 Hold a spot on the map, or Alt-click it, to ping it on every screen. Players can ping from their phone's map and the board too. When a combat round ends, a card sums it up (damage dealt and taken, who's Staggered or close to it); turn it off in Account settings, *Round summary*.
+
+The session chat sits above the log: everyone at the table reads it, and **Clear** empties it. A token's popup has a lock (no one moves it until you unlock it) and emotes to float over it. In the map editor, tick *Above tokens (roof)* on an asset for roofs, treetops and bridges: it's drawn over the tokens and turns see-through while one stands under it. **Session zero** in Game settings asks players a few questions before you play; only GMs read their answers.
 
 Click any token to edit its Health, Stagger, Sanity, Light and Effects, or open its Pages and deck.
 

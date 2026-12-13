@@ -82,7 +82,7 @@ function Watching({ gameId, uid, overlay }: { gameId: string; uid: string; overl
       <div className={combat ? "board-layout" : ""}>
         <div className="board-map">
           <MapView key={table.map.id ?? ""}>
-            <Grid state={table} activeId={combat ? activeToken(table)?.id : undefined} fx={step} speed={speed} fog="players" pings={snapshot.pings} />
+            <Grid state={table} activeId={combat ? activeToken(table)?.id : undefined} fx={step} speed={speed} fog="players" pings={snapshot.pings} emotes={snapshot.emotes} />
           </MapView>
         </div>
         {combat && (

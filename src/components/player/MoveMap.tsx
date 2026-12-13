@@ -34,6 +34,7 @@ export function MoveMap({
   onClose,
   walls,
   pings,
+  emotes,
   onPing,
 }: {
   table: TableState;
@@ -48,6 +49,8 @@ export function MoveMap({
   walls?: boolean;
   /** Map pings showing now, and pinging a spot (a long press on the map). */
   pings?: import("../../../shared/pings.ts").Ping[];
+  /** Emotes floating over tokens now. */
+  emotes?: import("../../../shared/emotes.ts").Emote[];
   onPing?: (x: number, y: number) => void;
 }) {
   const combat = table.combat;
@@ -98,6 +101,7 @@ export function MoveMap({
               reachable={reachable}
               fog="players"
               pings={pings}
+              emotes={emotes}
               onPing={onPing}
               onTokenClick={() => {}}
               onCellClick={(x, y) => {

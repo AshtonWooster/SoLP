@@ -1,6 +1,6 @@
 import { teamColor } from "./TeamsMenu.tsx";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Sword } from "lucide-react";
+import { Lock, Sword } from "lucide-react";
 import { validTargets } from "../../shared/engine.ts";
 import { asThrown, canThrow } from "../../shared/ruleset.ts";
 import { withheld } from "../../shared/secrets.ts";
@@ -19,6 +19,8 @@ import { ItemVfxLayer } from "./maps/MapLayers.tsx";
 import { WallLayer } from "./maps/Walls.tsx";
 import { PingLayer, usePingGesture } from "./maps/Pings.tsx";
 import { pingsOn, type Ping } from "../../shared/pings.ts";
+import type { Emote } from "../../shared/emotes.ts";
+import { EmoteLayer } from "./maps/Emotes.tsx";
 import { AreaLayer } from "./maps/Areas.tsx";
 import { massAttackArea } from "../../shared/areas.ts";
 import type { Wall } from "../../shared/walls.ts";
@@ -75,6 +77,8 @@ interface Props {
   pings?: Ping[];
   /** A long press or Alt-click pings that spot, in tiles. Missing: this map can't ping. */
   onPing?: (x: number, y: number) => void;
+  /** Emotes floating over tokens now (shared/emotes.ts). */
+  emotes?: Emote[];
 }
 
 type ItemDrag = { item: MapItem; pointer: number; sx: number; sy: number; to?: { x: number; y: number } };
@@ -94,7 +98,7 @@ export function aimTargets(table: TableState): { targetable: Set<string>; picked
  * The battle map: the background image, the assets layer, a tile grid with tokens on it, and pins on
  * top. Used full-screen on the board, smaller on the GM screen (where hidden things show faded).
  */
-export function Grid({ gmTeams, state, selectedId, groupIds, activeId, reachable, onTokenClick, onCellClick, fx, speed, story, fog, layer = "tokens", snap = true, onMoveItem, vfx, onDoor, children, slotControls, studio, pings, onPing }: Props) {
+export function Grid({ gmTeams, state, selectedId, groupIds, activeId, reachable, onTokenClick, onCellClick, fx, speed, story, fog, layer = "tokens", snap = true, onMoveItem, vfx, onDoor, children, slotControls, studio, pings, onPing, emotes }: Props) {
   const { width, height } = state.map;
   const { targetable, picked } = aimTargets(state);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -265,6 +269,7 @@ export function Grid({ gmTeams, state, selectedId, groupIds, activeId, reachable
           st.knockedOut && "ko",
           st.staggered && "staggered",
           t.hidden && "is-hidden",
+          t.locked && "locked",
           teamColor(state, t, !!gmTeams) && "has-team",
         ].filter(Boolean);
         // Looping VFX for the Effects on it, and any "When gained" ones playing right now.
@@ -300,6 +305,7 @@ export function Grid({ gmTeams, state, selectedId, groupIds, activeId, reachable
               <VfxView key={v.key} def={v.def} stacks={v.stacks} once={v.once} />
             ))}
             <span className="token-name">{t.name}</span>
+            {t.locked && <Lock className="token-lock" aria-label="Locked in place" />}
             {!withheld(t, "hp") && <span className="bar hp ghost" style={{ width: `${pct(t.resources.hp, t.resources.maxHp)}%` }} />}
             {!withheld(t, "hp") && <span className="bar hp" style={{ width: `${pct(t.resources.hp, t.resources.maxHp)}%` }} />}
             {!withheld(t, "stagger") && <span className="bar stagger ghost" style={{ width: `${pct(t.resources.stagger, t.resources.maxStagger)}%` }} />}
@@ -311,6 +317,9 @@ export function Grid({ gmTeams, state, selectedId, groupIds, activeId, reachable
           </button>
         );
       })}
+      {/* Roofs, treetops and bridges: over the tokens, see-through while one is under them. */}
+      <AssetLayer map={drawn} above tokens={Object.values(state.tokens)} onGrab={editing && layer === "assets" ? grab : undefined} />
+      <EmoteLayer emotes={emotes} tokens={state.tokens} width={width} height={height} />
       {arrows.length > 0 && (
         <svg className="arrows" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
           <defs>

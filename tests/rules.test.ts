@@ -184,6 +184,8 @@ test("account settings: you set your own display name and theme, within limits",
   await assertSucceeds(updateDoc(me, { prefs: { ownDice: true, roundSummary: false } }));
   await assertFails(updateDoc(me, { prefs: { ownDice: "yes" } }));
   await assertFails(updateDoc(me, { prefs: { roundSummary: 1 } }));
+  await assertSucceeds(updateDoc(me, { prefs: { showEmotes: false } }));
+  await assertFails(updateDoc(me, { prefs: { showEmotes: "no" } }));
   await assertFails(updateDoc(me, { prefs: { largeText: "big" } }));
   await assertFails(updateDoc(me, { prefs: { railLabels: "on" } }));
   await assertFails(updateDoc(me, { prefs: { vibrate: "yes" } }));
@@ -1724,4 +1726,41 @@ test("starting kits: members read them, only the GM writes them, within limits",
   await assertFails(setDoc(ref("gm", "k3"), { ...kit, name: "x".repeat(61) }));
   await assertFails(setDoc(ref("gm", "k4"), { ...kit, secret: true }));
   await assertSucceeds(deleteDoc(ref("gm")));
+});
+
+test("session zero: a player writes only their own answers; only they and the GM read them", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await updateDoc(doc(ctx.firestore(), "games", GAME), { memberIds: ["gm", "p1", "p2"], "members.p2": { displayName: "P2", role: "player" } });
+  });
+  const ref = (who: string, uid = who) => doc(as(who), "games", GAME, "sessionZero", uid);
+  const answers = { answers: { q1: "Grim and hopeful", q2: "No spiders" }, updatedAt: 1 };
+  await assertSucceeds(setDoc(ref("p1"), answers));
+  await assertSucceeds(getDoc(ref("p1")));
+  await assertSucceeds(getDoc(ref("gm", "p1")));
+  await assertSucceeds(getDocs(collection(as("gm"), "games", GAME, "sessionZero")));
+  // Other players never read them, not even one at a time.
+  await assertFails(getDoc(ref("p2", "p1")));
+  await assertFails(getDocs(collection(as("p1"), "games", GAME, "sessionZero")));
+  await assertFails(getDoc(ref("stranger", "p1")));
+  // Nobody writes someone else's, not even the GM; strangers can't answer.
+  await assertFails(setDoc(ref("p2", "p1"), answers));
+  await assertFails(setDoc(ref("gm", "p1"), answers));
+  await assertFails(setDoc(ref("stranger"), answers));
+  // Only answers and a time, within limits.
+  await assertFails(setDoc(ref("p2"), { ...answers, extra: true }));
+  await assertFails(setDoc(ref("p2"), { answers: "lots", updatedAt: 1 }));
+  await assertFails(setDoc(ref("p2"), { answers: Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`q${i}`, "a"])), updatedAt: 1 }));
+  await assertSucceeds(deleteDoc(ref("p1")));
+});
+
+test("session zero: the GM's questions live in the game's settings, which players can't change", async () => {
+  const z = { questions: [{ id: "q1", text: "Tone?" }] };
+  await assertSucceeds(updateDoc(doc(as("gm"), "games", GAME), { "settings.sessionZero": z }));
+  await assertFails(updateDoc(doc(as("p1"), "games", GAME), { "settings.sessionZero": { questions: [{ id: "q1", text: "Changed?" }] } }));
+});
+
+test("the session chat saves with the table, from the GM's hosting tab only", async () => {
+  const state = { map: { name: "m", width: 4, height: 4 }, tokens: {}, log: [], chat: [{ id: "c1", by: "p1", name: "Mira", text: "Hi", at: 1 }] };
+  await assertSucceeds(setDoc(doc(as("gm"), "games", GAME, "table", "state"), state));
+  await assertFails(setDoc(doc(as("p1"), "games", GAME, "table", "state"), state));
 });

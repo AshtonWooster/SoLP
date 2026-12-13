@@ -23,7 +23,8 @@ import { GameShell, PageHeader, gameCrumbs } from "../components/shell/GameShell
 import { MoreMenu } from "../components/shell/MoreMenu.tsx";
 import { Upload } from "lucide-react";
 import { PrintSheet } from "../components/PrintSheet.tsx";
-import { Printer } from "lucide-react";
+import { Download, FileUp, Printer } from "lucide-react";
+import { useCharacterFile } from "../components/share/CharacterFile.tsx";
 import { gameStatFormulas } from "../../shared/formulas.ts";
 import { ShareButton } from "../components/share/ShareCard.tsx";
 import { KitPicker, KitsButton } from "../components/creator/Kits.tsx";
@@ -203,6 +204,8 @@ export function CharacterSheet() {
   // The GM's item library: inventory items take their details from it.
   const library = useLibraryCollection<ItemTemplate>(id, "items", isGm);
   const decksLocked = !!table.data?.combat && !isGm;
+  // Download this character as a file, or load one into this sheet (shared/characterFile.ts).
+  const file = useCharacterFile({ gameId: id, game: game.data, uid, isGm, sheet: c ?? undefined, inCombat: !!table.data?.combat });
   // On parts the GM approves, the player's changes wait for the GM: say so, and let them take the changes back.
   const approvalNote = (key: PlayerEditKey) => {
     if (!needApproval.includes(key) || !c) return null;
@@ -261,10 +264,24 @@ export function CharacterSheet() {
                   setParams({ step: kit ? "license" : "intro" }, { replace: true });
                 }}
               />
+              <p className="muted small load-character">
+                Made one already?{" "}
+                <button type="button" className="link" onClick={file.menuItems[file.menuItems.length - 1].onPick}>
+                  Load a character file
+                </button>
+              </p>
             </>
           ) : (
-            <p className="muted">{owner.displayName} hasn't created a character yet.</p>
+            <>
+              <p className="muted">{owner.displayName} hasn't created a character yet.</p>
+              {isGm && (
+                <button type="button" className="link" onClick={file.menuItems[file.menuItems.length - 1].onPick}>
+                  Load a character file for them
+                </button>
+              )}
+            </>
           )}
+          {file.ui}
         </main>
       </>
     );
@@ -311,11 +328,13 @@ export function CharacterSheet() {
                 items={[
                   { label: "Print or save as PDF", icon: <Printer aria-hidden="true" />, onPick: () => window.print() },
                   ...(isMine ? [{ label: "Publish to the Workshop", icon: <Upload aria-hidden="true" />, to: `/games/${id}/publish-character` }] : []),
+                  ...(canEdit ? file.menuItems.map((m, i) => ({ ...m, icon: i === 0 ? <Download aria-hidden="true" /> : <FileUp aria-hidden="true" /> })) : []),
                 ]}
               />
             </>
           }
         >
+          {file.ui}
           {isMine && discordConnected(game.data) && (
             // The game posts to Discord (shared/discord.ts): the player can keep their character out.
             <label className="small row discord-quiet">

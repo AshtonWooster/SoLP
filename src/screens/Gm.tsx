@@ -11,6 +11,7 @@ import { inviteLink } from "../../shared/invites.ts";
 import { GmDiceMenu, type GmRollEntry } from "../components/dice/GmDice.tsx";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { RoundCard } from "../motion/RoundCard.tsx";
+import { ChatPanel } from "../components/ChatPanel.tsx";
 import { RoundSummaryCard } from "../components/RoundSummary.tsx";
 import type { GameDoc, GmMeta, TableAction, TableState, Token } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc, useStatFormulas } from "../api.ts";
@@ -670,6 +671,7 @@ export function Gm() {
                 <Grid gmTeams
                   state={mapTable ?? table}
                   pings={snapshot.pings}
+                  emotes={snapshot.emotes}
                   onPing={snapshot.ping}
                   fx={fx}
                   speed={speed}
@@ -761,7 +763,7 @@ export function Gm() {
               key={selected.id}
               token={selected}
               gear={tokenGear(selected, gearSource(selected))}
-              gm={{ act, note: snapshot.notes[selected.id] ?? "", sheetHref: sheetHref(selected), onRemoved: () => setSelectedId(null),
+              gm={{ act, note: snapshot.notes[selected.id] ?? "", sheetHref: sheetHref(selected), onRemoved: () => setSelectedId(null), emote: (key) => snapshot.emote(selected.id, key),
                 others: Object.values(snapshot.table?.tokens ?? {}).filter((t) => t.id !== selected.id),
                 ...(snapshot.table ? { table: snapshot.table } : {}),
                 ...(() => {
@@ -817,6 +819,8 @@ export function Gm() {
             quiet={(uid) => characters?.[uid]?.discordQuiet === true}
           />
         )}
+        {/* The session chat and the log share this space: chat on top, log underneath. */}
+        <ChatPanel className="gm-chat" lines={table?.chat} me={user?.id} onSend={(text) => act({ type: "chat", text })} onClear={() => act({ type: "clearChat" })} />
         <div className="gm-log" data-tour="gm-log">
           <h3>Log</h3>
           <ol className="log">

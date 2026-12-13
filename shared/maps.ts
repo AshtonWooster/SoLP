@@ -290,6 +290,7 @@ export function cleanItem(raw: Partial<MapItem> | undefined, base?: MapItem): Ma
   if (name) out.name = name;
   if (r.hidden === true) out.hidden = true;
   if (r.locked === true) out.locked = true;
+  if (kind === "image" && r.above === true) out.above = true;
   if (r.gen === true) out.gen = true;
   cleanItemExtras(r as Record<string, unknown>, out);
   cleanItemEffects(r as Record<string, unknown>, out);

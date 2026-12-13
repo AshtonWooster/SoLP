@@ -557,7 +557,7 @@ export function MapEditor({
                   {images.map((i) => (
                     <div
                       key={i.id}
-                      className={"me-asset" + (i.hidden ? " is-hidden" : "") + (i.locked ? " is-locked" : "") + (selectedItem?.id === i.id ? " selected" : "") + (extra.includes(i.id) ? " also-picked" : "")}
+                      className={"me-asset" + (i.hidden ? " is-hidden" : "") + (i.locked ? " is-locked" : "") + (i.above ? " is-above" : "") + (selectedItem?.id === i.id ? " selected" : "") + (extra.includes(i.id) ? " also-picked" : "")}
                       style={{ left: px(i.x), top: px(i.y), width: px(i.w!), height: px(i.h!) }}
                       onPointerDown={(e) => {
                         if (tool === "pin") return;
@@ -598,7 +598,7 @@ export function MapEditor({
                     return (
                       <button
                         key={t.id}
-                        className={`me-token ${t.side}` + (t.hidden ? " is-hidden" : "") + (t.ghost ? " ghost" : "") + (selectedToken?.id === t.id ? " selected" : "")}
+                        className={`me-token ${t.side}` + (t.hidden ? " is-hidden" : "") + (t.ghost ? " ghost" : "") + (t.locked ? " is-locked" : "") + (selectedToken?.id === t.id ? " selected" : "")}
                         style={{
                           left: px(at.x + 0.08),
                           top: px(at.y + 0.08),
@@ -610,6 +610,7 @@ export function MapEditor({
                         onPointerDown={(e) => {
                           if (tool === "pin") return;
                           setSel({ type: "token", id: t.id });
+                          if (t.locked) return;
                           startDrag(e, { kind: "token", id: t.id, from: { x: t.x, y: t.y }, to: { x: t.x, y: t.y } });
                         }}
                       >
@@ -795,6 +796,9 @@ function AssetInspector({
       <HiddenSwitch hidden={!!item.hidden} onChange={(hidden) => onChange({ hidden })} />
       <label className="me-check">
         <input type="checkbox" checked={!!item.locked} onChange={(e) => onChange({ locked: e.target.checked })} /> Locked in place
+      </label>
+      <label className="me-check" title="Roofs, treetops, bridges: drawn over the tokens, and see-through while a token is under it.">
+        <input type="checkbox" checked={!!item.above} onChange={(e) => onChange({ above: e.target.checked })} /> Above tokens (roof)
       </label>
       <div className="row wrap">
         <button onClick={() => onArrange("front")} title="Bring to front">To front</button>

@@ -1,4 +1,5 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { SessionZeroSection } from "../components/sessionZero/SessionZero.tsx";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { deleteField, doc, setDoc, updateDoc } from "firebase/firestore";
 import { CALL_LINK_MAX, cleanCallLink } from "../../shared/callLink.ts";
@@ -601,6 +602,7 @@ export function Settings() {
                   {note("gms")}
                 </div>
               </GameSection>
+              <SessionZeroSection gameId={id} game={g} />
 
               <section className="panel settings-section settings-wide" aria-label="Players">
                 <h2>Players ({players.length})</h2>

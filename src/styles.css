@@ -4702,3 +4702,80 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .pt-actions a.act { border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel); color: var(--text); text-decoration: none; }
 .pt-actions a.act:hover { border-color: var(--accent); }
 .player-msg.plan-ready { flex: none; border: 1px solid var(--accent); border-radius: var(--r-ctl); padding: 8px 10px; background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+
+/* Foreground layer (shared/foreground.ts): roofs and treetops over the tokens, see-through while one is under them. */
+.map-layer.roof { z-index: 2; }
+.map-layer.roof .map-asset { transition: opacity 0.35s ease; }
+.map-layer.roof .map-asset.see-through { opacity: 0.28; }
+.grid.layer-assets .map-layer.roof .map-asset { pointer-events: auto; cursor: grab; outline: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent); }
+.me-asset.is-above { outline: 2px dashed color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: -2px; }
+.me-token.is-locked { cursor: not-allowed; }
+
+/* Locked tokens (GM's lock): a small padlock on the token. */
+.token .token-lock { position: absolute; top: -6%; right: -6%; width: 34%; height: 34%; padding: 4%; border-radius: 50%; background: var(--panel); color: var(--accent); border: 1px solid var(--line); pointer-events: none; }
+.tp-lock.on { color: var(--accent); }
+
+/* Quick emotes (shared/emotes.ts): float up from the token and fade. */
+.emote-layer { position: absolute; inset: 0; pointer-events: none; z-index: 6; overflow: visible; }
+.map-emote { position: absolute; transform: translate(-50%, -50%); font-size: clamp(18px, 3.2vmin, 34px); line-height: 1; filter: drop-shadow(0 2px 3px #000c); animation: emote-float 2.6s ease-out forwards; }
+@keyframes emote-float {
+  0% { opacity: 0; transform: translate(-50%, -20%) scale(0.5); }
+  12% { opacity: 1; transform: translate(-50%, -60%) scale(1.15); }
+  25% { transform: translate(-50%, -80%) scale(1); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -190%) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) { .map-emote { animation: emote-fade 2.6s linear forwards; } }
+@keyframes emote-fade { 0%, 85% { opacity: 1; transform: translate(-50%, -80%); } 100% { opacity: 0; transform: translate(-50%, -80%); } }
+.emote-picker { display: flex; flex-wrap: wrap; gap: 6px; }
+.emote-button { width: 40px; height: 40px; padding: 0; display: grid; place-items: center; font-size: 22px; border-radius: var(--r-ctl); background: var(--panel); border: 1px solid var(--line); }
+.emote-button:hover { border-color: var(--accent); }
+.emote-button:active { transform: scale(0.92); }
+.tp-emotes { padding: 2px 0 6px; }
+.tp-emotes .emote-button { width: 34px; height: 34px; font-size: 18px; }
+
+/* Session chat (shared/chat.ts). On the GM screen it shares the log's space: chat above, log below. */
+.chat-panel { display: flex; flex-direction: column; gap: 6px; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-panel); padding: 10px 12px; }
+.chat-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.chat-head h3 { margin: 0; }
+.chat-lines { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; flex: 1; display: flex; flex-direction: column; gap: 6px; overscroll-behavior: contain; }
+.chat-line { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: baseline; }
+.chat-who { font-weight: 600; color: var(--accent); }
+.chat-gm { font-size: 0.7em; letter-spacing: 0.08em; padding: 0 4px; margin-left: 4px; border: 1px solid currentColor; border-radius: 4px; vertical-align: 1px; }
+.chat-time { font-size: var(--fs-xs, 0.75rem); justify-self: end; }
+.chat-text { grid-column: 1 / -1; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-line.by-me .chat-text { color: var(--text); }
+.chat-empty { padding: 4px 0; }
+.chat-say { display: flex; gap: 6px; }
+.chat-say input { flex: 1; min-width: 0; }
+.chat-say .icon { flex: none; }
+.gm-side .gm-chat { flex: 1 1 0; min-height: 140px; }
+.gm-side .gm-log { flex: 1 1 0; min-height: 140px; }
+@media (max-width: 800px) {
+  .gm-side .gm-chat { max-height: 40vh; min-height: 200px; }
+}
+/* Phone: chat above the log in one sheet. */
+.phone-talk { display: flex; flex-direction: column; gap: 12px; }
+.phone-talk .chat-panel { max-height: 48dvh; min-height: 220px; }
+.phone-talk .phone-log-head { margin: 0; }
+/* Board: the latest few lines above the combat log. */
+.board-chat { position: absolute; left: 12px; bottom: 12px; z-index: var(--z-raised); max-width: min(46ch, 60%); list-style: none; margin: 0; padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--line); border-radius: var(--r-panel); pointer-events: none; font-size: var(--fs-l, 1.1rem); }
+.board-chat li { animation: fade-in 0.3s ease; }
+.board-chat .chat-who { margin-right: 6px; }
+
+/* Session zero (shared/sessionZero.ts). */
+.session-zero-card { display: flex; align-items: center; gap: 12px; margin: 12px 0; }
+.session-zero-card.fresh { border-color: var(--accent); }
+.session-zero-card .sz-card-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.session-zero-form textarea { width: 100%; resize: vertical; }
+.sz-question > span { font-weight: 600; }
+.sz-edit-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.sz-edit-list li input { flex: 1; min-width: 0; }
+.sz-answers { margin-top: 10px; }
+.sz-answers > summary { cursor: pointer; color: var(--accent); }
+.sz-answer-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.sz-player > details > summary { cursor: pointer; }
+.sz-qa { margin: 6px 0 0 14px; display: flex; flex-direction: column; gap: 8px; }
+.sz-qa dt { font-weight: 600; }
+.sz-qa dd { margin: 2px 0 0; white-space: pre-wrap; }
+.session-zero-settings .field, .session-zero-form .field { flex: none; }
