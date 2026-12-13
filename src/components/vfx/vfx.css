@@ -193,17 +193,20 @@
   100% { opacity: 0; scale: 1.7; }
 }
 
-/* Motion: on the token itself (motionStyle in VfxView.tsx). --amp is the layer's size times its stack strength. */
+/* Motion: on the token itself (motionStyle in VfxView.tsx). --amp is the layer's size times its stack strength.
+   Shake and Bob move the token's `translate`, which replaces any translate the token already has, so
+   they move it from --vfx-x/--vfx-y: a token centred with `translate: -50% -50%` (the VFX Studio's
+   stage) sets those to -50% too and shakes around its centre instead of jumping half a token away. */
 @keyframes vfx-shake {
-  0%, 100% { translate: 0 0; }
-  20% { translate: calc(var(--amp) * -3%) 0; }
-  40% { translate: calc(var(--amp) * 3%) calc(var(--amp) * 1%); }
-  60% { translate: calc(var(--amp) * -2%) calc(var(--amp) * -1%); }
-  80% { translate: calc(var(--amp) * 2%) 0; }
+  0%, 100% { translate: var(--vfx-x, 0px) var(--vfx-y, 0px); }
+  20% { translate: calc(var(--vfx-x, 0px) + var(--amp) * -3%) var(--vfx-y, 0px); }
+  40% { translate: calc(var(--vfx-x, 0px) + var(--amp) * 3%) calc(var(--vfx-y, 0px) + var(--amp) * 1%); }
+  60% { translate: calc(var(--vfx-x, 0px) + var(--amp) * -2%) calc(var(--vfx-y, 0px) + var(--amp) * -1%); }
+  80% { translate: calc(var(--vfx-x, 0px) + var(--amp) * 2%) var(--vfx-y, 0px); }
 }
 @keyframes vfx-bob {
-  0%, 100% { translate: 0 0; }
-  50% { translate: 0 calc(var(--amp) * -8%); }
+  0%, 100% { translate: var(--vfx-x, 0px) var(--vfx-y, 0px); }
+  50% { translate: var(--vfx-x, 0px) calc(var(--vfx-y, 0px) + var(--amp) * -8%); }
 }
 @keyframes vfx-sway {
   0%, 100% { rotate: 0deg; }

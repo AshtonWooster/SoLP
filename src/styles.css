@@ -4545,7 +4545,7 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 
 /* VFX editor: Travel and Strike layers on a little map */
 .vfx-stage.vfx-board-stage { display: block; height: auto; position: relative; aspect-ratio: 6 / 3; width: 100%; min-height: 0; margin-bottom: 10px; background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: calc(100% / 6) calc(100% / 3); overflow: hidden; }
-.vfx-board-stage .vfx-board-token { position: absolute; width: calc(100% / 6 * 0.8); height: auto; aspect-ratio: 1; translate: -50% -50%; }
+.vfx-board-stage .vfx-board-token { position: absolute; width: calc(100% / 6 * 0.8); height: auto; aspect-ratio: 1; --vfx-x: -50%; --vfx-y: -50%; translate: var(--vfx-x) var(--vfx-y); }
 
 /* Boss phases: the Character editor's list, and the GM's token popup */
 .npc-phases .phase-list { display: flex; flex-direction: column; gap: 10px; }

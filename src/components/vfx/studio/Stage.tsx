@@ -6,7 +6,7 @@ import { RangeInput } from "../../RangeInput.tsx";
 import { Pause, Play, Repeat } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { TILE, type Point } from "../../../../shared/boardFx.ts";
-import { FULL_STACKS, isBoardLayer, onceMs, type VfxDef, type VfxLayer } from "../../../../shared/vfx.ts";
+import { FULL_STACKS, isBoardLayer, motionEndSeconds, onceMs, type VfxDef, type VfxLayer } from "../../../../shared/vfx.ts";
 import { KIND_INFO, kindOf, type StudioScene } from "../../../../shared/vfxStudio.ts";
 import { BoardFx, boardPlayMs, type BoardPlay } from "../BoardFx.tsx";
 import { motionStyle, playScreenFx, VfxView } from "../VfxView.tsx";
@@ -56,7 +56,9 @@ export function passMs(def: VfxDef, scene: StudioScene, cinematic: boolean): num
   const board: BoardPlay = { key: "x", def: { ...def, layers: def.layers.filter(isBoardLayer) }, from: lay.target ? lay.user : undefined, to };
   const cin = cinematic && def.cinematic ? def.cinematic.seconds * 1000 : 0;
   const sounds = Math.max(0, ...def.layers.filter((l) => l.type === "sound").map((l) => (l.delay ?? 0) * 1000 + 600));
-  return cin + Math.max(800, def.play === "loop" ? 2400 : onceMs(def), boardPlayMs(board), sounds);
+  // A looping VFX shows one 2.4 s stretch of its loop, longer when its Motion layer moves for longer.
+  const looping = Math.max(2400, Math.round(motionEndSeconds(def) * 1000));
+  return cin + Math.max(800, def.play === "loop" ? looping : onceMs(def), boardPlayMs(board), sounds);
 }
 
 const pct = (p: Point, lay: Layout): CSSProperties => ({ left: `${(p.x / (lay.w * TILE)) * 100}%`, top: `${(p.y / (lay.h * TILE)) * 100}%`, width: `${(0.82 / lay.w) * 100}%` });
@@ -222,7 +224,9 @@ export function Stage({ def, scene, onScene, replay, onTime, seek, corner, stack
   const delayed = cin > 0 && time < cin;
   const show = mounted && !delayed;
   const tok = (p: Point, name: string, side: string, withFx: boolean) => (
-    <span className={`token ${side} vfx-board-token studio-token`} style={{ ...pct(p, lay), ...(withFx && show ? motionStyle([{ def: tokenDef, stacks, once }]) : {}) }}>
+    // Keyed by the pass while it plays, so its Motion (the token's own CSS animation) starts again
+    // each pass: a Motion layer with a duration would otherwise move once and never again.
+    <span key={withFx ? `fx-${run}` : "still"} className={`token ${side} vfx-board-token studio-token`} style={{ ...pct(p, lay), ...(withFx && show ? motionStyle([{ def: tokenDef, stacks, once }]) : {}) }}>
       {withFx && show && tokenLayers.length > 0 && <VfxView key={`v-${run}`} def={tokenDef} stacks={stacks} once={once} />}
       <span className="token-name">{name}</span>
     </span>
