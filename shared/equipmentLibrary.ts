@@ -84,6 +84,9 @@ export function cleanEquipment(raw: unknown, opts: { fileRefs?: boolean } = {}):
   const set = cleanSetName(r.set);
   if (set) base.set = set;
   if (typeof r.vfxId === "string" && r.vfxId) base.vfxId = r.vfxId.slice(0, 80);
+  // Card art: a download URL, or (inside a .solp file) a file reference swapped for the upload before saving.
+  const image = str(r.image, 2000);
+  if (/^https:\/\//.test(image) || (opts.fileRefs && image.startsWith(FILE_REF))) base.image = image;
   const kind = r.kind === "armor" || (r.kind !== "weapon" && !("hands" in r) && ("resistances" in r || "staggerResistances" in r)) ? "armor" : "weapon";
   if (kind === "armor") return { ...base, resistances: cleanResistances(r.resistances), staggerResistances: cleanResistances(r.staggerResistances) };
   const w: Weapon = { ...base, hands: r.hands === 2 ? 2 : 1 };
@@ -93,6 +96,7 @@ export function cleanEquipment(raw: unknown, opts: { fileRefs?: boolean } = {}):
   if (r.offensiveType === "slash" || r.offensiveType === "pierce" || r.offensiveType === "blunt") w.offensiveType = r.offensiveType;
   if (r.meleeRange !== undefined) w.meleeRange = int(r.meleeRange, 1, MAX_WEAPON_RANGE, 1);
   if (r.rangedRange !== undefined) w.rangedRange = int(r.rangedRange, 1, MAX_WEAPON_RANGE, 6);
+  if (r.hybrid === true) w.hybrid = true;
   return w;
 }
 

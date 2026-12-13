@@ -102,7 +102,7 @@ try {
   // Edit the character's Weapon in place: it saves to the character, deck untouched.
   await gm.click(".equipment-card >> text=Rusted Cleaver");
   await gm.fill('input[aria-label="Weapon name"]', "Rusted Greatcleaver");
-  await gm.waitForSelector(".save-state.saved", { timeout: 10_000 });
+  await gm.waitForSelector(".item-status.saved", { timeout: 10_000 });
   const thug = (await getDoc(doc(db, "games", gameId, "enemies", "thug"))).data();
   assert.equal(thug.weapons[0].name, "Rusted Greatcleaver");
   assert.deepEqual(thug.deck, [{ pageId: "pg1", copies: 2 }]);
@@ -158,7 +158,7 @@ try {
   if (SHOTS) await gm.screenshot({ path: join(SHOTS, "7-armor-passives.png") });
   await gm.click("text=Clear it");
   await gm.click("text=Clear them?");
-  await gm.waitForSelector("text=Armor has no Pages: it slots Passives and resistances.");
+  await gm.locator(".equip-no-pages").waitFor({ state: "detached" });
   await eventually(async () => {
     const plate = (await getDoc(doc(db, "games", gameId, "equipment", "lib1"))).data();
     assert.deepEqual(plate.pages, []);

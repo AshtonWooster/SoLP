@@ -240,6 +240,7 @@ export function DeckTab({
             weaponProperties={weaponProperties}
             armorByRank={armorByRank}
             breakable={breakable}
+            where="yours"
           />
         </Section>
 

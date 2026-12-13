@@ -234,7 +234,7 @@ export function AddDieButtons({ onAdd, disabled, rank, weapon, note }: { onAdd: 
 }
 
 /** The 4:3 art area of a card being edited: tap it to upload an image (without a folder, it only shows the art). */
-export function ArtPicker({ folder, image, fallback, onChange }: { folder?: string; image?: string; fallback: React.ReactNode; onChange: (image: string | undefined) => void }) {
+export function ArtPicker({ folder, image, fallback, onChange, label = "Page art" }: { folder?: string; image?: string; fallback: React.ReactNode; onChange: (image: string | undefined) => void; label?: string }) {
   const { busy, error, pick, editor } = useImageUpload(folder ?? "", "art", (url) => onChange(url));
   if (!folder) return <div className="pv-art">{image ? <img src={image} alt="" /> : <span className="pc-icon big">{fallback}</span>}</div>;
   return (
@@ -246,7 +246,7 @@ export function ArtPicker({ folder, image, fallback, onChange }: { folder?: stri
           type="file"
           accept={IMAGE_ACCEPT}
           hidden
-          aria-label="Page art"
+          aria-label={label}
           disabled={busy}
           onChange={(e) => {
             const file = e.target.files?.[0];

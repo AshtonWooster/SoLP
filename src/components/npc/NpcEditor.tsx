@@ -310,6 +310,7 @@ function LoadoutTab({ t, update, gameId, gear }: { t: NpcTemplate; update: Updat
             onWeapons={(w) => update((d) => void (d.weapons = w))}
             onArmor={(a) => update((d) => void (d.armor = a))}
             deck={{ copies, max: () => 99, set: setCopies, locked: false }}
+            where={`${t.name || "this character"}'s`}
           />
         </section>
       </div>

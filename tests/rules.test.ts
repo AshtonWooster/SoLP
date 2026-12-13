@@ -555,6 +555,12 @@ test("Equipment library is GM-only, one small Weapon or Armor per document under
   await assertSucceeds(setDoc(ref("gm"), { ...weapon, set: "Ashen Vow" }));
   await assertFails(setDoc(ref("gm"), { ...weapon, set: "x".repeat(41) }));
   await assertFails(setDoc(ref("gm"), { ...weapon, set: 3 }));
+  // Card art and a melee/ranged hybrid (design/item-editors).
+  await assertSucceeds(setDoc(ref("gm"), { ...weapon, image: "https://example.com/blade.png", hybrid: true, rangedRange: 4 }));
+  await assertSucceeds(setDoc(ref("gm", "eq2"), { ...armor, image: "https://example.com/coat.png" }));
+  await assertFails(setDoc(ref("gm"), { ...weapon, image: "x".repeat(2001) }));
+  await assertFails(setDoc(ref("gm"), { ...weapon, image: 3 }));
+  await assertFails(setDoc(ref("gm"), { ...weapon, hybrid: "yes" }));
   await assertFails(deleteDoc(ref("p1")));
   await assertSucceeds(deleteDoc(ref("gm")));
 });

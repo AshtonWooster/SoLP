@@ -119,16 +119,16 @@ try {
   // The Weapon: Offensive Type tiles, a mismatched die flagged, and the Page Points guide.
   await gm.goto(`${SITE}/games/${gameId}/equipment`);
   await gm.click(".equipment-card >> text=Workshop Maul", { timeout: 20_000 });
-  const bench = gm.locator(".equip-bench.weapon");
+  const bench = gm.locator(".item-editor.weapon");
   await bench.waitFor();
   await bench.locator('[aria-label="Offensive Type"] >> text=Blunt').click();
   await eventually(async () => assert.equal((await saved("games", gameId, "equipment", "maul")).offensiveType, "blunt"));
-  await bench.locator("text=Its attack dice are all Blunt").waitFor();
-  const guide = bench.locator("details.weapon-points");
+  await bench.locator('[aria-label="Offensive Type"] [aria-checked="true"]', { hasText: "Blunt" }).waitFor();
+  const guide = bench.locator(".weapon-points");
   await guide.locator("summary").click();
   // In the library the Weapon's Rank (8) stands for the character's: 3-Light Page, 2 × 2 + 2 × 2 = 8, and Heavy's +2.
   await guide.locator("text=Overhead Smash").waitFor();
-  assert.match(await guide.innerText(), /Overhead Smash: 10 Page Points to make it a Special Page \(8, \+2/);
+  assert.match(await guide.innerText(), /Overhead Smash: 10 to make it Special/);
   assert.match(await guide.innerText(), /Adding 1, 2 or 3 dice costs 3, 7, 12/);
   console.log("Weapon: Offensive Type and the Special Page Points guide");
   if (SHOTS) {

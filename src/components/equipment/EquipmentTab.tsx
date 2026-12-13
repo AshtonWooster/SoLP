@@ -1,10 +1,10 @@
 import { createPortal } from "react-dom";
 import { Download, Shield, Sword, Upload } from "lucide-react";
 import { NewButton } from "../shell/NewButton.tsx";
+import type { MoreItem } from "../shell/MoreMenu.tsx";
 // The Equipment library's Weapons and Armor tab (shared/equipmentLibrary.ts): every Weapon and Armor
 // in the game, the library's own and those on characters, each edited in place; plus import and export.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { deleteDoc, doc, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 import { getDownloadURL, ref } from "firebase/storage";
 import type { Armor, Character, NpcTemplate, Weapon } from "../../../shared/character.ts";
@@ -52,8 +52,15 @@ function EntryEditor({
   remove,
   game,
   gameId,
+  where,
+  headActions,
+  menu,
 }: {
   gameId: string;
+  /** The nameplate's eyebrow, its actions beside ⋯, and its ⋯ items (design/item-editors). */
+  where: string;
+  headActions?: React.ReactNode;
+  menu: MoreItem[];
   entry: EquipmentEntry;
   save: (item: Weapon | Armor) => Promise<void>;
   remove: () => Promise<void>;
@@ -94,8 +101,11 @@ function EntryEditor({
   const weapon = isWeapon(item);
   return (
     <div className="equipment-entry-editor">
-      <span className={"save-state " + (status === "Saved" ? "saved" : "")}>{status}</span>
       <EquipmentStudio
+        where={where}
+        status={status}
+        headActions={headActions}
+        menu={menu}
         weapons={weapon ? [item] : []}
         armor={weapon ? null : item}
         characterRank={entry.owner.kind === "library" ? (item.rank ?? 9) : entry.owner.rank}
@@ -205,6 +215,28 @@ export function EquipmentTab({ gameId, game, actionsSlot }: { gameId: string; ga
     } catch (err) {
       setMessage(friendlyError(err));
     }
+  };
+
+  /** A copy of a library piece, next to it in the library, opened. */
+  const duplicate = async (e: EquipmentEntry) => {
+    const le = equipmentToLibrary({ ...e.item, name: `${e.item.name || "Unnamed"} (copy)` });
+    try {
+      await setDoc(doc(db, "games", gameId, "equipment", le.id), le);
+      setSelected(`lib:${le.id}`);
+      setMessage(`Duplicated ${e.item.name || "it"}.`);
+    } catch (err) {
+      setMessage(friendlyError(err));
+    }
+  };
+
+  /** Downloads one piece as a file another game can import. */
+  const exportOne = (e: EquipmentEntry) => {
+    const data = equipmentExport([e.item], game.name, e.credit ? { [e.item.id]: e.credit } : {});
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+    const a = Object.assign(document.createElement("a"), { href: url, download: `${(e.item.name || "equipment").replace(/[^\w-]+/g, "_")}.json` });
+    a.click();
+    URL.revokeObjectURL(url);
+    setMessage(`Downloaded ${e.item.name || "it"}.`);
   };
 
   /** Gives a copy of library equipment to a character: a Weapon joins theirs, Armor replaces theirs. */
@@ -428,12 +460,18 @@ export function EquipmentTab({ gameId, game, actionsSlot }: { gameId: string; ga
             </section>
           ) : current ? (
             <>
-              <header className="row wrap equipment-entry-head">
-                <h2>{current.item.name || (current.kind === "weapon" ? "Unnamed weapon" : "Unnamed armor")}</h2>
-                <span className="chip static">{current.owner.kind === "library" ? "In the library" : `On ${current.owner.name}${current.owner.kind === "player" ? " (a player's)" : ""}`}</span>
-                {current.credit && <span className="muted small">{current.credit}</span>}
-                <span className="equipment-entry-actions row wrap">
-                  {current.owner.kind === "library" ? (
+              {current.owner.kind !== "library" && <p className="muted small">Changes here save straight to {current.owner.name}'s sheet.</p>}
+              {current.credit && <p className="muted small">{current.credit}</p>}
+              <EntryEditor
+                key={current.key}
+                entry={current}
+                gameId={gameId}
+                game={game}
+                save={saver(current)}
+                remove={remover(current)}
+                where={current.owner.kind === "library" ? "in the library" : `${current.owner.name}'s${current.owner.kind === "player" ? " (a player's)" : ""}`}
+                headActions={
+                  current.owner.kind === "library" ? (
                     <select aria-label="Give a copy to a character" value={giveTo} onChange={(ev) => ev.target.value && give(current, ev.target.value)}>
                       <option value="">Give a copy to…</option>
                       {["Your characters", "Players' characters"].map((g) => (
@@ -448,20 +486,20 @@ export function EquipmentTab({ gameId, game, actionsSlot }: { gameId: string; ga
                         </optgroup>
                       ))}
                     </select>
-                  ) : null}
-                  {current.owner.kind === "library" ? (
-                    <Link className="button-like" to={`/games/${gameId}/packages?pick=${encodeURIComponent(`equipment:${current.item.id}`)}&publish=1`} title="Share this on the Workshop, with the effects its Passives and dice use">
-                      Publish to Workshop…
-                    </Link>
                   ) : (
                     <button type="button" onClick={() => copyToLibrary(current)}>
                       Copy to the library
                     </button>
-                  )}
-                </span>
-              </header>
-              {current.owner.kind !== "library" && <p className="muted small">Changes here save straight to {current.owner.name}'s sheet.</p>}
-              <EntryEditor key={current.key} entry={current} gameId={gameId} game={game} save={saver(current)} remove={remover(current)} />
+                  )
+                }
+                menu={[
+                  ...(current.owner.kind === "library" ? [{ label: "Duplicate", onPick: () => void duplicate(current) }] : []),
+                  { label: "Export to a file", onPick: () => exportOne(current) },
+                  ...(current.owner.kind === "library"
+                    ? [{ label: "Export to the Workshop…", to: `/games/${gameId}/packages?pick=${encodeURIComponent(`equipment:${current.item.id}`)}&publish=1` }]
+                    : []),
+                ]}
+              />
             </>
           ) : (
             <p className="muted equip-empty">Pick a Weapon or Armor to edit it, or make a new one.</p>

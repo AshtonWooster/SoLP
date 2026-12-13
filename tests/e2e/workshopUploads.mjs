@@ -106,7 +106,8 @@ try {
   // 1. A library Weapon straight from the Equipment library, Page art and all.
   await gm.goto(`${SITE}/games/${gameId}/equipment`);
   await gm.click(".equipment-card >> text=Ember Zweihander", { timeout: 20_000 });
-  await gm.getByRole("link", { name: "Publish to Workshop…" }).click();
+  await gm.getByRole("button", { name: "More for this weapon" }).click();
+  await gm.getByRole("menuitem", { name: "Export to the Workshop…" }).click();
   const form = await publishForm("Ember Zweihander");
   assert.equal(await form.getByLabel("Kind").inputValue(), "equipment", "the form starts on Weapons & Armor");
   await shot("1-publish-weapon", form);
