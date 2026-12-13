@@ -228,6 +228,18 @@ export function EncounterEditor({
                     <option value={4}>Gentle</option>
                   </select>
                 </label>
+                <label className="inline small" title="The combat team its copies join when placed, by name. A game with no team by that name gets one (fighting every other team). Empty: the Enemies.">
+                  Joins team
+                  <input
+                    type="text"
+                    className="enc-team"
+                    aria-label="Team this group joins"
+                    placeholder="Enemies"
+                    maxLength={40}
+                    defaultValue={g.team ?? ""}
+                    onBlur={(e) => (e.target.value.trim() || undefined) !== g.team && setGroup(g.id, { team: e.target.value.trim() || undefined })}
+                  />
+                </label>
                 <label className="inline small" title="Only you see them until they join combat">
                   <input type="checkbox" checked={!!g.hidden} onChange={(e) => setGroup(g.id, { hidden: e.target.checked || undefined })} />
                   Hidden

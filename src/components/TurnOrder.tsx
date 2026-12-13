@@ -1,3 +1,4 @@
+import { teamColor } from "./TeamsMenu.tsx";
 import { useFlip } from "../motion/useFlip.ts";
 import { useSortable } from "./drag.ts";
 import { withheld } from "../../shared/secrets.ts";
@@ -41,12 +42,14 @@ export function TurnOrder({
       {c.order.map((entry, i) => {
         const t = table.tokens[entry.tokenId];
         if (!t) return null;
+        // The GM's screen (with controls) shows every team; players' screens only the shared ones.
+        const team = teamColor(table, t, !!controls);
         return (
           <li
             key={entry.tokenId}
             {...rowProps(entry.tokenId)}
-            className={(i === c.turn ? "current " : "") + t.side + (onMove ? " draggable" : "")}
-            style={{ ...(dealt ? { animationDelay: `${i * 90}ms` } : {}), ...rowProps(entry.tokenId).style }}
+            className={(i === c.turn ? "current " : "") + t.side + (onMove ? " draggable" : "") + (team ? " has-team" : "")}
+            style={{ ...(dealt ? { animationDelay: `${i * 90}ms` } : {}), ...(team ? ({ "--team": team } as React.CSSProperties) : {}), ...rowProps(entry.tokenId).style }}
             title={onMove ? "Drag to change the order" : undefined}
           >
             <span className="swatch" style={{ background: t.color }} />

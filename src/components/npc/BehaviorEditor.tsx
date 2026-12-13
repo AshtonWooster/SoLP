@@ -2,6 +2,7 @@
 // after, notes on its Pages, tactics, Difficulty, how much it likes giving each status, what it can
 // see, its morale and lines to say, plus the goals read from its own Passives. Saved on the template;
 // a template without one plays Balanced.
+import { healBelowOf } from "../../../shared/behavior.ts";
 import { X } from "lucide-react";
 import {
   BARK_WHENS,
@@ -26,7 +27,7 @@ import {
   type TargetPriority,
   type Trait,
 } from "../../../shared/behavior.ts";
-import { passiveGoals } from "../../../shared/autopilot.ts";
+import { passiveGoals, supportKinds, type SupportKind } from "../../../shared/autopilot.ts";
 import type { NpcTemplate } from "../../../shared/character.ts";
 import { alphabetical, blankCheck, CHECK_OPTIONS, PRESET_EFFECTS, type CheckKind, type EffectDef } from "../../../shared/effects.ts";
 import { linkedEffects, npcPages } from "../../../shared/ruleset.ts";
@@ -125,6 +126,8 @@ function TacticRow({ tactic, i, pages, library, onChange, onRemove }: { tactic: 
   );
 }
 
+const SUPPORT_LABELS: Record<SupportKind, string> = { heals: "Heals", shields: "Shields", buffs: "Good statuses", cleanses: "Cleanses", calms: "Calms" };
+
 export function BehaviorEditor({ t, update }: { t: NpcTemplate; update: (fn: (d: NpcTemplate) => void) => void }) {
   const b: Behavior = t.behavior ?? { preset: "balanced" };
   const traits = traitsOf(b);
@@ -207,6 +210,48 @@ export function BehaviorEditor({ t, update }: { t: NpcTemplate; update: (fn: (d:
           ))}
         </select>
       </label>
+      <div className="behavior-heal">
+        <label className="behavior-trait">
+          <span className="row-between">
+            <strong className="small">Heal allies below</strong>
+            <span className="muted small">
+              {healBelowOf(b)}% Health
+              {b.healBelow !== undefined && (
+                <button type="button" className="link small" onClick={(e) => (e.preventDefault(), set((x) => void delete x.healBelow))}>
+                  {" "}
+                  Reset
+                </button>
+              )}
+            </span>
+          </span>
+          <RangeInput min={10} max={100} step={5} aria-label="Heal allies below" value={healBelowOf(b)} onChange={(e) => set((x) => void (x.healBelow = Number(e.target.value)))} />
+          <span className="row-between muted small">
+            <span>Only when nearly down</span>
+            <span>Top everyone up</span>
+          </span>
+        </label>
+        {(() => {
+          const helpers = pages.map((p) => ({ p, kinds: supportKinds(p, (id) => library[id]) })).filter((x) => x.kinds.length);
+          return (
+            <div className="behavior-support">
+              <strong className="small">Pages that help allies</strong>
+              {helpers.length ? (
+                <>
+                  <span className="muted small">Found from each Page's effects on its target. The autopilot tries these on hurt or troubled allies; a Healer puts them first.</span>
+                  {helpers.map(({ p, kinds }) => (
+                    <span key={p.id} className="row-between small">
+                      <span>{p.name || "Page"}</span>
+                      <span className="muted">{kinds.map((k) => SUPPORT_LABELS[k]).join(", ")}</span>
+                    </span>
+                  ))}
+                </>
+              ) : (
+                <span className="muted small">None of its Pages heals, shields, cleanses or buffs its target, so it can only help allies with Instant Pages, items, calming and reviving.</span>
+              )}
+            </div>
+          );
+        })()}
+      </div>
       <label className="inline small">
         <input type="checkbox" checked={b.avoidDown !== false} onChange={(e) => set((x) => void (e.target.checked ? delete x.avoidDown : (x.avoidDown = false)))} />
         Leave Knocked Out characters alone

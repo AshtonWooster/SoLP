@@ -1,3 +1,4 @@
+import { teamColor } from "./TeamsMenu.tsx";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Sword } from "lucide-react";
 import { validTargets } from "../../shared/engine.ts";
@@ -47,6 +48,8 @@ interface Props {
   story?: StoryStep | null;
   /** How to draw fog of war: a tint the GM sees through, or the players' solid cover. Missing: no fog. */
   fog?: "gm" | "players";
+  /** The GM's screen: every combat team's colour shows on its tokens, shared or not (shared/teams.ts). */
+  gmTeams?: boolean;
   /**
    * The GM's layer: on "assets" or "pins" those can be dragged around (tokens can't be clicked then).
    * Missing or "tokens": the map works as usual.
@@ -85,7 +88,7 @@ export function aimTargets(table: TableState): { targetable: Set<string>; picked
  * The battle map: the background image, the assets layer, a tile grid with tokens on it, and pins on
  * top. Used full-screen on the board, smaller on the GM screen (where hidden things show faded).
  */
-export function Grid({ state, selectedId, groupIds, activeId, reachable, onTokenClick, onCellClick, fx, speed, story, fog, layer = "tokens", snap = true, onMoveItem, vfx, onDoor, children, slotControls, studio }: Props) {
+export function Grid({ gmTeams, state, selectedId, groupIds, activeId, reachable, onTokenClick, onCellClick, fx, speed, story, fog, layer = "tokens", snap = true, onMoveItem, vfx, onDoor, children, slotControls, studio }: Props) {
   const { width, height } = state.map;
   const { targetable, picked } = aimTargets(state);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -252,6 +255,7 @@ export function Grid({ state, selectedId, groupIds, activeId, reachable, onToken
           st.knockedOut && "ko",
           st.staggered && "staggered",
           t.hidden && "is-hidden",
+          teamColor(state, t, !!gmTeams) && "has-team",
         ].filter(Boolean);
         // Looping VFX for the Effects on it, and any "When gained" ones playing right now.
         const looks = [
@@ -270,6 +274,10 @@ export function Grid({ state, selectedId, groupIds, activeId, reachable, onToken
               gridColumn: t.x + 1,
               gridRow: t.y + 1,
               background: t.portrait ? `center / cover no-repeat url("${t.portrait}"), ${t.color}` : t.color,
+              ...(() => {
+                const team = teamColor(state, t, !!gmTeams);
+                return team ? ({ "--team": team } as React.CSSProperties) : undefined;
+              })(),
               ...(looks.length ? motionStyle(looks, t.id === activeId) : undefined),
             }}
             onClick={(e) => {
