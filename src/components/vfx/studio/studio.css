@@ -56,7 +56,7 @@
 .studio-full { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px 30px; }
 
 /* Stage */
-.studio-stage { position: relative; height: 330px; border: 1px solid var(--line); border-radius: var(--r-panel); overflow: hidden; background: radial-gradient(ellipse at 50% 60%, #2a2016, #0b0908 75%); display: grid; place-items: center; padding: 40px 12px 14px; flex: none; }
+.studio-stage { position: relative; height: clamp(200px, calc(100vh - 430px), 330px); border: 1px solid var(--line); border-radius: var(--r-panel); overflow: hidden; background: radial-gradient(ellipse at 50% 60%, #2a2016, #0b0908 75%); display: grid; place-items: center; padding: 40px 12px 14px; flex: none; }
 .studio-board { position: relative; height: 100%; max-width: 100%; aspect-ratio: var(--ar); background-image: linear-gradient(#ffffff0d 1px, transparent 1px), linear-gradient(90deg, #ffffff0d 1px, transparent 1px); background-size: calc(100% / var(--cols)) calc(100% / var(--rows)); border: 1px solid #ffffff10; }
 .studio-board .studio-token { position: absolute; height: auto; aspect-ratio: 1; translate: -50% -50%; }
 .studio-board .studio-token .token-name { color: #fff; font-size: 11px; }
@@ -184,16 +184,19 @@
 
 /* New VFX */
 .overlay-box.studio-new { width: min(1060px, 96vw); }
-.studio-new-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; }
-.studio-new-kinds { display: flex; flex-direction: column; gap: 6px; }
+/* The dialog never outgrows the window: the list of kinds and the templates each scroll on their own. */
+.studio-new-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; flex: 1 1 auto; min-height: 0; }
+.studio-new-kinds { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; }
+.studio-new-kinds > .studio-kind { flex: none; }
 .studio-kind { border: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 70%, transparent); padding: 9px 12px; border-radius: var(--r-panel); display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; color: inherit; }
 .studio-kind b { font-size: 14.5px; }
 .studio-kind.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 0 0 0 1px var(--accent); }
-.studio-new-right { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.studio-new-right { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; }
 .studio-new-sources a.chip { text-decoration: none; }
-.studio-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; max-height: 60vh; overflow: auto; }
+.studio-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); grid-auto-rows: max-content; gap: 10px; max-height: 60vh; min-height: 0; overflow: auto; }
 .studio-template { border: 1px solid var(--line); border-radius: var(--r-panel); overflow: hidden; background: color-mix(in srgb, var(--bg) 70%, transparent); padding: 0; display: flex; flex-direction: column; text-align: left; color: inherit; }
 .studio-template:hover { border-color: var(--accent); }
+.studio-template > * { flex: none; }
 .studio-template-pv.blank { height: 96px; display: grid; place-items: center; font-size: 32px; color: var(--muted); border-bottom: 1px dashed var(--line); }
 .studio-template-cap { padding: 7px 9px; font-size: 13px; font-weight: 600; display: flex; flex-direction: column; }
 .studio-template-cap .small { font-weight: 400; }
@@ -202,8 +205,10 @@
 
 /* Narrower screens: the inspector goes under the stage. */
 @media (max-width: 1100px) {
-  .studio-work { grid-template-columns: minmax(0, 1fr); overflow: auto; }
+  /* Rows as tall as what's in them, so the inspector starts below the timeline instead of over it. */
+  .studio-work { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; overflow: auto; }
   .studio-center { overflow: visible; }
+  .studio-center > * { flex-shrink: 0; }
   .studio-insp { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
   .studio-settings-grid { grid-template-columns: minmax(0, 1fr); }
 }
@@ -224,7 +229,7 @@
   .studio-insp { position: sticky; bottom: 0; max-height: 52vh; overflow: auto; border-radius: 16px 16px 0 0; border: 1px solid var(--line); box-shadow: 0 -10px 30px #0008; background: var(--panel); z-index: 5; }
   .studio-insp::before { content: ""; display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: -4px auto 4px; flex: none; }
   .studio-full { padding: 10px; }
-  .studio-new-grid { grid-template-columns: minmax(0, 1fr); }
+  .studio-new-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .studio-new-kinds { flex-direction: row; overflow-x: auto; }
   .studio-kind { min-width: 160px; }
 }

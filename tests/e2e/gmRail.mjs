@@ -1,5 +1,5 @@
 // End-to-end check that the GM screen's tool rail fits the window: one column on a tall screen, two
-// on a laptop (src/components/RailMenu.tsx Rail), and a wrapping row on a narrow one.
+// on a laptop, three on a short window (src/components/RailMenu.tsx Rail), and a wrapping row on a narrow one.
 // Run with `node scripts/test-e2e.mjs tests/e2e/gmRail.mjs`. SHOTS=<folder> saves dark screenshots.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -79,6 +79,16 @@ try {
     assert.deepEqual(r.squashed, [], "buttons keep their size");
     if (SHOTS && w === 1366) await page.screenshot({ path: `${SHOTS}/rail-two-columns-${w}x${h}.png` });
   }
+
+  // A short window (a laptop browser not maximised): three columns, still every tool on screen.
+  for (const [w, h] of [[1440, 560], [900, 600]]) {
+    r = await at(w, h);
+    assert.equal(r.lefts, 3, `three columns at ${w}×${h}`);
+    assert.ok(r.lowest <= r.vh, `every tool on screen at ${w}×${h} (lowest ${r.lowest}, window ${r.vh})`);
+    assert.deepEqual(r.squashed, [], "buttons keep their size");
+    if (SHOTS && w === 1440) await page.screenshot({ path: `${SHOTS}/rail-three-columns-${w}x${h}.png` });
+  }
+  r = await at(1366, 657);
 
   // A rail menu still opens beside the rail.
   await page.click(".gm-toolbar [aria-label='Clocks and calendar']");

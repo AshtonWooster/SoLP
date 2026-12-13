@@ -52,6 +52,26 @@ const ICONS: Record<PlaceKey, LucideIcon> = {
 
 const COLLAPSED_KEY = "solp.railCollapsed";
 
+/**
+ * Below this window width the game rail starts folded to icons, so the page beside it keeps room for
+ * its editors; opening it there lasts until you leave the page. Phones (760px and less) use the tab bar.
+ */
+export const RAIL_FOLD_WIDTH = 1200;
+const NARROW_QUERY = `(max-width: ${RAIL_FOLD_WIDTH - 1}px)`;
+
+function useNarrowWindow(): boolean {
+  const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.(NARROW_QUERY).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(NARROW_QUERY);
+    if (!mq) return;
+    const change = () => setNarrow(mq.matches);
+    change();
+    mq.addEventListener("change", change);
+    return () => mq.removeEventListener("change", change);
+  }, []);
+  return narrow;
+}
+
 function readCollapsed(): boolean {
   try {
     return localStorage.getItem(COLLAPSED_KEY) === "1";
@@ -87,8 +107,12 @@ export function GameShell({
   const game = useDoc<GameDoc>(gameId ? `games/${gameId}` : null);
   const isGm = isGameGm(game.data, user?.id);
   const groups = game.data ? gameNav({ gameId, isGm, uid: user?.id, playersReadLibrary: playersCanReadLibrary(game.data) }) : [];
-  const [collapsed, setCollapsed] = useState(() => iconRail || readCollapsed());
-  const toggle = () =>
+  const [saved, setCollapsed] = useState(() => iconRail || readCollapsed());
+  const narrow = useNarrowWindow();
+  const [openWhileNarrow, setOpenWhileNarrow] = useState(false);
+  const collapsed = narrow ? !openWhileNarrow : saved;
+  const toggle = () => {
+    if (narrow) return setOpenWhileNarrow((o) => !o);
     setCollapsed((c) => {
       if (iconRail) return !c;
       try {
@@ -98,6 +122,7 @@ export function GameShell({
       }
       return !c;
     });
+  };
   return (
     <>
       <TopBar />

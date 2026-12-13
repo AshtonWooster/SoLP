@@ -206,3 +206,11 @@ a.button-like.quiet, .page-head-actions a.button-like:not(.go) { color: var(--te
   .shell-content .lib-col-kind { display: none; }
   .shell-content :is(.lib-rows-head, .lib-rows-row):not(.lib-rows-assets *) { grid-template-columns: 22px minmax(0, 1fr) 0 110px 0 52px; }
 }
+
+/* ---------- Desktop windows of any size (tests/e2e/windowSizes.mjs) ---------- */
+/* A mouse can't scroll a row sideways whose scrollbar is hidden, so on anything wider than a phone a tab
+   row or step row that doesn't fit wraps onto a second line instead of hiding its last tabs. */
+@media (min-width: 761px) {
+  .tabs, .creator-steps { flex-wrap: wrap; overflow-x: visible; }
+  .tabs { row-gap: 0; }
+}
