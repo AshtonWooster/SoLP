@@ -311,3 +311,29 @@ test("curves work on every layer but Motion and Sound; Rain's play on each drop,
   const old = cleanVfx({ layers: [newLayer("strike"), newLayer("travel")] });
   assert.deepEqual(cleanVfx(old), old);
 });
+
+test("a die's own VFX plays as it lands, in place of its Page's Attack set look", async () => {
+  const { cleanDie } = await import("../shared/pageLibrary.ts");
+  const library: Record<string, VfxDef> = { set: bladeSet("Page set"), mine: bladeSet("Die set"), spark: { ...blankVfx("Spark"), layers: [newLayer("aura")] } };
+  const pages: Record<string, Page> = { p1: { id: "p1", name: "Cut", kind: "basic", cost: 0, type: "melee", dice: [], effect: "", vfxIds: ["set"] } };
+  const after = { roland: { resources: res(30) }, rat: { resources: res(10) } };
+  const fx = (a: FxDie): ClashFx => ({ id: 9, a: "roland", b: "rat", pageA: "Cut", idA: "p1", before: { roland: { resources: res(30) }, rat: { resources: res(30) } }, rounds: [{ a, result: "hit", after }] });
+  const keys = (a: FxDie) => stepPlays(fx(a), 0, pages, library, undefined).map((p) => p.key);
+  // No die VFX: the Page's set.
+  assert.ok(keys(die("slash", 4)).some((k) => k.includes(":d-set-slash:")));
+  // A plain VFX on the die plays whole, on the target, instead of the set's look.
+  const plain = stepPlays(fx(die("slash", 4, { vfx: "spark" })), 0, pages, library, undefined);
+  assert.deepEqual(plain.map((p) => p.key), ["9:0:d-spark-slash:rat"]);
+  assert.equal(plain[0].from, "roland");
+  assert.equal(plain[0].def.name, "Spark");
+  // An Attack set on the die plays its look for the die's kind.
+  assert.ok(keys(die("blunt", 4, { vfx: "mine" })).some((k) => k.includes(":d-mine-blunt:")));
+  // A die VFX deleted from the library falls back to the Page's set.
+  assert.ok(keys(die("slash", 4, { vfx: "gone" })).some((k) => k.includes(":d-set-slash:")));
+  // Even a Page with no VFX plays its die's.
+  assert.equal(stepPlays(fx(die("slash", 4, { vfx: "spark" })), 0, {}, library, undefined).length, 1);
+  // Saved dice: the field is kept when set, and old dice come back unchanged.
+  const old = { id: "d1", kind: "slash", counter: false, sides: 6, basePower: 1 };
+  assert.deepEqual(cleanDie(old), old);
+  assert.equal(cleanDie({ ...old, vfxId: "spark" }).vfxId, "spark");
+});

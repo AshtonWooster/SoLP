@@ -3870,6 +3870,7 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .add-die .dice-icon { border-width: 1.5px; }
 .page-vfx .vfx-chip svg { width: 13px; height: 13px; color: #c9a8ff; }
 .vfx-chip { display: inline-flex; align-items: center; gap: 5px; border-color: #b48cff66; }
+.die-vfx .vfx-chip { white-space: nowrap; }
 
 /* Wide: the card on the left, narrow, and the Page's parts beside it with the room. */
 @container (min-width: 760px) {

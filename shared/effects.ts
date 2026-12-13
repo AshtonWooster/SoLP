@@ -1224,6 +1224,7 @@ export function cleanPage(raw: unknown): Page | undefined {
       };
       if (d?.effect) die.effect = String(d.effect).slice(0, 300);
       if (Array.isArray(d?.effectIds) && d.effectIds.length) die.effectIds = d.effectIds.slice(0, 3).map((x: unknown) => id80(x));
+      if (typeof d?.vfxId === "string" && d.vfxId) die.vfxId = id80(d.vfxId);
       return die;
     }),
     effect: String(r.effect ?? "").slice(0, 1000),

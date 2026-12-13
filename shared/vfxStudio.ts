@@ -221,6 +221,14 @@ export function attackSetFor(page: Pick<Page, "vfxIds" | "weaponVfx"> | undefine
   return undefined;
 }
 
+/** A die's own VFX (Dice.vfxId, carried on the clash data as FxDie.vfx), if it's still in the library and has layers. */
+export function dieVfxFor(die: Pick<FxDie, "vfx"> | undefined, library: Record<string, VfxDef> | undefined): { id: string; def: VfxDef } | undefined {
+  const id = die?.vfx;
+  if (!id || !library?.[id]) return undefined;
+  const def = cleanVfx(library[id]);
+  return def.layers.length ? { id, def } : undefined;
+}
+
 /** The E.G.O. cinematic on a Page's VFX, if any. */
 export function cinematicFor(page: Pick<Page, "vfxIds"> | undefined, library: Record<string, VfxDef> | undefined): { id: string; def: VfxDef } | undefined {
   if (!page || !library) return undefined;
@@ -278,12 +286,19 @@ export function stepPlays(
   /** A die of `owner` (its Page `pageId`) winning or landing against `other`. */
   const lands = (owner: string, pageId: string | undefined, die: FxDie | undefined, other: string, won: boolean) => {
     if (!die) return;
-    const set = attackSetFor(pageId ? pages?.[pageId] : undefined, library);
-    if (set) {
+    const pageSet = attackSetFor(pageId ? pages?.[pageId] : undefined, library);
+    const own = dieVfxFor(die, library);
+    // A die's own VFX takes the place of the Page's Attack set look for it; an Attack set on the die
+    // also brings its outcome looks, while a plain VFX leaves those to the Page's set.
+    const set = own?.def.perHit ? own : pageSet;
+    const look = own ?? set;
+    if (look) {
       const key = dieKey(die);
-      const def = variantDef(set.def, key);
+      const def = look.def.perHit ? variantDef(look.def, key) : look.def;
       const defensive = !die.counter && !OFFENSIVE.has(die.kind);
-      add(`d-${set.id}-${key}`, def, defensive ? owner : other, defensive ? undefined : owner, defensive ? 1 : growScale(set.def, damage(other)));
+      add(`d-${look.id}-${key}`, def, defensive ? owner : other, defensive ? undefined : owner, defensive ? 1 : growScale(look.def, damage(other)));
+    }
+    if (set) {
       if (isCrit(die)) outcome("crit", other, set.def);
       else if (won) outcome("won", owner, set.def);
     } else if (isCrit(die)) outcome("crit", other);

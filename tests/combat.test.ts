@@ -725,6 +725,18 @@ test("each recorded die carries both characters' state after it, so damage can b
   assert.equal(fx.rounds[0].after!.roland.resources.sanity, 1, "Clash Win +1 Sanity");
 });
 
+test("a die's own VFX rides along on the recorded clash, so the table can play it as that die lands", () => {
+  const s = setup([page("slash", "melee", [{ ...die("slash", 5), vfxId: "spark" }, die("pierce", 4)])], [page("bite", "melee", [die("pierce", 2)])]);
+  play(s, "slash", ["rat"]);
+  endTurn(s, p1);
+  enemyPlay(s, "bite", ["roland"]);
+  endTurn(s);
+  const fx = s.c().fx!.at(-1)!;
+  assert.equal(fx.rounds[0].a!.vfx, "spark");
+  assert.equal(fx.rounds[1].a!.vfx, undefined);
+  assert.equal(fx.rounds[0].b!.vfx, undefined);
+});
+
 test("sides: allies are with the party, neutrals oppose everyone", async () => {
   const { opposed } = await import("../shared/combat.ts");
   assert.equal(opposed("player", "ally"), false);

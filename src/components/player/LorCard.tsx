@@ -6,7 +6,7 @@ import { NumberInput } from "../Fields.tsx";
 import { IMAGE_ACCEPT, useImageUpload } from "../ImageUpload.tsx";
 import { DiceIcon, DIE_NAMES, dieClass } from "./DiceIcon.tsx";
 import { DieEffectNames, DieEffectSlots, PageEffectNames, PageEffectSlots, useDieEffectNames, useLibrary } from "../effects/library.tsx";
-import { PageVfxSlots } from "../vfx/PageVfxSlots.tsx";
+import { DieVfxPick, PageVfxSlots } from "../vfx/PageVfxSlots.tsx";
 import { blankDieOf, dieBounds, moveItem, rangeBar, withRange } from "../../../shared/pageEditor.ts";
 import { newDieBaseRoll } from "../../../shared/pagePoints.ts";
 import { breaksOffensiveType, offensiveMismatches, offensiveTypeHint, pagePointsGuide, propertyLabel, reachNote, type DesignerWeapon } from "../../../shared/pageDesigner.ts";
@@ -199,6 +199,7 @@ export function DieEditor({
         </span>
       )}
       <DieEffectSlots dice={dice} onChange={onChange} />
+      <DieVfxPick dice={dice} onChange={onChange} />
     </li>
   );
 }

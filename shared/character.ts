@@ -38,6 +38,11 @@ export interface Dice {
   effect?: string;
   /** Dice effects from the game's effect library slotted on this die. */
   effectIds?: string[];
+  /**
+   * A VFX from the game's VFX library that plays as this die lands, in place of its Page's Attack set
+   * look for this die. An Attack set plays its look for the die's kind; any other VFX plays whole.
+   */
+  vfxId?: string;
 }
 
 export type PageType = "melee" | "ranged" | "massSummation" | "massIndividual" | "instant";

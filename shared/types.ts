@@ -906,6 +906,8 @@ export interface FxDie {
   counter?: boolean;
   /** Final Power: the roll plus the base. */
   power: number;
+  /** The die's own VFX (Dice.vfxId), which plays in place of its Page's Attack set look. */
+  vfx?: string;
 }
 
 /** One step of a resolution: two dice clashing, or one die landing unopposed ("hit"). */

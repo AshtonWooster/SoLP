@@ -461,10 +461,11 @@ export function cleanEffectIds(raw: unknown, max: number): string[] | undefined 
 /** A die on a Usable item's Page: its slotted Dice effects are kept (up to three ids), like a Combat Page's. */
 function cleanItemDie(raw: unknown): Dice {
   const d = (raw && typeof raw === "object" ? raw : {}) as Partial<Dice>;
-  const { effectIds: _ids, ...rest } = d;
+  const { effectIds: _ids, vfxId: _vfx, ...rest } = d;
   const die: Dice = { ...blankDice(), ...rest, id: typeof d.id === "string" && d.id ? d.id : newId() };
   const ids = Array.isArray(d.effectIds) ? [...new Set(d.effectIds.filter((x): x is string => typeof x === "string" && !!x).map((x) => x.slice(0, 80)))].slice(0, MAX_DIE_EFFECTS) : [];
   if (ids.length) die.effectIds = ids;
+  if (typeof d.vfxId === "string" && d.vfxId) die.vfxId = d.vfxId.slice(0, 80);
   return die;
 }
 
