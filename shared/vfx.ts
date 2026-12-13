@@ -1481,13 +1481,27 @@ export function loopSeconds(layer: Pick<VfxLayer, "speed" | "type">): number {
 export const heldStill = (layer: Pick<VfxLayer, "speed">) => layer.speed <= 0;
 
 /**
- * How many times a Motion layer's movement repeats: as many loops as fit in its duration (at least
- * one), "infinite" while a looping VFX with no duration is on, or enough to fill a one-time VFX.
+ * How a Motion layer's movement plays: seconds per loop and how many loops. With a duration it moves
+ * for exactly that long: the loops that fit best (at least one), each stretched or squeezed a little
+ * so they end on time (a 0.4 s shake is one quick shake, not a 0.9 s one). Without one it loops
+ * "infinite"ly while a looping VFX is on, or enough to fill a one-time VFX.
  */
-export function motionRepeats(layer: Pick<VfxLayer, "speed" | "type" | "duration">, once: boolean): number | "infinite" {
-  const dur = loopSeconds(layer);
-  if (layer.duration) return Math.max(1, Math.round(layer.duration / dur));
-  return once ? Math.max(1, Math.round(GAIN_MS / 1000 / dur)) : "infinite";
+export function motionTiming(layer: Pick<VfxLayer, "speed" | "type" | "duration">, once: boolean): { seconds: number; repeats: number | "infinite" } {
+  const loop = loopSeconds(layer);
+  if (layer.duration) {
+    const repeats = Math.max(1, Math.round(layer.duration / loop));
+    return { seconds: Math.round((layer.duration / repeats) * 1000) / 1000, repeats };
+  }
+  return { seconds: loop, repeats: once ? Math.max(1, Math.round(GAIN_MS / 1000 / loop)) : "infinite" };
+}
+
+/** How many times a Motion layer's movement repeats (motionTiming). */
+export const motionRepeats = (layer: Pick<VfxLayer, "speed" | "type" | "duration">, once: boolean): number | "infinite" => motionTiming(layer, once).repeats;
+
+/** Seconds from a VFX's start until its Motion layer stops moving: its delay plus its duration. 0 when it has none or moves the whole time. */
+export function motionEndSeconds(def: Pick<VfxDef, "layers">): number {
+  const m = def.layers.find((l) => l.type === "motion");
+  return m?.duration ? (m.delay ?? 0) + m.duration : 0;
 }
 
 /**

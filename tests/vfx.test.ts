@@ -1,5 +1,6 @@
 // VFX for status effects (shared/vfx.ts). Run with `npm run test:engine`.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { DiceKind, Page } from "../shared/character.ts";
 import { applyAction, type Actor, type EngineContext, type Loadout } from "../shared/engine.ts";
@@ -28,7 +29,9 @@ import {
   GAIN_MS,
   heldStill,
   loopSeconds,
+  motionEndSeconds,
   motionRepeats,
+  motionTiming,
   onceMs,
   MAX_VFX_PER_TOKEN,
   moveLayer,
@@ -371,6 +374,56 @@ test("motion can be set to move for a while, then hold still", () => {
   // A one-time VFX stays on at least as long as its motion moves.
   assert.equal(onceMs({ layers: [newLayer("aura"), timed] }), 3600);
   assert.equal(onceMs({ layers: [newLayer("aura")] }), GAIN_MS);
+});
+
+test("a Motion layer's Duration is how long it moves, exactly", () => {
+  const shake = { ...newLayer("motion"), speed: 1 };
+  const loop = loopSeconds(shake);
+  // No duration: the usual loop, forever or a burst's worth (as before).
+  assert.deepEqual(motionTiming(shake, false), { seconds: loop, repeats: "infinite" });
+  assert.deepEqual(motionTiming(shake, true), { seconds: loop, repeats: Math.round(GAIN_MS / 1000 / loop) });
+  // Shorter than one loop: one quicker shake that lasts the duration, not a whole 0.9 s loop.
+  for (const duration of [0.1, 0.4, 0.5]) {
+    const t = motionTiming({ ...shake, duration }, false);
+    assert.equal(t.repeats, 1);
+    assert.equal(t.seconds, duration);
+  }
+  // Longer: the loops that fit best, ending right on time (4 s was four 0.9 s loops, 3.6 s).
+  for (const duration of [1, 2.5, 4, 7.3, MAX_MOTION_SECONDS]) {
+    for (const speed of [0.3, 1, 2.5]) {
+      const t = motionTiming({ ...shake, speed, duration }, true);
+      assert.equal(typeof t.repeats, "number");
+      assert.ok(Math.abs(t.seconds * (t.repeats as number) - duration) < 0.01 * (t.repeats as number), `${duration}s at speed ${speed}`);
+      // Each loop stays close to the speed's own pace (or is the whole duration, when that's shorter).
+      const pace = loopSeconds({ ...shake, speed });
+      if (duration < pace) assert.equal(t.seconds, duration);
+      else assert.ok(t.seconds >= pace * 0.66 && t.seconds <= pace * 1.5, `${t.seconds}s per loop at speed ${speed}`);
+    }
+  }
+  assert.equal(motionTiming({ ...shake, duration: 4 }, false).repeats, motionRepeats({ ...shake, duration: 4 }, false));
+});
+
+test("a Motion layer's end: its delay plus its duration", () => {
+  const shake = newLayer("motion");
+  assert.equal(motionEndSeconds({ layers: [newLayer("aura")] }), 0);
+  assert.equal(motionEndSeconds({ layers: [shake] }), 0, "no duration: moves the whole time");
+  assert.equal(motionEndSeconds({ layers: [{ ...shake, duration: 3 }] }), 3);
+  assert.equal(motionEndSeconds({ layers: [{ ...shake, duration: 3, delay: 0.5 }] }), 3.5);
+});
+
+test("Shake and Bob move the token from its own centring, so a centred token stays centred", () => {
+  const css = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8");
+  const vfxCss = css("../src/components/vfx/vfx.css");
+  for (const kind of ["shake", "bob"]) {
+    const frames = vfxCss.slice(vfxCss.indexOf(`@keyframes vfx-${kind} {`)).split(/\n}\n/)[0];
+    const moves = frames.match(/translate:[^;]+;/g) ?? [];
+    assert.ok(moves.length >= 2, kind);
+    // Every step of the movement starts from the token's own offset (0 on the map's grid).
+    for (const m of moves) assert.ok(m.includes("var(--vfx-x, 0px)") && m.includes("var(--vfx-y, 0px)"), `${kind}: ${m}`);
+  }
+  // Tokens centred with a translate say so in --vfx-x/--vfx-y, so the movement keeps it.
+  assert.match(css("../src/components/vfx/studio/studio.css"), /\.studio-token \{[^}]*--vfx-x: -50%; --vfx-y: -50%; translate: var\(--vfx-x\) var\(--vfx-y\)/);
+  assert.match(css("../src/styles.css"), /\.vfx-board-stage \.vfx-board-token \{[^}]*--vfx-x: -50%; --vfx-y: -50%; translate: var\(--vfx-x\) var\(--vfx-y\)/);
 });
 
 test("'When a clash starts' VFX play on everyone in the clash who has the status effect", () => {

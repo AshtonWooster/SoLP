@@ -3,7 +3,7 @@
 // effects, and the playhead.
 import { ClipboardPaste, Plus } from "lucide-react";
 import { useRef, type PointerEvent as ReactPointerEvent } from "react";
-import { LAYER_TYPES, MAX_LAYER_SECONDS, MAX_LAYERS, type VfxDef, type VfxLayer, type VfxLayerType } from "../../../../shared/vfx.ts";
+import { LAYER_TYPES, MAX_LAYER_SECONDS, MAX_LAYERS, MAX_MOTION_SECONDS, type VfxDef, type VfxLayer, type VfxLayerType } from "../../../../shared/vfx.ts";
 
 export const layerLabel = (t: VfxLayerType) => LAYER_TYPES.find((x) => x.value === t)?.label ?? t;
 
@@ -11,6 +11,9 @@ export const layerLabel = (t: VfxLayerType) => LAYER_TYPES.find((x) => x.value =
 export function layerDetail(l: VfxLayer): string {
   return l.text ?? l.strike ?? l.path ?? l.aura ?? l.shape ?? l.tint ?? l.motion ?? l.area ?? l.mark ?? l.weather ?? (l.type === "sound" ? (l.sound ? "linked" : "no link yet") : "");
 }
+
+/** How long a layer's bar is, in seconds: its length, or a Motion layer's duration. Undefined: the whole pass. */
+export const barLength = (l: VfxLayer): number | undefined => (l.type === "motion" ? l.duration : l.length);
 
 const swatch = (l: VfxLayer) => (l.type === "motion" || l.type === "sound" ? "var(--muted)" : l.color);
 
@@ -48,12 +51,18 @@ export function Timeline({ def, total, time, selected, onSelect, onChange, onSee
     onSelect(l.id);
     const x0 = e.clientX;
     const delay0 = l.delay ?? 0;
-    const len0 = l.length ?? Math.max(0.1, secs - delay0);
+    const len0 = barLength(l) ?? Math.max(0.1, secs - delay0);
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture?.(e.pointerId);
     const move = (ev: PointerEvent) => {
       const d = toSec(ev.clientX - x0);
       if (edge) {
+        // A Motion layer's end is its Duration (it has no length).
+        if (l.type === "motion") {
+          const duration = Math.min(MAX_MOTION_SECONDS, Math.max(0.1, round(len0 + d)));
+          setLayer({ ...l, duration: Math.round(duration * 100) / 100 });
+          return;
+        }
         const length = Math.min(MAX_LAYER_SECONDS, Math.max(0.05, round(len0 + d)));
         setLayer({ ...l, length: Math.round(length * 100) / 100 });
       } else {
@@ -133,7 +142,7 @@ export function Timeline({ def, total, time, selected, onSelect, onChange, onSee
         </div>
         {def.layers.map((l) => {
           const start = l.delay ?? 0;
-          const len = l.length ?? Math.max(0.1, secs - start);
+          const len = barLength(l) ?? Math.max(0.1, secs - start);
           const sel = selected === l.id;
           const hidden = muted.has(l.id) || (solo.size > 0 && !solo.has(l.id));
           return (
@@ -161,7 +170,7 @@ export function Timeline({ def, total, time, selected, onSelect, onChange, onSee
                   aria-valuemin={0}
                   aria-valuemax={MAX_LAYER_SECONDS}
                   aria-valuenow={start}
-                  aria-valuetext={`${start}s, for ${l.length ? `${l.length}s` : "the whole time"}`}
+                  aria-valuetext={`${start}s, for ${barLength(l) ? `${barLength(l)}s` : "the whole time"}`}
                   onPointerDown={(e) => drag(e, l, false)}
                   onKeyDown={(e) => {
                     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;

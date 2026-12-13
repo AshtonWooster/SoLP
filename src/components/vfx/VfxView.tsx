@@ -19,7 +19,7 @@ import {
   hasCurves,
   heldStill,
   loopSeconds,
-  motionRepeats,
+  motionTiming,
   onceMs,
   particleCount,
   particleLife,
@@ -290,9 +290,9 @@ export function motionStyle(list: { def: VfxDef; stacks: number; once?: boolean 
     if (!m) continue;
     // Held still (speed 0) or no strength: the token doesn't move.
     if (heldStill(m) || m.size <= 0) return active ? vars({ animation: "pulse 1.4s ease-in-out infinite" }) : undefined;
-    const dur = loopSeconds(m);
+    const { seconds, repeats } = motionTiming(m, !!v.once);
     // A delayed Motion layer waits, then moves (it holds still until then).
-    const anim = `vfx-${m.motion ?? "shake"} ${dur}s ease-in-out ${m.delay ? `${m.delay}s ` : ""}${motionRepeats(m, !!v.once)}`;
+    const anim = `vfx-${m.motion ?? "shake"} ${seconds}s ease-in-out ${m.delay ? `${m.delay}s ` : ""}${repeats}`;
     return vars({
       "--amp": m.size * stackStrength(v.def, v.stacks),
       animation: active ? `pulse 1.4s ease-in-out infinite, ${anim}` : anim,
