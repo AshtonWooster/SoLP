@@ -34,12 +34,18 @@ export interface Prefs {
   egoCinematics: boolean;
   /** Marks on the map: VFX with a Mark layer leave a scorch, crater or splatter for a few rounds on this person's map screens. */
   mapMarks: boolean;
+  /**
+   * Advanced clash details: in combat, this person's Passives panel lifts the Passives that matter
+   * right now (their Pages' Clashes, being targeted, the statuses on them and their targets) to the
+   * top and dims the rest (shared/mattersNow.ts). Off: Passives are grouped by when they fire.
+   */
+  clashDetails: boolean;
 }
 
-export const PREF_KEYS = ["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels", "largeText", "colorblind", "libraryCards", "rankUpCard", "egoCinematics", "mapMarks"] as const satisfies readonly (keyof Prefs)[];
+export const PREF_KEYS = ["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels", "largeText", "colorblind", "libraryCards", "rankUpCard", "egoCinematics", "mapMarks", "clashDetails"] as const satisfies readonly (keyof Prefs)[];
 
 /** What an account that never changed them gets. */
-export const DEFAULT_PREFS: Prefs = { reduceMotion: false, roundCard: true, ambient: true, vibrate: false, railLabels: false, largeText: false, colorblind: false, libraryCards: false, rankUpCard: true, egoCinematics: true, mapMarks: true };
+export const DEFAULT_PREFS: Prefs = { reduceMotion: false, roundCard: true, ambient: true, vibrate: false, railLabels: false, largeText: false, colorblind: false, libraryCards: false, rankUpCard: true, egoCinematics: true, mapMarks: true, clashDetails: false };
 
 /** Any stored value, made safe: missing or broken fields take their default. */
 export function prefsOf(value: unknown): Prefs {

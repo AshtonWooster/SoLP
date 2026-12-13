@@ -9,6 +9,7 @@
 // GM's Game settings allow, but their effects only work once the GM approves them).
 import type { Character, Dice, DiceKind, Page, Passive, Proficiency } from "./character.ts";
 import { keepCredit } from "./credit.ts";
+import { cleanStatusTags, cleanBuildTags, type StatusRole } from "./facets.ts";
 import { newId, rollDie } from "./id.ts";
 import { secret } from "./secrets.ts";
 import { cleanIcon } from "./statusIcons.ts";
@@ -777,6 +778,16 @@ export interface EffectDef {
    * "Approve changes to the Proficiency tree" is on. Nobody can pick it until the GM approves it.
    */
   pending?: boolean;
+  /**
+   * The GM's build tags ("Pyromancer", "Duelist"), for filtering lists and for telling Workshop users
+   * which builds a set of Passives makes (shared/facets.ts). Missing: none.
+   */
+  tags?: string[];
+  /**
+   * Statuses the GM says this entry is about, on top of what its rules show (shared/facets.ts). A
+   * words-only entry with none has its statuses read from its words instead. Missing: none.
+   */
+  statusTags?: { effectId: string; role: StatusRole }[];
   updatedAt?: number;
 }
 
@@ -1300,6 +1311,11 @@ export function cleanEffect(raw: unknown): EffectDef {
     if (r.maxRank !== undefined && Number(r.maxRank) >= 2) def.maxRank = int(r.maxRank, 2, 3, 2);
     if (r.createdBy && r.pending === true) def.pending = true;
   }
+  // Build tags and hand-picked statuses (shared/facets.ts): kept only when there are some.
+  const tags = cleanBuildTags(r.tags);
+  if (tags.length) def.tags = tags;
+  const statusTags = cleanStatusTags(r.statusTags);
+  if (statusTags.length) def.statusTags = statusTags;
   if (r.createdBy) def.createdBy = String(r.createdBy);
   if (r.createdBy && r.approved === true && !def.pending) def.approved = true;
   if (r.updatedAt) def.updatedAt = Number(r.updatedAt) || 0;

@@ -73,7 +73,7 @@ writeFileSync(coatFile, JSON.stringify({ format: "solp-equipment", version: 1, g
 const effect = (name, kind, note, extra = {}) => ({ name, kind, note, decay: "none", rules: [], ...extra });
 const fxFile = join(tmpdir(), `Duelist kit ${run}.solp`);
 writeFileSync(fxFile, zipSync({ "package.json": strToU8(JSON.stringify({ format: "solp-package", version: 1, name: "Duelist kit", createdAt: 1, contents: { effects: {
-  a: effect("Riposte Stance", "passive", "Counter dice gain +1 Power", { cost: 2, slot: "weapon" }),
+  a: effect("Riposte Stance", "passive", "Counter dice gain +1 Power", { cost: 2, slot: "weapon", tags: ["Duelist"] }),
   b: effect("Swordplay", "proficiency", "Slash dice gain +1 Power at Rank 7 and below"),
   c: effect("Feint", "die", "On Clash Win: gain 1 Haste"),
 } } })) }));
@@ -138,6 +138,13 @@ try {
   assert.equal(await fxForm.getByLabel("Kind").inputValue(), "effect");
   await fxForm.getByRole("button", { name: "Publish", exact: true }).click();
   await gm.waitForURL(/\/workshop\/[\w-]+$/, { timeout: 60_000 });
+  // Build tags travel with the set: the listing counts them and its contents can be read by build.
+  const fxId = gm.url().split("/").pop();
+  const fxListing = (await adminDb.doc(`workshop/${fxId}`).get()).data();
+  assert.deepEqual(fxListing.builds, [{ tag: "Duelist", n: 1 }]);
+  assert.deepEqual(fxListing.contents.find((l) => l.name === "Riposte Stance"), { kind: "effects", name: "Riposte Stance", ek: "passive", tags: ["Duelist"] });
+  assert.ok(fxListing.words.includes("duelist"), "a build tag is searchable");
+  await gm.getByRole("button", { name: /#Duelist/ }).waitFor({ timeout: 20_000 });
 
   // 4. Browse: Effects by kind, Weapons & Armor by Weapons or Armor.
   await gm.goto(`${SITE}/workshop`);

@@ -18,6 +18,7 @@ import { Toaster } from "./components/feedback/Toast.tsx";
 import "./fonts.css";
 import "./styles.css";
 import "./shell.css";
+import "./lists.css";
 import "./themes.css";
 import "./themes-menus.css";
 import { PageLoader } from "./components/feedback/Loader.tsx";

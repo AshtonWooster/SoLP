@@ -51,6 +51,9 @@ const PREF_ROWS: [keyof Prefs, string, string][] = [
   ["mapMarks", "Marks on the map", "Scorches, craters and splatters some VFX leave on the map for a few rounds. Off: your screens don't draw them."],
   ["colorblind", "Colourblind-friendly bars", "Health, Stagger, Sanity and Light get a pattern each (solid, stripes, dots, lines) and colours that stay apart for colourblind eyes."],
 ];
+const CLASH_PREF_ROWS: [keyof Prefs, string, string][] = [
+  ["clashDetails", "Passives that matter now", "In combat, your Passives panel puts the ones that fire in your Clashes, when you're targeted, or with the statuses in play on top, and dims the rest."],
+];
 const GM_PREF_ROWS: [keyof Prefs, string, string][] = [
   ["railLabels", "Labels under the GM tools", "Shows each tool's name under its icon on the rail beside the map, instead of only when you hover over it."],
 ];
@@ -213,6 +216,21 @@ export function Account() {
             <p className="muted small">How the screen you run your games from looks.</p>
             <div>
               {GM_PREF_ROWS.map(([key, label, hint]) => (
+                <label key={key} className="toggle-row">
+                  <span>
+                    <strong>{label}</strong>
+                    <span className="muted small">{hint}</span>
+                  </span>
+                  <input type="checkbox" role="switch" className="switch" aria-label={label} checked={prefs[key]} onChange={(e) => setPref(key, e.target.checked)} />
+                </label>
+              ))}
+            </div>
+          </div>
+          <div className="account-part stack" id="account-clash-details">
+            <h3>Advanced clash details</h3>
+            <p className="muted small">Extra help reading combat on your own screens. Off by default.</p>
+            <div>
+              {CLASH_PREF_ROWS.map(([key, label, hint]) => (
                 <label key={key} className="toggle-row">
                   <span>
                     <strong>{label}</strong>

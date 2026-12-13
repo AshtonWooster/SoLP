@@ -332,13 +332,14 @@ service cloud.firestore {
     // Account settings (shared/account.ts): display name and theme.
     // Motion and feedback preferences (shared/prefs.ts): only known switches, each on or off.
     function validPrefs(p) {
-      return p is map && p.keys().hasOnly(["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels", "largeText", "colorblind", "libraryCards", "rankUpCard", "egoCinematics", "mapMarks"])
+      return p is map && p.keys().hasOnly(["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels", "largeText", "colorblind", "libraryCards", "rankUpCard", "egoCinematics", "mapMarks", "clashDetails"])
         && p.get("reduceMotion", false) is bool && p.get("roundCard", true) is bool
         && p.get("ambient", true) is bool && p.get("vibrate", false) is bool
         && p.get("railLabels", false) is bool
         && p.get("largeText", false) is bool && p.get("colorblind", false) is bool
         && p.get("libraryCards", false) is bool && p.get("rankUpCard", true) is bool
-        && p.get("egoCinematics", true) is bool && p.get("mapMarks", true) is bool;
+        && p.get("egoCinematics", true) is bool && p.get("mapMarks", true) is bool
+        && p.get("clashDetails", false) is bool;
     }
 
     // Watch links (shared/watch.ts): a code names the game it watches. Opened one at a time by its
@@ -549,6 +550,16 @@ service cloud.firestore {
       }
       match /itemsGm/{itemId} {
         allow read, write: if isGm(gameId);
+      }
+      // Teasers (shared/facets.ts): for each effect the GM hid, only its kind, slot and the statuses
+      // it's about, never its name or words, so players' status filters can show "Hidden by GM". One
+      // document, written by the GM's Effects page when the hidden effects change.
+      match /teasers/{doc} {
+        allow read: if isMember(gameId);
+        allow delete: if isGm(gameId);
+        allow create, update: if isGm(gameId) && doc == "effects"
+          && request.resource.data.keys().hasOnly(["list"])
+          && request.resource.data.list is list && request.resource.data.list.size() <= 300;
       }
 
       // The VFX library (shared/vfx.ts): looks the GM builds and plays on status effects. Everyone in

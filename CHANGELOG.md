@@ -54,6 +54,10 @@ VFX Studio, boss phases and enemy autopilot, starting kits, crafting extras and 
 - **One game shell:** the same rail and page header on every game page, and a bottom bar on phones.
 - **Workshop:** a drawn preview of each listing, publishing from the Workshop page, Weapons and Armor, effects by kind, and fixed image uploads.
 - New games start without the built-in statuses; older games keep theirs.
+- **Finding Passives for a build:** slotting a Passive opens a large picker with filters read from each effect's rules (status effect and its role: gives, pays off or guards; when it fires; what it does; resource; cost), pins, and dimmed Passives that cost more than you have left. The Effects page gets the same filters, Group by and a compact view.
+- **Status lens:** tap a status anywhere to see everything that gives, pays off or guards it, with ticks on what you have. Passives the GM keeps hidden show only as "Hidden by GM".
+- **Build tags and status tags:** GMs can tag effects with builds (Pyromancer) and pick the statuses a words-only effect is about. Workshop listings show the builds and statuses inside, and search finds them.
+- **Passives panel** on the phone, and with the new **Advanced clash details** preference, the Passives that matter in this Clash rise to the top.
 
 ### Learning and getting around
 - **A new logo:** SoLP's mark is now a reading-room lantern whose flame is a seed of light. It appears in browser tabs, on your home screen, in the top bar and on the front page, and it takes on your theme's colours.

@@ -145,13 +145,15 @@ try {
   await gm.click(".equipment-card >> text=Gilded Plate");
   await gm.waitForSelector("text=1 old Page on this armor isn't used");
   assert.equal(await gm.locator('[aria-label="Add a Page to Gilded Plate"]').count(), 0);
-  const pick = gm.locator('select[aria-label="+ Slot an Armor Passive…"]');
-  await pick.waitFor();
-  const options = await pick.locator("option").allTextContents();
-  assert.ok(options.some((o) => o.startsWith("Thick Hide")), "an Armor Passive is offered");
-  assert.ok(options.some((o) => o.startsWith("Steady") && o.includes("any gear")), "an older Passive is offered, marked");
-  assert.ok(!options.some((o) => o.startsWith("Keen Edge")), "a Weapon Passive isn't offered on Armor");
-  await pick.selectOption({ label: "Thick Hide (cost 1)" });
+  // The Passive picker (EffectBrowser): a large popup listing only what fits this gear.
+  await gm.click("button.browse-open:has-text('+ Slot an Armor Passive…')");
+  const picker = gm.locator(".effect-browser");
+  await picker.waitFor();
+  const names = await picker.locator(".browse-card:not(.teaser) .browse-name").allTextContents();
+  assert.ok(names.includes("Thick Hide"), "an Armor Passive is offered");
+  assert.ok(names.includes("Steady"), "an older Passive made for any gear is offered");
+  assert.ok(!names.includes("Keen Edge"), "a Weapon Passive isn't offered on Armor");
+  await picker.locator(".browse-card", { hasText: "Thick Hide" }).getByRole("button", { name: "Slot" }).click();
   await gm.waitForSelector(".slot-row >> text=Thick Hide");
   if (SHOTS) await gm.screenshot({ path: join(SHOTS, "7-armor-passives.png") });
   await gm.click("text=Clear it");

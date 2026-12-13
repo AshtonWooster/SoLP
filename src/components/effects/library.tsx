@@ -46,6 +46,7 @@ import { StableLabel } from "../StableLabel.tsx";
 import { ConfirmButton } from "../ConfirmButton.tsx";
 import { useLibraryCollection } from "../../hiddenLibrary.ts";
 import { effectsByWhen, matchesSearch } from "../../../shared/pageDesigner.ts";
+import { BrowseButton } from "./EffectBrowser.tsx";
 
 export interface LibraryValue {
   gameId: string;
@@ -114,7 +115,7 @@ export function entriesOf(library: Record<string, EffectDef>, kind: EffectKind) 
 const NEW = "__new__";
 
 /** Makes a new library entry in a popup, right where it's being slotted, then slots it. */
-function NewEffectPopup({
+export function NewEffectPopup({
   kind,
   slot,
   onCreated,
@@ -374,7 +375,7 @@ function wrongSlot(def: EffectDef | undefined, slot: PassiveSlot): string[] | un
 }
 
 /** A budget as a row of diamonds: filled for what's used, red past the limit (or for Negative Passives). */
-function Pips({ used, max, negative, label }: { used: number; max: number; negative?: boolean; label: string }) {
+export function Pips({ used, max, negative, label }: { used: number; max: number; negative?: boolean; label: string }) {
   const n = Math.max(max, used, 0);
   if (n > 12) return null;
   return (
@@ -442,11 +443,13 @@ export function PassiveSlots({
       ))}
       </div>
       {lib ? (
-        <LibrarySelect
+        // A large popup with filters (EffectBrowser.tsx): the library's Passives can run to hundreds.
+        <BrowseButton
           kind="passive"
           slot={slot}
           label={`+ Slot ${slot === "armor" ? "an Armor" : slot === "augment" ? "an Augment" : "a Weapon"} Passive…`}
           disabled={disabled}
+          costLeft={Math.max(0, max - net)}
           onPick={(id, library) => onChange([...passives, slotPassive(id, library)])}
         />
       ) : null}
@@ -835,7 +838,12 @@ export function ItemEffectSlots({ ids, onChange, max, kind = "passive", hint }: 
           />
         );
       })}
-      {ids.length < max && <LibrarySelect kind={kind} label="+ Add an automated effect…" exclude={ids} onPick={(id) => onChange([...ids, id])} />}
+      {ids.length < max &&
+        (kind === "passive" ? (
+          <BrowseButton kind="passive" label="+ Add a Passive…" exclude={ids} onPick={(id) => onChange([...ids, id])} />
+        ) : (
+          <LibrarySelect kind={kind} label="+ Add an automated effect…" exclude={ids} onPick={(id) => onChange([...ids, id])} />
+        ))}
       <p className="muted small">{hint}</p>
     </div>
   );

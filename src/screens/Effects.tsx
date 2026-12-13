@@ -39,6 +39,10 @@ import { isGameGm } from "../../shared/gms.ts";
 import { isHidden, libraryCollection, mayHide } from "../../shared/hiddenLibrary.ts";
 import { setLibraryHidden, useLibraryCollection } from "../hiddenLibrary.ts";
 import { HideToggle } from "../components/HideToggle.tsx";
+import { cleanTeasers, emptyFacetFilter, filterCount, GROUP_BYS, groupEntries, matchesFacets, teasersOf, type FacetFilter, type GroupBy } from "../../shared/facets.ts";
+import { ActiveFilters, FacetSection, GROUP_TITLES, PinButton, StatusChips, useDescribed, useFacets, usePins, type Entry, type FacetGroup } from "../components/effects/Facets.tsx";
+import { FacetEditor, FoundFacets } from "../components/effects/FacetEditor.tsx";
+import { StatusLensProvider } from "../components/effects/StatusLens.tsx";
 
 const SAVE_DELAY_MS = 500;
 
@@ -117,6 +121,7 @@ function DefEditor({
         </div>
       )}
       <EffectBuilder def={d} library={{ ...library, [id]: d }} selfId={id} onChange={update} footer={footer} />
+      <FacetEditor id={id} def={d} library={{ ...library, [id]: d }} onChange={update} />
     </div>
   );
 }
@@ -175,17 +180,30 @@ export function Effects() {
   const hasVfx = useMemo(() => new Set(Object.values(vfx ?? {}).flatMap((v) => v.statuses ?? [])), [vfx]);
   // ?open=<id> (from the Campaign library) opens that one straight away.
   const [selected, setSelected] = useState<string | null>(() => new URLSearchParams(location.search).get("open"));
-  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<FacetFilter>(emptyFacetFilter);
+  const search = filter.text;
   const [onlyWaiting, setOnlyWaiting] = useState(false);
   const [message, setMessage] = useState("");
+  // Long lists: filters read from the rules (shared/facets.ts), groups that fold, and a compact view.
+  const [groupBy, setGroupBy] = useState<GroupBy>("when");
+  const [compact, setCompact] = useState(false);
+  const [folded, setFolded] = useState<Set<string>>(new Set());
+  const [opened, setOpened] = useState<Set<string>>(new Set());
+  const facets = useFacets(library);
+  const described = useDescribed(library);
+  const { pins, toggle: togglePin } = usePins(id);
+  useTeaserSync(id, isGm, own === undefined ? undefined : library, hiddenIds);
 
-  const list = useMemo(
-    () =>
-      Object.entries(library)
-        .filter(([, d]) => d.kind === kind && (!onlyWaiting || waiting(d)) && d.name.toLowerCase().includes(search.trim().toLowerCase()))
-        .sort((a, b) => Number(isPreset(b[0])) - Number(isPreset(a[0])) || a[1].name.localeCompare(b[1].name)),
-    [library, kind, search, onlyWaiting],
+  const pool: Entry[] = useMemo(
+    () => Object.entries(library).filter(([, d]) => d.kind === kind && (!onlyWaiting || waiting(d))).map(([key, d]) => [key, d, facets[key]] as Entry),
+    [library, facets, kind, onlyWaiting],
   );
+  const list = pool
+    .filter(([key, d, f]) => matchesFacets(d, f, filter, { described: described(key), pinned: pins.has(key) }))
+    .sort((a, b) => Number(pins.has(b[0])) - Number(pins.has(a[0])) || Number(isPreset(b[0])) - Number(isPreset(a[0])) || a[1].name.localeCompare(b[1].name));
+  const groups = groupEntries(list, kind === "status" && groupBy === "when" ? "none" : groupBy, library);
+  const narrowed = filterCount(filter) > 0 || !!filter.text.trim();
+  const facetGroups: FacetGroup[] = ["statuses", "when", "does", "resources", "tags", ...(kind === "passive" ? (["costs"] as FacetGroup[]) : [])];
 
   if (game.loading) return <PageLoader />;
   if (!member) {
@@ -235,6 +253,16 @@ export function Effects() {
   return (
     <>
       <GameShell gameId={id}>
+      <StatusLensProvider
+        library={library}
+        gameId={id}
+        isGm={isGm}
+        onOpenEntry={(key) => {
+          const k = library[key]?.kind;
+          if (k && k !== kind) setKind(k);
+          setSelected(key);
+        }}
+      >
       <main className="items-page effects-page">
         <PageHeader
           crumbs={gameCrumbs(id, game.data!.name, "Prep")}
@@ -271,6 +299,7 @@ export function Effects() {
               onClick={() => {
                 setKind(k.value);
                 setOnlyWaiting(false);
+                setFilter(emptyFacetFilter());
               }}
             >
               {k.plural}
@@ -341,16 +370,76 @@ export function Effects() {
           <div className="equip-list">
             <div className="row wrap library-filters chip-row">
               {kind === "proficiency" && <ViewToggle view={view} setView={setView} />}
-              <input aria-label="Search" placeholder={`Search ${info.plural.toLowerCase()}`} value={search} onChange={(e) => setSearch(e.target.value)} />
+              <input aria-label="Search" type="search" placeholder={`Search names and what they do`} value={search} onChange={(e) => setFilter({ ...filter, text: e.target.value })} />
               {waitingCount(kind) > 0 && (
                 <button type="button" className={"chip" + (onlyWaiting ? " active" : "")} onClick={() => setOnlyWaiting(!onlyWaiting)}>
                   Waiting for approval ({waitingCount(kind)})
                 </button>
               )}
             </div>
-            <ul className="plain effect-list">
-              {list.map(([key, d]) => (
-                <li key={key}>
+            <div className="row wrap facet-menus">
+              {facetGroups.map((g) => (
+                <details key={g} className="facet-menu">
+                  <summary className={"chip" + ((filter[g] as string[]).length ? " active" : "")}>
+                    {GROUP_TITLES[g]}
+                    {(filter[g] as string[]).length ? ` · ${(filter[g] as string[]).length}` : ""}
+                  </summary>
+                  <div className="facet-pop">
+                    <FacetSection group={g} entries={pool} filter={filter} setFilter={setFilter} library={library} described={described} pinned={(x) => pins.has(x)} limit={12} />
+                  </div>
+                </details>
+              ))}
+              <label className="chip">
+                <input type="checkbox" checked={!!filter.pinnedOnly} onChange={(e) => setFilter({ ...filter, pinnedOnly: e.target.checked })} /> Pinned
+              </label>
+            </div>
+            <div className="row wrap facet-tools">
+              <ActiveFilters filter={filter} setFilter={setFilter} library={library} />
+              <span className="muted small" role="status">
+                {list.length === pool.length ? `${pool.length} ${info.plural}` : `${list.length} of ${pool.length} ${info.plural}`}
+              </span>
+              {narrowed && (
+                <button type="button" className="link small" onClick={() => setFilter(emptyFacetFilter())}>
+                  Clear
+                </button>
+              )}
+              <span className="spacer" />
+              {kind !== "status" && (
+                <label className="small row">
+                  Group by
+                  <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupBy)}>
+                    {GROUP_BYS.filter((g) => kind === "passive" || (g.value !== "slot" && g.value !== "cost")).map((g) => (
+                      <option key={g.value} value={g.value}>
+                        {g.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <span className="seg" role="group" aria-label="Density">
+                <button type="button" className={compact ? "" : "on"} aria-pressed={!compact} onClick={() => setCompact(false)}>
+                  Full
+                </button>
+                <button type="button" className={compact ? "on" : ""} aria-pressed={compact} onClick={() => setCompact(true)}>
+                  Compact
+                </button>
+              </span>
+            </div>
+            {groups.map((g) => {
+              const isFolded = folded.has(g.key);
+              const cap = narrowed || opened.has(g.key) || groups.length === 1 ? g.items.length : 6;
+              return (
+                <section key={g.key} className="effect-group" aria-label={g.label || info.plural}>
+                  {g.label && (
+                    <button type="button" className="effect-group-head" aria-expanded={!isFolded} onClick={() => setFolded((s) => (s.has(g.key) ? (s.delete(g.key), new Set(s)) : new Set(s.add(g.key))))}>
+                      <span aria-hidden="true">{isFolded ? "▸" : "▾"}</span> {g.label} <span className="muted small">{g.items.length}</span>
+                    </button>
+                  )}
+                  {!isFolded && (
+            <ul className={"plain effect-list" + (compact ? " compact" : "")}>
+              {g.items.slice(0, cap).map(([key, d, f]) => (
+                <li key={key} className="effect-li">
+                  <PinButton on={pins.has(key)} name={d.name} onToggle={() => togglePin(key)} />
                   <button type="button" className={"effect-row" + (key === current ? " selected" : "")} onClick={() => setSelected(key)}>
                     <span className="row-between">
                       <span className="row">
@@ -367,13 +456,32 @@ export function Effects() {
                         {d.kind !== "status" && <span className="chip static">{d.rules.length ? "Automated" : "Words only"}</span>}
                       </span>
                     </span>
-                    <span className="muted small">{effectText(d, library)}</span>
+                    {!compact && <span className="muted small">{effectText(d, library) || d.note}</span>}
+                    {(Object.keys(f.statuses).length > 0 || f.tags.length > 0) && (
+                      <span className="row wrap effect-row-facets">
+                        <StatusChips f={f} library={library} highlight={filter.statuses} plain />
+                        {f.tags.map((t) => (
+                          <span key={t} className="build-tag">
+                            #{t}
+                          </span>
+                        ))}
+                      </span>
+                    )}
                   </button>
                 </li>
               ))}
             </ul>
+                  )}
+                  {!isFolded && g.items.length > cap && (
+                    <button type="button" className="link small effect-group-more" onClick={() => setOpened((s) => new Set(s.add(g.key)))}>
+                      + {g.items.length - cap} more · show all
+                    </button>
+                  )}
+                </section>
+              );
+            })}
             {list.length === 0 &&
-              (search.trim() ? (
+              (narrowed ? (
                 <p className="muted">No {info.plural.toLowerCase()} match.</p>
               ) : (
                 <EmptyState title={`No ${info.plural.toLowerCase()} yet`} line={!builtIns && isGm ? <>Make one, or add some from the <Link to="/workshop">Workshop</Link>.</> : "Make the first one."}>
@@ -462,6 +570,8 @@ export function Effects() {
                     {def.kind === "passive" ? ` · Cost ${def.cost ?? 0} · For ${passiveSlotLabel(def.slot) ?? "any gear"}` : ""}
                   </span>
                   <p>{effectText(def, library)}</p>
+                  <FoundFacets id={current} def={def} library={library} />
+                  {def.tags?.length ? <p className="small">{def.tags.map((t) => `#${t}`).join(" ")}</p> : null}
                   {def.kind === "proficiency" && <RequirementList def={def} library={library} />}
                   {def.page && <p className="small">Adds the Page <strong>{def.page.name || "Unnamed"}</strong> to the Auxiliary Deck.</p>}
                 </div>
@@ -479,7 +589,27 @@ export function Effects() {
           </div>
         </div>
       </main>
+      </StatusLensProvider>
       </GameShell>
     </>
   );
+}
+
+/**
+ * Keeps the teasers players see of the effects the GM hid (shared/facets.ts teasersOf) in step: the
+ * GM's Effects page rewrites the one document only when what it would say changes. Players never
+ * write it; a game where nothing hidden is about a status has no document at all.
+ */
+function useTeaserSync(gameId: string, isGm: boolean, library: Record<string, EffectDef> | undefined, hiddenIds: Set<string>) {
+  const saved = useDoc<{ list?: unknown }>(isGm && library ? `games/${gameId}/teasers/effects` : null);
+  const next = useMemo(() => (library && isGm ? teasersOf(library, hiddenIds) : null), [library, isGm, hiddenIds]);
+  const nextKey = next ? JSON.stringify(next) : "";
+  const savedKey = saved.loading ? null : JSON.stringify(cleanTeasers(saved.data?.list));
+  useEffect(() => {
+    if (!next || savedKey === null || savedKey === nextKey || saved.error) return;
+    const ref = doc(db, "games", gameId, "teasers", "effects");
+    const t = setTimeout(() => void (next.length ? setDoc(ref, { list: next }) : deleteDoc(ref)).catch(() => undefined), 1500);
+    return () => clearTimeout(t);
+    // nextKey stands for next.
+  }, [gameId, nextKey, savedKey, saved.error]);
 }
