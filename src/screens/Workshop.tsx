@@ -33,6 +33,7 @@ import { TopBar } from "../components/TopBar.tsx";
 import { addToGameFn, auth, commentOnListingFn, db, deleteCommentFn, friendlyError, moderateFn, rateListingFn, reportListingFn, updateListingFn } from "../firebase.ts";
 import { PageLoader, InlineLoader, Skeleton } from "../components/feedback/Loader.tsx";
 import { isGameGm } from "../../shared/gms.ts";
+import { WhatsInside } from "../components/workshop/WhatsInside.tsx";
 import { ListingPreview } from "../components/workshop/ListingPreview.tsx";
 import { Plus } from "lucide-react";
 import { PublishStart } from "../components/workshop/PublishStart.tsx";
@@ -109,6 +110,16 @@ function ListingCard({ l }: { l: Row }) {
             <span className="chip static">{typeLabel(l.type)}</span>
             {ranks(l) && <span className="muted">{ranks(l)}</span>}
           </span>
+          {l.builds && l.builds.length > 0 && (
+            // The builds a set of effects makes, from its creator's build tags (shared/facets.ts).
+            <span className="row wrap small workshop-builds" aria-label="Builds">
+              {l.builds.slice(0, 4).map((b) => (
+                <span key={b.tag} className="build-tag">
+                  #{b.tag} <span className="muted">{b.n}</span>
+                </span>
+              ))}
+            </span>
+          )}
           <span className="row wrap small">
             <Stars value={l.ratingAvg} count={l.ratingCount} />
             <span className="muted">
@@ -350,19 +361,7 @@ export function WorkshopListing() {
           ) : (
             <>
               {user && <AddToGame listing={l} uid={user.id} />}
-          <section className="stack">
-            <h3>What's inside</h3>
-            <ul className="plain small">
-              {PACKAGE_KINDS.map(({ key, one, many }) => {
-                const names = (l.version ? l.contents : (l.versions.at(-1)?.contents ?? [])).filter((c) => c.kind === key).map((c) => c.name);
-                return names.length ? (
-                  <li key={key}>
-                    <span className="muted">{names.length === 1 ? one : many}:</span> {names.join(", ")}
-                  </li>
-                ) : null;
-              })}
-            </ul>
-          </section>
+          <WhatsInside lines={l.version ? l.contents : (l.versions.at(-1)?.contents ?? [])} builds={l.version ? l.builds : l.versions.at(-1)?.builds} />
               {user && <ForkPanel l={l} uid={user.id} />}
               {user && <AddToCollection l={l} uid={user.id} />}
             </>

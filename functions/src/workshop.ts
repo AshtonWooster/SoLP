@@ -45,6 +45,7 @@ import {
   searchWords,
   stripImageMetadata,
   subtypesOf,
+  buildsOf,
   takeLimit,
   THUMB_MAX_BYTES,
   thumbPath,
@@ -350,6 +351,8 @@ export async function publishListing(db: Firestore, files: WorkshopFiles, caller
     if (preview) version.preview = preview;
     const subtypes = subtypesOf(kept, type);
     if (subtypes.length) version.subtypes = subtypes;
+    const builds = buildsOf(kept);
+    if (builds.length) version.builds = builds;
 
     const freed = await db.runTransaction(async (tx) => {
       const cur = (await tx.get(listingRef)).data() as Listing | undefined;
@@ -385,7 +388,7 @@ export async function publishListing(db: Firestore, files: WorkshopFiles, caller
       };
       // Title, description and tags change with a version, so they go through the same approval.
       let next: Listing = { ...base, latest: n, versions: [...base.versions, version].slice(-MAX_VERSIONS), unlisted: data.unlisted === true, updatedAt: now };
-      const words = { title, description: cleanDescription(data.description), tags, type, creatorName: name, words: searchWords(title, tags) };
+      const words = { title, description: cleanDescription(data.description), tags, type, creatorName: name, words: searchWords(title, [...tags, ...builds.map((b) => b.tag)]) };
       if (version.state === "public") next = withPublicVersion({ ...next, ...words }, version);
       else next = { ...next, ...(base.version ? {} : words), pendingMeta: words };
       next = { ...next, pending: next.versions.some((v) => v.state === "pending"), ...listingFlags(next) };
@@ -435,6 +438,8 @@ function withPublicVersion(l: Listing, v: ListingVersion): Listing {
   if (v.collection) out.collection = v.collection;
   if (v.subtypes?.length) out.subtypes = v.subtypes;
   else delete out.subtypes;
+  if (v.builds?.length) out.builds = v.builds;
+  else delete out.builds;
   return out;
 }
 

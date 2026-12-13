@@ -177,6 +177,9 @@ test("account settings: you set your own display name and theme, within limits",
   await assertSucceeds(updateDoc(me, { prefs: { egoCinematics: false, mapMarks: false } }));
   await assertFails(updateDoc(me, { prefs: { egoCinematics: "off" } }));
   await assertFails(updateDoc(me, { prefs: { mapMarks: 0 } }));
+  // Advanced clash details (the Passives panel's "Matters now"): on or off only.
+  await assertSucceeds(updateDoc(me, { prefs: { clashDetails: true } }));
+  await assertFails(updateDoc(me, { prefs: { clashDetails: "yes" } }));
   await assertFails(updateDoc(me, { prefs: { largeText: "big" } }));
   await assertFails(updateDoc(me, { prefs: { railLabels: "on" } }));
   await assertFails(updateDoc(me, { prefs: { vibrate: "yes" } }));
@@ -611,6 +614,18 @@ test("hidden library entries: only the GM reads or writes effectsGm and itemsGm"
     await assertFails(getDoc(doc(as("stranger"), "games", GAME, col, "boss")));
     await assertSucceeds(deleteDoc(gm));
   }
+});
+
+test("teasers of hidden effects: members read them, only the GM writes the one document", async () => {
+  const gm = doc(as("gm"), "games", GAME, "teasers", "effects");
+  await assertSucceeds(setDoc(gm, { list: [{ k: "passive", slot: "weapon", s: { burn: "g" } }] }));
+  await assertSucceeds(getDoc(doc(as("p1"), "games", GAME, "teasers", "effects")));
+  await assertFails(getDoc(doc(as("stranger"), "games", GAME, "teasers", "effects")));
+  await assertFails(setDoc(doc(as("p1"), "games", GAME, "teasers", "effects"), { list: [] }));
+  await assertFails(setDoc(gm, { list: [], name: "leak" }), "only the list");
+  await assertFails(setDoc(doc(as("gm"), "games", GAME, "teasers", "other"), { list: [] }));
+  await assertFails(setDoc(gm, { list: Array.from({ length: 301 }, () => ({ k: "passive", s: {} })) }));
+  await assertSucceeds(deleteDoc(gm));
 });
 
 test("effect library: members read it; players' effects need the GM's approval unless the GM lets players make effects", async () => {

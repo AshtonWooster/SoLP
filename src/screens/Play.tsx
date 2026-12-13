@@ -27,6 +27,8 @@ import { simulatedOdds } from "../../shared/autopilot.ts";
 import { characterLoadout, contextFrom } from "../../shared/plannerData.ts";
 import { isShown } from "../../shared/secrets.ts";
 import { InfoPanel, type PanelKey } from "../components/player/InfoPanels.tsx";
+import { PassivesPanel } from "../components/player/PassivesPanel.tsx";
+import { momentOf } from "../../shared/mattersNow.ts";
 import { AnyStatIcon } from "../components/LorIcons.tsx";
 import { Overlay } from "../components/player/Overlay.tsx";
 import { PhoneMessages } from "../components/messages/Messages.tsx";
@@ -73,7 +75,7 @@ const CATEGORIES: { key: Category; source: PageSource }[] = [
 const sourceOf = (cat: Category) => CATEGORIES.find((x) => x.key === cat)!.source;
 
 /** The buttons in the Character information popup, in order. */
-const INFO_BUTTONS: PanelKey[] = ["I", "S", "W", "A", "AU", "P"];
+const INFO_BUTTONS: PanelKey[] = ["I", "S", "W", "A", "AU", "P", "PS"];
 
 type OverlayKey = "cycle" | "info" | "story" | "targets" | "quests" | "tables" | "log" | "move" | "crafting" | "ask";
 
@@ -721,7 +723,12 @@ export function Play() {
       )}
       {panel && c && (
         <Overlay title={t(`panel.${panel}`)} onClose={() => setPanel(null)}>
-          <InfoPanel panel={panel} c={c} sheetUrl={sheetUrl} onOpenPage={(p) => setViewing({ page: p })} onUseItem={useItem} onRaiseStat={raiseStat} onPickAmmo={switchAmmo ? setSwitching : undefined} onGiveItem={client ? setGiving : undefined} />
+          {panel === "PS" ? (
+            // Every Passive and Proficiency, by when it fires; "Matters now" with Advanced clash details on.
+            <PassivesPanel c={c} library={effectLibrary} gameId={id} moment={momentOf(combat, table?.tokens ?? {}, mine?.id)} clashDetails={prefs.clashDetails} />
+          ) : (
+            <InfoPanel panel={panel} c={c} sheetUrl={sheetUrl} onOpenPage={(p) => setViewing({ page: p })} onUseItem={useItem} onRaiseStat={raiseStat} onPickAmmo={switchAmmo ? setSwitching : undefined} onGiveItem={client ? setGiving : undefined} />
+          )}
           <button type="button" onClick={() => (setPanel(null), setOverlay("info"))}>
             {t("play.backToInfo")}
           </button>

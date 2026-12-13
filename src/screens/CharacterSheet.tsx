@@ -18,6 +18,7 @@ import { EffectLibraryContext, useLibraryValue } from "../components/effects/lib
 import { proficiencyChecks } from "../../shared/proficiencies.ts";
 import { linkLibrary } from "../../shared/effects.ts";
 import { TopBar } from "../components/TopBar.tsx";
+import { StatusLensProvider } from "../components/effects/StatusLens.tsx";
 import { GameShell, PageHeader, gameCrumbs } from "../components/shell/GameShell.tsx";
 import { MoreMenu } from "../components/shell/MoreMenu.tsx";
 import { Upload } from "lucide-react";
@@ -284,6 +285,7 @@ export function CharacterSheet() {
 
   return (
     <EffectLibraryContext.Provider value={effects}>
+      <StatusLensProvider character={sheet}>
       <GameShell gameId={id}>
       <PrintSheet c={linkInventory(sheet, library)} owner={owner.displayName} gameName={game.data!.name} formulas={gameStatFormulas(game.data)} />
       <main className={"sheet wide" + (tab === "sheet" ? " creator-mode" : "")}>
@@ -370,6 +372,7 @@ export function CharacterSheet() {
       </main>
       </GameShell>
       <TourStop page="sheet" />
+    </StatusLensProvider>
     </EffectLibraryContext.Provider>
   );
 }

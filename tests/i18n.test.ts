@@ -36,7 +36,7 @@ test("the built-from-a-value keys cover every value", () => {
   for (const side of ["player", "enemy", "ally"]) assert.ok(`play.side.${side}` in EN, side);
   for (const k of ["slash", "pierce", "blunt", "block", "evade"]) assert.ok(`dice.kind.${k}` in EN, k);
   for (const k of ["melee", "ranged", "massSummation", "massIndividual", "instant"]) assert.ok(`pageType.${k}` in EN, k);
-  for (const k of ["I", "S", "W", "A", "AU", "P"]) assert.ok(`panel.${k}` in EN && `play.info.${k}` in EN, k);
+  for (const k of ["I", "S", "W", "A", "AU", "P", "PS"]) assert.ok(`panel.${k}` in EN && `play.info.${k}` in EN, k);
 });
 
 test("plural forms come in pairs with the same values", () => {

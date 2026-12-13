@@ -8,7 +8,7 @@ import { PageCard } from "./PageCard.tsx";
 import { HouseRule } from "../HouseRule.tsx";
 import { t, useT } from "../../i18n/index.ts";
 
-export type PanelKey = "I" | "S" | "W" | "A" | "AU" | "P";
+export type PanelKey = "I" | "S" | "W" | "A" | "AU" | "P" | "PS";
 
 
 interface Props {
@@ -231,6 +231,9 @@ export function InfoPanel({ panel, c, sheetUrl, onOpenPage, onUseItem, onRaiseSt
           {edit()}
         </>
       );
+    case "PS":
+      // Drawn by PassivesPanel (Play.tsx), which needs the table.
+      return null;
     case "P":
       return (
         <>

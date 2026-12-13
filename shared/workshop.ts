@@ -7,7 +7,8 @@
 // workshopRatings/{listingId_uid}, reports/{id}, publicProfiles/{uid} and workshopLimits/{uid}.
 // Storage: workshop/{listingId}/{version}/package.solp (read only by the functions) and a thumbnail.
 import type { Character, NpcTemplate } from "./character.ts";
-import { EFFECT_KINDS, type EffectDef } from "./effects.ts";
+import { EFFECT_KINDS, PRESET_EFFECTS, type EffectDef, type EffectKind } from "./effects.ts";
+import { libraryFacets, tagCounts } from "./facets.ts";
 import type { LibraryEntry } from "./library.ts";
 import { assetName, PACKAGE_KINDS, type ClashChoice, type PackageKind, type SolpPackage } from "./packages.ts";
 import { proposeEdits } from "./permissions.ts";
@@ -96,6 +97,12 @@ export type VersionState = "pending" | "public" | "rejected";
 export interface ContentLine {
   kind: PackageKind;
   name: string;
+  /** Effects: what kind of effect (shared/effects.ts). Missing on listings published before 13 December. */
+  ek?: EffectKind;
+  /** Effects: the creator's build tags (shared/facets.ts), so the listing page can sort a big set by build. */
+  tags?: string[];
+  /** Effects: the names of the statuses it gives, pays off or guards against. */
+  st?: string[];
 }
 
 export interface ListingVersion {
@@ -113,6 +120,8 @@ export interface ListingVersion {
   automated: boolean;
   /** Which of its type's SUBTYPES it holds (passives, weapons…). Missing on versions published before. */
   subtypes?: string[];
+  /** The build tags across its effects, most used first (shared/facets.ts). Missing when none. */
+  builds?: { tag: string; n: number }[];
   /** Its thumbnail's download URL. */
   thumb?: string;
   /** What its card draws (shared/workshopPreview.ts). Kept only on the versions whose package is kept. */
@@ -156,6 +165,8 @@ export interface Listing {
   automated: boolean;
   /** The public version's subtypes, for browse's narrower filters (array-contains). Missing on older listings. */
   subtypes?: string[];
+  /** The public version's build tags with how many effects carry each (shared/facets.ts). Missing when none. */
+  builds?: { tag: string; n: number }[];
   /** Thumbnail download URL. */
   thumb?: string;
   /** What the card draws when there's no thumbnail (shared/workshopPreview.ts). Missing on older listings. */
@@ -423,13 +434,30 @@ export function subtypesOf(pkg: SolpPackage, type: WorkshopType): string[] {
 /** The listing page's contents list: names only, things you picked before what they need. */
 export function contentLines(pkg: SolpPackage): ContentLine[] {
   const out: ContentLine[] = [];
+  // Effects carry their kind, build tags and statuses, read with the built-in statuses' names too.
+  const effects = (pkg.contents.effects ?? {}) as Record<string, EffectDef>;
+  const library = { ...PRESET_EFFECTS, ...effects };
+  const facets = Object.keys(effects).length ? libraryFacets(library) : {};
   for (const { key } of PACKAGE_KINDS) {
-    for (const doc of Object.values(pkg.contents[key] ?? {})) {
+    for (const [id, doc] of Object.entries(pkg.contents[key] ?? {})) {
       if (key === "library" && (doc as LibraryEntry).kind === "folder") continue;
-      out.push({ kind: key, name: assetName(key, doc).slice(0, 80) });
+      const line: ContentLine = { kind: key, name: assetName(key, doc).slice(0, 80) };
+      if (key === "effects") {
+        const d = doc as EffectDef;
+        line.ek = d.kind ?? "status";
+        if (d.tags?.length) line.tags = d.tags.slice(0, 8);
+        const st = [...new Set(Object.keys(facets[id]?.statuses ?? {}).map((sid) => library[sid]?.name?.trim()).filter((n): n is string => !!n))].sort().slice(0, 8);
+        if (st.length) line.st = st;
+      }
+      out.push(line);
     }
   }
   return out.slice(0, MAX_CONTENT_LINES);
+}
+
+/** The build tags across a package's effects, for its listing (empty when none). */
+export function buildsOf(pkg: SolpPackage): { tag: string; n: number }[] {
+  return tagCounts(Object.values(pkg.contents.effects ?? {}) as EffectDef[]).slice(0, 20);
 }
 
 /** Lowest and highest Rank of the characters in a package, if any. */
