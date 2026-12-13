@@ -437,3 +437,11 @@ export function withEffectKeywords(keywords: Record<string, string>, effects: Re
   }
   return out;
 }
+
+/** The first words of a rule for the quick look beside a tapped keyword, cut at a word near `max` characters. */
+export function peekText(text: string, max = 320): string {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  return cut.slice(0, Math.max(cut.lastIndexOf(" "), max - 40)).replace(/[,;:.\s]+$/, "") + "…";
+}

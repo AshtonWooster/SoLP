@@ -11,6 +11,7 @@ import { inviteLink } from "../../shared/invites.ts";
 import { GmDiceMenu, type GmRollEntry } from "../components/dice/GmDice.tsx";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { RoundCard } from "../motion/RoundCard.tsx";
+import { RoundSummaryCard } from "../components/RoundSummary.tsx";
 import type { GameDoc, GmMeta, TableAction, TableState, Token } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc, useStatFormulas } from "../api.ts";
 import { activeToken, gmAsksClash } from "../../shared/engine.ts";
@@ -406,6 +407,7 @@ export function Gm() {
     <RulesProvider enabled={isGm} effects={rulesEffects} shell="float">
     <main className="gm gm-table">
       <RoundCard round={table?.combat?.round} />
+      <RoundSummaryCard table={snapshot.table} view="gm" />
       <RulesTip game={game.data} table={mapTable} />
       {header}
       {hearHere && <SoundPlayer sound={table?.sound} offset={snapshot.hostOffset} />}
@@ -667,6 +669,8 @@ export function Gm() {
               >
                 <Grid gmTeams
                   state={mapTable ?? table}
+                  pings={snapshot.pings}
+                  onPing={snapshot.ping}
                   fx={fx}
                   speed={speed}
                   story={story}

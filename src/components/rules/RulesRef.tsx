@@ -3,10 +3,14 @@
 // ruleset, loaded the first time it's needed, so it costs no database reads.
 //
 // <RulesProvider> goes around a screen: it loads the index, draws the panel when it's open, and
-// lets <RulesText> anywhere inside turn keywords into links. Without a provider (or with it turned
-// off, as on a player's phone while the GM hasn't allowed it) <RulesText> is plain text.
+// lets <RulesText> anywhere inside turn keywords into links. Tapping one shows a quick look at it
+// (the first lines of the rule, or a status effect's text) with a way into the whole reference.
+// With the reference turned off (a player's phone while the GM hasn't allowed it) only the game's
+// status effects link, since players see those on their tokens anyway. Without a provider
+// <RulesText> is plain text.
 import { BookOpen, X } from "lucide-react";
-import { createContext, Fragment, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { EffectDef } from "../../../shared/effects.ts";
 import {
   linkKeywords,
@@ -16,6 +20,7 @@ import {
   searchRules,
   actOf,
   sectionById,
+  peekText,
   withEffectKeywords,
 } from "../../../shared/rulesRef.ts";
 import { useDrag } from "../drag.ts";
@@ -31,8 +36,12 @@ export function loadRulesIndex(): Promise<RulesIndex> {
 }
 
 interface RulesValue {
-  /** Keyword → "section id" or "effect:<id>"; null until the index loads. */
+  /** Keyword → "section id" or "effect:<id>"; null until the index loads. Only effects while `full` is off. */
   keywords: Record<string, string> | null;
+  /** The whole reference is on (the panel, the Rules button, rule links); off: status effects only. */
+  full: boolean;
+  /** Shows a quick look at a keyword's rule or effect, beside the link tapped. */
+  peek: (to: string, from: DOMRect) => void;
   /** Opens the panel at a section or an effect ("" for the contents). */
   open: (to?: string) => void;
   close: () => void;
@@ -71,14 +80,26 @@ export function RulesProvider({
       live = false;
     };
   }, [enabled, index]);
-  const keywords = useMemo(() => (index ? withEffectKeywords(index.keywords, effects) : null), [index, effects]);
-  const value = useMemo<RulesValue | null>(
-    () => (enabled ? { keywords, open: (to = "") => setAt(to), close: () => setAt(null), isOpen: at !== null } : null),
+  const [peeking, setPeeking] = useState<{ to: string; from: DOMRect } | null>(null);
+  // With the reference off, the game's status effects still link (their text is on every token).
+  const keywords = useMemo(() => (enabled ? (index ? withEffectKeywords(index.keywords, effects) : null) : withEffectKeywords({}, effects)), [enabled, index, effects]);
+  const value = useMemo<RulesValue>(
+    () => ({ keywords, full: enabled, peek: (to, from) => setPeeking({ to, from }), open: (to = "") => (setPeeking(null), setAt(to)), close: () => setAt(null), isOpen: at !== null }),
     [enabled, keywords, at],
   );
   return (
     <RulesContext.Provider value={value}>
       {children}
+      {peeking && (
+        <RulesPeek
+          to={peeking.to}
+          from={peeking.from}
+          index={index}
+          effects={effects}
+          onOpen={enabled ? () => value.open(peeking.to) : undefined}
+          onClose={() => setPeeking(null)}
+        />
+      )}
       {enabled && at !== null && (
         <RulesShell shell={shell} onClose={() => setAt(null)}>
           {index ? <RulesPanel index={index} effects={effects} keywords={keywords!} at={at} onGo={setAt} /> : <p className={error ? "error" : "muted"}>{error || "Loading…"}</p>}
@@ -145,7 +166,7 @@ function RulesShell({ shell, onClose, children }: { shell: "float" | "overlay"; 
 /** A button that opens (or closes) the reference; nothing when it's off. */
 export function RulesButton({ className, icon, rail }: { className?: string; icon?: boolean; rail?: boolean }) {
   const rules = useRules();
-  if (!rules) return null;
+  if (!rules?.full) return null;
   return (
     <button type="button" className={(className ?? "") + (rules.isOpen ? " on" : "")} aria-pressed={rules.isOpen} aria-label={rail ? "Rules" : undefined} onClick={() => (rules.isOpen ? rules.close() : rules.open())}>
       {icon && <BookOpen aria-hidden="true" />}
@@ -172,11 +193,13 @@ export function RulesText({ text, except }: { text: string; except?: string }) {
             key={i}
             type="button"
             className="rules-link"
-            title="Look it up in the rules"
+            title="What's this?"
             onClick={(e) => {
               // A keyword on a Page in the hand shouldn't also pick the Page.
               e.stopPropagation();
-              rules.open(p.to);
+              // Inside the reference itself a link goes straight there; anywhere else, a quick look first.
+              if (rules.isOpen && (e.currentTarget as HTMLElement).closest(".rules-panel")) rules.open(p.to);
+              else rules.peek(p.to!, (e.currentTarget as HTMLElement).getBoundingClientRect());
             }}
           >
             {p.text}
@@ -186,6 +209,69 @@ export function RulesText({ text, except }: { text: string; except?: string }) {
         ),
       )}
     </>
+  );
+}
+
+// ---- The quick look ----
+
+/** A small card beside a tapped keyword: what it is, in a few lines, and a way into the whole rule. */
+function RulesPeek({ to, from, index, effects, onOpen, onClose }: { to: string; from: DOMRect; index: RulesIndex | null; effects: Record<string, EffectDef>; onOpen?: () => void; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number }>({ left: from.left, top: from.bottom + 6 });
+  // Kept on screen: under the word, or above it when there's no room below.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const left = Math.max(8, Math.min(window.innerWidth - w - 8, from.left));
+    const below = from.bottom + 6;
+    const top = below + h > window.innerHeight - 8 ? Math.max(8, from.top - h - 6) : below;
+    setPos({ left, top });
+  }, [from, to]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), onClose());
+    const onDown = (e: PointerEvent) => !box.current?.contains(e.target as Node) && onClose();
+    window.addEventListener("keydown", onKey, true);
+    // Next tick, so the tap that opened it doesn't close it.
+    const timer = setTimeout(() => window.addEventListener("pointerdown", onDown, true));
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("pointerdown", onDown, true);
+    };
+  }, [onClose]);
+  let title = "";
+  let body = "";
+  let icon: ReactNode = null;
+  if (to.startsWith("effect:")) {
+    const id = to.slice(7);
+    const def = effects[id];
+    title = def?.name ?? "Status effect";
+    body = def ? effectText(def, effects) || def.note || "No rules written for it yet." : "That effect isn't in this game's library any more.";
+    if (def) icon = <LibraryStatusIcon id={id} def={def} size={22} />;
+  } else {
+    const section = index ? sectionById(index, to) : undefined;
+    title = section?.title ?? "Rules";
+    body = section ? peekText(section.text) || "Open the rules to read it." : "Loading…";
+  }
+  return createPortal(
+    <div ref={box} className="rules-peek" role="dialog" aria-label={title} style={{ left: pos.left, top: pos.top }}>
+      <header className="rules-peek-head">
+        {icon}
+        <strong>{title}</strong>
+        <button type="button" className="icon" aria-label="Close" onClick={onClose}>
+          <X aria-hidden="true" />
+        </button>
+      </header>
+      <p className="rules-peek-body pre">{body}</p>
+      {onOpen && (
+        <button type="button" className="link small" onClick={onOpen}>
+          <BookOpen aria-hidden="true" /> Open in the rules
+        </button>
+      )}
+    </div>,
+    document.body,
   );
 }
 

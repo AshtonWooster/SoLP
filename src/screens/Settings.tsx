@@ -1,6 +1,7 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { deleteField, doc, setDoc, updateDoc } from "firebase/firestore";
+import { CALL_LINK_MAX, cleanCallLink } from "../../shared/callLink.ts";
 import type { Character } from "../../shared/character.ts";
 import { deleteNameMatches } from "../../shared/deleteGame.ts";
 import { cleanDescription, GAME_DESCRIPTION_MAX } from "../../shared/newGame.ts";
@@ -87,7 +88,26 @@ function GameSection({ gameId, game, children }: { gameId: string; game: GameDoc
   const [draft, setDraft] = useState(game.name);
   // Name and description save when you leave the field (or press Enter in the name), like every editor; the
   // note shows beside the field, so it doesn't push the page down. The image's shows under it.
-  const [note, setNote] = useState<{ at: "name" | "image" | "description"; text: string } | null>(null);
+  const [note, setNote] = useState<{ at: "name" | "image" | "description" | "call"; text: string } | null>(null);
+  // The call link (shared/callLink.ts) saves when you leave the field, like the description.
+  const [call, setCall] = useState(game.settings?.callLink ?? "");
+  const [lastCall, setLastCall] = useState(game.settings?.callLink ?? "");
+  if ((game.settings?.callLink ?? "") !== lastCall) {
+    if (call === lastCall) setCall(game.settings?.callLink ?? "");
+    setLastCall(game.settings?.callLink ?? "");
+  }
+  const saveCall = async () => {
+    const clean = cleanCallLink(call);
+    if (clean === null) return setNote({ at: "call", text: "That isn't a web address. Paste the whole link, starting with https://." });
+    if (clean === (game.settings?.callLink ?? "")) return;
+    try {
+      await updateDoc(doc(db, "games", gameId), { "settings.callLink": clean || deleteField() });
+      setCall(clean);
+      setNote({ at: "call", text: clean ? "Saved. Everyone gets a Join the call button." : "Removed" });
+    } catch (err) {
+      setNote({ at: "call", text: friendlyError(err) });
+    }
+  };
   const [about, setAbout] = useState(game.description ?? "");
   // Follow an edit from elsewhere unless the GM is typing here.
   const [lastAbout, setLastAbout] = useState(game.description ?? "");
@@ -159,6 +179,16 @@ function GameSection({ gameId, game, children }: { gameId: string; game: GameDoc
           </span>
         )}
       </div>
+      <label className="field">
+        <span>Call link</span>
+        <span className="muted small">Your group's voice or video call (Discord, Jitsi, Meet…). Everyone gets a Join the call button on the game's page and their phone.</span>
+        <input type="url" aria-label="Call link" inputMode="url" maxLength={CALL_LINK_MAX} placeholder="https://discord.gg/…" value={call} onChange={(e) => (setCall(e.target.value), setNote(null))} onBlur={() => void saveCall()} />
+      </label>
+      {note?.at === "call" && (
+        <p className={"small " + (note.text.startsWith("Saved") || note.text === "Removed" ? "save-state saved" : "error")} role="status">
+          {note.text}
+        </p>
+      )}
       </div>
       <div className="field">
         <span>Image</span>

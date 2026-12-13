@@ -108,6 +108,11 @@ export interface GameSettings {
   // egoCinematics and mapMarks are each person's own preference (shared/prefs.ts).
   playerEdit?: Partial<Record<PlayerEditKey, boolean>>;
   /**
+   * The link to the group's voice or video call (shared/callLink.ts): a "Join the call" button on
+   * the game's page and phones. Missing or empty: no button.
+   */
+  callLink?: string;
+  /**
    * Players read the Campaign library entries the GM shares with everyone or with them
    * (shared/library.ts). Off unless the GM turns it on: then players have no Library, and
    * "Show to players" still reaches them as a popup.
@@ -1566,7 +1571,14 @@ export type PeerMessage =
   | { t: "hello"; view: View; raw?: boolean }
   | { t: "act"; id: number; action: TableAction }
   /** A GM screen that joined the table takes back the last GM action (acked with an error if there's none). */
-  | { t: "undo"; id: number };
+  | { t: "undo"; id: number }
+  /** A map ping (shared/pings.ts), in tiles on the map that's on the table. Not acked. */
+  | { t: "ping"; x: number; y: number }
+  /**
+   * Dice this player rolled by hand (shared/handDice.ts), for their character's next rolls. Sent just
+   * before the action that rolls them; the host keeps them in memory only. Not acked.
+   */
+  | { t: "dice"; tokenId: string; dice: import("./handDice.ts").HandDie[] };
 
 export type HostMessage =
   | {
@@ -1586,4 +1598,6 @@ export type HostMessage =
       replay?: { id: string; replay: CombatReplay };
     }
   | { t: "ack"; id: number; error?: string }
-  | { t: "bye"; reason: string };
+  | { t: "bye"; reason: string }
+  /** Someone pinged the map (shared/pings.ts). */
+  | { t: "ping"; ping: import("./pings.ts").Ping };

@@ -3,6 +3,7 @@ import { isWhyLine } from "../../shared/why.ts";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { RoundCard } from "../motion/RoundCard.tsx";
+import { RoundSummaryCard } from "../components/RoundSummary.tsx";
 import type { Character } from "../../shared/character.ts";
 import { tokenGear } from "../../shared/tokenPreview.ts";
 import { ammoSwitchedFromInventory, rangedPagesUseAmmo, wallsBlockMovementOn, type GameDoc, type TableAction } from "../../shared/types.ts";
@@ -109,6 +110,7 @@ export function Board() {
   return (
     <main className="board">
       <RoundCard round={combat?.round} />
+      <RoundSummaryCard table={snapshot.table} view="board" />
       <header className="board-header">
         <h2>{table.map.name}</h2>
         <ConnectionBadge status={snapshot.status} />
@@ -129,6 +131,8 @@ export function Board() {
           <MapView key={table.map.id ?? ""}>
             <Grid
               state={table}
+              pings={snapshot.pings}
+              onPing={(x, y) => client?.ping(x, y)}
               activeId={active?.id}
               selectedId={moving ? playerTurn?.id : carrying}
               reachable={reachable}

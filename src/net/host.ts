@@ -68,6 +68,9 @@ import { undoable, undoLabel, UndoStack } from "../../shared/usability.ts";
 import { gathered, newPeerConnection, prepareRelay, SIGNAL_MAX_AGE_MS } from "./rtc.ts";
 import { libraryCollection, type HideableLibrary } from "../../shared/hiddenLibrary.ts";
 import { splitMessage } from "../../shared/chunks.ts";
+import { livePings, makePing, pingAllowed, PING_MS, type Ping } from "../../shared/pings.ts";
+import { cleanHandDice, HandDice, handRollLine } from "../../shared/handDice.ts";
+import { log } from "../../shared/core.ts";
 
 export interface HostSnapshot {
   /** closed: the GM closed this table from the Map editor (its session was removed); it saved first. */
@@ -81,6 +84,8 @@ export interface HostSnapshot {
   undo?: string;
   /** The last combat this tab saw, ready to play on the board (shared/replay.ts): how long it was. */
   replay?: { clashes: number; rounds: number };
+  /** Map pings showing right now (shared/pings.ts), with `at` on this tab's clock. */
+  pings?: Ping[];
 }
 
 interface Peer {
@@ -132,6 +137,13 @@ export class Host {
   /** Random tables read for players' rolls, briefly, so a run of rolls reads each table once. */
   private undos = new UndoStack<{ table: TableState; notes: Record<string, string> }>(10);
   private tableCache = new Map<string, { at: number; entry?: LibraryEntry }>();
+  /** When each person last pinged the map (shared/pings.ts), so quick repeats are dropped. */
+  private lastPing = new Map<string, number>();
+  private pingTimer?: ReturnType<typeof setTimeout>;
+  /** Dice players rolled by hand (shared/handDice.ts), in this tab's memory only. */
+  private handDice = new HandDice();
+  /** Faces rolled by hand during the action being applied, for the log's mark. */
+  private handUsed: { tokenId: string; face: number }[] = [];
 
   constructor(
     private gameId: string,
@@ -328,7 +340,7 @@ export class Host {
    */
   planTurn(tokenId: string, behavior: Behavior | undefined, opts: PlanOptions = {}): TurnPlan | undefined {
     if (!this.table) return undefined;
-    return planTurn(this.table, tokenId, behavior, this.ctx, { walls: wallsBlockMovementOn(this.game), lineOfSight: lineOfSightOn(this.game), ...opts });
+    return planTurn(this.table, tokenId, behavior, this.planCtx, { walls: wallsBlockMovementOn(this.game), lineOfSight: lineOfSightOn(this.game), ...opts });
   }
 
   /**
@@ -339,7 +351,7 @@ export class Host {
     if (!this.table?.combat) return undefined;
     // Aimed for real already: the copy starts from before the aim.
     const table = { ...this.table, combat: { ...this.table.combat, aim: undefined } };
-    return simulatedOdds(table, this.me, meId, source, cardId, targetId, targetDie, this.ctx, 40);
+    return simulatedOdds(table, this.me, meId, source, cardId, targetId, targetDie, this.planCtx, 40);
   }
 
   /**
@@ -378,6 +390,32 @@ export class Host {
   /** Applies an action made on the GM screen itself. Throws ActionError if not allowed. */
   act(action: TableAction) {
     this.apply(action, this.me);
+  }
+
+  /** A ping from the GM screen itself (shared/pings.ts), in tiles on the map on the table. */
+  ping(x: number, y: number) {
+    this.pingAs(this.me, x, y);
+  }
+
+  /** Sends a ping to every screen (spectators too) and shows it here, unless it came too soon after this person's last. */
+  private pingAs(actor: Actor, x: unknown, y: unknown) {
+    const now = Date.now();
+    if (this.stopped || !pingAllowed(this.lastPing.get(actor.uid), now)) return;
+    const ping = makePing(this.table, actor, x, y, now, newId());
+    if (!ping) return;
+    this.lastPing.set(actor.uid, now);
+    for (const peer of this.peers) if (peer.view) this.send(peer, { t: "ping", ping });
+    this.update({ pings: livePings([...(this.snapshot.pings ?? []), ping], now) });
+    // Take it off this screen when it's done.
+    clearTimeout(this.pingTimer);
+    this.pingTimer = setTimeout(() => this.update({ pings: livePings(this.snapshot.pings ?? [], Date.now()) }), PING_MS + 50);
+  }
+
+  /** A player's dice rolled by hand, for their own character only (shared/handDice.ts). */
+  private takeHandDice(actor: Actor, tokenId: string, raw: unknown) {
+    const token = this.table?.tokens[tokenId];
+    if (!token || actor.role !== "player" || token.ownerId !== actor.uid) return;
+    this.handDice.add(tokenId, cleanHandDice(raw));
   }
 
   /**
@@ -530,8 +568,14 @@ export class Host {
         return;
       }
       if (msg.t === "hello") this.onHello(peer, msg.view, msg.raw === true);
-      // Spectators only watch.
-      else if (peer.spectator) this.send(peer, { t: "ack", id: msg.id, error: "Spectators can only watch." });
+      // Spectators only watch (pings and dice aren't acked, so they're just dropped).
+      else if (peer.spectator) {
+        if (msg.t !== "ping" && msg.t !== "dice") this.send(peer, { t: "ack", id: msg.id, error: "Spectators can only watch." });
+      } else if (msg.t === "ping") {
+        if (peer.view) this.pingAs(peer.actor, msg.x, msg.y);
+      } else if (msg.t === "dice") {
+        if (peer.view === "play") this.takeHandDice(peer.actor, String(msg.tokenId ?? ""), msg.dice);
+      }
       else if (msg.t === "undo" && peer.view === "gm") {
         // A GM screen that joined the table (multiple GM tabs): the shared undo.
         this.send(peer, this.undo() ? { t: "ack", id: msg.id } : { t: "ack", id: msg.id, error: "Nothing to undo." });
@@ -638,7 +682,18 @@ export class Host {
   }
 
   /** Lets combat read each player's decks from their character sheet. */
+  /** The engine context for plans and odds: practice rolls never use dice rolled by hand. */
+  private get planCtx(): EngineContext {
+    return { ...this.ctx, roll: undefined };
+  }
+
   private ctx: EngineContext = {
+    // Dice a player rolled by hand (shared/handDice.ts); anything else rolls as usual.
+    roll: (sides, ownerId, purpose, key) => {
+      const face = this.handDice.take(ownerId, purpose, sides, key);
+      if (face !== undefined) this.handUsed.push({ tokenId: ownerId, face });
+      return face;
+    },
     loadout: (tokenId: string): Loadout | undefined => {
       const ownerId = this.table?.tokens[tokenId]?.ownerId;
       const c = ownerId ? this.character(ownerId) : undefined;
@@ -741,12 +796,17 @@ export class Host {
     const before = gmSide && undoable(action?.type) ? { table: structuredClone(this.table), notes: this.notes } : undefined;
     let changed: boolean;
     const hadCombat = !!this.table.combat;
+    this.handUsed = [];
     if (action?.type === "setNote") {
       applyAction(this.table, action, actor, this.ctx); // permission check only
       this.notes = { ...this.notes, [action.tokenId]: String(action.note ?? "").slice(0, 2000) };
       changed = true;
     } else {
-      changed = applyAction(this.table, action, actor, this.ctx);
+      try {
+        changed = applyAction(this.table, action, actor, this.ctx);
+      } finally {
+        this.afterHandDice(actor);
+      }
     }
     if (changed) {
       this.afterCombatChange(hadCombat);
@@ -764,6 +824,28 @@ export class Host {
       this.publish();
     }
     return changed;
+  }
+
+  /**
+   * After an action: the log marks what was rolled by hand, a player's unused Story Roll dice are
+   * dropped, and so are Page dice whose Page isn't slotted any more, or all of them when the
+   * combat ends (shared/handDice.ts).
+   */
+  private afterHandDice(actor: Actor) {
+    const table = this.table;
+    if (!table) return;
+    const byToken = new Map<string, number[]>();
+    for (const u of this.handUsed) byToken.set(u.tokenId, [...(byToken.get(u.tokenId) ?? []), u.face]);
+    for (const [tokenId, faces] of byToken) log(table, handRollLine(table.tokens[tokenId]?.name ?? "Someone", faces));
+    this.handUsed = [];
+    if (actor.role === "player") for (const t of Object.values(table.tokens)) if (t.ownerId === actor.uid) this.handDice.clear(t.id, "story");
+    const c = table.combat;
+    if (!c) return this.handDice.clear();
+    // A Page's dice wait while it's slotted (it may resolve next round); others are dropped.
+    for (const tokenId of this.handDice.tokens()) {
+      const keys = new Set(c.slots.filter((x) => x.ownerId === tokenId).flatMap((x) => (c.pages[x.pageId]?.dice ?? []).map((d) => d.id)));
+      this.handDice.keepOnly(tokenId, keys);
+    }
   }
 
   /** A combat starting clears the recorder; one ending makes the replay the board can play. */

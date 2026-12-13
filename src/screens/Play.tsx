@@ -3,10 +3,11 @@ import { proficiencyRanksOn } from "../../shared/proficiencies.ts";
 import { craftingOn, equipmentBreaksOn } from "../../shared/recipe.ts";
 import { describeChoice } from "../../shared/effects.ts";
 import { RulesTip } from "../components/RulesTip.tsx";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { deleteField, doc, updateDoc } from "firebase/firestore";
 import { RoundCard } from "../motion/RoundCard.tsx";
+import { RoundSummaryCard } from "../components/RoundSummary.tsx";
 import type { Character, InventoryItem, ItemTemplate, Page } from "../../shared/character.ts";
 import { activeToken, ammoLoaded, canRecoverFromPanic, canRevive, egoLocked, revivable, validTargets, weaponDown } from "../../shared/engine.ts";
 import { blankCharacter, linkInventory, loadedAmmo, moveCost, pageRange, PANIC_TYPES, PANIC_UPKEEPS, STAGGER_UPKEEPS, STAGGERED_RESISTANCE, asMeleeWithoutAmmo, asThrown, canThrow, isAmmo, isMassAttack, PRIMARY_STATS, SECONDARY_STATS, STORY_DIE, usedAtTable, useItemIn, weaponOfPage } from "../../shared/ruleset.ts";
@@ -47,9 +48,13 @@ import { PlayerTables } from "../components/library/PlayerTables.tsx";
 import { CraftingPanel } from "../components/player/CraftingPanel.tsx";
 import { ResourceTile, type HudResource } from "../components/player/Hud.tsx";
 import { buzz, usePrefs } from "../prefs.ts";
+import { HandDiceDialog, type HandDiceAsk } from "../components/player/HandDiceDialog.tsx";
+import type { HandDie } from "../../shared/handDice.ts";
+import { DIE_NAMES } from "../components/player/DiceIcon.tsx";
+import { callLinkOf } from "../../shared/callLink.ts";
 import { gameStatFormulas } from "../../shared/formulas.ts";
 import { useWakeLock } from "../components/player/wakeLock.ts";
-import { Check, CircleHelp, Dices, Flag, Footprints, Hammer, RefreshCw, Scroll, ScrollText } from "lucide-react";
+import { Check, CircleHelp, Dices, Flag, Footprints, Hammer, Headphones, RefreshCw, Scroll, ScrollText } from "lucide-react";
 import { WhyButton } from "../components/WhyButton.tsx";
 import { AskGm, newAnswers } from "../components/player/AskGm.tsx";
 import { RankUpCard } from "../components/player/RankUpCard.tsx";
@@ -224,6 +229,30 @@ export function Play() {
         )
       : Promise.resolve(false);
 
+  // Roll your own dice (Account settings, shared/handDice.ts): ask what the real dice rolled first.
+  // null: the player closed the question, so the action isn't sent.
+  const [handAsk, setHandAsk] = useState<{ ask: HandDiceAsk; done: (dice: HandDie[] | null) => void } | null>(null);
+  const askDice = (ask: HandDiceAsk): Promise<HandDie[] | null> =>
+    !prefs.ownDice || !ask.dice.length ? Promise.resolve([]) : new Promise((done) => setHandAsk({ ask, done }));
+  const storyAsk = (): HandDiceAsk => ({ title: t("handDice.storyTitle"), dice: [{ label: t("handDice.storyDie"), sides: STORY_DIE, purpose: "story" }] });
+  /** Sends an action that rolls, with the dice rolled by hand first (if the player rolls their own). */
+  const actWithDice = async (ask: HandDiceAsk, action: TableAction): Promise<boolean> => {
+    const dice = await askDice(ask);
+    if (dice === null) return false;
+    if (dice.length && mine) client?.sendDice(mine.id, dice);
+    return act(action);
+  };
+
+  // Plan ahead: a Page (and its target) picked while waiting is ready to use, in one tap, when the
+  // turn comes. Nothing is sent before then.
+  const [planReady, setPlanReady] = useState(false);
+  const wasActing = useRef(canAct);
+  useEffect(() => {
+    if (canAct && !wasActing.current && selectedCard) setPlanReady(true);
+    else if (!canAct || !selectedCard) setPlanReady(false);
+    wasActing.current = canAct;
+  }, [canAct, selectedCard]);
+
   // Tell the host which Page is picked, so the board lights up its targets.
   useEffect(() => {
     if (!canAct || !client) return;
@@ -270,6 +299,10 @@ export function Play() {
     return "";
   })();
 
+  // Picked while it isn't my turn yet: the plan for my turn.
+  const planning = !!combat && !!mine && !canAct && !!page && !!selectedCard;
+  const planTarget = !mass && target ? table.tokens[target] : undefined;
+
   const clearSelection = (cat: Category = category) => {
     setSelected((s) => ({ ...s, [cat]: undefined }));
     setTarget(undefined);
@@ -284,7 +317,13 @@ export function Play() {
     if (!(await act({ type: "aim", source: sourceOf(cat), cardId: card.id }))) return;
     // With no Ammo, the host uses it as a Melee Page on its own: nothing extra to send.
     const { noAmmo: _none, ...send } = how;
-    if (await act({ type: "slot", targets: withTargets, ...send, ...(nonLethal && combat?.nonLethalBlows ? { nonLethal: true } : {}), ...(throwIt ? { thrown: true } : {}) })) clearSelection(cat);
+    // Rolling my own dice: the Page's dice now, used when it resolves.
+    const used = combat?.pages[card.pageId];
+    const ask: HandDiceAsk = {
+      title: t("handDice.pageTitle", { name: used?.name ?? t("play.problem.pickPage") }),
+      dice: (used?.dice ?? []).map((d, i) => ({ label: `${DIE_NAMES[d.kind] ?? "Die"} ${i + 1}`, sides: Math.max(1, d.sides), purpose: "die" as const, key: d.id })),
+    };
+    if (await actWithDice(ask, { type: "slot", targets: withTargets, ...send, ...(nonLethal && combat?.nonLethalBlows ? { nonLethal: true } : {}), ...(throwIt ? { thrown: true } : {}) })) clearSelection(cat);
   };
 
   /** Single-target Pages ask first: Clash (on which of the target's Speed Dice) or attack Unopposed. */
@@ -378,6 +417,7 @@ export function Play() {
     <RulesProvider enabled={rulesOn} effects={effectLibrary} shell="overlay">
     <main className="player-screen">
       <RoundCard round={combat?.round} />
+      <RoundSummaryCard table={snapshot.table} view="phone" />
       <RulesTip game={gameDoc.data} table={table} />
       {/* ---- Top: who you are, resources, actions ---- */}
       <section className="player-top" data-tour="phone-you">
@@ -429,6 +469,12 @@ export function Play() {
             <span className="act-label">{t("play.log")}</span>
           </button>
           {user && gameDoc.data && <PhoneMessages gameId={id} game={gameDoc.data} uid={user.id} />}
+          {callLinkOf(gameDoc.data) && (
+            <a className="act" href={callLinkOf(gameDoc.data)} target="_blank" rel="noopener noreferrer" aria-label={t("play.joinCall")}>
+              <Headphones aria-hidden="true" />
+              <span className="act-label">{t("play.call")}</span>
+            </a>
+          )}
           <RulesButton className="act" icon />
         </div>
       </section>
@@ -501,6 +547,32 @@ export function Play() {
 
       {/* ---- Bottom: Pages you can use, and End turn under your thumb ---- */}
       <section className="player-bottom" data-tour="phone-hand">
+        {/* Plan ahead: under the thumb, above the hand, when the turn comes. */}
+        {planReady && canAct && page && selectedCard && (
+          <div className="player-msg plan-ready" role="status">
+            <span>
+              <strong>{t("play.planReady")}</strong> {page.name}
+              {planTarget ? ` → ${planTarget.name}` : ""}
+              {problem && !PICK_PROMPTS.some((k) => t(k) === problem) ? ` · ${problem}` : ""}
+            </span>
+            <span className="plan-ready-actions">
+              {!problem ? (
+                <button type="button" className="chip go" onClick={() => (setPlanReady(false), use(category, selectedCard, targets))}>
+                  {t("play.planUse")}
+                </button>
+              ) : (
+                mass && (
+                  <button type="button" className="chip" onClick={() => setOverlay("targets")}>
+                    {t("play.chooseTarget")}
+                  </button>
+                )
+              )}
+              <button type="button" className="chip" onClick={() => (setPlanReady(false), clearSelection())}>
+                {t("play.planChange")}
+              </button>
+            </span>
+          </div>
+        )}
         {combat && mine && deck && (
           // Always one row tall, and Clear comes first, so picking a Page never moves End turn or Clear.
           <div className="select-strip">
@@ -509,7 +581,13 @@ export function Play() {
                 {t("play.clear")}
               </button>
             )}
-            {problem && !PICK_PROMPTS.some((k) => t(k) === problem) && (
+            {planning && (
+              <span className="chip static plan-chip" role="status" title={t("play.plannedHint")}>
+                {t("play.planned", { page: page!.name })}
+                {planTarget ? ` → ${planTarget.name}` : ""}
+              </span>
+            )}
+            {problem && !planning && !PICK_PROMPTS.some((k) => t(k) === problem) && (
               <span className="chip static warn" role="status">
                 {problem}
               </span>
@@ -550,7 +628,7 @@ export function Play() {
                   </button>
                 );
               })}
-            {page && selectedCard && !problem && (
+            {page && selectedCard && !problem && !planReady && (
               <button type="button" className="chip go" onClick={() => use(category, selectedCard, targets)}>
                 {mass ? t("play.useOn", { n: targets.length }) : t("play.use")}
               </button>
@@ -626,17 +704,17 @@ export function Play() {
           recovery={{
             shows: (t) => !!combat && canRecoverFromPanic(table, mine, t),
             blocked: !canAct ? t("play.onYourTurn") : combat?.panicRecoveryUsed ? t("play.panicTried") : "",
-            onUse: (t) => void act({ type: "panicRecovery", tokenId: t.id }).then((ok) => ok && setOverlay(null)),
+            onUse: (t) => void actWithDice(storyAsk(), { type: "panicRecovery", tokenId: t.id }).then((ok) => ok && setOverlay(null)),
           }}
           revive={{
             shows: (t) => !!combat && canRevive(table, mine, t),
             blocked: !canAct ? t("play.onYourTurn") : combat?.koRecoveryUsed ? t("play.reviveTried") : "",
-            onUse: (t) => void act({ type: "koRecovery", tokenId: t.id }).then((ok) => ok && setOverlay(null)),
+            onUse: (t) => void actWithDice(storyAsk(), { type: "koRecovery", tokenId: t.id }).then((ok) => ok && setOverlay(null)),
           }}
         />
       )}
       {overlay === "move" && mine && (
-        <MoveMap table={table} mine={mine} myTurn={canAct} activeId={active?.id} act={act} onClose={() => setOverlay(null)} walls={wallsBlockMovementOn(gameDoc.data)} />
+        <MoveMap table={table} mine={mine} myTurn={canAct} activeId={active?.id} act={act} onClose={() => setOverlay(null)} walls={wallsBlockMovementOn(gameDoc.data)} pings={snapshot.pings} onPing={(x, y) => client?.ping(x, y)} />
       )}
       {overlay === "log" && (
         <Overlay title={t("play.tableLog")} onClose={() => setOverlay(null)}>
@@ -891,7 +969,7 @@ export function Play() {
                 onClick={() => {
                   setOverlay(null);
                   // The dice show the result here and on the board.
-                  void act({ type: "storyRoll", tokenId: mine.id, stat: s.key });
+                  void actWithDice(storyAsk(), { type: "storyRoll", tokenId: mine.id, stat: s.key });
                 }}
               >
                 <span className="story-name">
@@ -914,7 +992,7 @@ export function Play() {
           onRoll={async (stat) => {
             const popup = gmPopups[0];
             // The dice show the roll on this screen, so the popup closes, unless it has a deal to settle.
-            if ((await act({ type: "popupRoll", popupId: popup.id, stat })) && !popup.deal) closeGmPopup(popup.id);
+            if ((await actWithDice(storyAsk(), { type: "popupRoll", popupId: popup.id, stat })) && !popup.deal) closeGmPopup(popup.id);
           }}
           onBuy={() => void act({ type: "popupBuy", popupId: gmPopups[0].id })}
           onTake={(itemId) => void act({ type: "takeLoot", popupId: gmPopups[0].id, itemId })}
@@ -935,6 +1013,13 @@ export function Play() {
                 : { label: t("play.selectPage"), run: () => selectCard(viewing.category!, viewing.card!) }
               : undefined
           }
+        />
+      )}
+      {handAsk && (
+        <HandDiceDialog
+          ask={handAsk.ask}
+          onDone={(dice) => (handAsk.done(dice), setHandAsk(null))}
+          onCancel={() => (handAsk.done(null), setHandAsk(null))}
         />
       )}
       <TourStop page="play" />

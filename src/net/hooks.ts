@@ -96,6 +96,10 @@ export interface GmTable {
   act: (action: TableAction, onError: (message: string) => void) => void;
   /** Takes back the last GM action. False when there was nothing to undo. */
   doUndo: () => boolean;
+  /** Map pings showing now (shared/pings.ts). */
+  pings?: import("../../shared/pings.ts").Ping[];
+  /** Pings the map on the table, in tiles. */
+  ping: (x: number, y: number) => void;
   /** Joined: what a standby needs to take over hosting (shared/standby.ts). */
   joined?: Pick<ClientSnapshot, "raw" | "hostSession" | "lastConnected" | "lostAt">;
 }
@@ -121,6 +125,8 @@ export function useGmTable(gameId: string, user: User | null | undefined, game: 
       hostOffset: s.hostOffset,
       host: null,
       joined: { raw: s.raw, hostSession: s.hostSession, lastConnected: s.lastConnected, lostAt: s.lostAt },
+      pings: s.pings,
+      ping: (x, y) => client?.ping(x, y),
       act: (action, onError) => void client?.act(action).catch((err: Error) => onError(err.message)),
       doUndo: () => {
         if (!s.undo || !client) return false;
@@ -139,6 +145,8 @@ export function useGmTable(gameId: string, user: User | null | undefined, game: 
     online: s.online,
     undo: s.undo,
     replay: s.replay,
+    pings: s.pings,
+    ping: (x, y) => host?.ping(x, y),
     host,
     act: (action) => host?.act(action),
     doUndo: () => !!host?.undo(),

@@ -180,6 +180,10 @@ test("account settings: you set your own display name and theme, within limits",
   // Advanced clash details (the Passives panel's "Matters now"): on or off only.
   await assertSucceeds(updateDoc(me, { prefs: { clashDetails: true } }));
   await assertFails(updateDoc(me, { prefs: { clashDetails: "yes" } }));
+  // Roll your own dice and the round summary card: on or off only.
+  await assertSucceeds(updateDoc(me, { prefs: { ownDice: true, roundSummary: false } }));
+  await assertFails(updateDoc(me, { prefs: { ownDice: "yes" } }));
+  await assertFails(updateDoc(me, { prefs: { roundSummary: 1 } }));
   await assertFails(updateDoc(me, { prefs: { largeText: "big" } }));
   await assertFails(updateDoc(me, { prefs: { railLabels: "on" } }));
   await assertFails(updateDoc(me, { prefs: { vibrate: "yes" } }));

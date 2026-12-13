@@ -7,6 +7,7 @@ import type { EffectDef } from "../../../shared/effects.ts";
 import { effectFacets, WHEN_FAMILIES, type Facets, type WhenFamily } from "../../../shared/facets.ts";
 import { heldPassives, mattersNow, type HeldPassive, type Moment } from "../../../shared/mattersNow.ts";
 import { effectText } from "../effects/EffectBuilder.tsx";
+import { RulesText } from "../rules/RulesRef.tsx";
 import { StatusChips } from "../effects/Facets.tsx";
 import { StatusLensProvider } from "../effects/StatusLens.tsx";
 
@@ -28,7 +29,11 @@ function PassiveRow({ r, library, state, short }: { r: Row; library: Record<stri
         </span>
         {state === "now" && r.why && <span className="tag now-tag">{r.why}</span>}
       </div>
-      {r.text && <p className={"small held-text" + (short ? " short" : "")}>{r.text}</p>}
+      {r.text && (
+        <p className={"small held-text" + (short ? " short" : "")}>
+          <RulesText text={r.text} />
+        </p>
+      )}
       {Object.keys(r.f.statuses).length > 0 && (
         <div className="row wrap">
           <StatusChips f={r.f} library={library} />
