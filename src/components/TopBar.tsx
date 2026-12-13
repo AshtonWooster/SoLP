@@ -5,6 +5,7 @@ import { FindButton, gameOfPath } from "./library/quickFindShell.tsx";
 import { useAuth } from "../api.ts";
 import { logOut } from "../firebase.ts";
 import { useThemeId } from "../theme.ts";
+import { Logo } from "./Logo.tsx";
 
 export function TopBar() {
   const { user } = useAuth();
@@ -15,7 +16,7 @@ export function TopBar() {
   const inGame = !!gameOfPath(path) && !path.startsWith("/library/");
   return (
     <header className="topbar">
-      <Link to="/" className="brand" title={`SoLP ${__APP_RELEASE__} · build ${__APP_VERSION__}`}>SoLP</Link>
+      <Link to="/" className="brand" title={`SoLP ${__APP_RELEASE__} · build ${__APP_VERSION__}`}><Logo small />SoLP</Link>
       {theme === "reception" && <ConsoleClock />}
       <nav className="topbar-links" aria-label="Main">
         {user && (

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" ><defs>
+<linearGradient id="lwsg" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="55" y2="100"><stop offset="0" stop-color="#f3dc9c"/><stop offset=".55" stop-color="#cfa64e"/><stop offset="1" stop-color="#8f6b25"/></linearGradient>
+<radialGradient id="lwsglow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffe9b0" stop-opacity=".9"/><stop offset=".45" stop-color="#cfa64e" stop-opacity=".35"/><stop offset="1" stop-color="#cfa64e" stop-opacity="0"/></radialGradient>
+<radialGradient id="lwstile" cx=".5" cy=".42" r=".65"><stop offset="0" stop-color="#2a1f12"/><stop offset="1" stop-color="#100c09"/></radialGradient>
+</defs><path d="M50 2 L74 16 H26 Z" fill="url(#lwsg)"/><path d="M10 18 H90 L82 28 H18 Z" fill="url(#lwsg)"/>
+    <path d="M20 30 H80 V78 H20 Z" fill="url(#lwstile)" stroke="url(#lwsg)" stroke-width="6"/><path d="M36 30 V78 M64 30 V78" stroke="url(#lwsg)" stroke-width="5"/>
+    <path d="M50 39.4 C61.04 52 63.8 58 63.8 61 A13.8 13.8 0 0 1 36.2 61 C36.2 58 38.96 52 50 39.4 Z" fill="#f3dc9c"/><path d="M12 80 H88 L80 92 H20 Z" fill="url(#lwsg)"/></svg>

@@ -7,6 +7,7 @@ import { soonestSession, type NextSession } from "../../shared/sessions.ts";
 import { useAuth } from "../api.ts";
 import { db, friendlyError } from "../firebase.ts";
 import { TopBar } from "../components/TopBar.tsx";
+import { Logo } from "../components/Logo.tsx";
 import { Footer } from "../components/Footer.tsx";
 import { BetaNotice } from "../components/BetaNotice.tsx";
 import { NextSessionLine, useNow } from "../components/sessions/Sessions.tsx";
@@ -21,6 +22,7 @@ export function Home() {
     return (
       <>
       <main className="center">
+        <Logo className="brand-mark-hero" />
         <h1 className="brand-hero">SoLP</h1>
         <p className="muted">A digital table for the LoR PMTTRPG. Run the board on a big screen, the game from your laptop, and play from your phone.</p>
         <Link className="big-button" to="/signup">Create an account</Link>

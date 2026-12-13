@@ -8,6 +8,7 @@ import { auth, db, friendlyError } from "../firebase.ts";
 import { Footer } from "../components/Footer.tsx";
 import { queueWelcomeTour } from "../tours.tsx";
 import { sendConfirmationEmail } from "../verify.ts";
+import { Logo } from "../components/Logo.tsx";
 
 /** Only follow same-site paths after login, never another website. */
 function safeNext(next: string | null): string {
@@ -80,7 +81,7 @@ function AuthForm({ mode }: { mode: "login" | "signup" }) {
     return (
       <>
         <main className="center">
-          <Link to="/" className="brand">SoLP</Link>
+          <Link to="/" className="brand"><Logo small />SoLP</Link>
           <h1>Reset your password</h1>
           {resetSent ? (
             <p className="notice" role="status">
@@ -116,7 +117,7 @@ function AuthForm({ mode }: { mode: "login" | "signup" }) {
   return (
     <>
     <main className="center">
-      <Link to="/" className="brand">SoLP</Link>
+      <Link to="/" className="brand"><Logo small />SoLP</Link>
       <h1>{mode === "login" ? "Log in" : "Create an account"}</h1>
       {deleted && (
         <p className="notice small" role="status">
