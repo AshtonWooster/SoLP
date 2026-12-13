@@ -417,7 +417,7 @@ export function Play() {
     <RulesProvider enabled={rulesOn} effects={effectLibrary} shell="overlay">
     <main className="player-screen">
       <RoundCard round={combat?.round} />
-      <RoundSummaryCard table={table} view="phone" />
+      <RoundSummaryCard table={snapshot.table} view="phone" />
       <RulesTip game={gameDoc.data} table={table} />
       {/* ---- Top: who you are, resources, actions ---- */}
       <section className="player-top" data-tour="phone-you">
@@ -529,31 +529,6 @@ export function Play() {
           {PANIC_UPKEEPS - (mine?.status?.panicUpkeeps ?? 0) <= 1 ? t("play.recoverNext") : t("play.recoverAfter", { n: PANIC_UPKEEPS - (mine?.status?.panicUpkeeps ?? 0) })}
         </div>
       )}
-      {planReady && canAct && page && selectedCard && (
-        <div className="player-msg plan-ready" role="status">
-          <span>
-            <strong>{t("play.planReady")}</strong> {page.name}
-            {planTarget ? ` → ${planTarget.name}` : ""}
-            {problem && !PICK_PROMPTS.some((k) => t(k) === problem) ? ` · ${problem}` : ""}
-          </span>
-          <span className="plan-ready-actions">
-            {!problem ? (
-              <button type="button" className="chip go" onClick={() => (setPlanReady(false), use(category, selectedCard, targets))}>
-                {t("play.planUse")}
-              </button>
-            ) : (
-              mass && (
-                <button type="button" className="chip" onClick={() => setOverlay("targets")}>
-                  {t("play.chooseTarget")}
-                </button>
-              )
-            )}
-            <button type="button" className="chip" onClick={() => (setPlanReady(false), clearSelection())}>
-              {t("play.planChange")}
-            </button>
-          </span>
-        </div>
-      )}
       {(error || notice) && (
         <button type="button" className={"player-msg" + (error ? " error" : "")} onClick={() => (setError(""), setNotice(""))}>
           {error || notice}
@@ -572,6 +547,32 @@ export function Play() {
 
       {/* ---- Bottom: Pages you can use, and End turn under your thumb ---- */}
       <section className="player-bottom" data-tour="phone-hand">
+        {/* Plan ahead: under the thumb, above the hand, when the turn comes. */}
+        {planReady && canAct && page && selectedCard && (
+          <div className="player-msg plan-ready" role="status">
+            <span>
+              <strong>{t("play.planReady")}</strong> {page.name}
+              {planTarget ? ` → ${planTarget.name}` : ""}
+              {problem && !PICK_PROMPTS.some((k) => t(k) === problem) ? ` · ${problem}` : ""}
+            </span>
+            <span className="plan-ready-actions">
+              {!problem ? (
+                <button type="button" className="chip go" onClick={() => (setPlanReady(false), use(category, selectedCard, targets))}>
+                  {t("play.planUse")}
+                </button>
+              ) : (
+                mass && (
+                  <button type="button" className="chip" onClick={() => setOverlay("targets")}>
+                    {t("play.chooseTarget")}
+                  </button>
+                )
+              )}
+              <button type="button" className="chip" onClick={() => (setPlanReady(false), clearSelection())}>
+                {t("play.planChange")}
+              </button>
+            </span>
+          </div>
+        )}
         {combat && mine && deck && (
           // Always one row tall, and Clear comes first, so picking a Page never moves End turn or Clear.
           <div className="select-strip">
@@ -627,7 +628,7 @@ export function Play() {
                   </button>
                 );
               })}
-            {page && selectedCard && !problem && (
+            {page && selectedCard && !problem && !planReady && (
               <button type="button" className="chip go" onClick={() => use(category, selectedCard, targets)}>
                 {mass ? t("play.useOn", { n: targets.length }) : t("play.use")}
               </button>

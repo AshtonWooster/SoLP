@@ -72,7 +72,8 @@ export function summarizeRound(start: RoundStart | undefined, table: TableState 
     const hpDiff = secret ? 0 : t.resources.hp - was.hp;
     const staggerDiff = staggerSecret ? 0 : t.resources.stagger - was.stagger;
     const st = t.status ?? {};
-    const dealt = start.dealt && c.tally ? Math.max(0, (c.tally[tokenId]?.dealt ?? 0) - (start.dealt[tokenId] ?? 0)) : undefined;
+    // The tally starts with the combat's first hit, so a round may begin without one.
+    const dealt = c.tally ? Math.max(0, (c.tally[tokenId]?.dealt ?? 0) - (start.dealt?.[tokenId] ?? 0)) : undefined;
     rows.push({
       tokenId,
       name: t.name,

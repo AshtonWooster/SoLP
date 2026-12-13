@@ -796,7 +796,6 @@ export class Host {
     const before = gmSide && undoable(action?.type) ? { table: structuredClone(this.table), notes: this.notes } : undefined;
     let changed: boolean;
     const hadCombat = !!this.table.combat;
-    const roundBefore = this.table.combat?.round;
     this.handUsed = [];
     if (action?.type === "setNote") {
       applyAction(this.table, action, actor, this.ctx); // permission check only
@@ -806,7 +805,7 @@ export class Host {
       try {
         changed = applyAction(this.table, action, actor, this.ctx);
       } finally {
-        this.afterHandDice(actor, roundBefore);
+        this.afterHandDice(actor);
       }
     }
     if (changed) {
@@ -829,9 +828,10 @@ export class Host {
 
   /**
    * After an action: the log marks what was rolled by hand, a player's unused Story Roll dice are
-   * dropped, and a round or combat ending drops every Page die left waiting (shared/handDice.ts).
+   * dropped, and so are Page dice whose Page isn't slotted any more, or all of them when the
+   * combat ends (shared/handDice.ts).
    */
-  private afterHandDice(actor: Actor, roundBefore: number | undefined) {
+  private afterHandDice(actor: Actor) {
     const table = this.table;
     if (!table) return;
     const byToken = new Map<string, number[]>();
@@ -839,8 +839,12 @@ export class Host {
     for (const [tokenId, faces] of byToken) log(table, handRollLine(table.tokens[tokenId]?.name ?? "Someone", faces));
     this.handUsed = [];
     if (actor.role === "player") for (const t of Object.values(table.tokens)) if (t.ownerId === actor.uid) this.handDice.clear(t.id, "story");
-    if (!table.combat || table.combat.round !== roundBefore) {
-      for (const t of Object.values(table.tokens)) this.handDice.clear(t.id, "die");
+    const c = table.combat;
+    if (!c) return this.handDice.clear();
+    // A Page's dice wait while it's slotted (it may resolve next round); others are dropped.
+    for (const tokenId of this.handDice.tokens()) {
+      const keys = new Set(c.slots.filter((x) => x.ownerId === tokenId).flatMap((x) => (c.pages[x.pageId]?.dice ?? []).map((d) => d.id)));
+      this.handDice.keepOnly(tokenId, keys);
     }
   }
 

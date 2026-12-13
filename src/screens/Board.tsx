@@ -110,7 +110,7 @@ export function Board() {
   return (
     <main className="board">
       <RoundCard round={combat?.round} />
-      <RoundSummaryCard table={table} view="board" />
+      <RoundSummaryCard table={snapshot.table} view="board" />
       <header className="board-header">
         <h2>{table.map.name}</h2>
         <ConnectionBadge status={snapshot.status} />

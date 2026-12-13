@@ -4698,3 +4698,7 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .rs-chip.warn, .rs-chip.near { border-color: var(--stagger); background: color-mix(in srgb, var(--stagger) 18%, transparent); }
 .rs-chip.ko { border-color: var(--hp); background: color-mix(in srgb, var(--hp) 22%, transparent); }
 .rs-quiet { margin: 0; }
+/* The phone's Join the call is a link drawn like the buttons beside it. */
+.pt-actions a.act { border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel); color: var(--text); text-decoration: none; }
+.pt-actions a.act:hover { border-color: var(--accent); }
+.player-msg.plan-ready { flex: none; border: 1px solid var(--accent); border-radius: var(--r-ctl); padding: 8px 10px; background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }

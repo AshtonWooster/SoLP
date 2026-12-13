@@ -112,6 +112,13 @@ test("hand dice: a Page die finds its own face by id, a Story Roll takes the d20
   assert.equal(h.count("roland"), 0);
   h.add("roland", [{ purpose: "die", sides: 6, face: 6, key: "x" }, { purpose: "story", sides: 20, face: 1 }]);
   h.clear("roland", "story");
+  // Page dice wait while their Page is slotted; after a grace period, others are dropped.
+  h.keepOnly("roland", new Set(["x"]), Date.now());
+  assert.equal(h.count("roland"), 1);
+  h.add("roland", [{ purpose: "die", sides: 6, face: 2, key: "gone" }], 0);
+  h.keepOnly("roland", new Set(["x"]), 1);
+  assert.equal(h.count("roland"), 2, "still in its grace period");
+  h.keepOnly("roland", new Set(["x"]), 60_000);
   assert.equal(h.count("roland"), 1);
   h.clear();
   assert.equal(h.count("roland"), 0);
@@ -160,7 +167,7 @@ test("hand dice: a Page's die resolves with the face rolled for it, by its id", 
 
 test("round summary: what each character lost, who's Staggered or close to it, once the round moves on", () => {
   const t = table();
-  t.combat = { round: 1, order: [{ tokenId: "roland", roll: 1, bonus: 0, speed: 1, dice: 1 }, { tokenId: "rat", roll: 1, bonus: 0, speed: 1, dice: 1 }], turn: 0, phase: "actions", movementLeft: 0, pages: {}, decks: {}, slots: [], counters: {}, tally: {} } as unknown as TableState["combat"];
+  t.combat = { round: 1, order: [{ tokenId: "roland", roll: 1, bonus: 0, speed: 1, dice: 1 }, { tokenId: "rat", roll: 1, bonus: 0, speed: 1, dice: 1 }], turn: 0, phase: "actions", movementLeft: 0, pages: {}, decks: {}, slots: [], counters: {} } as unknown as TableState["combat"];
   const first = stepRound(undefined, t);
   assert.equal(first.ended, undefined, "the first look takes a picture, no summary");
   // During the round: Roland heals 2 after taking 10; the rat loses 16 Stagger.

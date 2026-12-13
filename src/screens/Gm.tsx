@@ -407,7 +407,7 @@ export function Gm() {
     <RulesProvider enabled={isGm} effects={rulesEffects} shell="float">
     <main className="gm gm-table">
       <RoundCard round={table?.combat?.round} />
-      <RoundSummaryCard table={mapTable ?? table} view="gm" />
+      <RoundSummaryCard table={snapshot.table} view="gm" />
       <RulesTip game={game.data} table={mapTable} />
       {header}
       {hearHere && <SoundPlayer sound={table?.sound} offset={snapshot.hostOffset} />}

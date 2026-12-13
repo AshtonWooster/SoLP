@@ -5,7 +5,8 @@
 // keyed by its die's id, so they're used when that Page resolves, even at the end of the round),
 // and the d20 of a Story Roll (Panic and Knocked Out recovery too). The host keeps them in its own
 // memory, never in the table, so nothing is saved or sent to anyone else, and the GM can't see a
-// Page's roll before it resolves. What's left over is dropped when the round or the combat ends.
+// Page's roll before it resolves. A Page's dice wait as long as it stays slotted (it may resolve on
+// its owner's next turn, in the next round); they're dropped when it leaves or the combat ends.
 // A roll the phone didn't ask for (Speed, the extra die of Advantage, a reroll on the Min, a Page
 // whose die grew) is rolled by the app as usual. The log marks each roll made by hand.
 import type { RollPurpose } from "./combat.ts";
@@ -44,14 +45,31 @@ export function cleanHandDice(raw: unknown): HandDie[] {
 /** Whether a face typed on the phone can be sent for a die of this many sides. */
 export const faceOk = (face: number | undefined, sides: number) => face !== undefined && Number.isInteger(face) && face >= 1 && face <= sides;
 
+/** A Page die's faces wait this long for the Page to be slotted before they can be dropped. */
+export const HAND_DICE_GRACE_MS = 10_000;
+
 /** The dice waiting on the host, by token id. */
 export class HandDice {
-  private byToken = new Map<string, HandDie[]>();
+  private byToken = new Map<string, (HandDie & { at: number })[]>();
 
-  add(tokenId: string, dice: HandDie[]) {
+  add(tokenId: string, dice: HandDie[], now = Date.now()) {
     if (!dice.length) return;
-    const list = [...(this.byToken.get(tokenId) ?? []), ...dice];
+    const list = [...(this.byToken.get(tokenId) ?? []), ...dice.map((d) => ({ ...d, at: now }))];
     this.byToken.set(tokenId, list.slice(-HAND_DICE_MAX));
+  }
+
+  /**
+   * Drops a character's Page dice that belong to no Page they have slotted (`keys`: the die ids of
+   * those Pages), once they've had HAND_DICE_GRACE_MS to be slotted.
+   */
+  keepOnly(tokenId: string, keys: ReadonlySet<string>, now = Date.now()) {
+    const list = this.byToken.get(tokenId);
+    if (list) this.byToken.set(tokenId, list.filter((d) => d.purpose !== "die" || (d.key ? keys.has(d.key) : false) || now - d.at < HAND_DICE_GRACE_MS));
+  }
+
+  /** The characters with dice waiting. */
+  tokens(): string[] {
+    return [...this.byToken.keys()].filter((id) => this.count(id) > 0);
   }
 
   /**
