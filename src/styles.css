@@ -24,7 +24,14 @@
   --dur-slow: 350ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in-out: cubic-bezier(0.6, 0, 0.3, 1);
+  /* The one layering scale: anything that sits over the page uses one of these, never a bare number.
+     Lowest to highest: things lifted inside the page, bars that stay put (the phone tab bar), popups
+     beside what opened them, menus, sheets, full-window dialogs, things over every dialog, then toasts
+     and hover cards. Two rules keep text from showing through a popup:
+     - a layer with its own inner layers (the map) is isolated, so its numbers never compete with these;
+     - a popup that spills out of a box that scrolls or clips (the game rail) is placed on the window. */
   --z-raised: 5;
+  --z-bar: 15;
   --z-popup: 20;
   --z-menu: 30;
   --z-sheet: 40;
@@ -640,7 +647,9 @@ select { font: inherit; color: var(--text); background: var(--bg); border: 1px s
 .item-list li { padding: 3px 0; }
 
 /* Pages in combat */
-.grid { position: relative; }
+/* Isolated: the map's own layers (fog, walls, weather, board VFX, cinematics) stack inside it and
+   never over a menu or popup placed over the map. (Zoomed in, its stage already isolates it.) */
+.grid { position: relative; isolation: isolate; }
 .arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; overflow: visible; }
 .arrow { stroke: var(--sanity); stroke-width: 0.08; stroke-linecap: round; opacity: 0.85; }
 .arrow.clash { stroke: var(--accent); stroke-width: 0.12; stroke-dasharray: 0.25 0.12; }
@@ -3215,7 +3224,7 @@ svg.tool-icon { grid-row: 1 / span 2; width: 1.35rem; height: 1.35rem; margin-to
 .gm-toolbar .rail-btn > svg.lucide { width: 20px; height: 20px; }
 .gm-toolbar .rail-btn.on, .gm-toolbar .rail-btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-hi, var(--accent)); background: var(--active-bg, var(--accent-soft)); }
 .rail-tip {
-  position: absolute; left: calc(100% + 10px); top: 50%; translate: 0 -50%; z-index: var(--z-menu);
+  position: absolute; left: calc(100% + 10px); top: 50%; translate: 0 -50%; z-index: var(--z-popup);
   padding: 4px 9px; white-space: nowrap; pointer-events: none;
   background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-sm);
   font-family: var(--f-body, inherit); font-size: var(--fs-sm); font-weight: 500; letter-spacing: 0.02em; text-transform: none; font-style: normal;
@@ -3601,7 +3610,7 @@ body.driver-active .tour-pill { display: none; }
 .workshop-older { align-self: flex-start; }
 
 /* Combat replay on the board (shared/replay.ts): over the whole board until it ends or is skipped. */
-.replay-player { position: fixed; inset: 0; z-index: var(--z-menu, 50); display: flex; flex-direction: column; gap: 10px; padding: 14px 20px; background: var(--bg, #0d0b0a); }
+.replay-player { position: fixed; inset: 0; z-index: var(--z-overlay); display: flex; flex-direction: column; gap: 10px; padding: 14px 20px; background: var(--bg, #0d0b0a); }
 .replay-player .map-view { flex: 1; min-height: 0; }
 .replay-head { display: flex; align-items: center; gap: 14px; }
 .replay-head strong { font-family: var(--f-display, inherit); font-size: 1.3rem; letter-spacing: 0.04em; color: var(--accent); }
@@ -3950,7 +3959,7 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 /* The searchable effect menu on a die or On Use. */
 .effect-picker { position: relative; display: inline-flex; }
 .effect-picker > .chip.add { border-style: dashed; background: transparent; color: var(--accent); }
-.effect-picker-pop { position: absolute; z-index: 40; top: calc(100% + 4px); left: 0; width: min(380px, 86vw); display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--panel); box-shadow: 0 14px 40px #000c; }
+.effect-picker-pop { position: absolute; z-index: var(--z-sheet); top: calc(100% + 4px); left: 0; width: min(380px, 86vw); display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--panel); box-shadow: 0 14px 40px #000c; }
 .effect-picker-pop input[type="search"] { width: 100%; }
 .effect-picker-list { max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
 .effect-picker-group { font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); padding: 6px 6px 2px; }
@@ -4055,7 +4064,7 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 /* An automated effect's name on a Page: hover or tap it for what it does (effects/EffectTip.tsx). */
 .effect-tip { text-decoration: underline dotted color-mix(in srgb, currentColor 55%, transparent); text-underline-offset: 3px; cursor: help; border-radius: var(--r-sm); }
 .effect-tip:hover, .effect-tip:focus-visible { color: var(--accent); outline: none; }
-.effect-tip-card { position: fixed; z-index: 1000; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; background: var(--panel); color: var(--text); border: 1px solid var(--accent); border-radius: var(--r-panel); box-shadow: 0 8px 24px #000a; font-size: var(--fs-s); line-height: 1.45; pointer-events: none; text-align: left; font-weight: 400; }
+.effect-tip-card { position: fixed; z-index: var(--z-toast); display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; background: var(--panel); color: var(--text); border: 1px solid var(--accent); border-radius: var(--r-panel); box-shadow: 0 8px 24px #000a; font-size: var(--fs-s); line-height: 1.45; pointer-events: none; text-align: left; font-weight: 400; }
 .effect-tip-card .pre { white-space: pre-wrap; }
 
 /* The phone's movement arrows (player/MoveMap.tsx): a 3 × 3 pad with your character in the middle. */
@@ -4492,7 +4501,7 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 
 /* Several tokens picked on the GM screen (src/components/GroupBar.tsx). */
 .token.grouped { outline: calc(3px * var(--unzoom, 1)) dashed var(--accent); outline-offset: calc(3px * var(--unzoom, 1)); }
-.group-bar { position: absolute; right: 12px; bottom: 12px; z-index: 30; width: min(340px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; }
+.group-bar { position: absolute; right: 12px; bottom: 12px; z-index: var(--z-menu); width: min(340px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; }
 .group-bar-title { font-weight: 600; }
 .group-bar-names { margin: 0; }
 .group-bar-row { gap: 6px; align-items: center; }

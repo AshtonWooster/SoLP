@@ -22,7 +22,8 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { gameNav, placeOfPath, PLACE_NAMES, samePlaceIn, type NavGroup, type PlaceKey } from "../../../shared/gameNav.ts";
 import { isGameGm } from "../../../shared/gms.ts";
@@ -174,10 +175,29 @@ function GameSwitcher({ gameId, name, isGm, collapsed }: { gameId: string; name:
   const { games, error } = useLibraryGames(user?.id, open);
   const path = useLocation().pathname;
   const box = useRef<HTMLDivElement>(null);
+  const crest = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  // The list is wider than the rail, and the rail scrolls (so it clips what spills out of it) and is
+  // its own layer: the list goes on the page's top level instead, under the game's name, and follows it.
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!open) return setAt(null);
+    const place = () => {
+      const r = crest.current?.getBoundingClientRect();
+      if (r) setAt({ top: r.bottom + 4, left: r.left });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open, collapsed]);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false);
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node) && !list.current?.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", close);
@@ -186,7 +206,7 @@ function GameSwitcher({ gameId, name, isGm, collapsed }: { gameId: string; name:
   useEffect(() => setOpen(false), [gameId]);
   return (
     <div className="game-rail-switch" ref={box}>
-      <button type="button" className="game-rail-crest" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="true" title={collapsed ? `${name}: switch game` : "Switch game"}>
+      <button type="button" className="game-rail-crest" ref={crest} onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="true" title={collapsed ? `${name}: switch game` : "Switch game"}>
         <span className="game-rail-seal" aria-hidden="true">{(name || "?").charAt(0).toUpperCase()}</span>
         <span className="game-rail-label game-rail-name">
           <strong>{name || "Untitled game"}</strong>
@@ -194,23 +214,25 @@ function GameSwitcher({ gameId, name, isGm, collapsed }: { gameId: string; name:
         </span>
         <ChevronDown className="game-rail-label" aria-hidden="true" />
       </button>
-      {open && (
-        <div className="game-rail-menu toolbar-dropdown" role="menu">
-          <Link to="/" className="game-rail-menu-item" role="menuitem">
-            All your games
-          </Link>
-          {error && <p className="error small">{error}</p>}
-          {!games && !error && <p className="muted small">Loading your games…</p>}
-          {games
-            ?.filter((g) => g.id !== gameId)
-            .map((g) => (
-              <Link key={g.id} to={samePlaceIn(path, gameId, g.id, g.role === "gm", user?.id)} className="game-rail-menu-item" role="menuitem">
-                <span>{g.name}</span>
-                <small className="muted">{g.role === "gm" ? "GM" : "Player"}</small>
-              </Link>
-            ))}
-        </div>
-      )}
+      {open &&
+        createPortal(
+          <div className="game-rail-menu toolbar-dropdown" role="menu" ref={list} style={at ? { top: at.top, left: at.left } : { visibility: "hidden" }}>
+            <Link to="/" className="game-rail-menu-item" role="menuitem">
+              All your games
+            </Link>
+            {error && <p className="error small">{error}</p>}
+            {!games && !error && <p className="muted small">Loading your games…</p>}
+            {games
+              ?.filter((g) => g.id !== gameId)
+              .map((g) => (
+                <Link key={g.id} to={samePlaceIn(path, gameId, g.id, g.role === "gm", user?.id)} className="game-rail-menu-item" role="menuitem">
+                  <span>{g.name}</span>
+                  <small className="muted">{g.role === "gm" ? "GM" : "Player"}</small>
+                </Link>
+              ))}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
