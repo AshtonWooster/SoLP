@@ -56,7 +56,7 @@
 .studio-full { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px 30px; }
 
 /* Stage */
-.studio-stage { position: relative; height: clamp(200px, calc(100vh - 430px), 330px); border: 1px solid var(--line); border-radius: var(--r-panel); overflow: hidden; background: radial-gradient(ellipse at 50% 60%, #2a2016, #0b0908 75%); display: grid; place-items: center; padding: 40px 12px 14px; flex: none; }
+.studio-stage { position: relative; isolation: isolate; height: clamp(200px, calc(100vh - 430px), 330px); border: 1px solid var(--line); border-radius: var(--r-panel); overflow: hidden; background: radial-gradient(ellipse at 50% 60%, #2a2016, #0b0908 75%); display: grid; place-items: center; padding: 40px 12px 14px; flex: none; }
 .studio-board { position: relative; height: 100%; max-width: 100%; aspect-ratio: var(--ar); background-image: linear-gradient(#ffffff0d 1px, transparent 1px), linear-gradient(90deg, #ffffff0d 1px, transparent 1px); background-size: calc(100% / var(--cols)) calc(100% / var(--rows)); border: 1px solid #ffffff10; }
 .studio-board .studio-token { position: absolute; height: auto; aspect-ratio: 1; --vfx-x: -50%; --vfx-y: -50%; translate: var(--vfx-x) var(--vfx-y); }
 .studio-board .studio-token .token-name { color: #fff; font-size: 11px; }
