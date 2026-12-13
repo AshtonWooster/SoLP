@@ -1,6 +1,7 @@
 import { TeamChip, TeamPicker, withParty } from "./TeamsMenu.tsx";
 import { teamShown, usesTeams } from "../../shared/teams.ts";
-import { X } from "lucide-react";
+import { Lock, LockOpen, X } from "lucide-react";
+import { EmotePicker } from "./maps/Emotes.tsx";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { nextPhase, phaseWhenText } from "../../shared/bossPhases.ts";
@@ -40,6 +41,8 @@ export interface GmControls {
   hand?: Page[];
   /** The table, for the combat team picker (shared/teams.ts). */
   table?: TableState;
+  /** Floats an emote over this token (shared/emotes.ts). */
+  emote?: (key: string) => void;
 }
 
 /**
@@ -96,6 +99,18 @@ export function TokenPopup({ token, gear, gm, teams, onClose }: { token: Token; 
           )}
         </div>
         {gm && (
+          <button
+            type="button"
+            className={"icon tp-lock" + (token.locked ? " on" : "")}
+            aria-pressed={!!token.locked}
+            aria-label={token.locked ? "Unlock token" : "Lock token in place"}
+            title={token.locked ? "Locked in place: no one can move it. Click to unlock." : "Lock in place, so no one moves it by accident"}
+            onClick={() => gm.act({ type: "lockToken", tokenId: token.id, locked: !token.locked })}
+          >
+            {token.locked ? <Lock aria-hidden="true" /> : <LockOpen aria-hidden="true" />}
+          </button>
+        )}
+        {gm && (
           <ConfirmButton className="danger small tp-remove" confirmLabel="Remove?" ms={3000} aria-label="Remove token" onConfirm={() => gm.act({ type: "removeToken", tokenId: token.id }) && gm.onRemoved()}>
             Remove
           </ConfirmButton>
@@ -110,6 +125,7 @@ export function TokenPopup({ token, gear, gm, teams, onClose }: { token: Token; 
         {gm && token.looks && token.looks.length > 1 && (
           <LookSwitcher looks={token.looks} current={token.look} color={token.color} onPick={(look) => gm.act({ type: "setLook", tokenId: token.id, look })} />
         )}
+        {gm?.emote && <EmotePicker className="tp-emotes" onPick={gm.emote} />}
         {(gm || shown("effects")) && <EffectsBar className="tp-effects" effects={token.effects ?? []} library={library} size={34} />}
         {gm && token.phases?.length ? <PhaseRow token={token} act={gm.act} /> : null}
         <div className="tp-resources">

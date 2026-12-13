@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { MapInfo, MapItem, Token } from "../../../shared/types.ts";
 import { visibleMap, visibleTokens } from "../../../shared/maps.ts";
+import { aboveItems, belowItems, covers } from "../../../shared/foreground.ts";
 import { FogLayer } from "./Fog.tsx";
 import { VfxView, type VfxByStatus } from "../vfx/VfxView.tsx";
 import { mapVfxKey } from "../vfx/useVfx.ts";
@@ -39,11 +40,11 @@ export function ItemVfxLayer({ map, vfx }: { map: MapInfo; vfx?: VfxByStatus }) 
   );
 }
 
-export function AssetLayer({ map, onGrab }: { map: MapInfo; onGrab?: GrabItem }) {
-  const images = (map.items ?? []).filter((i) => i.kind === "image");
+export function AssetLayer({ map, onGrab, above, tokens }: { map: MapInfo; onGrab?: GrabItem; above?: boolean; tokens?: { x: number; y: number }[] }) {
+  const images = above ? aboveItems(map) : belowItems(map);
   if (!images.length) return null;
   return (
-    <div className={"map-layer assets" + (onGrab ? " grabbable" : "")} aria-hidden={onGrab ? undefined : "true"}>
+    <div className={"map-layer " + (above ? "roof" : "assets") + (onGrab ? " grabbable" : "")} aria-hidden={onGrab ? undefined : "true"}>
       {images.map((i) => (
         <img
           key={i.id}
@@ -51,7 +52,7 @@ export function AssetLayer({ map, onGrab }: { map: MapInfo; onGrab?: GrabItem })
           alt={onGrab ? (i.name ?? "Asset") : ""}
           title={onGrab ? (i.locked ? `${i.name ?? "Asset"} (locked in the map editor)` : (i.name ?? "Asset")) : undefined}
           draggable={false}
-          className={"map-asset" + (i.hidden ? " is-hidden" : "") + (i.locked ? " is-locked" : "")}
+          className={"map-asset" + (i.hidden ? " is-hidden" : "") + (i.locked ? " is-locked" : "") + (above && tokens && covers(i, tokens) ? " see-through" : "")}
           style={{ ...placeStyle(map, i.x, i.y, i.w, i.h), rotate: i.rotation ? `${i.rotation}deg` : undefined }}
           onPointerDown={onGrab && ((e) => onGrab(e, i))}
         />
@@ -143,6 +144,7 @@ export function MapPicture({
           title={t.name}
         />
       ))}
+      <AssetLayer map={map} above tokens={shown} />
       {(map.items ?? [])
         .filter((i) => i.kind === "pin")
         .map((p) => (

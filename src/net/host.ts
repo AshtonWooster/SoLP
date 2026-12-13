@@ -68,6 +68,7 @@ import { undoable, undoLabel, UndoStack } from "../../shared/usability.ts";
 import { gathered, newPeerConnection, prepareRelay, SIGNAL_MAX_AGE_MS } from "./rtc.ts";
 import { libraryCollection, type HideableLibrary } from "../../shared/hiddenLibrary.ts";
 import { splitMessage } from "../../shared/chunks.ts";
+import { emoteAllowed, EMOTE_MS, liveEmotes, makeEmote, type Emote } from "../../shared/emotes.ts";
 import { livePings, makePing, pingAllowed, PING_MS, type Ping } from "../../shared/pings.ts";
 import { cleanHandDice, HandDice, handRollLine } from "../../shared/handDice.ts";
 import { log } from "../../shared/core.ts";
@@ -86,6 +87,8 @@ export interface HostSnapshot {
   replay?: { clashes: number; rounds: number };
   /** Map pings showing right now (shared/pings.ts), with `at` on this tab's clock. */
   pings?: Ping[];
+  /** Emotes floating over tokens right now (shared/emotes.ts), with `at` on this tab's clock. */
+  emotes?: Emote[];
 }
 
 interface Peer {
@@ -140,6 +143,9 @@ export class Host {
   /** When each person last pinged the map (shared/pings.ts), so quick repeats are dropped. */
   private lastPing = new Map<string, number>();
   private pingTimer?: ReturnType<typeof setTimeout>;
+  /** When each person last sent an emote (shared/emotes.ts). */
+  private lastEmote = new Map<string, number>();
+  private emoteTimer?: ReturnType<typeof setTimeout>;
   /** Dice players rolled by hand (shared/handDice.ts), in this tab's memory only. */
   private handDice = new HandDice();
   /** Faces rolled by hand during the action being applied, for the log's mark. */
@@ -411,6 +417,24 @@ export class Host {
     this.pingTimer = setTimeout(() => this.update({ pings: livePings(this.snapshot.pings ?? [], Date.now()) }), PING_MS + 50);
   }
 
+  /** An emote from the GM screen itself (shared/emotes.ts), over any token. */
+  emote(tokenId: string, emote: string) {
+    this.emoteAs(this.me, tokenId, emote);
+  }
+
+  /** Floats an emote over a token on every screen and here, unless it came too soon after this person's last. */
+  private emoteAs(actor: Actor, tokenId: unknown, key: unknown) {
+    const now = Date.now();
+    if (this.stopped || !emoteAllowed(this.lastEmote.get(actor.uid), now)) return;
+    const emote = makeEmote(this.table, actor, tokenId, key, now, newId());
+    if (!emote) return;
+    this.lastEmote.set(actor.uid, now);
+    for (const peer of this.peers) if (peer.view) this.send(peer, { t: "emote", emote });
+    this.update({ emotes: liveEmotes([...(this.snapshot.emotes ?? []), emote], now) });
+    clearTimeout(this.emoteTimer);
+    this.emoteTimer = setTimeout(() => this.update({ emotes: liveEmotes(this.snapshot.emotes ?? [], Date.now()) }), EMOTE_MS + 50);
+  }
+
   /** A player's dice rolled by hand, for their own character only (shared/handDice.ts). */
   private takeHandDice(actor: Actor, tokenId: string, raw: unknown) {
     const token = this.table?.tokens[tokenId];
@@ -570,9 +594,11 @@ export class Host {
       if (msg.t === "hello") this.onHello(peer, msg.view, msg.raw === true);
       // Spectators only watch (pings and dice aren't acked, so they're just dropped).
       else if (peer.spectator) {
-        if (msg.t !== "ping" && msg.t !== "dice") this.send(peer, { t: "ack", id: msg.id, error: "Spectators can only watch." });
+        if (msg.t !== "ping" && msg.t !== "dice" && msg.t !== "emote") this.send(peer, { t: "ack", id: msg.id, error: "Spectators can only watch." });
       } else if (msg.t === "ping") {
         if (peer.view) this.pingAs(peer.actor, msg.x, msg.y);
+      } else if (msg.t === "emote") {
+        if (peer.view) this.emoteAs(peer.actor, msg.tokenId, msg.emote);
       } else if (msg.t === "dice") {
         if (peer.view === "play") this.takeHandDice(peer.actor, String(msg.tokenId ?? ""), msg.dice);
       }

@@ -1,4 +1,5 @@
 import { discordEventLabels, discordEventsOn } from "../../shared/discord.ts";
+import { SessionZeroCard } from "../components/sessionZero/SessionZero.tsx";
 import { ArrowLeftRight, Flame, Headphones, Layers, Sword, Library as LibraryIcon, Map as MapIcon, MonitorPlay, Package, Settings, Smartphone, Sparkles, Swords, UserPen, Users } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import type { Character } from "../../shared/character.ts";
@@ -72,6 +73,7 @@ export function GamePage() {
             </a>
           )}
           {mine && <YouCard c={mine} status={characterStatus(mine, sheetCheckOptions(game.data))} />}
+          {!isGm && user && <SessionZeroCard gameId={id} game={game.data} uid={user.id} />}
 
           {isGm ? (
             <>

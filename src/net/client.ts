@@ -9,6 +9,7 @@ import { gathered, newPeerConnection, prepareRelay, SIGNAL_TTL_MS } from "./rtc.
 import { retryDelayMs, retryMessage } from "../../shared/reconnect.ts";
 import { PartJoiner } from "../../shared/chunks.ts";
 import { tableForGm } from "../../shared/secrets.ts";
+import { cleanEmote, EMOTE_MS, liveEmotes, type Emote } from "../../shared/emotes.ts";
 import { cleanPing, livePings, PING_MS, type Ping } from "../../shared/pings.ts";
 import type { HandDie } from "../../shared/handDice.ts";
 
@@ -37,6 +38,8 @@ export interface ClientSnapshot {
   raw?: TableState;
   /** Map pings showing right now (shared/pings.ts), with `at` on this device's clock. */
   pings?: Ping[];
+  /** Emotes floating over tokens right now (shared/emotes.ts), with `at` on this device's clock. */
+  emotes?: Emote[];
   /** The session document's host right now (undefined while no GM screen is hosting). */
   hostSession?: string;
   /** The host this device was last connected to, and when it lost it (while not connected). */
@@ -132,6 +135,11 @@ export class Client {
     return this.request((id) => ({ t: "act", id, action }));
   }
 
+  /** Floats an emote over a token (shared/emotes.ts). Dropped when not connected. */
+  emote(tokenId: string, emote: string) {
+    this.post({ t: "emote", tokenId, emote });
+  }
+
   /** Pings the map (shared/pings.ts): x and y in tiles on the map on the table. Dropped when not connected. */
   ping(x: number, y: number) {
     this.post({ t: "ping", x, y });
@@ -148,6 +156,7 @@ export class Client {
   }
 
   private pingTimer?: ReturnType<typeof setTimeout>;
+  private emoteTimer?: ReturnType<typeof setTimeout>;
 
   /** A GM screen that joined the table: takes back the last GM action on the host. */
   undo(): Promise<void> {
@@ -271,6 +280,13 @@ export class Client {
         ...(msg.replay ? { replay: msg.replay } : {}),
         ...(typeof msg.now === "number" ? { hostOffset: msg.now - Date.now() } : {}),
       });
+    } else if (msg.t === "emote") {
+      const emote = cleanEmote(msg.emote);
+      if (!emote) return;
+      const now = Date.now();
+      this.update({ emotes: liveEmotes([...(this.snapshot.emotes ?? []), { ...emote, at: now }], now) });
+      clearTimeout(this.emoteTimer);
+      this.emoteTimer = setTimeout(() => this.update({ emotes: liveEmotes(this.snapshot.emotes ?? [], Date.now()) }), EMOTE_MS + 50);
     } else if (msg.t === "ping") {
       const ping = cleanPing(msg.ping);
       if (!ping) return;

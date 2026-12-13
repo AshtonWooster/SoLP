@@ -112,6 +112,8 @@ export interface GameSettings {
    * the game's page and phones. Missing or empty: no button.
    */
   callLink?: string;
+  /** The GM's session-zero questions for players (shared/sessionZero.ts). Missing: none asked. */
+  sessionZero?: import("./sessionZero.ts").SessionZero;
   /**
    * Players read the Campaign library entries the GM shares with everyone or with them
    * (shared/library.ts). Off unless the GM turns it on: then players have no Library, and
@@ -552,6 +554,8 @@ export interface Token {
   status?: TokenStatus;
   /** Only the GM sees it (map editor). Joining combat reveals it. */
   hidden?: boolean;
+  /** The GM locked it in place: no one moves it until the GM unlocks it (forced movement from effects still does). */
+  locked?: boolean;
   /** The GM's characters: parts of the sheet players can't see (shared/secrets.ts). */
   secret?: SheetSecrets;
   /** Set on the copy players get, which leaves out what `secret` hides. */
@@ -1038,6 +1042,11 @@ export interface MapItem {
   hidden?: boolean;
   /** Can't be dragged in the editor. */
   locked?: boolean;
+  /**
+   * Images only: drawn above the tokens (a roof, treetops, a bridge), and faded while a token is
+   * under it so no one loses their character (shared/foreground.ts).
+   */
+  above?: boolean;
   /** Something players can search, read, set off, pull or step through (shared/mapThings.ts). */
   thing?: MapThing;
   /** Hidden things only: the Insight Story Roll total that notices it when a character comes near. */
@@ -1113,6 +1122,8 @@ export interface TableState {
   areas?: AreaTemplate[];
   /** The scene played last, for Next scene. */
   sceneAt?: string;
+  /** The session chat (shared/chat.ts): everyone at the table reads it. Newest last, the last CHAT_KEPT. */
+  chat?: import("./chat.ts").ChatLine[];
   /** What the GM's screen shows of the scene played last: skipped parts, and whether undo is there. */
   sceneLast?: SceneLast;
 }
@@ -1346,6 +1357,12 @@ export type TableAction =
   /** Move a token on any map. On a map that isn't on the table, a player's token sets where they arrive. */
   | { type: "placeToken"; mapId: string; tokenId: string; x: number; y: number }
   | { type: "setTokenHidden"; mapId?: string; tokenId: string; hidden: boolean }
+  /** The GM locks a token in place, or unlocks it. */
+  | { type: "lockToken"; tokenId: string; locked: boolean }
+  /** Anyone at the table says something in the session chat (shared/chat.ts). */
+  | { type: "chat"; text: string }
+  /** The GM clears the session chat. */
+  | { type: "clearChat" }
   /** Fog of war (shared/fog.ts): draw a box of whole tiles that hides, or reveals, that part of a map. */
   | { type: "drawFog"; mapId?: string; x: number; y: number; w: number; h: number; reveal?: boolean }
   /** Hide or reveal the whole map. */
@@ -1578,7 +1595,9 @@ export type PeerMessage =
    * Dice this player rolled by hand (shared/handDice.ts), for their character's next rolls. Sent just
    * before the action that rolls them; the host keeps them in memory only. Not acked.
    */
-  | { t: "dice"; tokenId: string; dice: import("./handDice.ts").HandDie[] };
+  | { t: "dice"; tokenId: string; dice: import("./handDice.ts").HandDie[] }
+  /** A quick emote floated over a token (shared/emotes.ts). Not acked. */
+  | { t: "emote"; tokenId: string; emote: string };
 
 export type HostMessage =
   | {
@@ -1600,4 +1619,6 @@ export type HostMessage =
   | { t: "ack"; id: number; error?: string }
   | { t: "bye"; reason: string }
   /** Someone pinged the map (shared/pings.ts). */
-  | { t: "ping"; ping: import("./pings.ts").Ping };
+  | { t: "ping"; ping: import("./pings.ts").Ping }
+  /** Someone floated an emote over a token (shared/emotes.ts). */
+  | { t: "emote"; emote: import("./emotes.ts").Emote };

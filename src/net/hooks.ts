@@ -100,6 +100,10 @@ export interface GmTable {
   pings?: import("../../shared/pings.ts").Ping[];
   /** Pings the map on the table, in tiles. */
   ping: (x: number, y: number) => void;
+  /** Emotes floating over tokens now (shared/emotes.ts). */
+  emotes?: import("../../shared/emotes.ts").Emote[];
+  /** Floats an emote over a token. */
+  emote: (tokenId: string, emote: string) => void;
   /** Joined: what a standby needs to take over hosting (shared/standby.ts). */
   joined?: Pick<ClientSnapshot, "raw" | "hostSession" | "lastConnected" | "lostAt">;
 }
@@ -127,6 +131,8 @@ export function useGmTable(gameId: string, user: User | null | undefined, game: 
       joined: { raw: s.raw, hostSession: s.hostSession, lastConnected: s.lastConnected, lostAt: s.lostAt },
       pings: s.pings,
       ping: (x, y) => client?.ping(x, y),
+      emotes: s.emotes,
+      emote: (tokenId, emote) => client?.emote(tokenId, emote),
       act: (action, onError) => void client?.act(action).catch((err: Error) => onError(err.message)),
       doUndo: () => {
         if (!s.undo || !client) return false;
@@ -147,6 +153,8 @@ export function useGmTable(gameId: string, user: User | null | undefined, game: 
     replay: s.replay,
     pings: s.pings,
     ping: (x, y) => host?.ping(x, y),
+    emotes: s.emotes,
+    emote: (tokenId, emote) => host?.emote(tokenId, emote),
     host,
     act: (action) => host?.act(action),
     doUndo: () => !!host?.undo(),

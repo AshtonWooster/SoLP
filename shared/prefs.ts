@@ -47,12 +47,14 @@ export interface Prefs {
   ownDice: boolean;
   /** The round summary card (src/components/RoundSummary.tsx) on this person's GM screen, board and phone when a round ends. */
   roundSummary: boolean;
+  /** Show the emotes people float over tokens (shared/emotes.ts). */
+  showEmotes: boolean;
 }
 
-export const PREF_KEYS = ["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels", "largeText", "colorblind", "libraryCards", "rankUpCard", "egoCinematics", "mapMarks", "clashDetails", "ownDice", "roundSummary"] as const satisfies readonly (keyof Prefs)[];
+export const PREF_KEYS = ["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels", "largeText", "colorblind", "libraryCards", "rankUpCard", "egoCinematics", "mapMarks", "clashDetails", "ownDice", "roundSummary", "showEmotes"] as const satisfies readonly (keyof Prefs)[];
 
 /** What an account that never changed them gets. */
-export const DEFAULT_PREFS: Prefs = { reduceMotion: false, roundCard: true, ambient: true, vibrate: false, railLabels: false, largeText: false, colorblind: false, libraryCards: false, rankUpCard: true, egoCinematics: true, mapMarks: true, clashDetails: false, ownDice: false, roundSummary: true };
+export const DEFAULT_PREFS: Prefs = { reduceMotion: false, roundCard: true, ambient: true, vibrate: false, railLabels: false, largeText: false, colorblind: false, libraryCards: false, rankUpCard: true, egoCinematics: true, mapMarks: true, clashDetails: false, ownDice: false, roundSummary: true, showEmotes: true };
 
 /** Any stored value, made safe: missing or broken fields take their default. */
 export function prefsOf(value: unknown): Prefs {

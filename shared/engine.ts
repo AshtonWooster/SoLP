@@ -69,6 +69,7 @@ import {
   updateMapItem,
 } from "./maps.ts";
 import { newId } from "./id.ts";
+import { clearChat, sayInChat } from "./chat.ts";
 import { damageThing, noticeRoll, playerSetDoor, revealThing, setLocked, springTraps, useThing } from "./mapThings.ts";
 import { addPopup, clearPopups, closePopup, popupBuy, popupRoll, popupTakeLoot, removePopup, sendPopup } from "./popups.ts";
 import { lootPopup, lootSummary } from "./loot.ts";
@@ -300,9 +301,14 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
    * Moves a token. The GM moves anything, any time, for free. Players move their own token
    * freely outside combat; in combat only during their own Combat Actions, spending Movement.
    */
+  /** A token the GM locked in place doesn't move until they unlock it. */
+  const notLocked = (token: Token) => {
+    if (token.locked) throw new ActionError(isGm ? `${token.name} is locked in place. Unlock it to move it.` : `The GM locked ${token.name} in place.`);
+  };
   const moveToken = (token: Token, x: number, y: number) => {
     const to = { x: clamp(x, 0, width - 1), y: clamp(y, 0, height - 1) };
     if (to.x === token.x && to.y === token.y) return false;
+    notLocked(token);
     if (!isGm) {
       if (token.ownerId !== actor.uid) throw new ActionError("You can't move that token.");
       if (combat) {
@@ -333,6 +339,7 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
       const token = actingToken(table, actor);
       const to = { x: clamp(action.x, 0, width - 1), y: clamp(action.y, 0, height - 1) };
       if (moveCost(token, to) === 0) return false;
+      notLocked(token);
       if (occupied(table, to.x, to.y, token.id)) throw new ActionError("Someone is already there.");
       spendMovement(token, pathCost(token, to, inCombat().movementLeft));
       token.x = to.x;
@@ -617,6 +624,20 @@ function apply(table: TableState, action: TableAction, actor: Actor, ctx?: Engin
     case "setTokenHidden":
       gmOnly();
       return setTokenHidden(table, action);
+    case "lockToken": {
+      gmOnly();
+      const token = tokenOf(action.tokenId);
+      const locked = action.locked === true;
+      if (!!token.locked === locked) return false;
+      if (locked) token.locked = true;
+      else delete token.locked;
+      return true;
+    }
+    case "chat":
+      return sayInChat(table, actor, action.text, now(ctx), newId());
+    case "clearChat":
+      gmOnly();
+      return clearChat(table);
     case "drawFog":
       gmOnly();
       return drawFogOn(table, action);

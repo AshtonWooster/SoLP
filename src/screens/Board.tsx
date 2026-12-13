@@ -3,6 +3,7 @@ import { isWhyLine } from "../../shared/why.ts";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { RoundCard } from "../motion/RoundCard.tsx";
+import { BoardChat } from "../components/ChatPanel.tsx";
 import { RoundSummaryCard } from "../components/RoundSummary.tsx";
 import type { Character } from "../../shared/character.ts";
 import { tokenGear } from "../../shared/tokenPreview.ts";
@@ -132,6 +133,7 @@ export function Board() {
             <Grid
               state={table}
               pings={snapshot.pings}
+              emotes={snapshot.emotes}
               onPing={(x, y) => client?.ping(x, y)}
               activeId={active?.id}
               selectedId={moving ? playerTurn?.id : carrying}
@@ -169,6 +171,7 @@ export function Board() {
             </Grid>
           </MapView>
           <TableRollCard table={table} />
+          <BoardChat lines={table.chat} offset={snapshot.hostOffset} />
           {peek && (
             <TokenPopup
               key={peek.id}

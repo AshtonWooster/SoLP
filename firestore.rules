@@ -332,7 +332,7 @@ service cloud.firestore {
     // Account settings (shared/account.ts): display name and theme.
     // Motion and feedback preferences (shared/prefs.ts): only known switches, each on or off.
     function validPrefs(p) {
-      return p is map && p.keys().hasOnly(["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels", "largeText", "colorblind", "libraryCards", "rankUpCard", "egoCinematics", "mapMarks", "clashDetails", "ownDice", "roundSummary"])
+      return p is map && p.keys().hasOnly(["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels", "largeText", "colorblind", "libraryCards", "rankUpCard", "egoCinematics", "mapMarks", "clashDetails", "ownDice", "roundSummary", "showEmotes"])
         && p.get("reduceMotion", false) is bool && p.get("roundCard", true) is bool
         && p.get("ambient", true) is bool && p.get("vibrate", false) is bool
         && p.get("railLabels", false) is bool
@@ -340,7 +340,7 @@ service cloud.firestore {
         && p.get("libraryCards", false) is bool && p.get("rankUpCard", true) is bool
         && p.get("egoCinematics", true) is bool && p.get("mapMarks", true) is bool
         && p.get("clashDetails", false) is bool
-        && p.get("ownDice", false) is bool && p.get("roundSummary", true) is bool;
+        && p.get("ownDice", false) is bool && p.get("roundSummary", true) is bool && p.get("showEmotes", true) is bool;
     }
 
     // Watch links (shared/watch.ts): a code names the game it watches. Opened one at a time by its
@@ -407,7 +407,7 @@ service cloud.firestore {
         allow read: if isGm(gameId) || (doc == "status" && isMember(gameId));
         // Autosave from the GM's hosting tab.
         allow write: if doc == "state" && isGm(gameId)
-          && request.resource.data.keys().hasOnly(["map", "maps", "mapFolders", "tokens", "log", "combat", "popups", "transfers", "crafts", "stash", "questions", "questsPaid", "storyRoll", "clocks", "timers", "calendar", "tableRoll", "encounter", "sound", "scenes", "sceneAt", "sceneLast", "areas", "teams"]);
+          && request.resource.data.keys().hasOnly(["map", "maps", "mapFolders", "tokens", "log", "combat", "popups", "transfers", "crafts", "stash", "questions", "questsPaid", "storyRoll", "clocks", "timers", "calendar", "tableRoll", "encounter", "sound", "scenes", "sceneAt", "sceneLast", "areas", "teams", "chat"]);
         allow write: if doc == "status" && isGm(gameId)
           && request.resource.data.keys().hasOnly(["combat"])
           && request.resource.data.combat is bool;
@@ -478,6 +478,17 @@ service cloud.firestore {
               && (playerMayEdit(gameId, "equipment") || unchanged(["weapons", "armor", "deck", "ego"]))
               && (!inCombat(gameId)
                   || request.resource.data.get("deck", null) == resource.data.get("deck", null)));
+        allow delete: if isGm(gameId) || (signedIn() && request.auth.uid == uid);
+      }
+
+      // Session zero (shared/sessionZero.ts): each player's answers to the GM's questions. Only that
+      // player and the GMs read them; only the player writes their own.
+      match /sessionZero/{uid} {
+        allow read: if isGm(gameId) || (signedIn() && request.auth.uid == uid && isMember(gameId));
+        allow create, update: if signedIn() && request.auth.uid == uid && isMember(gameId)
+          && request.resource.data.keys().hasOnly(["answers", "updatedAt"])
+          && request.resource.data.answers is map && request.resource.data.answers.size() <= 20
+          && request.resource.data.updatedAt is number;
         allow delete: if isGm(gameId) || (signedIn() && request.auth.uid == uid);
       }
 

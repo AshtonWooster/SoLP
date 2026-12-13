@@ -49,12 +49,15 @@ import { CraftingPanel } from "../components/player/CraftingPanel.tsx";
 import { ResourceTile, type HudResource } from "../components/player/Hud.tsx";
 import { buzz, usePrefs } from "../prefs.ts";
 import { HandDiceDialog, type HandDiceAsk } from "../components/player/HandDiceDialog.tsx";
+import { ChatPanel } from "../components/ChatPanel.tsx";
+import { EmotePicker } from "../components/maps/Emotes.tsx";
+import { unreadChat } from "../../shared/chat.ts";
 import type { HandDie } from "../../shared/handDice.ts";
 import { DIE_NAMES } from "../components/player/DiceIcon.tsx";
 import { callLinkOf } from "../../shared/callLink.ts";
 import { gameStatFormulas } from "../../shared/formulas.ts";
 import { useWakeLock } from "../components/player/wakeLock.ts";
-import { Check, CircleHelp, Dices, Flag, Footprints, Hammer, Headphones, RefreshCw, Scroll, ScrollText } from "lucide-react";
+import { Check, CircleHelp, Dices, Flag, Footprints, Hammer, Headphones, RefreshCw, Scroll, ScrollText, Smile } from "lucide-react";
 import { WhyButton } from "../components/WhyButton.tsx";
 import { AskGm, newAnswers } from "../components/player/AskGm.tsx";
 import { RankUpCard } from "../components/player/RankUpCard.tsx";
@@ -82,7 +85,7 @@ const sourceOf = (cat: Category) => CATEGORIES.find((x) => x.key === cat)!.sourc
 /** The buttons in the Character information popup, in order. */
 const INFO_BUTTONS: PanelKey[] = ["I", "S", "W", "A", "AU", "P", "PS"];
 
-type OverlayKey = "cycle" | "info" | "story" | "targets" | "quests" | "tables" | "log" | "move" | "crafting" | "ask";
+type OverlayKey = "cycle" | "info" | "story" | "targets" | "quests" | "tables" | "log" | "move" | "crafting" | "ask" | "emote";
 
 /** A single-target Page about to be slotted, waiting on Clash or Unopposed (and which Speed Die). */
 /** How a Page is slotted: on which of the target's Speed Dice, Unopposed, and with which Ammo. */
@@ -119,6 +122,12 @@ export function Play() {
   // UI state lives here, so opening panels and popups never resets it.
   const [panel, setPanel] = useState<PanelKey | null>(null);
   const [overlay, setOverlay] = useState<OverlayKey | null>(null);
+  // The newest chat line this player has seen (shared/chat.ts), for the Chat button's count.
+  const [chatSeen, setChatSeen] = useState<string | undefined>(undefined);
+  const lastChat = snapshot.table?.chat?.at(-1)?.id;
+  useEffect(() => {
+    if (overlay === "log" && lastChat) setChatSeen(lastChat);
+  }, [overlay, lastChat]);
   const [viewing, setViewing] = useState<{ page: Page; card?: Card; category?: Category } | null>(null);
   const [category, setCategory] = useState<Category>("combat");
   const [selected, setSelected] = useState<Partial<Record<Category, string>>>({});
@@ -407,6 +416,7 @@ export function Play() {
   const cards = cardsIn(category);
   const turnChips = phoneTurnOrder(combat, table.tokens, mine?.id);
   const logLines = overlay === "log" ? phoneLog(table.log) : [];
+  const chatUnread = overlay === "log" ? 0 : unreadChat(table.chat, chatSeen, user?.id ?? "");
   const gmPopups = (snapshot.popups ?? []).filter((p) => !closedPopups.includes(p.id));
   const closeGmPopup = (popupId: string) => {
     setClosedPopups((x) => [...x, popupId]);
@@ -464,10 +474,21 @@ export function Play() {
             <CircleHelp aria-hidden="true" />
             <span className="act-label">{t("play.ask")}</span>
           </button>
-          <button type="button" className="act" aria-label={t("play.tableLog")} onClick={() => setOverlay("log")}>
+          <button type="button" className="act messages-button" aria-label={t("play.chatAndLog")} onClick={() => setOverlay("log")}>
             <ScrollText aria-hidden="true" />
-            <span className="act-label">{t("play.log")}</span>
+            <span className="act-label">{t("play.chat")}</span>
+            {chatUnread > 0 && (
+              <span className="count-badge" aria-label={t("play.unread", { n: chatUnread })}>
+                {chatUnread}
+              </span>
+            )}
           </button>
+          {mine && (
+            <button type="button" className="act" aria-label={t("play.emote")} onClick={() => setOverlay("emote")}>
+              <Smile aria-hidden="true" />
+              <span className="act-label">{t("play.react")}</span>
+            </button>
+          )}
           {user && gameDoc.data && <PhoneMessages gameId={id} game={gameDoc.data} uid={user.id} />}
           {callLinkOf(gameDoc.data) && (
             <a className="act" href={callLinkOf(gameDoc.data)} target="_blank" rel="noopener noreferrer" aria-label={t("play.joinCall")}>
@@ -714,22 +735,44 @@ export function Play() {
         />
       )}
       {overlay === "move" && mine && (
-        <MoveMap table={table} mine={mine} myTurn={canAct} activeId={active?.id} act={act} onClose={() => setOverlay(null)} walls={wallsBlockMovementOn(gameDoc.data)} pings={snapshot.pings} onPing={(x, y) => client?.ping(x, y)} />
+        <MoveMap table={table} mine={mine} myTurn={canAct} activeId={active?.id} act={act} onClose={() => setOverlay(null)} walls={wallsBlockMovementOn(gameDoc.data)} pings={snapshot.pings} emotes={snapshot.emotes} onPing={(x, y) => client?.ping(x, y)} />
       )}
       {overlay === "log" && (
-        <Overlay title={t("play.tableLog")} onClose={() => setOverlay(null)}>
-          {logLines.length === 0 ? (
-            <p className="muted">{t("play.logEmpty")}</p>
-          ) : (
-            <ol className="log phone-log">
-              {logLines.map((l, i) => (
-                <li key={`${table.log.length}-${i}`} className={l.detail ? "detail" : ""}>
-                  <RulesText text={l.text} />
-                  {l.why && <WhyButton why={l.why} label={t("play.why")} />}
-                </li>
-              ))}
-            </ol>
-          )}
+        <Overlay title={t("play.chatAndLog")} onClose={() => setOverlay(null)}>
+          <div className="phone-talk">
+            <ChatPanel
+              lines={table.chat}
+              me={user?.id}
+              title={t("play.chat")}
+              emptyText={t("play.chatEmpty")}
+              placeholder={t("play.chatSay")}
+              onSend={(text) => act({ type: "chat", text })}
+            />
+            <h3 className="phone-log-head">{t("play.tableLog")}</h3>
+            {logLines.length === 0 ? (
+              <p className="muted">{t("play.logEmpty")}</p>
+            ) : (
+              <ol className="log phone-log">
+                {logLines.map((l, i) => (
+                  <li key={`${table.log.length}-${i}`} className={l.detail ? "detail" : ""}>
+                    <RulesText text={l.text} />
+                    {l.why && <WhyButton why={l.why} label={t("play.why")} />}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        </Overlay>
+      )}
+      {overlay === "emote" && mine && (
+        <Overlay title={t("play.emoteTitle", { name: mine.name })} onClose={() => setOverlay(null)} className="emote-sheet">
+          <p className="muted small">{t("play.emoteHint")}</p>
+          <EmotePicker
+            onPick={(key) => {
+              client?.emote(mine.id, key);
+              setOverlay(null);
+            }}
+          />
         </Overlay>
       )}
       {overlay === "tables" && (
