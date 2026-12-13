@@ -194,7 +194,11 @@ export function updateMap(
  * player stood; players come along to where they last stood on the new map (or near its top-left
  * the first time).
  */
-export function switchMap(table: TableState, mapIdArg: unknown) {
+/**
+ * Moves the players to another map. `arrive`: a tile on the new map where they all come in (an
+ * exit's arrival spot), spread to the nearest free tiles; missing: where they last stood there.
+ */
+export function switchMap(table: TableState, mapIdArg: unknown, arrive?: { x: number; y: number }) {
   const id = String(mapIdArg ?? "");
   const fromId = currentMapId(table);
   if (id === fromId) return false;
@@ -221,7 +225,7 @@ export function switchMap(table: TableState, mapIdArg: unknown) {
   // Players: back where they stood here, or lined up from the top-left the first time.
   const players = Object.values(table.tokens).filter(travels);
   players.forEach((t, i) => {
-    const spot = remembered[t.id] ?? { x: 1, y: 1 + i };
+    const spot = arrive ? { x: arrive.x, y: arrive.y } : (remembered[t.id] ?? { x: 1, y: 1 + i });
     t.x = spot.x;
     t.y = spot.y;
   });

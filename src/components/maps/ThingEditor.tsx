@@ -8,7 +8,10 @@ import { cleanThing, THING_KINDS, type MapThing, type ThingKind } from "../../..
 import { ANY_STAT, POPUP_STATS } from "../../../shared/popups.ts";
 import { MAX_AHN, MAX_DEAL_COUNT } from "../../../shared/rewards.ts";
 import { STORY_SUCCESS_AT_LEAST } from "../../../shared/ruleset.ts";
-import type { MapInfo, MapItem } from "../../../shared/types.ts";
+import type { MapInfo, MapItem, TableAction, TableState } from "../../../shared/types.ts";
+import { exitsOf } from "../../../shared/worldMap.ts";
+import { allMaps } from "./MapsList.tsx";
+import { MapPicture } from "./MapLayers.tsx";
 import { KEY_NAME_MAX, MAX_NEED, MAX_THING_HP } from "../../../shared/walls.ts";
 import { useLibraryCollection } from "../../hiddenLibrary.ts";
 
@@ -77,7 +80,124 @@ function Links({ map, self, thing, set }: { map: MapInfo; self: string; thing: M
   );
 }
 
-export function ThingEditor({ gameId, map, item, onChange }: { gameId: string; map: MapInfo; item: MapItem; onChange: (patch: Partial<MapItem>) => void }) {
+/**
+ * Where a portal leads: another spot on this map, or (an exit) a tile on another of the GM's maps.
+ * The arrival tile is picked by clicking a small picture of the map, or typed.
+ */
+function PortalFields({
+  map,
+  item,
+  thing,
+  set,
+  table,
+  act,
+  saved,
+}: {
+  map: MapInfo;
+  item: MapItem;
+  thing: MapThing;
+  set: (patch: Partial<MapThing>) => void;
+  table?: TableState;
+  act?: (a: TableAction) => boolean;
+  /** The draft matches what's saved (so an exit back can be added). */
+  saved: boolean;
+}) {
+  const others = table ? allMaps(table).filter((m) => m.id !== map.id) : [];
+  const target = thing.map ? others.find((m) => m.id === thing.map) : undefined;
+  const dest: MapInfo = target ?? map;
+  const pick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = Math.min(dest.width - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * dest.width)));
+    const y = Math.min(dest.height - 1, Math.max(0, Math.floor(((e.clientY - r.top) / r.height) * dest.height)));
+    set({ to: { x, y } });
+  };
+  // An exit back: on the other map, at the arrival tile, leading to this thing.
+  const hasWayBack = !!target && exitsOf(target).some((i) => i.thing!.map === map.id);
+  const addWayBack = () => {
+    if (!target || !thing.to || !act) return;
+    act({
+      type: "addMapItem",
+      mapId: target.id,
+      item: {
+        kind: "pin",
+        x: thing.to.x + 0.5,
+        y: thing.to.y + 0.5,
+        name: `To ${map.name}`.slice(0, 60),
+        thing: { kind: "portal", map: map.id, to: { x: Math.floor(item.x), y: Math.floor(item.y) } },
+      },
+    });
+  };
+  return (
+    <>
+      {others.length > 0 && (
+        <label className="field">
+          <span>Leads to</span>
+          <select value={thing.map && target ? thing.map : ""} aria-label="Leads to" onChange={(e) => set({ map: e.target.value || undefined, to: undefined })}>
+            <option value="">Another spot on this map</option>
+            {others.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name} (another map)
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {thing.map && !target && <p className="muted small">The map it led to was deleted. Pick another.</p>}
+      {target && <p className="muted small">An exit: using it takes the whole party to {target.name}, where they arrive together. Players see only that it's a way through, not where it goes.</p>}
+      <span className="muted small">{target ? `Arrive on ${target.name} at (click a tile)` : "Leads to (click a tile)"}</span>
+      <div className="exit-arrive" onClick={pick} role="button" aria-label="Pick the tile it leads to" tabIndex={0}>
+        <MapPicture map={dest} tokens={[]} />
+        {thing.to && (
+          <span
+            className="exit-arrive-mark"
+            style={{ left: `${(thing.to.x / dest.width) * 100}%`, top: `${(thing.to.y / dest.height) * 100}%`, width: `${100 / dest.width}%`, height: `${100 / dest.height}%` }}
+          />
+        )}
+      </div>
+      <div className="row wrap" title="The tile it leads to, counted from the map's top-left corner (0, 0), like an asset's X and Y">
+        {(["x", "y"] as const).map((k) => (
+          <label key={k} className="field">
+            <span>Leads to {k.toUpperCase()}</span>
+            <input
+              type="number"
+              min={0}
+              max={(k === "x" ? dest.width : dest.height) - 1}
+              value={thing.to?.[k] ?? ""}
+              aria-label={`Leads to ${k.toUpperCase()}`}
+              onChange={(e) => {
+                const n = Math.round(Number(e.target.value));
+                set({ to: { x: thing.to?.x ?? 0, y: thing.to?.y ?? 0, [k]: Number.isFinite(n) ? Math.max(0, n) : 0 } });
+              }}
+            />
+          </label>
+        ))}
+      </div>
+      {target && act && thing.to && !hasWayBack && (
+        <button type="button" disabled={!saved} title={saved ? undefined : "Save first"} onClick={addWayBack}>
+          Add an exit back from {target.name}
+        </button>
+      )}
+      {target && hasWayBack && <p className="muted small">{target.name} has an exit back here.</p>}
+    </>
+  );
+}
+
+export function ThingEditor({
+  gameId,
+  map,
+  item,
+  onChange,
+  table,
+  act,
+}: {
+  gameId: string;
+  map: MapInfo;
+  item: MapItem;
+  onChange: (patch: Partial<MapItem>) => void;
+  /** The whole table, so a portal can lead to another map (an exit). */
+  table?: TableState;
+  act?: (a: TableAction) => boolean;
+}) {
   const fromItem = (): Draft => ({ thing: item.thing, notice: item.notice, hp: item.hp });
   const [d, setD] = useState<Draft>(fromItem);
   // Follow undo, redo and changes from the table.
@@ -150,26 +270,7 @@ export function ThingEditor({ gameId, map, item, onChange }: { gameId: string; m
         </>
       )}
       {(thing?.kind === "search" || thing?.kind === "lever") && <Links map={map} self={item.id} thing={thing} set={set} />}
-      {thing?.kind === "portal" && (
-        <div className="row wrap" title="The tile it leads to, counted from the map's top-left corner (0, 0), like an asset's X and Y">
-          {(["x", "y"] as const).map((k) => (
-            <label key={k} className="field">
-              <span>Leads to {k.toUpperCase()}</span>
-              <input
-                type="number"
-                min={0}
-                max={(k === "x" ? map.width : map.height) - 1}
-                value={thing.to?.[k] ?? ""}
-                aria-label={`Leads to ${k.toUpperCase()}`}
-                onChange={(e) => {
-                  const n = Math.round(Number(e.target.value));
-                  set({ to: { x: thing.to?.x ?? 0, y: thing.to?.y ?? 0, [k]: Number.isFinite(n) ? Math.max(0, n) : 0 } });
-                }}
-              />
-            </label>
-          ))}
-        </div>
-      )}
+      {thing?.kind === "portal" && <PortalFields map={map} item={item} thing={thing} set={set} table={table} act={act} saved={!dirty} />}
       {thing?.done && (
         <p className="muted small">
           {thing.kind === "search" ? "Searched already." : thing.kind === "trap" ? "Already set off." : thing.kind === "lever" ? "Pulled (its doors are open)." : ""}{" "}
