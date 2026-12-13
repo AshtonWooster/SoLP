@@ -81,10 +81,12 @@ export const SCENARIOS: Record<string, Scenario> = {
   "first-fight": {
     id: "first-fight",
     map: maps("Training floor", 6, 4),
-    tokens: [rookie({ x: 2, y: 1, hand: ["strike", "guard", "strike"] }), dummy("dummy", "Training Dummy", 3, 1)],
+    // Only the opening hand holds a Guard: every Page drawn after it is a Strike, so "Strike the Dummy
+    // again" is always possible (a shuffled deck could deal nothing but Guards).
+    tokens: [rookie({ x: 2, y: 1, hand: ["strike", "guard", "strike"], deck: [{ pageId: "strike", copies: 11 }, { pageId: "guard", copies: 1 }] }), dummy("dummy", "Training Dummy", 3, 1)],
     learner: ["rookie"],
     plans: { dummy: { kind: "attack", target: "rookie" } },
-    rolls: { "rookie:speed": [5], "dummy:speed": [1], "rookie:die": [4, 4, 4, 4, 4, 4, 4, 4], "dummy:die": [1, 1, 1, 1] },
+    rolls: { "rookie:speed": [5, 5, 5, 5, 5, 5], "dummy:speed": [1, 1, 1, 1, 1, 1], "rookie:die": Array(24).fill(4), "dummy:die": Array(12).fill(1) },
     combat: true,
   },
 
