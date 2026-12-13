@@ -3,7 +3,7 @@ import { teamList, usesTeams } from "../../shared/teams.ts";
 import { RulesTip } from "../components/RulesTip.tsx";
 import { combatSummary, type CombatSummary } from "../../shared/discord.ts";
 import { postToDiscord } from "../discord.ts";
-import { ArrowDown, ArrowUp, Bell, Flag, CalendarDays, KeyRound, Clapperboard, CloudFog, History, Shapes, Dices, ExternalLink, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, PencilRuler, Play, ScrollText, Swords, Tent, Undo2, Users, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, Flag, Globe2, CalendarDays, KeyRound, Clapperboard, CloudFog, History, Shapes, Dices, ExternalLink, Hourglass, Library as LibraryIcon, Mail, Map as MapIcon, Maximize, Music, PencilRuler, Play, ScrollText, Swords, Tent, Undo2, Users, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTakeoverCheck } from "../net/takeover.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
@@ -45,6 +45,8 @@ import { gmMode, type GmMode } from "../components/gmScreen.ts";
 import { LayerSwitch } from "../components/maps/LayerSwitch.tsx";
 import type { TableLayer } from "../../shared/maps.ts";
 import { MapList, MapPreview } from "../components/maps/MapsList.tsx";
+import { WorldMap } from "../components/maps/WorldMap.tsx";
+import { MapExits } from "../components/maps/MapExits.tsx";
 import { MapView } from "../components/maps/MapView.tsx";
 import { boxAction, drawHint, FogDraw, FogTools, type FogMode } from "../components/maps/Fog.tsx";
 import { AreaDraw, AreaTools, RulerButton, RulerDraw, type AreaDraft } from "../components/maps/Areas.tsx";
@@ -129,6 +131,7 @@ export function Gm() {
   // ?map=<id> opens that map in Edit Mode.
   const [editingId, setEditingId] = useState<string | null>(() => params.get("map"));
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const [worldOpen, setWorldOpen] = useState(false);
   // Drawing fog of war over the table's map, when it's on in Game settings.
   const [fogMode, setFogMode] = useState<FogMode>(null);
   // The ruler, and putting an area template down (shared/areas.ts).
@@ -361,6 +364,9 @@ export function Gm() {
       )}
     </header>
   );
+  const world = table && worldOpen && (
+    <WorldMap table={table} mode="play" act={act} onClose={() => setWorldOpen(false)} onPreview={(mapId) => setPreviewId(mapId)} onEdit={(mapId) => (setWorldOpen(false), openInEditor(mapId))} />
+  );
   const preview = table && previewId && (
     <MapPreview table={table} mapId={previewId} act={act} onClose={() => setPreviewId(null)} onEdit={() => openInEditor(previewId)} />
   );
@@ -441,6 +447,9 @@ export function Gm() {
               {(close) => (
                 <>
                   <p className="muted small">Pick a map to preview it before moving the players there.</p>
+                  <button type="button" className="world-open" onClick={() => (setWorldOpen(true), close())}>
+                    <Globe2 aria-hidden="true" /> World map
+                  </button>
                   <MapList
                     table={table}
                     onPick={(mapId) => {
@@ -635,15 +644,18 @@ export function Gm() {
               }
             </ToolbarMenu>
           </Rail>
-          <span className="muted small gm-hint">
-            {fogMode
-              ? drawHint(fogMode)
-              : layer === "assets"
-                ? "Drag an asset to move it. Hold Alt to flip snapping."
-                : layer === "pins"
-                  ? "Drag a pin to move it, or click it to read its note."
-                  : "Click a token to see it; with it open, click a tile to move it. Shift-click to pick several."}
-          </span>
+          <div className="gm-hint-row">
+            <MapExits table={table} onPreview={(mapId) => setPreviewId(mapId)} onWorld={() => setWorldOpen(true)} />
+            <span className="muted small gm-hint">
+              {fogMode
+                ? drawHint(fogMode)
+                : layer === "assets"
+                  ? "Drag an asset to move it. Hold Alt to flip snapping."
+                  : layer === "pins"
+                    ? "Drag a pin to move it, or click it to read its note."
+                    : "Click a token to see it; with it open, click a tile to move it. Shift-click to pick several."}
+            </span>
+          </div>
           </>
         )}
         <div className={"gm-map-area" + (placing ? " placing" : "")} style={table ? ({ "--map-ratio": `${table.map.width / table.map.height}` } as React.CSSProperties) : undefined}>
@@ -836,6 +848,7 @@ export function Gm() {
           </ol>
         </div>
       </section>
+      {world}
       {preview}
       <TourStop page="gm" />
     </main>

@@ -698,7 +698,7 @@ export function MapEditor({
           <PinInspector key={selectedItem.id} pin={selectedItem} onChange={(patch) => updateItem(selectedItem.id, patch)} onRemove={() => removeItem(selectedItem.id)} />
         )}
         {picked.length > 1 && <ArrangePanel count={picked.length} copied={copied} onArrange={(how) => change({ type: "setMapItems", mapId, items: arrangeItems(items, picked.map((i) => i.id), how) })} />}
-        {selectedItem && <ThingEditor key={`use-${selectedItem.id}`} gameId={gameId} map={map} item={selectedItem} onChange={(patch) => updateItem(selectedItem.id, patch)} />}
+        {selectedItem && <ThingEditor key={`use-${selectedItem.id}`} gameId={gameId} map={map} item={selectedItem} table={table} act={act} onChange={(patch) => updateItem(selectedItem.id, patch)} />}
         {selectedItem && <ItemEffects key={`fx-${selectedItem.id}`} gameId={gameId} item={selectedItem} onChange={(patch) => updateItem(selectedItem.id, patch)} />}
         {pickedWall && <WallProps wall={pickedWall} onChange={(patch) => act({ type: "updateWall", mapId, wallId: pickedWall.id, patch })} onClose={() => setPickedWallId(null)} />}
         {selectedToken && (
