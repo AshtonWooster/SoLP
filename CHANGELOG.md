@@ -56,6 +56,7 @@ VFX Studio, boss phases and enemy autopilot, starting kits, crafting extras and 
 - New games start without the built-in statuses; older games keep theirs.
 
 ### Learning and getting around
+- **A new logo:** SoLP's mark is now a reading-room lantern whose flame is a seed of light. It appears in browser tabs, on your home screen, in the top bar and on the front page, and it takes on your theme's colours.
 - **Learn:** 18 hands-on rules, gear and GM lessons, plus **Rules tips during play**.
 - Rules brought up to the **5 December rulebook**.
 - **Drag and drop on touchscreens**, into folders and onto maps.
