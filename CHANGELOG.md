@@ -12,6 +12,7 @@ VFX Studio, boss phases and enemy autopilot, starting kits, crafting extras and 
 - **New VFX layers:** words on the map ("CRITICAL!"), filled areas, rain of arrows, afterimages, sounds from a link, lingering marks and weather over a whole map. **Hit-stop** freezes the map for a moment before a big hit.
 - **VFX on Weapons, Usable items and maps** (a map's weather), **Passives** that play a VFX when they go off, a **recolor** for a Page's VFX, and **share codes** for VFX.
 - **Curves on every VFX layer:** strikes, shots, words, areas, marks, afterimages and weather can fade, grow, spin, move and brighten over time like token layers; Rain plays its curves on each drop, like particles.
+- **VFX on each die:** a Page's die can play its own VFX as it lands, picked next to its Dice effects in the Page editor. An Attack set plays its look for the die's kind; any other VFX plays whole. Dice without one play the Page's set as before.
 - **Board VFX:** two new layers play on the map, not just on a token. **Travel** flies from the attacker to the target (bolts, beams, slash waves, lobbed shots, chain lightning) with a burst where it lands; **Strike** puts big slashes, claw marks, impacts, shockwaves and pillars of light over a character. The VFX editor previews them on a little map.
 - **Dim the map** for a moment, beside screen shake and flash, for a boss's big move.
 - New ready-made looks: Big slash, Cross slash, Ground slam, Fire bolt, Arrow, Thrown weapon, Chain lightning and Pillar of light.

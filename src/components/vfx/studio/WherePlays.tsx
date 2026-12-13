@@ -64,7 +64,7 @@ export function WherePlays({ gameId, game, id, def, statuses, dice, passives, on
   const pages = useCollection<Page>(`games/${gameId}/pages`);
   const equipment = useCollection<LibraryEquipment>(`games/${gameId}/equipment`);
   const items = useCollection<ItemTemplate>(`games/${gameId}/items`);
-  const usedPages = Object.values(pages ?? {}).filter((p) => p.vfxIds?.includes(id));
+  const usedPages = Object.values(pages ?? {}).filter((p) => p.vfxIds?.includes(id) || p.dice?.some((d) => d.vfxId === id));
   const usedGear = Object.values(equipment ?? {}).filter((e) => e.vfxId === id);
   const usedItems = Object.values(items ?? {}).filter((i) => i.vfxId === id);
   const outcomes = game.settings?.vfxOutcomes ?? {};
@@ -77,18 +77,22 @@ export function WherePlays({ gameId, game, id, def, statuses, dice, passives, on
       <div className="studio-resolve">
         <strong>What plays when a die lands</strong>
         <ol className="plain row wrap small">
-          <li>The Page's own VFX</li>
+          <li>The die's own VFX</li>
+          <li>→ the Page's own VFX</li>
           <li>→ its Weapon's VFX</li>
           <li>→ the look for that die kind (Variants)</li>
           <li>→ the game's outcome looks</li>
         </ol>
       </div>
       <div className="studio-hooks">
-        <Card title="Pages" hint="Pick VFX on a Page in the Page editor. Attack sets play on each hit; other VFX play once as the Page is used." count={pages ? usedPages.length : undefined}>
+        <Card title="Pages" hint="Pick VFX on a Page, or on one of its dice, in the Page editor. Attack sets play on each hit; other VFX play once as the Page is used, or as that die lands." count={pages ? usedPages.length : undefined}>
           {!pages ? loading : usedPages.length ? (
             <ul className="plain studio-uses">
               {usedPages.map((p) => (
-                <li key={p.id}>{p.name || "Unnamed Page"}</li>
+                <li key={p.id}>
+                  {p.name || "Unnamed Page"}
+                  {!p.vfxIds?.includes(id) && <span className="muted"> · on {p.dice.filter((d) => d.vfxId === id).length === 1 ? "one die" : "some dice"}</span>}
+                </li>
               ))}
             </ul>
           ) : (

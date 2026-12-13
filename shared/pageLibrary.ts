@@ -41,6 +41,8 @@ export function cleanDie(raw: unknown): Dice {
   if (effect.trim()) die.effect = effect;
   const ids = Array.isArray(d.effectIds) ? [...new Set(d.effectIds.filter((x): x is string => typeof x === "string" && !!x).map((x) => x.slice(0, 80)))].slice(0, MAX_DIE_EFFECTS) : [];
   if (ids.length) die.effectIds = ids;
+  const vfx = str(d.vfxId, 80);
+  if (vfx) die.vfxId = vfx;
   return die;
 }
 

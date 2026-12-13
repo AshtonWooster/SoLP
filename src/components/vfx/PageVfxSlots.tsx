@@ -1,7 +1,7 @@
 import { RangeInput } from "../RangeInput.tsx";
 import { Sparkles, X } from "lucide-react";
 import { Link } from "react-router-dom";
-import type { Page } from "../../../shared/character.ts";
+import type { Dice, Page } from "../../../shared/character.ts";
 import { MAX_PAGE_VFX } from "../../../shared/ruleset.ts";
 import { cleanVfx } from "../../../shared/vfx.ts";
 import { useLibrary } from "../effects/library.tsx";
@@ -81,6 +81,55 @@ export function PageVfxSlots({ page, onChange }: { page: Page; onChange: (p: Pag
           {Object.keys(library).length ? "VFX Studio" : "Make a VFX"}
         </Link>
       )}
+    </div>
+  );
+}
+
+/**
+ * A VFX on one die of a Page: it plays as that die lands, in place of the Page's Attack set look for
+ * it. An Attack set plays its look for the die's kind; any other VFX plays whole.
+ */
+export function DieVfxPick({ dice, onChange }: { dice: Dice; onChange: (d: Dice) => void }) {
+  const lib = useLibrary();
+  const library = useVfxLibrary(lib?.gameId || null);
+  if (!lib || !library || (!dice.vfxId && !Object.keys(library).length)) return null;
+  const set = (id: string) => {
+    const { vfxId: _old, ...rest } = dice;
+    onChange(id ? { ...rest, vfxId: id } : rest);
+  };
+  const def = dice.vfxId && library[dice.vfxId] ? cleanVfx(library[dice.vfxId]) : undefined;
+  if (dice.vfxId) {
+    return (
+      <div className="die-effects die-vfx" aria-label="This die's VFX">
+        <span className="chip static vfx-chip" title={def ? "Plays as this die lands" : "Deleted from the VFX library"}>
+          <Sparkles aria-hidden="true" />
+          {def?.name || (def ? "Unnamed" : "(deleted)")}
+          <span className="muted">&nbsp;· {def?.perHit ? "Attack set" : "on landing"}</span>
+          <button type="button" className="link" aria-label={`Remove ${def?.name ?? "VFX"} from this die`} onClick={() => set("")}>
+            <X aria-hidden="true" />
+          </button>
+        </span>
+      </div>
+    );
+  }
+  const all = Object.entries(library)
+    .map(([id, d]) => [id, cleanVfx(d)] as const)
+    .filter(([, d]) => d.layers.length && !d.cinematic)
+    .sort((a, b) => Number(!!b[1].perHit) - Number(!!a[1].perHit) || a[1].name.localeCompare(b[1].name));
+  if (!all.length) return null;
+  return (
+    <div className="die-effects die-vfx">
+      <div className="library-pick row wrap">
+        <select aria-label="Play a VFX as this die lands" className="piece add" value="" onChange={(e) => e.target.value && set(e.target.value)}>
+          <option value="">+ VFX on this die…</option>
+          {all.map(([id, d]) => (
+            <option key={id} value={id}>
+              {d.name || "Unnamed"}
+              {d.perHit ? " (Attack set)" : ""}
+            </option>
+          ))}
+        </select>
+      </div>
     </div>
   );
 }

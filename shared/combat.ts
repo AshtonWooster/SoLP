@@ -1182,7 +1182,7 @@ function clashDice(
   return aWins ? { winner: "a", a: wKeep, b: "gone", fa, fb } : { winner: "b", a: "gone", b: wKeep, fa, fb };
 }
 
-const fxDie = (d: Dice, power: number): FxDie => ({ kind: d.kind, sides: d.sides, basePower: d.basePower, power, ...(d.counter ? { counter: true } : {}) });
+const fxDie = (d: Dice, power: number): FxDie => ({ kind: d.kind, sides: d.sides, basePower: d.basePower, power, ...(d.counter ? { counter: true } : {}), ...(d.vfxId ? { vfx: d.vfxId } : {}) });
 
 /** Resources and statuses of these tokens right now, for the animation to show at the right moment. */
 const fxState = (...tokens: Token[]): FxState =>

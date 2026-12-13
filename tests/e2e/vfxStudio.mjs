@@ -225,6 +225,25 @@ try {
   });
   console.log("Share code pasted into a new VFX");
 
+  // A VFX on one die of a Page, in the Page editor: it plays as that die lands.
+  await setDoc(doc(db, "games", gameId, "pages", "cut"), {
+    id: "cut", name: "Searing Cut", kind: "basic", cost: 2, type: "melee", effect: "",
+    dice: [{ id: "d1", kind: "slash", counter: false, sides: 6, basePower: 2 }, { id: "d2", kind: "blunt", counter: false, sides: 4, basePower: 3 }],
+    updatedAt: 1,
+  });
+  await gm.goto(`${SITE}/games/${gameId}/pages`);
+  await gm.click('button[aria-label^="Searing Cut"]', { timeout: 20_000 });
+  const bench = gm.locator(".page-bench");
+  await bench.locator(".die-row").nth(1).locator('select[aria-label="Play a VFX as this die lands"]').selectOption("blade");
+  await bench.locator('.die-row .die-vfx .vfx-chip', { hasText: "Ember Blade" }).waitFor();
+  await eventually(async () => {
+    const p = (await getDoc(doc(db, "games", gameId, "pages", "cut"))).data();
+    assert.equal(p.dice[1].vfxId, "blade");
+    assert.equal(p.dice[0].vfxId, undefined);
+  });
+  await shot(gm, "9-die-vfx.png", bench);
+  console.log("A VFX picked for one die of a Page");
+
   // Phone: the editor with the inspector as a bottom sheet.
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: SHOTS ? 2 : 1, isMobile: true, hasTouch: true });
   await phone.addInitScript(() => {
