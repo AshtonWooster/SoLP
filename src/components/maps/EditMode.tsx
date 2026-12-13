@@ -1,4 +1,4 @@
-import { Map as MapIcon } from "lucide-react";
+import { Globe2, Map as MapIcon } from "lucide-react";
 import { useState } from "react";
 import type { TableAction, TableState } from "../../../shared/types.ts";
 import { ToolbarMenu } from "../RailMenu.tsx";
@@ -6,6 +6,7 @@ import { MapEditor } from "./MapEditor.tsx";
 import { MapList, MapPreview, NewMapForm } from "./MapsList.tsx";
 import { UvttImport } from "./UvttImport.tsx";
 import { DungeonButton, DungeonDialog } from "./DungeonGenerator.tsx";
+import { WorldMap } from "./WorldMap.tsx";
 
 /** The map being edited: the one asked for if it still exists, else the map the players are on. */
 export function editingMapId(table: TableState, wanted: string | null | undefined): string {
@@ -39,6 +40,7 @@ export function MapWorkspace({
 }) {
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [dungeon, setDungeon] = useState(false);
+  const [world, setWorld] = useState(false);
   const editing = editingMapId(table, mapId);
   const onTable = editing === table.map.id;
   const banner = (
@@ -76,6 +78,9 @@ export function MapWorkspace({
     >
       {(close) => (
         <div className="gm-maps-list">
+          <button type="button" className="world-open" onClick={() => (setWorld(true), close())}>
+            <Globe2 aria-hidden="true" /> World map
+          </button>
           <MapList
             table={table}
             editingId={editing}
@@ -117,6 +122,19 @@ export function MapWorkspace({
           onCreated={(id) => {
             setDungeon(false);
             onMapId(id);
+          }}
+        />
+      )}
+      {world && (
+        <WorldMap
+          table={table}
+          mode="edit"
+          act={act}
+          onClose={() => setWorld(false)}
+          onPreview={(id) => setPreviewId(id)}
+          onEdit={(id) => {
+            onMapId(id);
+            setWorld(false);
           }}
         />
       )}

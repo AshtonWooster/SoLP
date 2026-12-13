@@ -12,7 +12,7 @@
 // sets things off, from the GM screen. Maps with no things behave exactly as before.
 import { storyRoll, type EngineContext } from "./combat.ts";
 import { ActionError, log, type Actor } from "./core.ts";
-import { MAP_MAX } from "./maps.ts";
+import { MAP_MAX, switchMap } from "./maps.ts";
 import { newId } from "./id.ts";
 import { addPopup, ANY_STAT, POPUP_STATS, POPUP_TEXT_MAX, sendPopup } from "./popups.ts";
 import { MAX_AHN, MAX_DEAL_COUNT } from "./rewards.ts";
@@ -26,7 +26,7 @@ export const THING_KINDS: { key: ThingKind; label: string; verb: string; hint: s
   { key: "read", label: "Handout", verb: "Read", hint: "A letter, carving or mural: shows its text or picture." },
   { key: "trap", label: "Trap", verb: "Disarm", hint: "Goes off when a player's character steps on it, asking for a save." },
   { key: "lever", label: "Lever", verb: "Pull", hint: "Opens or closes the doors it's linked to, and shows hidden things." },
-  { key: "portal", label: "Portal", verb: "Step through", hint: "Moves whoever uses it to another spot on this map." },
+  { key: "portal", label: "Portal or exit", verb: "Step through", hint: "Moves whoever uses it to another spot on this map, or, as an exit to another map, takes the whole party there." },
 ];
 
 export const thingVerb = (kind: ThingKind) => THING_KINDS.find((k) => k.key === kind)?.verb ?? "Use";
@@ -55,8 +55,10 @@ export interface MapThing {
   key?: string;
   /** trap: Health lost on a failed save (or at once, with no save). */
   damage?: number;
-  /** portal: where it leads on this map, a tile. */
+  /** portal: where it leads, a tile: on this map, or on `map` for an exit. */
   to?: { x: number; y: number };
+  /** portal: an exit to another of the GM's maps (by id). Using it moves the whole party there, to `to`. */
+  map?: string;
   /** search: found. trap: sprung or disarmed. lever: pulled (on). */
   done?: true;
 }
@@ -119,6 +121,7 @@ export function cleanThing(raw: unknown): MapThing | undefined {
     const x = Math.round(Number(to?.x));
     const y = Math.round(Number(to?.y));
     if (Number.isFinite(x) && Number.isFinite(y)) out.to = { x: Math.min(MAP_MAX - 1, Math.max(0, x)), y: Math.min(MAP_MAX - 1, Math.max(0, y)) };
+    if (typeof r.map === "string" && ID_RE.test(r.map)) out.map = r.map;
   }
   if (r.done === true) out.done = true;
   return out;
@@ -402,6 +405,15 @@ export function useThing(table: TableState, actor: Actor, a: { itemId?: unknown;
       return true;
     }
     case "portal": {
+      if (t.map && t.map !== mapId) {
+        // An exit: the whole party goes to the other map, like the GM moving them there.
+        const dest = table.maps?.[t.map];
+        if (!dest) throw new ActionError(gm ? "This exit leads to a map that was deleted. Pick another in the Map editor." : "That way is blocked.");
+        if (table.combat) throw new ActionError("Finish the fight before leaving.");
+        switchMap(table, t.map, t.to);
+        log(table, `${me ? `${me.name} led the party` : "The party"} went through ${nameOf(i)} to ${table.map.name}.`);
+        return true;
+      }
       if (!t.to) throw new ActionError("This portal leads nowhere yet. Set where it goes in the Map editor.");
       if (!who) throw new ActionError("Pick the token that steps through first.");
       who.x = Math.min(map.width - 1, Math.max(0, t.to.x));
