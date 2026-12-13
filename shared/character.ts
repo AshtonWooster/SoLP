@@ -124,6 +124,8 @@ export interface Equipment {
   set?: string;
   /** A VFX from the game's library (by id) that plays when one of its Pages with no VFX of its own is used. Missing: none. */
   vfxId?: string;
+  /** Card art for the Weapon or Armor (a download URL), shown on its item card. Missing: its kind icon. */
+  image?: string;
 }
 
 /** Act 4, "Creating a Weapon": a Weapon is Melee or Ranged. */
@@ -151,6 +153,8 @@ export interface Weapon extends Equipment {
   meleeRange?: number;
   /** Tiles its Ranged Pages reach; a ranged weapon can have Melee Pages too. Missing: the default (WEAPON_RANGE.ranged). */
   rangedRange?: number;
+  /** A Melee Weapon that also fires Ranged Pages (a melee/ranged hybrid), at its Ranged range. Missing: not a hybrid. */
+  hybrid?: boolean;
 }
 
 /** Damage multipliers per Damage Type. Higher tier armor has lower values. */

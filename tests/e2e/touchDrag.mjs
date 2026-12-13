@@ -146,8 +146,9 @@ try {
   const pipe = pad.locator(".equip-box.weapon", { hasText: "Pipe" });
   const knife = pad.locator(".equip-box.weapon", { hasText: "Knife" });
   await pipe.waitFor({ timeout: 10_000 });
-  assert.equal(await pipe.locator(".thumb-wrap").count(), 0);
-  await fingerDrag(pad, knife.locator(".thumb-wrap").first(), pipe.locator(".equip-head"));
+  // Open the Knife: its Page tabs sit just under the loadout row, and drag like its Page cards.
+  await knife.locator(".equip-head").click();
+  await fingerDrag(pad, pad.locator(".item-tabs [role=tab]", { hasText: "Upward Slash" }), pipe.locator(".equip-head"));
   // The copy opens in the Page designer, and the character saves with it on both weapons.
   let weapons = [];
   for (let i = 0; i < 40 && weapons[1]?.pages?.length !== 1; i++) {

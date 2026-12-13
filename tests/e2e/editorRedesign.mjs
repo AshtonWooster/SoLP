@@ -167,7 +167,7 @@ try {
   // The weapon: property and type tiles; a property sets hands.
   await gm.goto(`${SITE}/games/${gameId}/equipment`);
   await gm.click(".equipment-card >> text=Cinder Blade", { timeout: 20_000 });
-  const plate = gm.locator(".equip-bench.weapon");
+  const plate = gm.locator(".item-editor.weapon");
   await plate.waitFor();
   await plate.locator('[aria-label="Melee properties"] >> text=Heavy').click();
   await plate.locator('[aria-label="Weapon type"] >> text=Offensive').click();
@@ -189,13 +189,13 @@ try {
   // Page Points, flags dice that break the Offensive Type, switches Pages from its ribbon, slots an
   // effect from the searchable menu, and goes back to the Weapon.
   await plate.locator('[aria-label="Offensive Type"] >> text=Slash').click();
-  await gm.click('.equip-box button[aria-label^="Hack"]');
+  await gm.click('.item-tabs [role="tab"]:has-text("Hack")');
   const designer = gm.locator(".page-designer");
   await designer.waitFor();
   await designer.locator(".pd-chip.main", { hasText: "Cinder Blade" }).waitFor();
   await designer.locator(".pd-chip", { hasText: "Offensive Type Slash" }).waitFor();
   await designer.locator('[aria-label="Page Points"]').waitFor();
-  assert.equal(await gm.locator(".equip-list").count(), 0, "the Page list gives way to the designer");
+  assert.ok(await gm.locator(".item-plate .item-name").isVisible(), "the Weapon's nameplate stays above its Page");
   await designer.locator('button[aria-label="Add a Pierce die"]').click();
   await designer.locator(".pd-warn", { hasText: "Die 2 breaks Cinder Blade's Offensive Type (Slash)" }).waitFor();
   await eventually(async () => {
@@ -220,16 +220,16 @@ try {
     await gm.waitForTimeout(500);
     await gm.screenshot({ path: join(SHOTS, "7-page-designer-weapon.png"), fullPage: true });
   }
-  await designer.locator('.pd-ribbon [role="tab"]', { hasText: "Parry" }).click();
+  await gm.locator('.item-tabs [role="tab"]', { hasText: "Parry" }).click();
   await gm.locator('.page-designer input[aria-label="Page name"]').waitFor();
   assert.equal(await gm.locator('.page-designer input[aria-label="Page name"]').inputValue(), "Parry");
-  await gm.click("text=Back to Cinder Blade");
-  await plate.waitFor();
+  await gm.locator('.item-tabs [role="tab"]', { hasText: "Weapon" }).click();
+  await plate.locator('[aria-label="Melee properties"]').waitFor();
   console.log("Page designer: ribbon and back to the Weapon");
 
   // The armor: Rank stepper.
   await gm.click(".equipment-card >> text=Gilded Plate");
-  const armor = gm.locator(".equip-bench.armor");
+  const armor = gm.locator(".item-editor.armor");
   await armor.waitFor();
   await armor.locator('button[aria-label="Lower Rank (stronger)"]').click();
   await eventually(async () => assert.equal((await saved(["games", gameId, "equipment", "plate"])).rank, 5));

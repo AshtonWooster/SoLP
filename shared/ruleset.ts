@@ -1093,7 +1093,8 @@ export function equipmentMaxCost(e: Equipment, characterRank: number): number {
 /** Game setting "Weapon properties": a Weapon picks its property and type, and a Melee Weapon carries no Ranged Pages. */
 export function weaponPropertyChecks(w: Weapon, label: string): Check[] {
   const name = w.name.trim() || label;
-  const melee = w.property ? WEAPON_PROPERTIES[w.property].category === "melee" : false;
+  // A melee/ranged hybrid (Weapon.hybrid) may carry Ranged Pages too.
+  const melee = w.property ? WEAPON_PROPERTIES[w.property].category === "melee" && !w.hybrid : false;
   return [
     { step: "Equipment", ok: !!w.property && !!w.style, text: `${name}: Melee or Ranged property and Offensive or Defensive type chosen` },
     ...(melee && w.pages.some((p) => p.type === "ranged") ? [{ step: "Equipment", ok: false, text: `${name} is a Melee Weapon: it can't have Ranged Pages` }] : []),
