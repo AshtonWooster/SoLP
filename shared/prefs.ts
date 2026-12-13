@@ -40,12 +40,19 @@ export interface Prefs {
    * top and dims the rest (shared/mattersNow.ts). Off: Passives are grouped by when they fire.
    */
   clashDetails: boolean;
+  /**
+   * Roll your own dice (shared/handDice.ts): this person's phone asks for the faces of their real
+   * dice before a Story Roll or a Page is slotted, and the host uses them. Off: the app rolls.
+   */
+  ownDice: boolean;
+  /** The round summary card (src/components/RoundSummary.tsx) on this person's GM screen, board and phone when a round ends. */
+  roundSummary: boolean;
 }
 
-export const PREF_KEYS = ["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels", "largeText", "colorblind", "libraryCards", "rankUpCard", "egoCinematics", "mapMarks", "clashDetails"] as const satisfies readonly (keyof Prefs)[];
+export const PREF_KEYS = ["reduceMotion", "roundCard", "ambient", "vibrate", "railLabels", "largeText", "colorblind", "libraryCards", "rankUpCard", "egoCinematics", "mapMarks", "clashDetails", "ownDice", "roundSummary"] as const satisfies readonly (keyof Prefs)[];
 
 /** What an account that never changed them gets. */
-export const DEFAULT_PREFS: Prefs = { reduceMotion: false, roundCard: true, ambient: true, vibrate: false, railLabels: false, largeText: false, colorblind: false, libraryCards: false, rankUpCard: true, egoCinematics: true, mapMarks: true, clashDetails: false };
+export const DEFAULT_PREFS: Prefs = { reduceMotion: false, roundCard: true, ambient: true, vibrate: false, railLabels: false, largeText: false, colorblind: false, libraryCards: false, rankUpCard: true, egoCinematics: true, mapMarks: true, clashDetails: false, ownDice: false, roundSummary: true };
 
 /** Any stored value, made safe: missing or broken fields take their default. */
 export function prefsOf(value: unknown): Prefs {

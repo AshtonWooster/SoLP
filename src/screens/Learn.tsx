@@ -235,7 +235,7 @@ function RuleLink({ id }: { id: string }) {
   const rules = useRules();
   const index = useRulesIndex();
   const section = index ? sectionById(index, id) : undefined;
-  if (!rules) return null;
+  if (!rules?.full) return null;
   return (
     <button type="button" className="link learn-rule" onClick={() => rules.open(id)}>
       <BookOpen aria-hidden="true" /> Read the rule{section ? `: ${section.title}` : ""}

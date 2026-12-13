@@ -43,7 +43,9 @@ function LanguagePicker() {
 const PREF_ROWS: [keyof Prefs, string, string][] = [
   ["reduceMotion", "Reduce motion", "Turns off the app's animations. Also on when your device asks for less motion."],
   ["roundCard", "Round title card", "Shows \"Round 2\" across the table when a new round starts."],
+  ["roundSummary", "Round summary", "When a round ends, a card on your screens sums it up: damage dealt and taken, who's Staggered or close to it, who's Knocked Out."],
   ["ambient", "Ambient background", "Your theme's slow background: dust in the lamplight, scanlines, rain."],
+  ["ownDice", "I roll my own dice", "Your phone asks what your real dice rolled before a Story Roll and when you use a Page, and the table uses your numbers. Speed and any extra dice are still rolled by the app."],
   ["vibrate", "Vibrate on your turn", "A short buzz on your phone when your turn starts, where the phone allows it."],
   ["largeText", "Larger text", "Makes all text bigger, on every screen you use with this account."],
   ["rankUpCard", "Rank Up card", "When your GM raises your Rank, your phone shows what you gained and what's left to spend."],

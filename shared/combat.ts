@@ -164,15 +164,15 @@ export interface EngineContext {
    * Practice lessons only (shared/scenarios.ts): a fixed face for a roll, so a lesson's Draw or
    * Stagger happens when its text says it will. Undefined rolls as usual. Real games never set it.
    */
-  roll?(sides: number, ownerId: string, purpose: RollPurpose): number | undefined;
+  roll?(sides: number, ownerId: string, purpose: RollPurpose, key?: string): number | undefined;
 }
 
 /** What a die is rolled for, so a lesson can fix one kind of roll and leave the rest random. */
 export type RollPurpose = "speed" | "die" | "story" | "panic";
 
 /** A lesson's fixed face for this roll, kept between 1 and the die's size; undefined: roll it. */
-function fixedRoll(sides: number, ownerId: string, purpose: RollPurpose): number | undefined {
-  const face = engineCtx?.roll?.(sides, ownerId, purpose);
+function fixedRoll(sides: number, ownerId: string, purpose: RollPurpose, key?: string): number | undefined {
+  const face = engineCtx?.roll?.(sides, ownerId, purpose, key);
   return face === undefined || !Number.isFinite(face) ? undefined : Math.max(1, Math.min(Math.max(1, sides), Math.round(face)));
 }
 
@@ -998,7 +998,7 @@ const ignoredText = (ignore: number) =>
  * and keeps the highest; Disadvantage the same, keeping the lowest (they cancel each other out
  * first). Effects can also make it roll its Max, or roll again once on its Min.
  */
-function rollWith(table: TableState, owner: Token, sides: number, fx: RollFx, purpose: RollPurpose = "die"): number {
+function rollWith(table: TableState, owner: Token, sides: number, fx: RollFx, purpose: RollPurpose = "die", key?: string): number {
   const max = Math.max(1, sides);
   const min = Math.max(1, Math.min(max, 1 + fx.min));
   if (panicType(owner) === 1) {
@@ -1011,7 +1011,7 @@ function rollWith(table: TableState, owner: Token, sides: number, fx: RollFx, pu
   }
   const once = () => {
     const one = () => {
-      const fixed = fixedRoll(max, owner.id, purpose);
+      const fixed = fixedRoll(max, owner.id, purpose, key);
       return fixed !== undefined ? Math.max(min, fixed) : min + rollDie(max - min + 1) - 1;
     };
     if (!fx.advantage) return one();
@@ -1077,7 +1077,8 @@ function rollPower(table: TableState, d: Dice, owner: Token, other?: Token, play
     rerollMin: mine.rerollMin || !!theirs?.rerollMin,
   };
   const sides = d.sides + max.total;
-  const roll = rollWith(table, owner, sides, fx);
+  // `key`: the die's id, so a die its player rolled by hand (shared/handDice.ts) finds its face.
+  const roll = rollWith(table, owner, sides, fx, "die", d.id);
   const power = roll + d.basePower;
   // After the roll: "After I roll a die" and "When a die of mine rolls its Max" can still change its Power.
   const event = { amount: roll };

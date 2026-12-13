@@ -17,6 +17,8 @@ import { AssetLayer, PinLayer, type GrabItem } from "./maps/MapLayers.tsx";
 import { AreaLayer as MapAreaLayer, FogLayer, LightLayer, ZoneLayer } from "./maps/Fog.tsx";
 import { ItemVfxLayer } from "./maps/MapLayers.tsx";
 import { WallLayer } from "./maps/Walls.tsx";
+import { PingLayer, usePingGesture } from "./maps/Pings.tsx";
+import { pingsOn, type Ping } from "../../shared/pings.ts";
 import { AreaLayer } from "./maps/Areas.tsx";
 import { massAttackArea } from "../../shared/areas.ts";
 import type { Wall } from "../../shared/walls.ts";
@@ -69,6 +71,10 @@ interface Props {
   slotControls?: SlotControls;
   /** The VFX Studio's extras: outcome looks (Game settings), E.G.O. cinematics and marks (the person's preferences), VFX sounds. Missing: outcome looks, cinematics, marks and sounds don't play. */
   studio?: StudioOptions;
+  /** Map pings showing now (shared/pings.ts); only this map's are drawn. */
+  pings?: Ping[];
+  /** A long press or Alt-click pings that spot, in tiles. Missing: this map can't ping. */
+  onPing?: (x: number, y: number) => void;
 }
 
 type ItemDrag = { item: MapItem; pointer: number; sx: number; sy: number; to?: { x: number; y: number } };
@@ -88,7 +94,7 @@ export function aimTargets(table: TableState): { targetable: Set<string>; picked
  * The battle map: the background image, the assets layer, a tile grid with tokens on it, and pins on
  * top. Used full-screen on the board, smaller on the GM screen (where hidden things show faded).
  */
-export function Grid({ gmTeams, state, selectedId, groupIds, activeId, reachable, onTokenClick, onCellClick, fx, speed, story, fog, layer = "tokens", snap = true, onMoveItem, vfx, onDoor, children, slotControls, studio }: Props) {
+export function Grid({ gmTeams, state, selectedId, groupIds, activeId, reachable, onTokenClick, onCellClick, fx, speed, story, fog, layer = "tokens", snap = true, onMoveItem, vfx, onDoor, children, slotControls, studio, pings, onPing }: Props) {
   const { width, height } = state.map;
   const { targetable, picked } = aimTargets(state);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -97,6 +103,8 @@ export function Grid({ gmTeams, state, selectedId, groupIds, activeId, reachable
   // The arrow tapped to see its Page(s), by the slots it stands for.
   const [openSlots, setOpenSlots] = useState<string[] | null>(null);
   const vfxById = useVfxById(vfx);
+  // Pings only while the map works as usual (not while the GM drags assets or pins about).
+  const pingHandlers = usePingGesture(gridRef, layer === "tokens" ? onPing : undefined, { width, height });
   const effectBursts = useVfxBursts(state.tokens, vfx, state.combat?.procs, fx?.fx);
   // Attack sets play on each die as the clash animation shows it landing (shared/vfxStudio.ts).
   const stepBursts = useStepBursts(fx, state, vfxById, studio?.outcomes);
@@ -209,6 +217,7 @@ export function Grid({ gmTeams, state, selectedId, groupIds, activeId, reachable
   return (
     <div
       ref={gridRef}
+      {...pingHandlers}
       className={"grid" + (state.map.hideGrid ? " no-lines" : "") + (editing ? ` layer-${layer}` : "") + (drag?.to ? " dragging-item" : "")}
       style={{
         gridTemplateColumns: `repeat(${width}, minmax(0, 1fr))`,
@@ -230,6 +239,7 @@ export function Grid({ gmTeams, state, selectedId, groupIds, activeId, reachable
       <WallLayer map={state.map} gm={fog === "gm"} onDoor={onDoor} />
       <BoardFx plays={boardPlays} width={width} height={height} still={motionOff()} />
       <CinematicOverlay step={fx} table={state} library={vfxById} on={!!studio?.cinematics} />
+      <PingLayer pings={pingsOn(pings, state.map.id)} width={width} height={height} />
       {/* Thrown Weapons lie where they landed until their owners pick them up (Throwing a Weapon). */}
       {(state.combat?.thrown ?? []).map((w) => (
         <span

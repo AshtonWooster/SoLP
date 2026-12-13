@@ -33,6 +33,8 @@ export function MoveMap({
   act,
   onClose,
   walls,
+  pings,
+  onPing,
 }: {
   table: TableState;
   mine: Token;
@@ -44,6 +46,9 @@ export function MoveMap({
   onClose: () => void;
   /** The Game setting "Walls block movement": the lit tiles are the ones reachable around walls. */
   walls?: boolean;
+  /** Map pings showing now, and pinging a spot (a long press on the map). */
+  pings?: import("../../../shared/pings.ts").Ping[];
+  onPing?: (x: number, y: number) => void;
 }) {
   const combat = table.combat;
   const [busy, setBusy] = useState(false);
@@ -92,6 +97,8 @@ export function MoveMap({
               activeId={activeId}
               reachable={reachable}
               fog="players"
+              pings={pings}
+              onPing={onPing}
               onTokenClick={() => {}}
               onCellClick={(x, y) => {
                 if (combat && !reachable?.has(`${x},${y}`)) return;
@@ -99,6 +106,7 @@ export function MoveMap({
               }}
             />
           </MapView>
+          {onPing && <p className="muted small move-ping-hint">{t("move.pingHint")}</p>}
         </div>
       )}
     </Overlay>

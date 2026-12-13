@@ -201,12 +201,19 @@ Your Pages, split into **Combat**, **E.G.O.** and **Auxiliary**. Tap a Page to s
 
 ## Other things you can open
 
-- **Rules:** look up any keyword (if your GM allows it). Words in the log and on Pages link to the rules too.
+- **Rules:** look up any keyword (if your GM allows it). Words in the log and on Pages link to the rules too: tap one for a quick look. Status effect names (Burn, Bleed…) always do.
+- **Call:** joins your group's voice or video call, when your GM has added its link.
 - **Messages:** private messages with your GM.
 - **Ask:** send your GM a quick question ("Can I clash the second die?"). Their answer shows there, and pops up when it arrives.
 - **Popups** from your GM show on top until you close them. Some ask for a Story Roll.
 
 Tap **Why?** on a log line to see what changed a die's Power or a hit's damage, effect by effect.
+
+**Plan ahead:** while it's someone else's turn, pick your next Page and its target. When your turn comes, your phone shows your plan and **Use it** sends it in one tap.
+
+**Roll your own dice:** turn on *I roll my own dice* in Account settings, and your phone asks what your real dice rolled before a Story Roll and when you use a Page. Speed dice and any extra dice (Advantage, a reroll) are still rolled by the app, and the log marks each roll made by hand.
+
+**Pings:** hold a spot on the map (or Alt-click it) to ping it for everyone for a few seconds.
 
 When one of your effects lets you choose (heal, or mark the enemy…), your phone asks. Pick before the turn ends, or the marked choice happens.
 
@@ -356,6 +363,8 @@ The map is in the middle. The toolbar holds everything else:
 - **Rest** and **End the session** when it's time.
 
 Shift-click tokens on the map to pick several, then deal damage, heal, give a status, hide or remove them all at once. One Undo takes it back.
+
+Hold a spot on the map, or Alt-click it, to ping it on every screen. Players can ping from their phone's map and the board too. When a combat round ends, a card sums it up (damage dealt and taken, who's Staggered or close to it); turn it off in Account settings, *Round summary*.
 
 Click any token to edit its Health, Stagger, Sanity, Light and Effects, or open its Pages and deck.
 

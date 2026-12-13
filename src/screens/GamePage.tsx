@@ -1,5 +1,5 @@
 import { discordEventLabels, discordEventsOn } from "../../shared/discord.ts";
-import { ArrowLeftRight, Flame, Layers, Sword, Library as LibraryIcon, Map as MapIcon, MonitorPlay, Package, Settings, Smartphone, Sparkles, Swords, UserPen, Users } from "lucide-react";
+import { ArrowLeftRight, Flame, Headphones, Layers, Sword, Library as LibraryIcon, Map as MapIcon, MonitorPlay, Package, Settings, Smartphone, Sparkles, Swords, UserPen, Users } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import type { Character } from "../../shared/character.ts";
 import { characterChecks } from "../../shared/ruleset.ts";
@@ -21,6 +21,7 @@ import { SessionsPanel } from "../components/sessions/Sessions.tsx";
 import { PageLoader } from "../components/feedback/Loader.tsx";
 import { isGameGm } from "../../shared/gms.ts";
 import { TourStop } from "../tours.tsx";
+import { callLinkOf, callSite } from "../../shared/callLink.ts";
 
 /** A game's home: what you can open from here depends on whether you're its GM or a player. */
 export function GamePage() {
@@ -63,6 +64,13 @@ export function GamePage() {
             {game.data.name} <span className={`role-badge role-${isGm ? "gm" : "player"}`}>{isGm ? "GM" : "Player"}</span>
           </h1>
           {game.data.description && <p className="game-description">{game.data.description}</p>}
+          {callLinkOf(game.data) && (
+            <a className="big-button secondary call-link" href={callLinkOf(game.data)} target="_blank" rel="noopener noreferrer">
+              <Headphones className="tool-icon" aria-hidden="true" />
+              Join the call
+              <small>Opens {callSite(callLinkOf(game.data)!)} in a new tab</small>
+            </a>
+          )}
           {mine && <YouCard c={mine} status={characterStatus(mine, sheetCheckOptions(game.data))} />}
 
           {isGm ? (

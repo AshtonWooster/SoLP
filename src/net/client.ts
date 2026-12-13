@@ -9,6 +9,8 @@ import { gathered, newPeerConnection, prepareRelay, SIGNAL_TTL_MS } from "./rtc.
 import { retryDelayMs, retryMessage } from "../../shared/reconnect.ts";
 import { PartJoiner } from "../../shared/chunks.ts";
 import { tableForGm } from "../../shared/secrets.ts";
+import { cleanPing, livePings, PING_MS, type Ping } from "../../shared/pings.ts";
+import type { HandDie } from "../../shared/handDice.ts";
 
 export interface ClientSnapshot {
   /**
@@ -33,6 +35,8 @@ export interface ClientSnapshot {
    * take over hosting with it (shared/standby.ts). `table` is the same with the log revealed.
    */
   raw?: TableState;
+  /** Map pings showing right now (shared/pings.ts), with `at` on this device's clock. */
+  pings?: Ping[];
   /** The session document's host right now (undefined while no GM screen is hosting). */
   hostSession?: string;
   /** The host this device was last connected to, and when it lost it (while not connected). */
@@ -127,6 +131,23 @@ export class Client {
   act(action: TableAction): Promise<void> {
     return this.request((id) => ({ t: "act", id, action }));
   }
+
+  /** Pings the map (shared/pings.ts): x and y in tiles on the map on the table. Dropped when not connected. */
+  ping(x: number, y: number) {
+    this.post({ t: "ping", x, y });
+  }
+
+  /** Dice rolled by hand for this player's character (shared/handDice.ts), sent just before the action that rolls them. */
+  sendDice(tokenId: string, dice: HandDie[]) {
+    if (dice.length) this.post({ t: "dice", tokenId, dice });
+  }
+
+  private post(msg: PeerMessage) {
+    const channel = this.attempt?.channel;
+    if (channel?.readyState === "open") channel.send(JSON.stringify(msg));
+  }
+
+  private pingTimer?: ReturnType<typeof setTimeout>;
 
   /** A GM screen that joined the table: takes back the last GM action on the host. */
   undo(): Promise<void> {
@@ -250,6 +271,14 @@ export class Client {
         ...(msg.replay ? { replay: msg.replay } : {}),
         ...(typeof msg.now === "number" ? { hostOffset: msg.now - Date.now() } : {}),
       });
+    } else if (msg.t === "ping") {
+      const ping = cleanPing(msg.ping);
+      if (!ping) return;
+      // Shown for PING_MS from when it got here, whatever this device's clock says.
+      const now = Date.now();
+      this.update({ pings: livePings([...(this.snapshot.pings ?? []), { ...ping, at: now }], now) });
+      clearTimeout(this.pingTimer);
+      this.pingTimer = setTimeout(() => this.update({ pings: livePings(this.snapshot.pings ?? [], Date.now()) }), PING_MS + 50);
     } else if (msg.t === "ack") {
       const p = this.pending.get(msg.id);
       this.pending.delete(msg.id);
