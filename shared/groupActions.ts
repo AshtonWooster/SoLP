@@ -11,6 +11,8 @@ export type GroupOp =
   /** Give stacks of a status (an automated effect from the library), or of a note tracked by hand. */
   | { kind: "status"; defId?: string; name: string; description?: string; count: number }
   | { kind: "hide"; hidden: boolean }
+  /** Put them on a combat team (shared/teams.ts); "" puts each back on its side's. */
+  | { kind: "team"; team: string }
   | { kind: "remove" };
 
 /** Tokens one group action can touch. */
@@ -58,6 +60,9 @@ export function groupActions(table: TableState, tokenIds: unknown, op: GroupOp, 
         // Characters in the turn order can't hide, and players' characters are always shown.
         if (t.side === "player" || table.combat?.order.some((c) => c.tokenId === id)) break;
         if (!!t.hidden !== !!op.hidden) out.push({ type: "setTokenHidden", tokenId: id, hidden: !!op.hidden });
+        break;
+      case "team":
+        if ((t.team ?? "") !== String(op.team ?? "")) out.push({ type: "setTeam", tokenId: id, team: String(op.team ?? "") });
         break;
       case "remove":
         out.push({ type: "removeToken", tokenId: id });

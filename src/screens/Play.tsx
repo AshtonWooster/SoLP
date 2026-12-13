@@ -622,7 +622,7 @@ export function Play() {
           onClose={() => setOverlay(null)}
           onOpenPage={(p) => setViewing({ page: p })}
           recovery={{
-            shows: (t) => !!combat && canRecoverFromPanic(mine, t),
+            shows: (t) => !!combat && canRecoverFromPanic(table, mine, t),
             blocked: !canAct ? t("play.onYourTurn") : combat?.panicRecoveryUsed ? t("play.panicTried") : "",
             onUse: (t) => void act({ type: "panicRecovery", tokenId: t.id }).then((ok) => ok && setOverlay(null)),
           }}
