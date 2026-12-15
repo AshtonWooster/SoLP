@@ -1,7 +1,8 @@
 // End-to-end: the VFX editor's newer tools, on the Firebase emulators in a real browser. The GM opens
 // a VFX with Advanced on, sets layer timing, an emitter, color over life, a spark trail and a screen
 // shake and flash, copies a curve from one layer and pastes it onto another, saves a curve preset, and
-// picks the "Custom" movement; each change is saved. Run with
+// picks the "Custom" movement; each change is saved. A slash gets a rotation variance and lands at a
+// new angle each pass. Run with
 // `npm run test:e2e -- tests/e2e/vfxAdvanced.mjs`. Set SHOTS_DIR to save dark-theme screenshots.
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -41,6 +42,8 @@ const ring = { id: "ring", type: "aura", color: "#ffd166", size: 1.1, speed: 1.4
 await setDoc(doc(db, "games", gameId, "vfx", "impact"), { name: "Searing impact", layers: [ring, sparks], statuses: [], play: "proc", screen: { shake: 4, flash: "#ffe8b0", flashOpacity: 0.35 }, updatedAt: 1 });
 const motes = { id: "motes", type: "particles", color: "#8fd8ff", size: 0.9, speed: 0.6, opacity: 0.9, shape: "star", flow: "rise", count: 10 };
 await setDoc(doc(db, "games", gameId, "vfx", "motes"), { name: "Frost motes", layers: [motes], statuses: [], play: "loop", updatedAt: 1 });
+const cut = { id: "cut", type: "strike", color: "#ff5a5a", size: 1.4, speed: 1, opacity: 1, strike: "slash" };
+await setDoc(doc(db, "games", gameId, "vfx", "slash"), { name: "Wild slash", layers: [cut], statuses: [], play: "proc", updatedAt: 1 });
 
 async function eventually(check, ms = 10_000) {
   const end = Date.now() + ms;
@@ -143,6 +146,39 @@ try {
   if (SHOTS) {
     await gm.waitForTimeout(1200);
     await editor.screenshot({ path: join(SHOTS, "2-vfx-custom.png") });
+  }
+
+  // Variance on every curve, not only particles: a slash's rotation, randomized ±90° each time it plays.
+  await gm.goto(`${SITE}/games/${gameId}/vfx?open=slash`);
+  await editor.waitFor({ timeout: 20_000 });
+  await pick("Strike");
+  await open("Curves");
+  await insp.locator('[role=tab]:has-text("Rotation")').click();
+  await insp.getByRole("button", { name: "Add rotation curve" }).click();
+  const variance = insp.locator('input[aria-label="Variance each play at this point"]');
+  await variance.fill("90");
+  await insp.locator("circle.vfx-curve-key").nth(1).click();
+  await variance.fill("90");
+  await eventually(async () => assert.deepEqual((await saved("slash")).layers[0].curves.rotate.map((k) => k.spread), [90, 90]));
+  // Looped on the stage, each pass of the slash lands at its own angle.
+  await editor.locator(".studio-transport button", { hasText: "Loop" }).click();
+  const angles = new Set();
+  await eventually(async () => {
+    const a = await gm.evaluate(() => {
+      const g = document.querySelector(".studio-editor .board-fx-curves");
+      const kf = g?.getAnimations()[0]?.effect?.getKeyframes()[0];
+      return kf ? /rotate\((-?[\d.]+)deg\)/.exec(kf.transform)?.[1] : undefined;
+    });
+    if (a !== undefined) angles.add(Number(a));
+    for (const v of angles) assert.ok(v >= -90 && v <= 90, `angle ${v} within the variance`);
+    assert.ok(angles.size >= 2, `passes land at different angles (${[...angles].join(", ")})`);
+  }, 20_000);
+  console.log(`Slash rotation variance saved; passes landed at ${[...angles].join("°, ")}°`);
+  if (SHOTS) {
+    await editor.locator(".studio-transport button", { hasText: "Loop" }).click();
+    await gm.locator(".studio-scrub").fill("250");
+    await gm.waitForTimeout(400);
+    await editor.screenshot({ path: join(SHOTS, "3-curve-variance.png") });
   }
   assert.deepEqual(errors, [], "no page crashed");
   console.log("VFX advanced e2e passed");

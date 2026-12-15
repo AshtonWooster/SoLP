@@ -158,8 +158,10 @@ export interface CurveKey {
   /** Easing from this key to the next. Missing: "inOut". */
   ease?: CurveEase;
   /**
-   * Particle layers: how far each particle may stray from v, either way (like the envelope on a
-   * Roblox NumberSequence keypoint). Each particle picks its own amount, so no two look the same.
+   * Variance: how far the value may stray from v, either way (like the envelope on a Roblox
+   * NumberSequence keypoint). Particle and Rain layers: each particle or drop picks its own amount,
+   * so no two look the same. Every other layer: each time it plays (each pass, when it loops) picks
+   * a new amount, so a slash can land at a different angle every time. Missing: always exactly v.
    */
   spread?: number;
 }
@@ -487,9 +489,20 @@ export function colorFrames(keys: ColorKey[]): { offset: number; "--vc": string 
 
 /** Where one particle strays within its curves' spread, -1 to 1 per property: the same every time it's drawn. */
 export function particleJitter(layer: Pick<VfxLayer, "id">, index: number): Record<CurveProp, number> {
-  const rand = seeded(`${layer.id}:${index}:curves`);
+  return curveJitter(`${layer.id}:${index}:curves`);
+}
+
+/**
+ * How far one play of a layer strays within its curves' spread, -1 to 1 per property. The same seed
+ * gives the same amounts (so a play on the map looks alike on every screen); no seed: a fresh roll.
+ */
+export function curveJitter(seed?: string): Record<CurveProp, number> {
+  const rand = seed === undefined ? Math.random : seeded(seed);
   return Object.fromEntries(CURVE_KEYS.map((p) => [p, Math.round((rand() * 2 - 1) * 1000) / 1000])) as Record<CurveProp, number>;
 }
+
+/** Whether any key of the curves has a variance (spread), so each play can differ. */
+export const hasSpread = (curves: LayerCurves | undefined) => !!curves && CURVE_KEYS.some((p) => curves[p]?.some((k) => k.spread));
 
 /**
  * One particle's life, as the particle layer draws it (vfx.css, VfxView.tsx): seconds it lives, and

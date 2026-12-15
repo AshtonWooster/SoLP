@@ -2,6 +2,7 @@
 // landing, outcome looks, hit-stop, VFX sounds, E.G.O. cinematics, Marks that stay a few rounds and
 // weather over a whole map. Everything here is worked out on each screen from what it already has;
 // nothing is saved or sent.
+import { playCurves } from "./curvePlay.ts";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { TILE, tokenCenter } from "../../../shared/boardFx.ts";
 import type { ClashFx, GameDoc, MapInfo, TableState } from "../../../shared/types.ts";
@@ -283,12 +284,7 @@ export function WeatherView({ layer }: { layer: VfxLayer }) {
     const el = ref.current;
     if (!el || !layer.curves || !hasCurves(layer) || typeof el.animate !== "function") return;
     const ms = (layer.curves.seconds ?? DEFAULT_CURVE_SECONDS) * 1000;
-    const anim = el.animate(curveFrames(layer.curves) as unknown as Keyframe[], { duration: ms, iterations: Infinity });
-    if (motionOff()) {
-      anim.pause();
-      anim.currentTime = ms / 2;
-    }
-    return () => anim.cancel();
+    return playCurves(el, layer.curves, { duration: ms, loop: true, still: motionOff(), fill: "none" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [curveSig]);
   return (

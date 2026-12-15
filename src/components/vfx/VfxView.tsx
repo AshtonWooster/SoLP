@@ -1,5 +1,6 @@
 // Draws VFX (shared/vfx.ts) on a token: auras, particles, tints and icons as plain elements animated
 // with CSS (vfx.css), and motion as a style for the token itself. Nothing here is saved or sent.
+import { playCurves } from "./curvePlay.ts";
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import {
   gainedStatuses,
@@ -213,16 +214,8 @@ function CurveTrack({ layer, once, playMs, children }: { layer: VfxLayer; once: 
   useEffect(() => {
     const el = ref.current;
     if (!el || !layer.curves || typeof el.animate !== "function") return;
-    const anim = el.animate(curveFrames(layer.curves) as unknown as Keyframe[], {
-      duration: curveSeconds(layer, once, playMs) * 1000,
-      iterations: once ? 1 : Infinity,
-      fill: "both",
-    });
-    if (reducedMotion()) {
-      anim.pause();
-      anim.currentTime = (curveSeconds(layer, once, playMs) * 1000) / 2;
-    }
-    return () => anim.cancel();
+    // Each play (each pass, while it loops) picks its own amount within the curves' variance.
+    return playCurves(el, layer.curves, { duration: curveSeconds(layer, once, playMs) * 1000, loop: !once, still: reducedMotion() });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig, once, playMs]);
   return (

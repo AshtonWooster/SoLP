@@ -307,7 +307,7 @@ export function BoardFx({ plays, width, height, still = reducedMotion(), decals 
             {/* Marks and areas under the rest. Each layer's own curves wrap it (CurveG); Rain's play on each drop. */}
             {p.def.layers.map((l) =>
               (l.type === "decal" && decals) || l.type === "area" ? (
-                <CurveG key={l.id} layer={l} ms={layerMs(l, tiles, stop, !!p.from)} delay={(l.delay ?? 0) * 1000} still={still}>
+                <CurveG key={l.id} layer={l} ms={layerMs(l, tiles, stop, !!p.from)} delay={(l.delay ?? 0) * 1000} still={still} seed={seed(l)}>
                   {l.type === "decal" ? <DecalIn layer={l} at={p.to} still={still} seed={seed(l)} /> : <AreaFill layer={l} at={p.to} still={still} seed={seed(l)} />}
                 </CurveG>
               ) : null,
@@ -329,7 +329,7 @@ export function BoardFx({ plays, width, height, still = reducedMotion(), decals 
               if (l.type === "rain") return <g key={l.id}>{el}</g>;
               const wait = (l.delay ?? 0) * 1000 + (l.type === "strike" || l.type === "text" ? stop : 0);
               return (
-                <CurveG key={l.id} layer={l} ms={layerMs(l, tiles, stop, !!p.from)} delay={wait} still={still}>
+                <CurveG key={l.id} layer={l} ms={layerMs(l, tiles, stop, !!p.from)} delay={wait} still={still} seed={seed(l)}>
                   {el}
                 </CurveG>
               );

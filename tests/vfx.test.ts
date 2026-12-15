@@ -806,3 +806,32 @@ test("copying and pasting curves, and curve presets", () => {
   for (const p of CURVE_PRESETS) assert.deepEqual(cleanPreset(p), p, p.name);
   for (const prop of ["opacity", "scale", "rotate", "x", "y", "brightness"]) assert.ok(CURVE_PRESETS.some((p) => p.prop === prop), prop);
 });
+
+// ---- Variance on every curve (not only particles) ----
+import { curveJitter, hasSpread } from "../shared/vfx.ts";
+
+test("every layer type keeps a variance on its curve points", () => {
+  for (const type of ["strike", "aura", "tint", "icon", "travel", "text", "area", "afterimage", "decal", "weather"] as const) {
+    const def = cleanVfx({ ...blankVfx(), play: "gain", layers: [{ ...newLayer(type), curves: { rotate: [{ t: 0, v: 0, spread: 45 }] } }] });
+    assert.deepEqual(def.layers[0].curves?.rotate, [{ t: 0, v: 0, spread: 45 }], type);
+  }
+});
+
+test("a layer's variance rolls per play: seeded plays match on every screen, unseeded ones differ", () => {
+  assert.deepEqual(curveJitter("play1strike"), curveJitter("play1strike"));
+  assert.notDeepEqual(curveJitter("play1strike"), curveJitter("play2strike"));
+  const rolls = new Set(Array.from({ length: 10 }, () => JSON.stringify(curveJitter())));
+  assert.ok(rolls.size > 1, "fresh rolls differ");
+  for (const v of Object.values(curveJitter())) assert.ok(v >= -1 && v <= 1);
+  // A slash's rotation, ±90°: each play lands somewhere in that range.
+  const curves = { rotate: [{ t: 0, v: 0, spread: 90 }] };
+  const angles = ["a", "b", "c", "d", "e"].map((s) => Number(/rotate\((-?[\d.]+)deg\)/.exec(curveFrames(curves, { jitter: curveJitter(s) })[0].transform)![1]));
+  for (const a of angles) assert.ok(a >= -90 && a <= 90);
+  assert.ok(new Set(angles).size > 1, "different plays, different angles");
+});
+
+test("hasSpread is only true when a point has a variance, so curves without one play as before", () => {
+  assert.equal(hasSpread(undefined), false);
+  assert.equal(hasSpread({ scale: [{ t: 0, v: 1 }] }), false);
+  assert.equal(hasSpread({ scale: [{ t: 0, v: 1 }], rotate: [{ t: 1, v: 0, spread: 5 }] }), true);
+});
