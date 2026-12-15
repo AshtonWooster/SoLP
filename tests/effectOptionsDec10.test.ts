@@ -7,7 +7,7 @@ import { test } from "node:test";
 import type { Dice, DiceKind, Page } from "../shared/character.ts";
 import { activeToken } from "../shared/combat.ts";
 import { applyAction, type Actor, type EngineContext, type Loadout } from "../shared/engine.ts";
-import { ACTION_OPTIONS, blankAction, cleanEffect, describeEffect, PERCENT_ACTIONS, type Action, type EffectDef, type Rule } from "../shared/effects.ts";
+import { ACTION_OPTIONS, PAGE_DICE_WHENS, blankAction, cleanEffect, describeEffect, PERCENT_ACTIONS, type Action, type EffectDef, type Rule } from "../shared/effects.ts";
 import { withRolls } from "../shared/id.ts";
 import type { Effect, TableAction, TableState, Token } from "../shared/types.ts";
 
@@ -232,7 +232,7 @@ test("On Use can raise or lower the Min and the Max of the Page's dice", () => {
 
 test("On Use Min and Max: menus, words and cleaning", () => {
   for (const kind of ["pageLowerMax", "pageRaiseMin", "pageLowerMin"] as const) {
-    assert.deepEqual(ACTION_OPTIONS.find((o) => o.value === kind)?.only, ["use"], kind);
+    assert.deepEqual(ACTION_OPTIONS.find((o) => o.value === kind)?.only, ["use", ...PAGE_DICE_WHENS], kind);
     const blank = blankAction(kind);
     assert.equal(blank.pick, "random");
     assert.equal(blank.count, 1);

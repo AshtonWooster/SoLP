@@ -49,7 +49,8 @@ export type When =
   | "discard"
   | "rolled"
   | "rollMax"
-  | "nearby";
+  | "nearby"
+  | "always";
 
 export const WHEN_OPTIONS: { value: When; label: string; hint: string }[] = [
   { value: "turnEnd", label: "At the end of my turn", hint: "After Combat Actions" },
@@ -82,7 +83,7 @@ export const WHEN_OPTIONS: { value: When; label: string; hint: string }[] = [
   { value: "discard", label: "When I discard a Page", hint: "A rule makes me discard one from my hand" },
   { value: "rolled", label: "When I've rolled a die", hint: "Its Power can still change; \"That many\" and \"What the die rolled\" are the roll" },
   { value: "rollMax", label: "When a die of mine rolls its Max", hint: "Its Power can still change" },
-  { value: "nearby", label: "When something happens near…", hint: "Someone moves, is hit, gains an Effect… within some tiles; they are \"they\"" },
+  { value: "nearby", label: "When something happens near…", hint: "Someone moves, is hit, gains an Effect… within some tiles; they are \"they\"" },  { value: "always", label: "Always", hint: "While I have it: extra Speed Dice, die Power, Min or Max, damage or Movement, every time it matters" },
 ];
 
 /** A Dice effect's When, worded for the die it's on. Only these make sense for a die. */
@@ -145,6 +146,7 @@ const HAS_OTHER: Record<When, boolean> = {
   rolled: true,
   rollMax: true,
   nearby: true,
+  always: false,
 };
 /** Triggers that involve one of the dice, so "the die" checks and amounts make sense. */
 const HAS_DIE: Record<When, boolean> = { ...HAS_OTHER, use: false, takingDamage: false, knockOut: false, gained: false, gave: false, lost: false, someoneDown: false, effectFires: false, effectFiresOnThem: false, nearby: false };
@@ -156,6 +158,38 @@ const ROLLS: When[] = ["roll", "theyRoll", "speed"];
 const AFTER_ROLLS: When[] = ["rolled", "rollMax"];
 /** Triggers where incoming damage can be raised or lowered. */
 const DAMAGE_WHENS: When[] = ["takingHit", "takingDamage"];
+/**
+ * "Always" rules have no moment of their own: each of their actions works at the moment it matters.
+ * Only actions that change something every time (Speed Dice, a die's Power, damage, Movement) can be
+ * always on; one-off actions (damage, healing, giving stacks) need a When.
+ */
+export const ALWAYS_AT: Partial<Record<ActionKind, When>> = {
+  speedDice: "speed",
+  loseSpeedDice: "speed",
+  addPower: "roll",
+  lowerPower: "roll",
+  raiseMax: "roll",
+  lowerMax: "roll",
+  raiseMin: "roll",
+  lowerMin: "roll",
+  advantage: "roll",
+  disadvantage: "roll",
+  rerollMin: "roll",
+  extraDamage: "hit",
+  healthDamage: "hit",
+  lessHealthDamage: "hit",
+  staggerHit: "hit",
+  lessStaggerHit: "hit",
+  reduceDamage: "takingDamage",
+  increaseDamage: "takingDamage",
+  lessStaggerTaken: "takingDamage",
+  moreStaggerTaken: "takingDamage",
+  gainMovement: "turnStart",
+  loseMovement: "turnStart",
+};
+/** The moments "Always" rules can work at. */
+const ALWAYS_WHENS = [...new Set(Object.values(ALWAYS_AT))] as When[];
+
 /** Triggers that carry a number, for "That many". */
 const HAS_EVENT: When[] = ["takingHit", "takingDamage", "effectFires", "effectFiresOnThem", "gained", "gave", "lost", "healed", "rolled", "rollMax"];
 
@@ -460,7 +494,7 @@ export type ActionKind =
   | "choose";
 
 /** Which dice on the Page being used. */
-export type DicePick = "all" | "random" | "first" | "last" | "offensive" | "defensive";
+export type DicePick = "all" | "random" | "first" | "last" | "offensive" | "defensive" | "next" | "previous" | "others" | "nth";
 
 export const DICE_PICKS: { value: DicePick; label: string }[] = [
   { value: "random", label: "random dice" },
@@ -469,7 +503,17 @@ export const DICE_PICKS: { value: DicePick; label: string }[] = [
   { value: "last", label: "the last die" },
   { value: "offensive", label: "the Offensive dice" },
   { value: "defensive", label: "the Defensive dice" },
+  { value: "nth", label: "die number…" },
+  { value: "next", label: "the next die" },
+  { value: "previous", label: "the die before this one" },
+  { value: "others", label: "every other die" },
 ];
+
+/** Picks that count from the die the rule runs for: they need a die (a Dice effect, or a When about a die). */
+export const RELATIVE_DICE_PICKS: DicePick[] = ["next", "previous", "others"];
+
+/** Whens other than On Use that a rule can change other dice on the Page from (a Dice effect's "When this die wins a Clash: the next die gets +2 Power"). */
+export const PAGE_DICE_WHENS: When[] = ["roll", "rolled", "rollMax", "hit", "clashWin", "clashLose"];
 
 /** One thing a rule does. */
 export interface Action {
@@ -495,7 +539,7 @@ export interface Action {
   level?: number;
   which?: "health" | "stagger" | "both";
   until?: "round" | "nextRound" | "combat";
-  /** On Use dice actions (isPageDiceAction): which dice on the Page, and how many when random. */
+  /** On Use dice actions (isPageDiceAction): which dice on the Page, and how many when random (or, for "nth", which die: 1 is the first). */
   pick?: DicePick;
   count?: number;
   /** On Use dice actions with random dice: how many, as an amount (1 per stack…) instead of count. */
@@ -593,12 +637,12 @@ export const ACTION_OPTIONS: { value: ActionKind; label: string; targets: boolea
   { value: "raiseMin", label: "Raise the die's Min", targets: false, only: ROLLS },
   { value: "rollMax", label: "It rolls its Max", targets: false, only: ROLLS, noAmount: true },
   { value: "rerollMin", label: "Reroll it once if it rolls its Min", targets: false, only: ROLLS, noAmount: true },
-  { value: "pagePower", label: "Dice on the Page gain Power", targets: false, only: ["use"] },
-  { value: "pageLowerPower", label: "Dice on the Page lose Power", targets: false, only: ["use"] },
-  { value: "pageRaiseMax", label: "Increase the Max of dice on the Page", targets: false, only: ["use"] },
-  { value: "pageLowerMax", label: "Lower the Max of dice on the Page", targets: false, only: ["use"] },
-  { value: "pageRaiseMin", label: "Raise the Min of dice on the Page", targets: false, only: ["use"] },
-  { value: "pageLowerMin", label: "Lower the Min of dice on the Page", targets: false, only: ["use"] },
+  { value: "pagePower", label: "Dice on the Page gain Power", targets: false, only: ["use", ...PAGE_DICE_WHENS] },
+  { value: "pageLowerPower", label: "Dice on the Page lose Power", targets: false, only: ["use", ...PAGE_DICE_WHENS] },
+  { value: "pageRaiseMax", label: "Increase the Max of dice on the Page", targets: false, only: ["use", ...PAGE_DICE_WHENS] },
+  { value: "pageLowerMax", label: "Lower the Max of dice on the Page", targets: false, only: ["use", ...PAGE_DICE_WHENS] },
+  { value: "pageRaiseMin", label: "Raise the Min of dice on the Page", targets: false, only: ["use", ...PAGE_DICE_WHENS] },
+  { value: "pageLowerMin", label: "Lower the Min of dice on the Page", targets: false, only: ["use", ...PAGE_DICE_WHENS] },
   { value: "lowerMin", label: "Lower the die's Min", targets: false, only: ROLLS },
   { value: "ignorePower", label: "Ignore changes to the die's Power, Min and Max", targets: false, only: ROLLS, noAmount: true },
   { value: "lessStaggerTaken", label: "Take less Stagger damage", targets: false, only: DAMAGE_WHENS },
@@ -620,6 +664,13 @@ export const CHOICE_ACTIONS: ActionKind[] = [
 /** On Use actions that change some of the used Page's dice (which ones: Action.pick / count). */
 export const PAGE_DICE_ACTIONS: ActionKind[] = ["pagePower", "pageLowerPower", "pageRaiseMax", "pageLowerMax", "pageRaiseMin", "pageLowerMin"];
 export const isPageDiceAction = (kind: ActionKind) => PAGE_DICE_ACTIONS.includes(kind);
+
+/** Whether an action fits a rule's When (the editor lists these first; the rest still save but warn). */
+export function actionFits(kind: ActionKind, when: When): boolean {
+  if (when === "always") return !!ALWAYS_AT[kind];
+  const only = ACTION_OPTIONS.find((o) => o.value === kind)?.only;
+  return !only || only.includes(when);
+}
 
 /** Actions that can work in percent of the damage. */
 export const PERCENT_ACTIONS: ActionKind[] = ["extraDamage", "increaseDamage", "reduceDamage", "healthDamage", "lessHealthDamage", "staggerHit", "lessStaggerHit", "lessStaggerTaken", "moreStaggerTaken"];
@@ -995,7 +1046,7 @@ export function blankCheck(kind: CheckKind = "roll"): Check {
 
 /** The first action a new rule (or "+ Do something else") gets, picked to fit its When. */
 export const blankActionFor = (when: When): Action =>
-  blankAction(when === "hit" ? "extraDamage" : ROLLS.includes(when) || AFTER_ROLLS.includes(when) ? "addPower" : DAMAGE_WHENS.includes(when) ? "reduceDamage" : "damage");
+  blankAction(when === "always" ? "speedDice" : when === "hit" ? "extraDamage" : ROLLS.includes(when) || AFTER_ROLLS.includes(when) ? "addPower" : DAMAGE_WHENS.includes(when) ? "reduceDamage" : "damage");
 
 export const blankNear = (): Near => ({ event: "moves", range: 2, of: "me" });
 
@@ -1185,6 +1236,7 @@ function cleanAction(raw: unknown): Action {
   }
   if (isPageDiceAction(kind)) {
     a.pick = oneOf(r.pick, DICE_PICKS, "random");
+    if (a.pick === "nth") a.count = int(r.count, 1, 6, 1);
     if (a.pick === "random") {
       if (r.countBy && typeof r.countBy === "object" && (r.countBy as { kind?: unknown }).kind !== "number") a.countBy = cleanAmount(r.countBy);
       else a.count = int(r.count ?? (r.countBy as { n?: unknown } | undefined)?.n, 1, 6, 1);
@@ -1262,9 +1314,10 @@ export function cleanEffect(raw: unknown): EffectDef {
       const out: Rule = { id: String(rule?.id || newId()).slice(0, 40), when, checks: [], actions: [] };
       if (when === "nearby") out.near = cleanNear(rule?.near);
       if ((EFFECT_WHENS.includes(when) || (out.near && NEAR_EFFECT_EVENTS.includes(out.near.event))) && rule?.effectId) out.effectId = id80(rule.effectId);
-      if (rule?.limit === "round" || rule?.limit === "combat" || rule?.limit === "roundTarget") out.limit = rule.limit;
+      // "Always" rules never run out, so they have no "how often".
+      if (when !== "always" && (rule?.limit === "round" || rule?.limit === "combat" || rule?.limit === "roundTarget")) out.limit = rule.limit;
       const every = int(rule?.every, 1, 20, 1);
-      if (every > 1) out.every = every;
+      if (every > 1 && when !== "always") out.every = every;
       if (rule?.stop === true) out.stop = true;
       out.checks = (Array.isArray(rule?.checks) ? rule.checks : []).slice(0, 4).map((c: unknown, i: number) => {
         const check = cleanCheck(c);
@@ -1634,8 +1687,21 @@ function actionText(a: Action, library: Record<string, EffectDef>, stats?: Recor
       const count = a.countBy ? 0 : (a.count ?? 1);
       const pick = a.pick ?? "random";
       const by = a.countBy && amountText(a.countBy, "", stats, library);
-      const dice = pick === "random" && by ? `random dice (${/^\d/.test(by) ? by : `equal to ${by}`})` : pick === "random" ? (count === 1 ? "a random die" : `${count} random dice`) : pick === "all" ? "every die" : DICE_PICKS.find((d) => d.value === pick)!.label;
-      const one = pick === "all" || pick === "first" || pick === "last" || (pick === "random" && count === 1);
+      const dice =
+        pick === "random" && by
+          ? `random dice (${/^\d/.test(by) ? by : `equal to ${by}`})`
+          : pick === "random"
+            ? count === 1
+              ? "a random die"
+              : `${count} random dice`
+            : pick === "all"
+              ? "every die"
+              : pick === "nth"
+                ? `the ${ordinal(a.count ?? 1)} die`
+                : pick === "others"
+                  ? "every other die"
+                  : DICE_PICKS.find((d) => d.value === pick)!.label;
+      const one = pick !== "offensive" && pick !== "defensive" && (pick !== "random" || count === 1);
       if (a.kind === "pageRaiseMax") return `the Max of ${dice} on the Page goes up by ${amount("")}`;
       if (a.kind === "pageLowerMax") return `the Max of ${dice} on the Page goes down by ${amount("")}`;
       if (a.kind === "pageRaiseMin") return `the Min of ${dice} on the Page goes up by ${amount("")}`;
@@ -1755,7 +1821,8 @@ export function effectWarnings(def: EffectDef): string[] {
     if (r.actions.length === 0) out.push(`${n}it doesn't do anything yet.`);
     for (const a of r.actions) {
       const opt = ACTION_OPTIONS.find((o) => o.value === a.kind)!;
-      if (opt.only && !opt.only.includes(r.when)) {
+      if (r.when === "always" && !ALWAYS_AT[a.kind]) out.push(`${n}"${opt.label}" can't be always on; pick a When for it.`);
+      else if (r.when !== "always" && opt.only && !opt.only.includes(r.when)) {
         out.push(`${n}"${opt.label}" only works with "${label(opt.only[0])}"${opt.only.length > 1 ? " and the like" : ""}.`);
       }
       if (a.target?.who === "them" && !HAS_OTHER[r.when]) out.push(`${n}there's no "they" ${label(r.when).toLowerCase()}; pick someone else.`);
@@ -1781,6 +1848,7 @@ export function effectWarnings(def: EffectDef): string[] {
     for (const a of r.actions) {
       if (a.kind === "addPage" && !(a.text ?? "").trim()) out.push(`${n}name the Page to add.`);
       if ((a.kind === "giveRandom" || a.kind === "cancelNext") && (a.effectIds ?? []).length < (a.kind === "giveRandom" ? 2 : 1)) out.push(`${n}pick the Effects to choose from.`);
+      if (isPageDiceAction(a.kind) && RELATIVE_DICE_PICKS.includes(a.pick ?? "random") && def.kind !== "die" && !HAS_DIE[r.when]) out.push(`${n}"${DICE_PICKS.find((d) => d.value === a.pick)!.label}" counts from a die, and there's no die here.`);
       if (a.kind === "resist" && a.dmgType === "die" && !HAS_DIE[r.when]) out.push(`${n}there's no die here; pick a damage type.`);
     }
     if (def.kind === "die" && !DIE_WHEN_OPTIONS.some((o) => o.value === r.when)) out.push(`${n}a Dice effect only runs when its die is rolled, hits or clashes.`);
@@ -2166,7 +2234,9 @@ export function runTrigger<T extends EffectHolder>(ops: EffectOps<T>, when: When
     // Dice effects run for the die they're slotted on, when it's the holder's own die.
     if (opts.only !== "character" && dieIsMine) sources.push(...(opts.die?.effectIds ?? []).map((defId) => ({ defId, kinds: ["die" as EffectKind] })));
     if (opts.only !== "character") sources.push(...(opts.itemEffects ?? []).map((defId) => ({ defId, kinds: ["die" as EffectKind] })));
-    for (const src of sources) fire(ops, holder, src, (r) => r.when === when, opts, result);
+    // "Always" rules join the moments their actions work at (Speed for Speed Dice, a roll for Power…).
+    const always = ALWAYS_WHENS.includes(when);
+    for (const src of sources) fire(ops, holder, src, (r) => r.when === when || (always && r.when === "always"), opts, result, when);
     if (holder.effects) holder.effects = holder.effects.filter(keep);
   } finally {
     depth--;
@@ -2175,7 +2245,7 @@ export function runTrigger<T extends EffectHolder>(ops: EffectOps<T>, when: When
 }
 
 /** Runs one source's matching rules. A status Effect that fires tells its holder and whoever set it off. */
-function fire<T extends EffectHolder>(ops: EffectOps<T>, holder: T, src: Source, pick: (r: Rule) => boolean, opts: TriggerOptions<T>, result: TriggerResult) {
+function fire<T extends EffectHolder>(ops: EffectOps<T>, holder: T, src: Source, pick: (r: Rule) => boolean, opts: TriggerOptions<T>, result: TriggerResult, now?: When) {
   const def = ops.def(src.defId);
   const entry = src.entry;
   if (!def || !src.kinds.includes(def.kind) || (entry && entry.count <= 0)) return;
@@ -2184,13 +2254,18 @@ function fire<T extends EffectHolder>(ops: EffectOps<T>, holder: T, src: Source,
   const dieIsMine = opts.dieIsMine ?? true;
   let firedWith = 0;
   for (const rule of rules) {
+    // An "Always" rule runs only its actions that work at this moment, and never runs out (no limits).
+    const always = rule.when === "always";
+    const actions = always ? rule.actions.filter((a) => ALWAYS_AT[a.kind] === now) : rule.actions;
+    if (always && !actions.length) continue;
     if (rule.when === "nearby" && !hears(ops, rule.near ?? blankNear(), holder, opts)) continue;
     if (rule.effectId && rule.effectId !== opts.event?.effectId) continue;
     const base = `${src.defId}:${rule.id}`;
     const key = rule.limit === "roundTarget" ? `${base}@${opts.other?.id ?? ""}` : base;
     const used = holder.effectUses?.[key];
-    if ((rule.limit === "round" || rule.limit === "roundTarget") && used === ops.round()) continue;
-    if (rule.limit === "combat" && used !== undefined) continue;
+    const limit = always ? undefined : rule.limit;
+    if ((limit === "round" || limit === "roundTarget") && used === ops.round()) continue;
+    if (limit === "combat" && used !== undefined) continue;
     if (entry && entry.count <= 0) break;
     const stacks = entry ? entry.count : (ops.rankOf?.(holder, src.defId) ?? 1);
     const scope: Scope<T> = {
@@ -2207,21 +2282,21 @@ function fire<T extends EffectHolder>(ops: EffectOps<T>, holder: T, src: Source,
       page: opts.page,
       nth: opts.nth,
       oneSided: opts.oneSided,
-      when: rule.when,
+      when: always && now ? now : rule.when,
     };
     if (rule.checks.length && !checkGroups(rule.checks).some((g) => g.every((c) => passes(c, scope)))) continue;
     // "Every 3rd time": count the times it would have fired, and fire on every Nth.
-    if (rule.every && rule.every > 1) {
+    if (!always && rule.every && rule.every > 1) {
       const uses = (holder.effectUses ??= {});
       const count = (uses[`${base}#`] ?? 0) + 1;
       uses[`${base}#`] = count;
       if (count % rule.every !== 0) continue;
     }
-    if (rule.limit && rule.limit !== "always") (holder.effectUses ??= {})[key] = ops.round();
+    if (limit && limit !== "always") (holder.effectUses ??= {})[key] = ops.round();
     firedWith ||= stacks;
     ops.log(secretOf(holder, def, `  ${holder.name}'s ${def.name}${entry ? ` ${stacks}` : ""} triggers.`));
     const before = { power: result.power, damage: result.damage - result.reduce };
-    for (const action of rule.actions) act(action, scope, result);
+    for (const action of actions) act(action, scope, result);
     // For the log's "Why?" breakdown: what this rule did to a die's Power or an attack's damage.
     const power = result.power - before.power;
     const damage = result.damage - result.reduce - before.damage;
@@ -2809,8 +2884,20 @@ function act<T extends EffectHolder>(a: Action, s: Scope<T>, result: TriggerResu
       if (!page || !n) return;
       const pick = a.pick ?? "random";
       const all = page.dice;
+      // "The next die", "the die before this one", "every other die": counted from the die the rule runs for.
+      const at = s.die ? all.findIndex((d) => d.id === s.die!.id) : -1;
       const dice =
-        pick === "random"
+        pick === "next" || pick === "previous" || pick === "others"
+          ? at < 0
+            ? []
+            : pick === "next"
+              ? all.slice(at + 1, at + 2)
+              : pick === "previous"
+                ? all.slice(Math.max(0, at - 1), at)
+                : all.filter((_, i) => i !== at)
+          : pick === "nth"
+            ? all.slice((a.count ?? 1) - 1, a.count ?? 1)
+            : pick === "random"
           ? shuffled(all).slice(0, Math.max(0, a.countBy ? amountOf(a.countBy, s) : (a.count ?? 1)))
           : pick === "first"
             ? all.slice(0, 1)

@@ -984,7 +984,36 @@ export function effectOps(table: TableState): EffectOps<Token> {
 
 /** Runs a moment's rules for a character. "They", the die and its owner come in `opts`. */
 function trigger(table: TableState, when: When, holder: Token, opts: TriggerOptions<Token> = {}) {
-  return runTrigger(effectOps(table), when, holder, opts);
+  const result = runTrigger(effectOps(table), when, holder, opts);
+  if (when !== "use" && opts.page) laterDiceChanges(table, holder, opts.page, result, opts);
+  return result;
+}
+
+/**
+ * "Dice on the Page gain Power" and the like from a die's rule after the Page was used ("When this die
+ * wins a Clash: the next die gets +2 Power"): they go onto the Page's slot, with its On Use changes,
+ * so its dice still to roll get them. Only the Page's owner's rules change its dice.
+ */
+function laterDiceChanges(table: TableState, holder: Token, page: Page, r: TriggerResult, opts: TriggerOptions<Token>) {
+  const c = table.combat;
+  if (!c || !(Object.keys(r.pageDice).length || Object.keys(r.pageMax).length || Object.keys(r.pageMin).length)) return;
+  const slot = liveSlot(table, holder, page, opts.nth);
+  if (!slot) return;
+  for (const [field, rec] of [["power", r.pageDice], ["max", r.pageMax], ["min", r.pageMin]] as const) {
+    const merged: Record<string, number> = { ...slot[field] };
+    for (const [id, n] of Object.entries(rec)) merged[id] = (merged[id] ?? 0) + n;
+    for (const id of Object.keys(merged)) if (!merged[id]) delete merged[id];
+    if (Object.keys(merged).length) slot[field] = merged;
+    else delete slot[field];
+  }
+}
+
+/** The slot a character's Page is being played from, while it resolves (none if it can't be told apart from another copy). */
+function liveSlot(table: TableState, owner: Token, page: Page | undefined, nth: number | undefined): SlottedPage | undefined {
+  const c = table.combat;
+  if (!page || !c) return undefined;
+  const found = c.slots.filter((s) => s.ownerId === owner.id && c.pages[s.pageId] === page && s.nth === nth);
+  return found.length === 1 ? found[0] : undefined;
 }
 
 type RollFx = Pick<TriggerResult, "advantage" | "min" | "rollMax" | "rerollMin">;
@@ -1064,11 +1093,15 @@ const ignoreForOther = (t: RollTriggers | undefined) => (t ? t.mine.ignoreThem |
 function rollPower(table: TableState, d: Dice, owner: Token, other?: Token, play: PagePlay = {}, pre?: RollTriggers, otherIgnore = 0): number {
   const page = { page: play.page, nth: play.nth };
   const { mine, theirs } = pre ?? rollTriggers(table, d, owner, other, play);
+  // The Page's dice changes, as they are now: an earlier die's rules can have changed this one's
+  // ("the next die gets +2 Power"). Counter Dice took theirs when they were made.
+  const slot = d.counter ? undefined : liveSlot(table, owner, play.page, play.nth);
+  const used = slot ? usedFx(slot) : play;
   // "Ignore changes to the die's Power, Min and Max", from either side's rules (or the other die's): those changes are left out.
   const ignore = mine.ignore | (theirs?.ignore ?? 0) | otherIgnore;
-  const min = sumChanges([changeOf(mine, "min"), changeOf(theirs, "min"), changeBy(play.min?.[d.id])], ignore);
+  const min = sumChanges([changeOf(mine, "min"), changeOf(theirs, "min"), changeBy(used.min?.[d.id])], ignore);
   // "Increase the Max of dice on the Page", from when the Page was used: 2-10 becomes 2-11.
-  const max = sumChanges([changeOf(mine, "max"), changeOf(theirs, "max"), changeBy(play.max?.[d.id])], ignore);
+  const max = sumChanges([changeOf(mine, "max"), changeOf(theirs, "max"), changeBy(used.max?.[d.id])], ignore);
   const fx: RollFx = {
     // A Ranged Page fired without Ammo, a Non-Lethal Blow and a thrown Weapon roll every die with disadvantage.
     advantage: mine.advantage + (theirs?.advantage ?? 0) - (play.page?.noAmmo ? 1 : 0) - (play.page?.nonLethal ? 1 : 0) - (play.page?.thrown ? 1 : 0),
@@ -1085,8 +1118,8 @@ function rollPower(table: TableState, d: Dice, owner: Token, other?: Token, play
   const rolled = trigger(table, "rolled", owner, { other, die: d, event, ...page });
   const maxed = roll >= Math.max(1, sides) ? trigger(table, "rollMax", owner, { other, die: d, event, ...page }) : undefined;
   // Power the die was given when its Page was used ("Dice on the Page gain Power").
-  const onUse = play.power?.[d.id] ?? 0;
-  if (onUse) log(table, `  ${owner.name}'s die ${onUse > 0 ? "+" : "−"}${Math.abs(onUse)} Power (from when the Page was used).`);
+  const onUse = used.power?.[d.id] ?? 0;
+  if (onUse) log(table, `  ${owner.name}'s die ${onUse > 0 ? "+" : "−"}${Math.abs(onUse)} Power (from effects on its Page).`);
   const changes = sumChanges([changeOf(mine, "power"), changeOf(theirs, "power"), changeOf(rolled, "power"), changeOf(maxed, "power"), changeBy(onUse)], ignore);
   if (min.ignored || max.ignored || changes.ignored) log(table, `  ${owner.name}'s die ignores ${ignoredText(ignore)}.`);
   const bonus = changes.total;

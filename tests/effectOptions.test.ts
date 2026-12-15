@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Dice, DiceKind, Page } from "../shared/character.ts";
 import { applyAction, type Actor, type EngineContext, type Loadout } from "../shared/engine.ts";
-import { ACTION_OPTIONS, blankAction, checkGroups, cleanEffect, describeEffect, effectWarnings, type Action, type Check, type EffectDef, type Rule } from "../shared/effects.ts";
+import { ACTION_OPTIONS, PAGE_DICE_WHENS, blankAction, checkGroups, cleanEffect, describeEffect, effectWarnings, type Action, type Check, type EffectDef, type Rule } from "../shared/effects.ts";
 import { withRolls } from "../shared/id.ts";
 import { withWeaponRanges } from "../shared/ruleset.ts";
 import type { Effect, TableAction, TableState, Token } from "../shared/types.ts";
@@ -283,7 +283,7 @@ test("Increase the Max: menus, words and cleaning", () => {
   const blank = blankAction("pageRaiseMax");
   assert.equal(blank.pick, "random");
   assert.equal(blank.count, 1);
-  assert.deepEqual(ACTION_OPTIONS.find((o) => o.value === "pageRaiseMax")?.only, ["use"]);
+  assert.deepEqual(ACTION_OPTIONS.find((o) => o.value === "pageRaiseMax")?.only, ["use", ...PAGE_DICE_WHENS]);
 });
 
 test("When I use a Page runs as the Page begins its Clash, not when its Light is paid at slotting", () => {
