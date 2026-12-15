@@ -11,7 +11,7 @@ import { initializeApp } from "firebase/app";
 import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth, signInWithEmailAndPassword, signOut, updateProfile } from "firebase/auth";
 import { collection, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore, setDoc } from "firebase/firestore";
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from "firebase/functions";
-import { blankCharacter } from "../../shared/ruleset.ts";
+import { blankCharacter, blankNpc, blankWeapon } from "../../shared/ruleset.ts";
 
 const SITE = process.env.SMOKE_SITE ?? "http://localhost:5173";
 const SHOTS = process.env.SHOTS_DIR;
@@ -75,6 +75,8 @@ ch.deck = [{ pageId: "q1", copies: 4 }, { pageId: "q2", copies: 4 }, { pageId: "
 await setDoc(doc(db, "games", gameId, "characters", wrenUid), ch);
 await signOut(auth);
 await signInWithEmailAndPassword(auth, GM.email, GM.password);
+// An NPC with a fresh Weapon: no property or type picked yet.
+await setDoc(doc(db, "games", gameId, "enemies", "grunt"), { ...blankNpc(), name: "Ash Grunt", side: "enemy", weapons: [{ ...blankWeapon(), id: "gw", name: "Rusty Pipe" }] });
 
 async function eventually(check, ms = 10_000) {
   const end = Date.now() + ms;
@@ -166,6 +168,51 @@ try {
   assert.equal(await ed.locator(".page-designer").count(), 0);
   console.log("Weapon: Pages open as tabs inside it");
 
+  // Layout (Dec 15 fixes): the Rank label sits above the gem and reads across; the Rank number is at the
+  // gem's centre; the Type tiles fill their bar; dice symbols sit centred inside their cubes on the tabs.
+  const box = (l) => l.boundingBox();
+  await gm.waitForTimeout(800); // let the smooth scroll from the stat jump settle before measuring
+  const label = await box(ed.locator(".item-rank > .bench-label"));
+  const gem = await box(ed.locator(".item-gem"));
+  assert.ok(label.y + label.height <= gem.y + 1, "the Rank label is above the gem");
+  assert.ok(label.width > label.height, "the Rank label reads across");
+  assert.ok(Math.abs(label.x + label.width / 2 - (gem.x + gem.width / 2)) < 2, "the Rank label is centred over the gem");
+  const num = await box(ed.locator(".item-gem b"));
+  assert.ok(Math.abs(num.x + num.width / 2 - (gem.x + gem.width / 2)) < 1.5 && Math.abs(num.y + num.height / 2 - (gem.y + gem.height / 2)) < 1.5, "the Rank number is at the gem's centre");
+  await ed.locator('select[aria-label="Weapon rank"]').selectOption("7");
+  await eventually(async () => assert.equal((await saved("games", gameId, "equipment", "blade")).rank, 7));
+  assert.equal(await ed.locator(".item-gem b").innerText(), "7");
+  await ed.getByRole("button", { name: "Higher Rank (weaker)" }).click();
+  await eventually(async () => assert.equal((await saved("games", gameId, "equipment", "blade")).rank, 8));
+  const bar = await box(ed.locator('[aria-label="Weapon type"]'));
+  const last = await box(ed.locator('[aria-label="Weapon type"] button').last());
+  assert.ok(bar.x + bar.width - (last.x + last.width) < 2, "the Type tiles fill their bar");
+  for (const cube of await ed.locator(".item-tab .dice-icon").all()) {
+    const c = await box(cube);
+    const g = await box(cube.locator("svg"));
+    assert.ok(g.x >= c.x && g.y >= c.y && g.x + g.width <= c.x + c.width && g.y + g.height <= c.y + c.height, "a tab's dice symbol stays inside its cube");
+    assert.ok(Math.abs(g.x + g.width / 2 - (c.x + c.width / 2)) < 1 && Math.abs(g.y + g.height / 2 - (c.y + c.height / 2)) < 1, "a tab's dice symbol is centred in its cube");
+  }
+  console.log("Weapon: Rank label above the gem, number centred, Type bar full, tab dice centred");
+
+  // Weapons don't pick a Damage Type for their dice any more. This one was saved with Slash: it says so
+  // and the limit can be removed.
+  assert.equal(await ed.locator('[aria-label="Offensive Type"]').count(), 0);
+  await ed.locator('[data-field="offensiveType"]', { hasText: "Slash attack dice only" }).waitFor();
+  await ed.getByRole("button", { name: "Remove the limit" }).click();
+  await eventually(async () => assert.equal((await saved("games", gameId, "equipment", "blade")).offensiveType, undefined));
+  assert.equal(await ed.locator('[data-field="offensiveType"]').count(), 0);
+  assert.equal(await ed.locator(".item-stat", { hasText: "Slash dice" }).count(), 0);
+  console.log("Weapon: no Damage Type to pick; a saved one's limit can be removed");
+  if (SHOTS) {
+    await gm.mouse.move(0, 0);
+    await gm.evaluate(() => window.scrollTo(0, 0));
+    await gm.waitForTimeout(400);
+    const plate = await box(ed.locator(".item-plate"));
+    const build = await box(ed.locator('[data-field="build"]'));
+    await gm.screenshot({ path: join(SHOTS, "6-weapon-fixes.png"), clip: { x: plate.x - 8, y: plate.y - 8, width: plate.width + 16, height: build.y + build.height - plate.y + 16 } });
+  }
+
   // ⋯: Duplicate, Export to a file, Export to the Workshop, Remove.
   await ed.getByRole("button", { name: "More for this weapon" }).click();
   const items = await gm.getByRole("menuitem").allInnerTexts();
@@ -191,6 +238,33 @@ try {
     await gm.evaluate(() => window.scrollTo(0, 0));
     await gm.waitForTimeout(500);
     await gm.screenshot({ path: join(SHOTS, "3-armor.png"), fullPage: true });
+  }
+
+  // Resistances: the arrows (buttons and keys) step between the official multipliers; any number can be typed.
+  const slashRes = () => saved("games", gameId, "equipment", "plate").then((a) => a.resistances.slash);
+  await ar.getByRole("button", { name: "Raise slash resistance" }).click();
+  await eventually(async () => assert.equal(await slashRes(), 1));
+  await ar.getByRole("button", { name: "Raise slash resistance" }).click();
+  await eventually(async () => assert.equal(await slashRes(), 1.5));
+  const slashInput = ar.locator('input[aria-label="slash resistance"]');
+  await slashInput.press("ArrowDown");
+  await eventually(async () => assert.equal(await slashRes(), 1));
+  await slashInput.press("ArrowDown");
+  await eventually(async () => assert.equal(await slashRes(), 0.5));
+  await slashInput.fill("0.8");
+  await eventually(async () => assert.equal(await slashRes(), 0.8));
+  await slashInput.press("ArrowUp");
+  await eventually(async () => assert.equal(await slashRes(), 1));
+  await ar.getByRole("button", { name: "Lower slash resistance" }).click();
+  await eventually(async () => assert.equal(await slashRes(), 0.5));
+  for (let i = 0; i < 3; i++) await ar.getByRole("button", { name: "Lower stagger blunt resistance" }).click();
+  await eventually(async () => assert.equal((await saved("games", gameId, "equipment", "plate")).staggerResistances.blunt, 0.5)); // Fatal x2 → Weak → Normal → Endured
+  console.log("Armor: resistance arrows step through the official values; custom values can be typed");
+  if (SHOTS) {
+    await slashInput.fill("0.8");
+    await ar.locator('[data-field="resistances"]').hover();
+    await gm.waitForTimeout(400);
+    await ar.locator('[data-field="resistances"]').screenshot({ path: join(SHOTS, "8-armor-resistances.png") });
   }
 
   // Wren's sheet: the loadout row picks which item is open.
@@ -219,6 +293,28 @@ try {
     await wren.setViewportSize({ width: 390, height: 844 });
     await wren.waitForTimeout(600);
     await wren.locator(".item-studio").screenshot({ path: join(SHOTS, "5-phone.png") });
+  }
+
+  // An NPC's Weapon picks its property and Offensive or Defensive too (core rules, Dec 15).
+  await gm.goto(`${SITE}/games/${gameId}/npcs`);
+  await gm.locator(".npc-preview", { hasText: "Ash Grunt" }).first().click({ timeout: 20_000 });
+  await gm.getByRole("tab", { name: "Weapons & Armor" }).click({ timeout: 20_000 });
+  const npcEd = gm.locator(".item-editor.weapon");
+  await npcEd.waitFor();
+  await npcEd.locator('[aria-label="Melee properties"] >> text=Medium').click();
+  await npcEd.locator('[aria-label="Weapon type"] >> text=Defensive').click();
+  await eventually(async () => {
+    const w = (await saved("games", gameId, "enemies", "grunt")).weapons[0];
+    assert.equal(w.property, "medium");
+    assert.equal(w.style, "defensive");
+    assert.equal(w.offensiveType, undefined);
+  });
+  console.log("NPC: its Weapon picks a property and Offensive or Defensive");
+  if (SHOTS) {
+    await gm.mouse.move(0, 0);
+    await npcEd.locator('[data-field="build"]').scrollIntoViewIfNeeded();
+    await gm.waitForTimeout(400);
+    await npcEd.screenshot({ path: join(SHOTS, "7-npc-weapon.png") });
   }
 
   assert.deepEqual(errors, []);

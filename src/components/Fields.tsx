@@ -33,6 +33,7 @@ export function NumberInput({
   max,
   step = 1,
   label,
+  stepTo,
 }: {
   value: number;
   onChange: (n: number) => void;
@@ -40,10 +41,15 @@ export function NumberInput({
   max?: number;
   step?: number;
   label?: string;
+  /**
+   * With this, the up/down arrows (and the arrow keys) jump to the value it gives instead of adding
+   * step, while any number can still be typed. The browser's own spinner is swapped for two buttons.
+   */
+  stepTo?: (value: number, dir: 1 | -1) => number;
 }) {
   const [draft, setDraft] = useState(String(value));
   useEffect(() => setDraft(String(value)), [value]);
-  return (
+  const input = (
     <input
       type="number"
       inputMode="decimal"
@@ -51,7 +57,17 @@ export function NumberInput({
       value={draft}
       min={min}
       max={max}
-      step={step}
+      step={stepTo ? "any" : step}
+      onKeyDown={
+        stepTo
+          ? (e) => {
+              if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+              e.preventDefault();
+              onChange(stepTo(value, e.key === "ArrowUp" ? 1 : -1));
+            }
+          : undefined
+      }
+      onWheel={stepTo ? (e) => e.currentTarget.blur() : undefined}
       onChange={(e) => {
         setDraft(e.target.value);
         const n = Number(e.target.value);
@@ -59,6 +75,22 @@ export function NumberInput({
       }}
       onBlur={() => setDraft(String(value))}
     />
+  );
+  if (!stepTo) return input;
+  const up = stepTo(value, 1);
+  const down = stepTo(value, -1);
+  return (
+    <span className="snap-number">
+      {input}
+      <span className="snap-number-arrows">
+        <button type="button" tabIndex={-1} aria-label={label ? `Raise ${label}` : "Up"} disabled={up === value} onClick={() => onChange(up)}>
+          ▲
+        </button>
+        <button type="button" tabIndex={-1} aria-label={label ? `Lower ${label}` : "Down"} disabled={down === value} onClick={() => onChange(down)}>
+          ▼
+        </button>
+      </span>
+    </span>
   );
 }
 

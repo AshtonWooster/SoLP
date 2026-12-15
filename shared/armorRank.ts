@@ -38,6 +38,18 @@ const WORDS: [number, string][] = [
   [INEFFECTIVE, "Ineffective"],
   [0, "Immune"],
 ];
+/** The official resistance multipliers, lowest first: Immune x0 up to Fatal x2. */
+export const RESISTANCE_STEPS: readonly number[] = [0, INEFFECTIVE, ENDURED, NORMAL, WEAK, FATAL];
+
+/**
+ * The next official multiplier up (dir 1) or down (dir -1) from v, which may be a typed custom value:
+ * from x0.8, up is x1 and down is x0.5. Stays put past Fatal or Immune.
+ */
+export function stepResistance(v: number, dir: 1 | -1): number {
+  if (dir > 0) return RESISTANCE_STEPS.find((s) => s > v + 1e-9) ?? v;
+  return [...RESISTANCE_STEPS].reverse().find((s) => s < v - 1e-9) ?? v;
+}
+
 const word = (v: number) => WORDS.find(([n]) => n === v)?.[1] ?? `x${v}`;
 
 /** The three multipliers a Rank's armor has, most damage first: e.g. Rank 9 Health is [2, 1.5, 1]. */

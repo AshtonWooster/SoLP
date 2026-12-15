@@ -89,7 +89,6 @@ export function EquipmentStudio({
   onWeapons,
   onArmor,
   deck,
-  weaponProperties,
   armorByRank,
   hideAdd,
   breakable,
@@ -104,7 +103,6 @@ export function EquipmentStudio({
   breakable?: "gm" | "view";
   /** With these, Pages can be added to the Combat Deck right from the studio. */
   deck?: DeckHooks;
-  weaponProperties?: boolean;
   armorByRank?: boolean;
   weapons: Weapon[];
   armor: Armor | null;
@@ -219,7 +217,6 @@ export function EquipmentStudio({
           menu={menu}
           breakable={breakable}
           deck={deck}
-          weaponProperties={weaponProperties}
           armorByRank={armorByRank}
           pageId={current?.pageId}
           onPage={(pageId) => setPicked({ equipId: owner.id, pageId })}

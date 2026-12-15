@@ -6,7 +6,7 @@ import { doc, onSnapshot, setDoc } from "firebase/firestore";
 import type { Character, ItemTemplate } from "../../shared/character.ts";
 import { blankCharacter, characterChecks, linkInventory } from "../../shared/ruleset.ts";
 import { approveEdits, describeEdits, partsNeedingApproval, proposeEdits, rejectEdits, withProposals } from "../../shared/permissions.ts";
-import { ammoSwitchedFromInventory, armorByRankOn, type GameDoc, PLAYER_EDIT_OPTIONS, type PlayerEditKey, playersCanCreateEffects, proficienciesNeedApproval, sheetCheckOptions, type TableStatus, weaponPropertiesOn } from "../../shared/types.ts";
+import { ammoSwitchedFromInventory, armorByRankOn, type GameDoc, PLAYER_EDIT_OPTIONS, type PlayerEditKey, playersCanCreateEffects, proficienciesNeedApproval, sheetCheckOptions, type TableStatus } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { DeckTab } from "../components/DeckTab.tsx";
 import { AugmentTab } from "../components/creator/AugmentTab.tsx";
@@ -385,7 +385,7 @@ export function CharacterSheet() {
         {tab === "decks" && (
           <fieldset disabled={!canEdit} className="sheet-body">
             {approvalNote("equipment")}
-            <DeckTab c={linkInventory(sheet, library)} update={update} gameId={id} uid={uid} decksLocked={decksLocked} weaponProperties={weaponPropertiesOn(game.data)} armorByRank={armorByRankOn(game.data)} breakable={equipmentBreaksOn(game.data) ? (isGm ? "gm" : "view") : undefined} />
+            <DeckTab c={linkInventory(sheet, library)} update={update} gameId={id} uid={uid} decksLocked={decksLocked} armorByRank={armorByRankOn(game.data)} breakable={equipmentBreaksOn(game.data) ? (isGm ? "gm" : "view") : undefined} />
           </fieldset>
         )}
       </main>

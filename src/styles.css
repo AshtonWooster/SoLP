@@ -1521,6 +1521,14 @@ button.link .stable-label > span { text-decoration: underline; }
 .resist-line { display: grid; grid-template-columns: 26px 4.2rem auto; align-items: center; gap: 6px; font-family: Georgia, "Times New Roman", serif; }
 .resist-line input[type="number"] { width: 4.2rem; padding: 0.15rem 0.3rem; text-align: right; font-family: system-ui, sans-serif; }
 .resist-word { font-size: var(--fs-s); }
+/* A number whose arrows jump between set values (resistances: the official multipliers); any number can still be typed. */
+.snap-number { position: relative; display: inline-flex; width: 100%; }
+.snap-number input[type="number"] { width: 100% !important; padding-right: 18px !important; -moz-appearance: textfield; appearance: textfield; }
+.snap-number input[type="number"]::-webkit-inner-spin-button, .snap-number input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.snap-number-arrows { position: absolute; top: 2px; bottom: 2px; right: 2px; width: 14px; display: flex; flex-direction: column; }
+.snap-number-arrows button { flex: 1; min-height: 0; padding: 0; border: none; border-radius: 2px; background: none; color: var(--muted); font-size: 7px; line-height: 1; display: grid; place-items: center; cursor: pointer; }
+.snap-number-arrows button:hover:not(:disabled) { color: var(--accent-hi, var(--accent)); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.snap-number-arrows button:disabled { opacity: 0.3; cursor: default; }
 .resist-col.damage .resist-word { color: #f07a5f; }
 .resist-col.stagger .resist-word { color: #f2d43a; }
 .resist-icon { display: block; filter: drop-shadow(0 0 3px rgba(229, 69, 47, 0.35)); }

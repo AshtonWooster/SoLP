@@ -163,10 +163,11 @@ test("the weapon lesson's goals follow the draft", () => {
   w.name = "Brass Knuckle";
   w.property = "small";
   w.style = "offensive";
-  w.offensiveType = "blunt";
   w.pages[0].name = "Jab";
   w.pages[1].name = "Haymaker";
   assert.ok(done().every((x) => x));
+  // Weapons no longer pick an Offensive Type (Dec 15): the lesson doesn't ask for one.
+  assert.ok(!lessonById("weapon")!.steps.some((s) => /offensive type/i.test(s.title + s.body)));
 });
 
 test("the armor lesson wants Resistances that fit its Rank", () => {
