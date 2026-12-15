@@ -58,7 +58,7 @@ function Graph({ prop, keys, picked, onPick, onChange }: { prop: CurveProp; keys
     return `${i ? "L" : "M"}${x(t).toFixed(1)},${y(sampleCurve(keys, t)).toFixed(1)}`;
   }).join(" ");
   const restY = y(meta.rest);
-  // The spread (particles): a band each particle may stray within, around the curve.
+  // The variance: a band around the curve that each particle (or each play) may stray within.
   const spreadKeys = keys.map((k) => ({ ...k, v: k.spread ?? 0 }));
   const band = keys.some((k) => k.spread)
     ? Array.from({ length: 81 }, (_, i) => {
@@ -142,7 +142,8 @@ function Graph({ prop, keys, picked, onPick, onChange }: { prop: CurveProp; keys
  * Keyframe curves for one layer: which property, its graph, the picked key's numbers, and how long
  * one pass lasts. `once`: the VFX plays one time, so "Auto" length means "as long as it plays".
  * `perParticle` (particle layers): each particle follows the curves over its own life, so there's no
- * length to set, and each point can have a spread for particles to stray within.
+ * length to set. Every point can have a variance: particles each stray within it by their own amount;
+ * other layers pick a new amount each time they play (each pass, when they loop).
  */
 export function CurveEditor({ curves, once, perParticle = false, onChange }: { curves?: LayerCurves; once: boolean; perParticle?: boolean; onChange: (c: LayerCurves | undefined) => void }) {
   const [prop, setProp] = useState<CurveProp>(() => CURVE_PROPS.find((p) => curves?.[p.value]?.length)?.value ?? "opacity");
@@ -190,7 +191,7 @@ export function CurveEditor({ curves, once, perParticle = false, onChange }: { c
           <Graph prop={prop} keys={keys} picked={ki} onPick={setPicked} onChange={setKeys} />
           <p className="muted small vfx-curve-hint">
             {perParticle ? "Each particle follows this curve from when it appears (left) to when it fades (right). " : ""}
-            Drag a point to change it, or tap an empty spot to add one (up to {MAX_CURVE_KEYS}). The dashed line is the layer's normal look.
+            Drag a point to change it, or tap an empty spot to add one (up to {MAX_CURVE_KEYS}). The dashed line is the layer's normal look; the shaded band is its variance.
           </p>
           {key && (
             <div className="row wrap vfx-controls vfx-curve-key-fields">
@@ -218,25 +219,32 @@ export function CurveEditor({ curves, once, perParticle = false, onChange }: { c
                   onChange={(e) => e.target.value !== "" && setKeys(moveKey(keys, ki, key.t, prop === "opacity" ? Number(e.target.value) / 100 : Number(e.target.value), prop), ki)}
                 />
               </label>
-              {perParticle && (
-                <label className="field" title="Each particle picks its own amount within this, either way, so no two look the same">
-                  <span>Variation ±</span>
-                  <input
-                    type="number"
-                    aria-label="Variation between particles at this point"
-                    min={0}
-                    max={prop === "opacity" ? 100 : meta.max - meta.min}
-                    step={prop === "opacity" ? 1 : meta.step}
-                    value={prop === "opacity" ? Math.round((key.spread ?? 0) * 100) : (key.spread ?? 0)}
-                    onChange={(e) => {
-                      if (e.target.value === "") return;
-                      const raw = prop === "opacity" ? Number(e.target.value) / 100 : Number(e.target.value);
-                      const spread = Math.min(meta.max - meta.min, Math.max(0, Math.round(raw * 1000) / 1000));
-                      setKeys(keys.map((k, i) => (i === ki ? withSpread(k, spread) : k)), ki);
-                    }}
-                  />
-                </label>
-              )}
+              <label
+                className="field"
+                title={
+                  perParticle
+                    ? "Each particle picks its own amount within this, either way, so no two look the same"
+                    : once
+                      ? "Each time it plays, the layer picks its own amount within this, either way (a slash can land at a new angle every time)"
+                      : "Each pass of the curve picks its own amount within this, either way, so the loop never repeats exactly"
+                }
+              >
+                <span>Variance ±</span>
+                <input
+                  type="number"
+                  aria-label={perParticle ? "Variance between particles at this point" : "Variance each play at this point"}
+                  min={0}
+                  max={prop === "opacity" ? 100 : meta.max - meta.min}
+                  step={prop === "opacity" ? 1 : meta.step}
+                  value={prop === "opacity" ? Math.round((key.spread ?? 0) * 100) : (key.spread ?? 0)}
+                  onChange={(e) => {
+                    if (e.target.value === "") return;
+                    const raw = prop === "opacity" ? Number(e.target.value) / 100 : Number(e.target.value);
+                    const spread = Math.min(meta.max - meta.min, Math.max(0, Math.round(raw * 1000) / 1000));
+                    setKeys(keys.map((k, i) => (i === ki ? withSpread(k, spread) : k)), ki);
+                  }}
+                />
+              </label>
               <label className="field">
                 <span>To the next point</span>
                 <select

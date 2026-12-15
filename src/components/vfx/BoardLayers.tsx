@@ -3,7 +3,7 @@
 // the Studio's preview can pause and scrub them. They play once and are gone; nothing is saved.
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { heading, TILE, type Point } from "../../../shared/boardFx.ts";
-import { curveFrames, hasCurves, type VfxLayer } from "../../../shared/vfx.ts";
+import { curveFrames, curveJitter, hasCurves, hasSpread, particleJitter, type VfxLayer } from "../../../shared/vfx.ts";
 
 /** Starts Web Animations on an element once it's drawn; cancelled when it goes. */
 function useAnimate(ref: RefObject<Element | null>, make: (el: HTMLElement) => Animation[] | void, deps: unknown[]) {
@@ -61,7 +61,7 @@ export function studioLayerMs(l: VfxLayer): number {
  * whole layer over one pass (its curves' length, or as long as the layer plays), from its start.
  * Moves are shares of the layer's own size. People who ask for less motion see it held part-way.
  */
-export function CurveG({ layer, ms, delay = 0, still, children }: { layer: VfxLayer; ms: number; delay?: number; still: boolean; children: ReactNode }) {
+export function CurveG({ layer, ms, delay = 0, still, seed, children }: { layer: VfxLayer; ms: number; delay?: number; still: boolean; seed?: string; children: ReactNode }) {
   const ref = useRef<SVGGElement>(null);
   const on = hasCurves(layer);
   const duration = Math.max(50, layer.curves?.seconds ? layer.curves.seconds * 1000 : ms);
@@ -69,14 +69,15 @@ export function CurveG({ layer, ms, delay = 0, still, children }: { layer: VfxLa
     ref,
     (el) => {
       if (!on) return;
-      const anim = el.animate(curveFrames(layer.curves!) as unknown as Keyframe[], { duration, delay, fill: "both" });
+      // Variance: this play's own amount, the same on every screen (seeded by the play).
+      const anim = el.animate(curveFrames(layer.curves!, hasSpread(layer.curves) ? { jitter: curveJitter(seed) } : {}) as unknown as Keyframe[], { duration, delay, fill: "both" });
       if (still) {
         anim.pause();
         anim.currentTime = delay + duration / 2;
       }
       return [anim];
     },
-    [JSON.stringify(layer.curves), duration, delay, still],
+    [JSON.stringify(layer.curves), duration, delay, still, seed],
   );
   if (!on) return <>{children}</>;
   return (
@@ -223,7 +224,8 @@ export function Rain({ layer, at, still, seed, delay: extra = 0 }: { layer: VfxL
         const [streak, puff] = [g.querySelector("line"), g.querySelector("circle")] as unknown as HTMLElement[];
         const life = g.querySelector(":scope > g.board-fx-life") as unknown as HTMLElement | null;
         if (life && layer.curves && hasCurves(layer)) {
-          anims.push(life.animate(curveFrames(layer.curves) as unknown as Keyframe[], { duration: fall + 300, delay: delay + drop.t * ms * 0.6, fill: "both" }));
+          // Each drop strays within the curves' variance by its own amount.
+          anims.push(life.animate(curveFrames(layer.curves, { jitter: particleJitter(layer, i) }) as unknown as Keyframe[], { duration: fall + 300, delay: delay + drop.t * ms * 0.6, fill: "both" }));
         }
         anims.push(
           streak.animate([{ transform: "translate(-60px, -260px)", opacity: 0 }, { opacity: 1, offset: 0.2 }, { transform: "translate(0, 0)", opacity: 1, offset: 0.95 }, { transform: "translate(0,0)", opacity: 0 }], {
