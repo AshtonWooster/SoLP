@@ -1,7 +1,7 @@
 // End-to-end: the effect options added 15 December 2026, in the effect editor on the Firebase emulators
 // in a real browser. The GM opens a Dice effect that gives dice on its Page Power when its die hits and
 // points it at the next die, then turns a Passive's rule into an "Always" rule that gives an extra
-// Speed Die. Run with `npm run test:e2e -- tests/e2e/effectOptionsDec15.mjs`.
+// Speed Die, and a status into an Always Slash Resistance. Run with `npm run test:e2e -- tests/e2e/effectOptionsDec15.mjs`.
 // Set SHOTS_DIR to save dark-theme screenshots.
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -38,6 +38,7 @@ await setDoc(doc(db, "games", gameId, "effects", "followup"), {
   updatedAt: 1,
   rules: [{ id: "r1", when: "clashWin", checks: [], actions: [{ kind: "pagePower", amount: { kind: "number", n: 2 }, pick: "random", count: 1 }] }],
 });
+await setDoc(doc(db, "games", gameId, "effects", "endure"), { name: "Endure", kind: "status", decay: "none", updatedAt: 1, rules: [{ id: "e1", when: "turnEnd", checks: [], actions: [{ kind: "loseStacks", amount: n1 }] }] });
 await setDoc(doc(db, "games", gameId, "effects", "quick"), {
   name: "Quickened",
   kind: "passive",
@@ -134,6 +135,28 @@ try {
   if (SHOTS) {
     await gm.waitForTimeout(500);
     await q.screenshot({ path: join(SHOTS, "5-always-draw-rule.png") });
+  }
+
+  // A status made Always: a Resistance that holds while it's on its holder.
+  await gm.goto(`${SITE}/games/${gameId}/effects?kind=status&open=endure`);
+  const e = gm.locator('section[aria-label="Rule 1"]');
+  await e.waitFor({ timeout: 20_000 });
+  await e.locator('select[aria-label="When"]').selectOption("always");
+  await e.locator('select[aria-label="Action"]').first().selectOption("resist");
+  await e.locator('select[aria-label="Resistance type"]').selectOption("slash");
+  await gm.locator("text=Always, my Resistance and Stagger Resistance to Slash are Endured.").first().waitFor();
+  assert.equal(await e.locator('select[aria-label="Who"]').count(), 0);
+  assert.equal(await e.locator('select[aria-label="Resistance for"]').count(), 0);
+  await eventually(async () => {
+    const r = (await saved("endure")).rules[0];
+    assert.equal(r.when, "always");
+    assert.equal(r.actions[0].kind, "resist");
+    assert.equal(r.actions[0].dmgType, "slash");
+  });
+  console.log("Effect editor: an Always status that changes a Resistance");
+  if (SHOTS) {
+    await gm.waitForTimeout(500);
+    await e.screenshot({ path: join(SHOTS, "6-always-resist-rule.png") });
   }
   assert.deepEqual(errors, []);
 } finally {

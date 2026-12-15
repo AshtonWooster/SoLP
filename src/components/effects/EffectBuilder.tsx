@@ -606,15 +606,17 @@ function ActionPiece({
   const opt = ACTION_OPTIONS.find((o) => o.value === action.kind)!;
   // Show the actions that fit this When first; the rest still work but warn.
   const options = ACTION_OPTIONS.filter(
-    (o) => actionFits(o.value, rule.when) && (!isPassive || (o.value !== "gainStacks" && o.value !== "loseStacks")) && (!allowed || allowed.includes(o.value)),
+    (o) => actionFits(o.value, rule.when, onDie ? "die" : "status") && (!isPassive || (o.value !== "gainStacks" && o.value !== "loseStacks")) && (!allowed || allowed.includes(o.value)),
   );
   if (!options.includes(opt)) options.push(opt);
   const statuses = statusOptions(library);
+  // An Always Resistance holds while its owner has it: it's theirs, with no "who" or "how long".
+  const standing = rule.when === "always" && action.kind === "resist";
   return (
     <div className="piece-row action">
       <span className="piece-tag">do</span>
       <span className="piece-sentence">
-        {opt.targets && (
+        {opt.targets && !standing && (
           <>
             <Select
               label="Who"
@@ -777,11 +779,19 @@ function ActionPiece({
             <Select
               label="Resistance type"
               value={action.dmgType ?? "die"}
-              options={[{ value: "die" as const, label: "the die's type" }, { value: "random" as const, label: "a random type" }, { value: "slash" as const, label: "Slash" }, { value: "pierce" as const, label: "Pierce" }, { value: "blunt" as const, label: "Blunt" }]}
+              options={
+                standing
+                  ? [{ value: "die" as const, label: "every type" }, { value: "slash" as const, label: "Slash" }, { value: "pierce" as const, label: "Pierce" }, { value: "blunt" as const, label: "Blunt" }]
+                  : [{ value: "die" as const, label: "the die's type" }, { value: "random" as const, label: "a random type" }, { value: "slash" as const, label: "Slash" }, { value: "pierce" as const, label: "Pierce" }, { value: "blunt" as const, label: "Blunt" }]
+              }
               onChange={(dmgType) => onChange({ ...action, dmgType })}
             />{" "}
             becomes <Select label="Resistance level" value={action.level ?? 100} options={RESIST_LEVELS} onChange={(level) => onChange({ ...action, level })} />{" "}
-            <Select label="Resistance for" value={action.until ?? "round"} options={[{ value: "round" as const, label: "this round" }, { value: "nextRound" as const, label: "until the end of next round" }, { value: "combat" as const, label: "for the rest of combat" }]} onChange={(until) => onChange({ ...action, until })} />
+            {standing ? (
+              <span className="muted">while I have this</span>
+            ) : (
+              <Select label="Resistance for" value={action.until ?? "round"} options={[{ value: "round" as const, label: "this round" }, { value: "nextRound" as const, label: "until the end of next round" }, { value: "combat" as const, label: "for the rest of combat" }]} onChange={(until) => onChange({ ...action, until })} />
+            )}
           </>
         )}
       </span>
@@ -873,7 +883,7 @@ function RuleCard({
             if (when === "always") {
               // Always on: only actions that can work every time it matters, and no "how often".
               const { limit: _l, every: _v, ...plain } = rest;
-              const kept = rule.actions.filter((a) => actionFits(a.kind, "always"));
+              const kept = rule.actions.filter((a) => actionFits(a.kind, "always", kind));
               onChange({ ...plain, when, actions: kept.length ? kept : [blankActionFor("always")] });
             } else if (when === "nearby") onChange({ ...rest, when, near: rule.near ?? blankNear() });
             else onChange(EFFECT_WHENS.includes(when) ? { ...rest, when, ...(rule.effectId ? { effectId: rule.effectId } : {}) } : { ...rest, when });
