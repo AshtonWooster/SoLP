@@ -135,6 +135,11 @@ export interface ListingVersion {
   preview?: ListingPreview;
   /** A collection's listings in this version. */
   collection?: CollectionEntry[];
+  /**
+   * Browse sections it also shows under besides its type, picked by the creator: each type ("effect")
+   * and each of that type's subtypes it holds ("effect:passive"). Missing when none.
+   */
+  sections?: string[];
   /** Listings this version needs, added along with it. */
   requires?: RequiredListing[];
 }
@@ -174,6 +179,8 @@ export interface Listing {
   automated: boolean;
   /** The public version's subtypes, for browse's narrower filters (array-contains). Missing on older listings. */
   subtypes?: string[];
+  /** The public version's other sections (see ListingVersion.sections), for browse (array-contains). */
+  sections?: string[];
   /** The public version's build tags with how many effects carry each (shared/facets.ts). Missing when none. */
   builds?: { tag: string; n: number }[];
   /** Thumbnail download URL. */
@@ -440,6 +447,27 @@ export function subtypesOf(pkg: SolpPackage, type: WorkshopType): string[] {
   return (SUBTYPES[type] ?? []).map((t) => t.key).filter((k) => found.has(k));
 }
 
+/** The types a package could also show under, besides its own: what it holds enough of. */
+export function sectionChoices(pkg: SolpPackage, type: WorkshopType): WorkshopType[] {
+  return PACKAGE_TYPES.map((t) => t.key).filter((t) => t !== type && typeFits(t, pkg));
+}
+
+/**
+ * A version's extra browse sections (ListingVersion.sections) from the types its creator picked:
+ * only ones that fit the package, each with the subtypes it holds ("effect", "effect:passive").
+ */
+export function sectionsOf(pkg: SolpPackage, type: WorkshopType, picked: unknown): string[] {
+  const allowed = new Set(sectionChoices(pkg, type));
+  const types = PACKAGE_TYPES.map((t) => t.key).filter((t) => Array.isArray(picked) && picked.includes(t) && allowed.has(t));
+  return types.flatMap((t) => [t, ...subtypesOf(pkg, t).map((sub) => `${t}:${sub}`)]);
+}
+
+/** Whether a listing shows under a browse tab (and subtype), by its type or its extra sections. */
+export function inSection(l: Pick<Listing, "type" | "subtypes" | "sections">, tab: WorkshopType, sub = ""): boolean {
+  if (l.type === tab) return !sub || !!l.subtypes?.includes(sub);
+  return !!l.sections?.includes(sub ? `${tab}:${sub}` : tab);
+}
+
 /** The listing page's contents list: names only, things you picked before what they need. */
 export function contentLines(pkg: SolpPackage): ContentLine[] {
   const out: ContentLine[] = [];
@@ -662,6 +690,8 @@ export interface PublishInput {
    * (found through gameId's origin record, shared/dedupe.ts).
    */
   requires?: string[];
+  /** Other kinds to show it under in browse, besides `type` (sectionsOf). */
+  sections?: string[];
 }
 
 export interface CollectionInput {

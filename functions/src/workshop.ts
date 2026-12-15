@@ -45,6 +45,7 @@ import {
   REPORT_REASONS,
   searchWords,
   stripImageMetadata,
+  sectionsOf,
   subtypesOf,
   buildsOf,
   takeLimit,
@@ -425,6 +426,8 @@ export async function publishListing(db: Firestore, files: WorkshopFiles, caller
     const builds = buildsOf(kept);
     if (builds.length) version.builds = builds;
     if (requires.length) version.requires = requires;
+    const sections = sectionsOf(kept, type, data.sections);
+    if (sections.length) version.sections = sections;
 
     const freed = await db.runTransaction(async (tx) => {
       const cur = (await tx.get(listingRef)).data() as Listing | undefined;
@@ -514,6 +517,8 @@ function withPublicVersion(l: Listing, v: ListingVersion): Listing {
   else delete out.subtypes;
   if (v.builds?.length) out.builds = v.builds;
   else delete out.builds;
+  if (v.sections?.length) out.sections = v.sections;
+  else delete out.sections;
   return out;
 }
 
