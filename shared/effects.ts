@@ -83,7 +83,7 @@ export const WHEN_OPTIONS: { value: When; label: string; hint: string }[] = [
   { value: "discard", label: "When I discard a Page", hint: "A rule makes me discard one from my hand" },
   { value: "rolled", label: "When I've rolled a die", hint: "Its Power can still change; \"That many\" and \"What the die rolled\" are the roll" },
   { value: "rollMax", label: "When a die of mine rolls its Max", hint: "Its Power can still change" },
-  { value: "nearby", label: "When something happens near…", hint: "Someone moves, is hit, gains an Effect… within some tiles; they are \"they\"" },  { value: "always", label: "Always", hint: "While I have it: extra Speed Dice, die Power, Min or Max, damage or Movement, every time it matters" },
+  { value: "nearby", label: "When something happens near…", hint: "Someone moves, is hit, gains an Effect… within some tiles; they are \"they\"" },  { value: "always", label: "Always", hint: "While I have it: extra Speed Dice, die Power, Min or Max, damage or Movement every time it matters; Pages drawn or discarded at the start of each of my turns" },
 ];
 
 /** A Dice effect's When, worded for the die it's on. Only these make sense for a die. */
@@ -160,8 +160,8 @@ const AFTER_ROLLS: When[] = ["rolled", "rollMax"];
 const DAMAGE_WHENS: When[] = ["takingHit", "takingDamage"];
 /**
  * "Always" rules have no moment of their own: each of their actions works at the moment it matters.
- * Only actions that change something every time (Speed Dice, a die's Power, damage, Movement) can be
- * always on; one-off actions (damage, healing, giving stacks) need a When.
+ * Only actions that change something every time (Speed Dice, a die's Power, damage, Movement, drawing
+ * or discarding each turn) can be always on; one-off actions (damage, healing, giving stacks) need a When.
  */
 export const ALWAYS_AT: Partial<Record<ActionKind, When>> = {
   speedDice: "speed",
@@ -186,6 +186,10 @@ export const ALWAYS_AT: Partial<Record<ActionKind, When>> = {
   moreStaggerTaken: "takingDamage",
   gainMovement: "turnStart",
   loseMovement: "turnStart",
+  // Pages: at the start of each of my turns, after the Upkeep draw.
+  draw: "turnStart",
+  drawTo: "turnStart",
+  discard: "turnStart",
 };
 /** The moments "Always" rules can work at. */
 const ALWAYS_WHENS = [...new Set(Object.values(ALWAYS_AT))] as When[];
@@ -1767,7 +1771,9 @@ export function checkGroups(checks: Check[]): Check[][] {
 export function describeRule(rule: Rule, library: Record<string, EffectDef> = PRESET_EFFECTS, stats?: Record<string, string>, kind: EffectKind = "status"): string {
   const groups = checkGroups(rule.checks).map((g) => joinAnd(g.map((c) => checkText(c, library))));
   const checks = groups.length ? `, ${groups.map((g) => `if ${g}`).join(", or ")}` : "";
-  const actions = rule.actions.length ? joinAnd(rule.actions.map((a) => actionText(a, library, stats))) : "nothing happens";
+  // An Always rule's Page actions happen once a turn: say so.
+  const each = (a: Action) => (rule.when === "always" && ALWAYS_AT[a.kind] === "turnStart" ? " at the start of each of my turns" : "");
+  const actions = rule.actions.length ? joinAnd(rule.actions.map((a) => actionText(a, library, stats) + each(a))) : "nothing happens";
   return `${whenText(rule, library, kind)}${checks}, ${actions}.${rule.stop ? " Then skip the rules below." : ""}`;
 }
 

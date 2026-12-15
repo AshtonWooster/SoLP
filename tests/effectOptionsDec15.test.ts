@@ -159,3 +159,38 @@ test("Always: words, cleaning, warnings and menus", () => {
   // A Dice effect can't be Always.
   assert.equal(cleanEffect({ ...def, kind: "die" }).rules[0].when, "hit");
 });
+
+// ---- Passives that draw Pages or make someone discard ----
+
+const hand = (s: ReturnType<typeof setup>, id: string) => s.table.combat!.decks[id]?.hand.length ?? 0;
+
+test("a Passive can draw Pages and make the one it hits discard", () => {
+  const plain = setup();
+  plain.land();
+  const base = { roland: hand(plain, "roland"), rat: hand(plain, "rat") };
+  const s = setup({
+    library: {
+      d: passive("roundStart", { kind: "draw", amount: num(2) }),
+      x: passive("hit", { kind: "discard", amount: num(1), target: { who: "them" } }),
+    },
+    passives: ["d", "x"],
+  });
+  s.land();
+  assert.equal(hand(s, "roland"), base.roland + 4, "drew 2 more at the start of rounds 1 and 2");
+  assert.ok(base.rat > 0, "the Rat has a hand to lose");
+  assert.equal(hand(s, "rat"), base.rat - 1, "the Rat discarded 1 when hit");
+});
+
+test("Always: draw a Page, or make enemies near me discard, at the start of each of my turns", () => {
+  const plain = setup();
+  plain.land();
+  const draws = setup({ library: { d: always({ kind: "draw", amount: num(1) }) }, passives: ["d"] });
+  draws.land();
+  assert.ok(hand(draws, "roland") > hand(plain, "roland"));
+  const discards = setup({ library: { x: always({ kind: "discard", amount: num(1), target: { who: "enemiesNear", range: 3 } }) }, passives: ["x"] });
+  const before = hand(discards, "rat");
+  discards.land();
+  assert.ok(hand(discards, "rat") < Math.max(before, hand(plain, "rat")));
+  assert.equal(describeEffect(always({ kind: "draw", amount: num(1) })), "Always, I draw 1 Page at the start of each of my turns.");
+  for (const k of ["draw", "drawTo", "discard"] as const) assert.ok(actionFits(k, "always"), k);
+});
