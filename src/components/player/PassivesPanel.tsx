@@ -6,6 +6,8 @@ import type { Character } from "../../../shared/character.ts";
 import type { EffectDef } from "../../../shared/effects.ts";
 import { effectFacets, WHEN_FAMILIES, type Facets, type WhenFamily } from "../../../shared/facets.ts";
 import { heldPassives, mattersNow, type HeldPassive, type Moment } from "../../../shared/mattersNow.ts";
+import { passiveKey, stackPassives } from "../../../shared/passiveStacks.ts";
+import { StackCount } from "../StackCount.tsx";
 import { effectText } from "../effects/EffectBuilder.tsx";
 import { RulesText } from "../rules/RulesRef.tsx";
 import { StatusChips } from "../effects/Facets.tsx";
@@ -18,6 +20,8 @@ interface Row {
   f: Facets;
   text: string;
   why?: string;
+  /** Copies of this Passive on the same source (two of one Passive on a Weapon): one row, a stack count. */
+  count: number;
 }
 
 function PassiveRow({ r, library, state, short }: { r: Row; library: Record<string, EffectDef>; state?: "now" | "quiet"; short: boolean }) {
@@ -25,7 +29,8 @@ function PassiveRow({ r, library, state, short }: { r: Row; library: Record<stri
     <li className={"held-passive" + (state ? ` ${state}` : "")}>
       <div className="row-between">
         <span>
-          <strong>{r.p.name}</strong> <span className="muted small">{r.p.source}</span>
+          <strong>{r.p.name}</strong>
+          <StackCount count={r.count} /> <span className="muted small">{r.p.source}</span>
         </span>
         {state === "now" && r.why && <span className="tag now-tag">{r.why}</span>}
       </div>
@@ -49,12 +54,13 @@ export function PassivesPanel({ c, library, gameId, moment, clashDetails }: { c:
   const [short, setShort] = useState(true);
   const rows: Row[] = useMemo(
     () =>
-      heldPassives(c, library).map((p) => {
+      // Copies on the same source fold into one row with a stack count.
+      stackPassives(heldPassives(c, library), (p) => `${p.source}|${passiveKey(p)}`).map(({ passive: p, count }) => {
         const def = p.effectId ? library[p.effectId] : undefined;
         // Written on the sheet only: read it like a words-only library entry.
         const f = effectFacets(def ?? { name: p.name, kind: "passive", decay: "none", note: p.description, rules: [] }, library, p.effectId);
         const text = def?.rules.length ? effectText(def, library) : p.description || def?.note || "";
-        return { p, f, text, why: mattersNow(f, moment, library) };
+        return { p, f, text, why: mattersNow(f, moment, library), count };
       }),
     [c, library, moment],
   );

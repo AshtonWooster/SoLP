@@ -4849,3 +4849,6 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 .gm-main > .gm-hint-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .gm-hint-row > .gm-hint { margin-left: auto; text-align: right; }
 .world-open { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Copies of one slotted Passive shown as one row (shared/passiveStacks.ts, StackCount.tsx). */
+.stack-count { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: var(--r-pill); border: 1px solid var(--accent); color: var(--accent); font-size: var(--fs-xs); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.5; vertical-align: 0.1em; }

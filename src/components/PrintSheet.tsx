@@ -1,4 +1,5 @@
 import type { Character } from "../../shared/character.ts";
+import { stackLabel, stackPassives } from "../../shared/passiveStacks.ts";
 import { printDeck } from "../../shared/printSheet.ts";
 import { maxResources, PRIMARY_STATS, secondaryStatsFor } from "../../shared/ruleset.ts";
 import type { StatFormulas } from "../../shared/formulas.ts";
@@ -55,7 +56,7 @@ export function PrintSheet({ c, owner, gameName, formulas }: { c: Character; own
         <section>
           <h2>Augment{c.augment.name && `: ${c.augment.name}`}</h2>
           {c.augment.description && <p>{c.augment.description}</p>}
-          <ul>{c.augment.passives.map((p) => <li key={p.id}><strong>{p.name}</strong> (cost {p.cost}): {p.description}</li>)}</ul>
+          <ul>{stackPassives(c.augment.passives).map(({ passive: p, count }) => <li key={p.id}><strong>{p.name}</strong>{count > 1 && ` ${stackLabel(count)}`} (cost {p.cost}): {p.description}</li>)}</ul>
         </section>
       )}
 
@@ -72,7 +73,7 @@ export function PrintSheet({ c, owner, gameName, formulas }: { c: Character; own
           <div key={eq.id} className="ps-gear">
             <h3>{eq.name || "Unnamed"}</h3>
             {eq.description && <p>{eq.description}</p>}
-            {eq.passives.length > 0 && <ul>{eq.passives.map((p) => <li key={p.id}><strong>{p.name}</strong> (cost {p.cost}): {p.description}</li>)}</ul>}
+            {eq.passives.length > 0 && <ul>{stackPassives(eq.passives).map(({ passive: p, count }) => <li key={p.id}><strong>{p.name}</strong>{count > 1 && ` ${stackLabel(count)}`} (cost {p.cost}): {p.description}</li>)}</ul>}
           </div>
         ))}
         {!c.weapons.length && !c.armor && <p>None yet.</p>}

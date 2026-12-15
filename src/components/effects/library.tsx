@@ -1,5 +1,7 @@
 // The game's effect library as character sheets and Page editors use it: Passives, Proficiencies and
 // Dice effects are picked from menus of the shared library instead of typed on each sheet.
+import { stackPassives } from "../../../shared/passiveStacks.ts";
+import { StackCount } from "../StackCount.tsx";
 import { X } from "lucide-react";
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { EffectTip } from "./EffectTip.tsx";
@@ -300,6 +302,7 @@ export function EffectPicker({ label, exclude = [], onPick }: { label: string; e
 /** One slotted entry: name, cost, what it does, and whether it's automated. */
 function SlotRow({
   name,
+  count = 1,
   cost,
   rank,
   text,
@@ -311,6 +314,8 @@ function SlotRow({
   disabled,
 }: {
   name: string;
+  /** Copies of this Passive slotted here: more than one shows a stack count. */
+  count?: number;
   cost?: number;
   /** Proficiency ranks: its rank, shown as II or III. */
   rank?: number;
@@ -330,16 +335,17 @@ function SlotRow({
         <strong>
           {name || "Unnamed"}
           {rank && rank > 1 ? <span className="chip static prof-rank"> {ROMAN[rank - 1]}</span> : null}
+          <StackCount count={count} />
         </strong>
         <span className="row">
           {def && automated(def) && <span className={"chip static" + (isLive(def) ? " ok" : " warn")}>{isLive(def) ? "Automated" : "Waiting for approval"}</span>}
-          {cost != null && <span className="chip static">Cost {cost}</span>}
+          {cost != null && <span className="chip static">{count > 1 ? `Cost ${cost} each` : `Cost ${cost}`}</span>}
           {removeHint ? (
-            <ConfirmButton className="icon" confirmLabel="Remove?" confirmHint={removeHint} ms={4000} aria-label={`Remove ${name || "it"}`} disabled={disabled} onConfirm={onRemove}>
+            <ConfirmButton className="icon" confirmLabel="Remove?" confirmHint={removeHint} ms={4000} aria-label={`Remove ${count > 1 ? "one " : ""}${name || "it"}`} disabled={disabled} onConfirm={onRemove}>
               <X aria-hidden="true" />
             </ConfirmButton>
           ) : (
-            <button type="button" className="icon" aria-label={`Remove ${name || "it"}`} disabled={disabled} onClick={onRemove}>
+            <button type="button" className="icon" aria-label={`Remove ${count > 1 ? "one " : ""}${name || "it"}`} title={count > 1 ? "Remove one stack" : undefined} disabled={disabled} onClick={onRemove}>
               <X aria-hidden="true" />
             </button>
           )}
@@ -360,13 +366,12 @@ function SlotRow({
 }
 
 /** A Passive made for other gear than where it sits: why it does nothing there. */
-/** A copy of a Passive past the most copies of it that work: it does nothing. */
-function extraCopy(passives: Passive[], i: number, library: Record<string, EffectDef> | undefined): string[] | undefined {
-  const id = passives[i].effectId;
-  const max = id ? library?.[id]?.maxCopies : undefined;
-  if (!id || !max) return undefined;
-  const nth = passives.slice(0, i + 1).filter((p) => p.effectId === id).length;
-  return nth > max ? [`Only ${max} ${max === 1 ? "copy" : "copies"} of this work at once: this one does nothing. Remove it.`] : undefined;
+/** Stacks of a Passive past the most copies of it that work: the extra ones do nothing. */
+function extraCopy(p: Passive, count: number, library: Record<string, EffectDef> | undefined): string[] | undefined {
+  const max = p.effectId ? library?.[p.effectId]?.maxCopies : undefined;
+  if (!max || count <= max) return undefined;
+  const extra = count - max;
+  return [`Only ${max} ${max === 1 ? "copy" : "copies"} of this work at once: ${extra === 1 ? "1 stack does" : `${extra} stacks do`} nothing. Remove ${extra === 1 ? "it" : "them"}.`];
 }
 
 function wrongSlot(def: EffectDef | undefined, slot: PassiveSlot): string[] | undefined {
@@ -421,21 +426,23 @@ export function PassiveSlots({
         </span>
       </div>
       <div className="passive-sockets">
-      {passives.map((p, i) => (
+      {/* Copies of one Passive show as one row with a stack count; its remove button takes off one copy. */}
+      {stackPassives(passives).map(({ passive: p, count, indices }) => (
         <SlotRow
           key={p.id}
           name={p.name}
+          count={count}
           cost={p.cost}
           text={p.description}
           def={p.effectId ? lib?.library[p.effectId] : undefined}
-          unmet={wrongSlot(p.effectId ? lib?.library[p.effectId] : undefined, slot) ?? extraCopy(passives, i, lib?.library)}
+          unmet={wrongSlot(p.effectId ? lib?.library[p.effectId] : undefined, slot) ?? extraCopy(p, count, lib?.library)}
           disabled={disabled}
-          onRemove={() => onChange(passives.filter((_, j) => j !== i))}
+          onRemove={() => onChange(passives.filter((_, j) => j !== indices[indices.length - 1]))}
           onSave={
             lib && (!p.effectId || !lib.library[p.effectId])
               ? async () => {
                   const id = await addToLibrary(lib, { name: p.name, kind: "passive", slot, cost: p.cost, note: p.description, decay: "none", rules: [] });
-                  onChange(passives.map((x, j) => (j === i ? { ...x, effectId: id } : x)));
+                  onChange(passives.map((x, j) => (indices.includes(j) ? { ...x, effectId: id } : x)));
                 }
               : undefined
           }

@@ -2,6 +2,8 @@
 // tappable stat line, Rank gem, status and actions) over the weapon's tabs (the Weapon itself and each
 // of its Pages), then a live item card beside one sheet: Build (or Protection), Passives, Pages, Look
 // and Lore. A Page opens in its tab, inside the Weapon, with the Page designer.
+import { stackPassives } from "../../../shared/passiveStacks.ts";
+import { StackCount } from "../StackCount.tsx";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Crosshair, Feather, Hand, Layers, Lock, Plus, Ruler, Shield, Sparkles, Swords, TriangleAlert, Zap } from "lucide-react";
 import { armorFitsRank, armorLevels, describeLevels, fitArmorToRank } from "../../../shared/armorRank.ts";
@@ -409,10 +411,11 @@ export function ItemCard({ item, characterRank, artFolder, onArt, onJump, compac
         "passives",
         "item-card-passives",
         item.passives.length ? (
-          item.passives.map((p) => (
+          stackPassives(item.passives).map(({ passive: p, count }) => (
             <span key={p.id} className={p.cost < 0 ? "neg" : ""}>
               <i aria-hidden="true" />
-              <b>{p.name || "Unnamed"}</b> <span className="muted">{p.description}</span>
+              <b>{p.name || "Unnamed"}</b>
+              <StackCount count={count} /> <span className="muted">{p.description}</span>
             </span>
           ))
         ) : (

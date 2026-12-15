@@ -1,4 +1,5 @@
 import { Check as CheckIcon, Circle } from "lucide-react";
+import { stackNames } from "../../../shared/passiveStacks.ts";
 import { type ReactNode, useRef, useState } from "react";
 import type { Character } from "../../../shared/character.ts";
 import { type Check, maxResources, PRIMARY_STATS, proficiencyCount, RANKS, rankTable, secondaryStatsFor } from "../../../shared/ruleset.ts";
@@ -310,7 +311,7 @@ function SummaryStep({ c, update, isGm, canEdit, gameId, uid, checks, setStep, g
             <h4>Augment &amp; Proficiencies</h4>
             <p>
               <strong>{c.augment.name || "No Augment yet"}</strong>
-              {c.augment.passives.length > 0 && <span className="muted small"> · {c.augment.passives.map((p) => p.name || "Unnamed").join(", ")}</span>}
+              {c.augment.passives.length > 0 && <span className="muted small"> · {stackNames(c.augment.passives.map((p) => p.name || "Unnamed")).join(", ")}</span>}
             </p>
             <p className="muted small">
               {c.proficiencies.length ? c.proficiencies.map((p) => p.name || "Unnamed").join(" · ") : "No Proficiencies yet"} ({c.proficiencies.length}/{proficiencyCount(c.rank)})
