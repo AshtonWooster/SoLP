@@ -117,12 +117,23 @@ try {
     assert.deepEqual(r.actions.map((a) => a.kind), ["speedDice"]);
   });
   const actions = await q.locator("select").filter({ has: gm.locator('option[value="speedDice"]') }).first().locator("option").evaluateAll((os) => os.map((o) => o.value));
-  assert.ok(actions.includes("addPower") && !actions.includes("heal"), "only always-on actions are offered");
+  assert.ok(actions.includes("addPower") && actions.includes("draw") && actions.includes("discard") && !actions.includes("heal"), "only always-on actions are offered");
   console.log("Effect editor: an Always Passive with an extra Speed Die");
   if (SHOTS) {
     await gm.waitForTimeout(500);
     await gm.screenshot({ path: join(SHOTS, "3-always-speed-die.png"), fullPage: true });
     await q.screenshot({ path: join(SHOTS, "4-always-rule.png") });
+  }
+
+  // "+ Do something else": an Always Page draw, once a turn.
+  await q.locator("button", { hasText: "+ Do something else" }).click();
+  await q.locator('select[aria-label="Action"]').nth(1).selectOption("draw");
+  await gm.locator("text=Always, I get 1 more Speed Die and I draw 1 Page at the start of each of my turns.").first().waitFor();
+  await eventually(async () => assert.deepEqual((await saved("quick")).rules[0].actions.map((a) => a.kind), ["speedDice", "draw"]));
+  console.log("Effect editor: an Always Passive that draws a Page each turn");
+  if (SHOTS) {
+    await gm.waitForTimeout(500);
+    await q.screenshot({ path: join(SHOTS, "5-always-draw-rule.png") });
   }
   assert.deepEqual(errors, []);
 } finally {
