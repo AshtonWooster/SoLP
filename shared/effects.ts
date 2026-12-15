@@ -551,7 +551,10 @@ export interface Action {
   /** On Use dice actions (isPageDiceAction): which dice on the Page, and how many when random (or, for "nth", which die: 1 is the first). */
   pick?: DicePick;
   count?: number;
-  /** On Use dice actions with random dice: how many, as an amount (1 per stack…) instead of count. */
+  /**
+   * On Use dice actions with random dice: how many, as an amount (1 per stack…) instead of count.
+   * An Always Resistance to random types: how many types (missing: 1).
+   */
   countBy?: Amount;
   /** ignorePower: only gains or only losses are ignored. Missing: both. */
   ignore?: "gains" | "losses";
@@ -1223,6 +1226,7 @@ function cleanAction(raw: unknown): Action {
     a.level = level(r.level, 100);
     a.which = r.which === "health" || r.which === "stagger" ? r.which : "both";
     a.until = r.until === "combat" || r.until === "nextRound" ? r.until : "round";
+    if (a.dmgType === "random" && r.countBy && typeof r.countBy === "object") a.countBy = cleanAmount(r.countBy);
   }
   if (kind === "ignorePower" && (r.ignore === "gains" || r.ignore === "losses")) a.ignore = r.ignore;
   if (kind === "ignorePower" && (r.whose === "them" || r.whose === "both")) a.whose = r.whose;
@@ -1732,8 +1736,17 @@ function actionText(a: Action, library: Record<string, EffectDef>, stats?: Recor
 }
 
 /** An Always Resistance: "my Resistance to Slash is Resistant" (it holds while I have it). */
-function standingResistText(a: Action): string {
-  const type = a.dmgType === "slash" || a.dmgType === "pierce" || a.dmgType === "blunt" ? capital(a.dmgType) : a.dmgType === "random" ? "a random damage type (picked once a combat)" : "every damage type";
+function standingResistText(a: Action, stats?: Record<string, string>, library?: Record<string, EffectDef>): string {
+  const by = a.countBy && !(a.countBy.kind === "number" && (a.countBy.n ?? 1) === 1) ? amountText(a.countBy, "", stats, library) : "";
+  const per = /^(\d+) (per .+)$/.exec(by);
+  const random = !by
+    ? "a random damage type"
+    : per
+      ? `${per[1]} random damage ${per[1] === "1" ? "type" : "types"} ${per[2]}`
+      : /^\d+$/.test(by)
+        ? `${by} random damage types`
+        : `random damage types (as many as ${by})`;
+  const type = a.dmgType === "slash" || a.dmgType === "pierce" || a.dmgType === "blunt" ? capital(a.dmgType) : a.dmgType === "random" ? `${random} (picked once a combat)` : "every damage type";
   const which = a.which === "health" ? "Resistance" : a.which === "stagger" ? "Stagger Resistance" : "Resistance and Stagger Resistance";
   return `my ${which} to ${type} ${a.which === "both" || !a.which ? "are" : "is"} ${resistName(a.level)}`;
 }
@@ -1785,7 +1798,7 @@ export function describeRule(rule: Rule, library: Record<string, EffectDef> = PR
   const checks = groups.length ? `, ${groups.map((g) => `if ${g}`).join(", or ")}` : "";
   // An Always rule's Page actions happen once a turn: say so.
   const each = (a: Action) => (rule.when === "always" && ALWAYS_AT[a.kind] === "turnStart" ? " at the start of each of my turns" : "");
-  const text = (a: Action) => (rule.when === "always" && a.kind === "resist" ? standingResistText(a) : actionText(a, library, stats) + each(a));
+  const text = (a: Action) => (rule.when === "always" && a.kind === "resist" ? standingResistText(a, stats, library) : actionText(a, library, stats) + each(a));
   const actions = rule.actions.length ? joinAnd(rule.actions.map(text)) : "nothing happens";
   return `${whenText(rule, library, kind)}${checks}, ${actions}.${rule.stop ? " Then skip the rules below." : ""}`;
 }
@@ -2266,6 +2279,16 @@ export function runTrigger<T extends EffectHolder>(ops: EffectOps<T>, when: When
 
 let readingResistance = false;
 
+/** Every order of the three damage types; the first three start with Slash, Pierce and Blunt. */
+const RESIST_ORDERS: DiceKind[][] = [
+  ["slash", "pierce", "blunt"],
+  ["pierce", "blunt", "slash"],
+  ["blunt", "slash", "pierce"],
+  ["slash", "blunt", "pierce"],
+  ["pierce", "slash", "blunt"],
+  ["blunt", "pierce", "slash"],
+];
+
 /**
  * The holder's Resistance to a damage type from "Always" rules ("While I have this, I'm Resistant to
  * Slash"), or undefined when none says. Statuses come before Passives and Proficiencies, and the
@@ -2287,23 +2310,25 @@ export function alwaysResistance<T extends EffectHolder>(ops: EffectOps<T>, hold
       if (!def || !src.kinds.includes(def.kind)) continue;
       for (const rule of def.rules) {
         if (rule.when !== "always") continue;
-        // "A random type" is picked once a combat for each holder and kept (beside the rule's limits, cleared when combat ends).
-        const randomKind = () => {
+        const stacks = src.entry ? src.entry.count : (ops.rankOf?.(holder, src.defId) ?? 1);
+        const scope: Scope<T> = { ops, holder, dieIsMine: true, stacks, entry: src.entry, def, defId: src.defId, when: "always" };
+        // Random types: an order of the three is picked once a combat for each holder and kept (beside the
+        // rule's limits, cleared when combat ends); the first N in it count, N from "how many" (1 per stack…).
+        const randomKinds = (a: Action) => {
           const key = `${src.defId}:${rule.id}~resist`;
           const uses = (holder.effectUses ??= {});
-          if (!(key in uses)) uses[key] = rollDie(OFFENSIVE.length) - 1;
-          return OFFENSIVE[uses[key]];
+          if (!(key in uses)) uses[key] = rollDie(RESIST_ORDERS.length) - 1;
+          const n = Math.max(0, Math.min(OFFENSIVE.length, a.countBy ? amountOf(a.countBy, scope) : 1));
+          return (RESIST_ORDERS[uses[key]] ?? RESIST_ORDERS[0]).slice(0, n);
         };
         const fits = rule.actions.find(
           (a) =>
             a.kind === "resist" &&
             (!a.target || a.target.who === "me") &&
             (a.which ?? "both") !== (stagger ? "health" : "stagger") &&
-            (a.dmgType === kind || a.dmgType === "die" || !a.dmgType || (a.dmgType === "random" && randomKind() === kind)),
+            (a.dmgType === kind || a.dmgType === "die" || !a.dmgType || (a.dmgType === "random" && randomKinds(a).includes(kind))),
         );
         if (!fits) continue;
-        const stacks = src.entry ? src.entry.count : (ops.rankOf?.(holder, src.defId) ?? 1);
-        const scope: Scope<T> = { ops, holder, dieIsMine: true, stacks, entry: src.entry, def, defId: src.defId, when: "always" };
         if (rule.checks.length && !checkGroups(rule.checks).some((g) => g.every((c) => passes(c, scope)))) continue;
         return (fits.level ?? 100) / 100;
       }

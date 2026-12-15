@@ -167,6 +167,15 @@ try {
     await gm.waitForTimeout(500);
     await e.screenshot({ path: join(SHOTS, "7-always-random-resist-rule.png") });
   }
+  // …and as many random types as its stacks (1 per stack), or still just one.
+  await e.locator('select[aria-label="How many types"]').selectOption("perStack");
+  await gm.locator("text=to 1 random damage type per stack (picked once a combat) are Endured.").first().waitFor();
+  await eventually(async () => assert.equal((await saved("endure")).rules[0].actions[0].countBy?.kind, "perStack"));
+  console.log("Effect editor: an Always Resistance to 1 random type per stack");
+  if (SHOTS) {
+    await gm.waitForTimeout(500);
+    await e.screenshot({ path: join(SHOTS, "8-always-random-resist-per-stack.png") });
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
