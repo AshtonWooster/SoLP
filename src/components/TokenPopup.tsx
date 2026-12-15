@@ -1,4 +1,5 @@
 import { TeamChip, TeamPicker, withParty } from "./TeamsMenu.tsx";
+import { stackNames } from "../../shared/passiveStacks.ts";
 import { teamShown, usesTeams } from "../../shared/teams.ts";
 import { Lock, LockOpen, X } from "lucide-react";
 import { EmotePicker } from "./maps/Emotes.tsx";
@@ -219,7 +220,7 @@ export function TokenPopup({ token, gear, gm, teams, onClose }: { token: Token; 
                     {gear.augment ? (
                       <>
                         {gear.augment.name}
-                        {gear.augment.passives.length > 0 && <span className="muted small"> · {gear.augment.passives.join(", ")}</span>}
+                        {gear.augment.passives.length > 0 && <span className="muted small"> · {stackNames(gear.augment.passives).join(", ")}</span>}
                       </>
                     ) : (
                       <span className="muted">None</span>

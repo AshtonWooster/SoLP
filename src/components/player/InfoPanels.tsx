@@ -1,4 +1,6 @@
 import { Link } from "react-router-dom";
+import { stackPassives } from "../../../shared/passiveStacks.ts";
+import { StackCount } from "../StackCount.tsx";
 import { RulesText } from "../rules/RulesRef.tsx";
 import type { Character, InventoryItem, Page } from "../../../shared/character.ts";
 import { hasUse, isAmmo, isUsable, loadedAmmo, PRIMARY_STATS, rankTable, secondaryStatsFor } from "../../../shared/ruleset.ts";
@@ -201,7 +203,7 @@ export function InfoPanel({ panel, c, sheetUrl, onOpenPage, onUseItem, onRaiseSt
             <NameDescription
               rows={[
                 { id: c.armor.id, name: c.armor.name || t("info.unnamedArmor"), description: c.armor.description },
-                ...c.armor.passives.map((p) => ({ id: p.id, name: p.name, description: p.description, extra: <span className="muted small"> · {t("info.passiveCost", { n: p.cost })}</span> })),
+                ...stackPassives(c.armor.passives).map(({ passive: p, count }) => ({ id: p.id, name: p.name, description: p.description, extra: <><StackCount count={count} /><span className="muted small"> · {t("info.passiveCost", { n: p.cost })}</span></> })),
               ]}
               empty={t("info.noArmor")}
             />
@@ -224,7 +226,7 @@ export function InfoPanel({ panel, c, sheetUrl, onOpenPage, onUseItem, onRaiseSt
           <NameDescription
             rows={[
               ...(c.augment.name || c.augment.description ? [{ id: "augment", name: c.augment.name, description: c.augment.description }] : []),
-              ...c.augment.passives.map((p) => ({ id: p.id, name: p.name, description: p.description, extra: <span className="muted small"> · {t("info.passiveCost", { n: p.cost })}</span> })),
+              ...stackPassives(c.augment.passives).map(({ passive: p, count }) => ({ id: p.id, name: p.name, description: p.description, extra: <><StackCount count={count} /><span className="muted small"> · {t("info.passiveCost", { n: p.cost })}</span></> })),
             ]}
             empty={t("info.noAugment")}
           />

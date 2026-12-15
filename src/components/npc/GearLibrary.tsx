@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { stackLabel, stackPassives } from "../../../shared/passiveStacks.ts";
 import { createPortal } from "react-dom";
 import type { Armor, Character, Page, Passive, Weapon } from "../../../shared/character.ts";
 import { resistLine } from "../../../shared/equipmentLibrary.ts";
@@ -44,7 +45,7 @@ export function gearLibrary(sources: { from: string; c: Character & { pages?: Pa
 
 function PassiveNames({ passives }: { passives: Passive[] }) {
   if (!passives.length) return <span className="muted small">No Passives</span>;
-  return <span className="small">{passives.map((p) => `${p.name || "Unnamed"} (${p.cost})`).join(", ")}</span>;
+  return <span className="small">{stackPassives(passives).map(({ passive: p, count }) => `${p.name || "Unnamed"}${count > 1 ? ` ${stackLabel(count)}` : ""} (${p.cost})`).join(", ")}</span>;
 }
 
 /** One Augment, Weapon or Armor in the library. */
