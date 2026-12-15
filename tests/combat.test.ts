@@ -657,7 +657,7 @@ test("each resolution is recorded die by die for the clash animation", () => {
   assert.deepEqual(hit.rounds.map((r) => [r.a?.power, r.result]), [[5, "hit"]]);
 });
 
-test("Staggered: the Page that lost the Clash is discarded, can't act, Resistances 2x; recovers at the second Upkeep with full Stagger Resist", () => {
+test("Staggered: Pages discarded, can't act, Resistances 2x; recovers at the second Upkeep with full Stagger Resist", () => {
   const s = setup([page("poke", "melee", [die("slash", 1)])], [page("smash", "melee", [die("blunt", 9)]), instant("jab", [die("slash", 3)])]);
   const roland = s.table.tokens.roland;
   roland.resources.stagger = 3;
@@ -687,22 +687,16 @@ test("Staggered: the Page that lost the Clash is discarded, can't act, Resistanc
   assert.equal(s.hp("roland"), hp2 - 3);
 });
 
-test("Staggered on someone else's turn: their slotted Page goes back to their hand, not the discard pile, and the Clash becomes One-Sided", () => {
+test("Staggered on someone else's turn: their slotted Page is discarded and the Clash becomes One-Sided", () => {
   const s = setup([page("poke", "melee", [die("slash", 1)])], [page("smash", "melee", [die("blunt", 9)]), instant("jab", [die("slash", 3)])]);
   const roland = s.table.tokens.roland;
   play(s, "poke", ["rat"]);
-  const slotted = s.c().slots.find((x) => x.ownerId === "roland")!.card!;
-  const hand = s.c().decks.roland.hand.length;
-  const discarded = s.c().decks.roland.discard.length;
   endTurn(s, p1);
   enemyPlay(s, "smash", ["roland"]);
   roland.resources.stagger = 2;
   enemyPlay(s, "jab", ["roland"]); // Staggers Roland now
   assert.equal(roland.status?.staggered, true);
   assert.equal(s.c().slots.filter((x) => x.ownerId === "roland").length, 0);
-  assert.ok(s.c().decks.roland.hand.some((x) => x.id === slotted.id), "the unused Page is back in the hand");
-  assert.equal(s.c().decks.roland.hand.length, hand + 1);
-  assert.equal(s.c().decks.roland.discard.length, discarded, "nothing discarded");
   const smash = s.c().slots.find((x) => x.ownerId === "rat")!;
   assert.equal(smash.clashWith, undefined);
   const discards = s.c().decks.roland.discard.length;
@@ -713,6 +707,28 @@ test("Staggered on someone else's turn: their slotted Page goes back to their ha
   assert.equal(s.c().decks.roland.discard.length, discards);
   assert.equal(activeToken(s.table)!.id, "rat");
   assert.equal(s.hp("roland"), hp - 18);
+});
+
+test("Staggered: the log says a Page was discarded only when one was slotted", () => {
+  // Slotted: discarded, and the log says so.
+  const s = setup([page("poke", "melee", [die("slash", 1)])], [page("smash", "melee", [die("blunt", 9)]), instant("jab", [die("slash", 3)])]);
+  play(s, "poke", ["rat"]);
+  endTurn(s, p1);
+  s.table.tokens.roland.resources.stagger = 2;
+  const discards = s.c().decks.roland.discard.length;
+  enemyPlay(s, "jab", ["roland"]);
+  assert.equal(s.c().decks.roland.discard.length, discards + 1);
+  assert.ok(s.table.log.some((l) => l.includes("roland's slotted Page is discarded")));
+  assert.ok(!s.table.log.some((l) => l.includes("Pages are discarded")));
+
+  // Nothing slotted: no discard line.
+  const t = setup([page("poke", "melee", [die("slash", 1)])], [page("smash", "melee", [die("blunt", 9)]), instant("jab", [die("slash", 3)])]);
+  endTurn(t, p1);
+  t.table.tokens.roland.resources.stagger = 2;
+  enemyUse(t, "rat", "jab", ["roland"]);
+  assert.equal(t.table.tokens.roland.status?.staggered, true);
+  assert.ok(t.table.log.some((l) => l.includes("roland is Staggered!")));
+  assert.ok(!t.table.log.some((l) => l.includes("discarded")));
 });
 
 test("each recorded die carries both characters' state after it, so damage can be shown when the animation reaches it", () => {

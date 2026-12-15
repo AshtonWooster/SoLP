@@ -509,21 +509,21 @@ function staggerDamage(table: TableState, target: Token, amount: number, source?
   log(table, `  ${target.name} takes ${secret(target, "stagger", `${amount} `)}Stagger damage${secret(target, "stagger", ` (${r.stagger}/${r.maxStagger})`)}.`);
   if (r.stagger === 0 && !target.status?.staggered) {
     target.status = { ...target.status, staggered: true, staggerUpkeeps: 0 };
-    log(table, `  ${target.name} is Staggered! Their unused slotted Pages go back to their hand and their Resistances are ${STAGGERED_RESISTANCE}x until they recover.`);
+    log(table, `  ${target.name} is Staggered! Their Resistances are ${STAGGERED_RESISTANCE}x until they recover.`);
     onStaggered(table, target);
     trigger(table, "staggered", target, { other: source?.by && source.by !== target ? source.by : undefined });
     nearby(table, "staggered", target);
   }
 }
 
-/**
- * A Staggered character can't use dice: their slotted Pages that haven't begun yet go back to their
- * hand unused (not to the discard pile), and their Counter Dice are lost.
- */
+/** A Staggered character can't use dice: their slotted Pages go to the discard pile and their Counter Dice are lost. */
 function onStaggered(table: TableState, t: Token) {
   const c = table.combat;
   if (!c) return;
-  for (const s of c.slots.filter((x) => x.ownerId === t.id)) removeSlot(c, s, true);
+  const slotted = c.slots.filter((x) => x.ownerId === t.id);
+  for (const s of slotted) removeSlot(c, s);
+  // Only say so when there was something to discard.
+  if (slotted.length) log(table, `  ${t.name}'s ${slotted.length === 1 ? "slotted Page is" : `${slotted.length} slotted Pages are`} discarded.`);
   c.counters[t.id] = [];
 }
 
@@ -748,31 +748,14 @@ function onKnockedOut(table: TableState, t: Token) {
   c.counters[t.id] = [];
 }
 
-/**
- * Take a slotted Page off the table: to the discard pile, or with `unused` back to the hand if it
- * hasn't begun its Clash yet.
- */
-function removeSlot(c: CombatState, slot: SlottedPage, unused = false) {
+function removeSlot(c: CombatState, slot: SlottedPage) {
   // Already gone (e.g. its owner was Knocked Out or Staggered mid-clash): don't discard it twice.
   if (!c.slots.some((s) => s.id === slot.id)) return;
   c.slots = c.slots.filter((s) => s.id !== slot.id);
   for (const s of c.slots) if (s.clashWith === slot.id) delete s.clashWith;
   // Its Counter Dice stop waiting on its On Use (a Page that never began never runs it).
   for (const counter of c.counters[slot.ownerId] ?? []) if (counter.slotId === slot.id) delete counter.slotId;
-  // A Page that already began its Clash was used, so it's discarded either way.
-  if (unused && slot.onUse) giveBack(c, slot);
-  else discard(c, slot);
-}
-
-/**
- * An unused slotted Page goes back to the hand (an E.G.O. Page back to the E.G.O. Pages). Auxiliary
- * Pages stay used: their item was spent when they were slotted. The Light paid stays spent.
- */
-function giveBack(c: CombatState, slot: SlottedPage) {
-  const deck = c.decks[slot.ownerId];
-  if (!deck || !slot.card || slot.fromAux) return discard(c, slot);
-  if (slot.fromEgo) (deck.ego ??= []).push(slot.card);
-  else deck.hand.push(slot.card);
+  discard(c, slot);
 }
 
 // ---- Automated effects (shared/effects.ts) ----
