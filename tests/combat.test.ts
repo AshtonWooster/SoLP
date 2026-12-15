@@ -709,6 +709,28 @@ test("Staggered on someone else's turn: their slotted Page is discarded and the 
   assert.equal(s.hp("roland"), hp - 18);
 });
 
+test("Staggered: the log says a Page was discarded only when one was slotted", () => {
+  // Slotted: discarded, and the log says so.
+  const s = setup([page("poke", "melee", [die("slash", 1)])], [page("smash", "melee", [die("blunt", 9)]), instant("jab", [die("slash", 3)])]);
+  play(s, "poke", ["rat"]);
+  endTurn(s, p1);
+  s.table.tokens.roland.resources.stagger = 2;
+  const discards = s.c().decks.roland.discard.length;
+  enemyPlay(s, "jab", ["roland"]);
+  assert.equal(s.c().decks.roland.discard.length, discards + 1);
+  assert.ok(s.table.log.some((l) => l.includes("roland's slotted Page is discarded")));
+  assert.ok(!s.table.log.some((l) => l.includes("Pages are discarded")));
+
+  // Nothing slotted: no discard line.
+  const t = setup([page("poke", "melee", [die("slash", 1)])], [page("smash", "melee", [die("blunt", 9)]), instant("jab", [die("slash", 3)])]);
+  endTurn(t, p1);
+  t.table.tokens.roland.resources.stagger = 2;
+  enemyUse(t, "rat", "jab", ["roland"]);
+  assert.equal(t.table.tokens.roland.status?.staggered, true);
+  assert.ok(t.table.log.some((l) => l.includes("roland is Staggered!")));
+  assert.ok(!t.table.log.some((l) => l.includes("discarded")));
+});
+
 test("each recorded die carries both characters' state after it, so damage can be shown when the animation reaches it", () => {
   const s = setup([page("slash", "melee", [die("slash", 5), die("pierce", 4)])], [page("bite", "melee", [die("pierce", 2)])]);
   play(s, "slash", ["rat"]);

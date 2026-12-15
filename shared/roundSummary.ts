@@ -9,6 +9,11 @@ import type { Side, TableState } from "./types.ts";
 export interface RoundStart {
   round: number;
   tokens: Record<string, { hp: number; stagger: number }>;
+  /**
+   * Who has been seen Staggered so far this round, by token id. Each screen adds to it as the table
+   * changes, so someone Staggered mid-round still counts as Staggered once they've recovered.
+   */
+  staggered?: string[];
   /** The combat tally's damage dealt so far, by token id (GM screens only). */
   dealt?: Record<string, number>;
 }
@@ -25,8 +30,9 @@ export interface RoundSummaryRow {
   staggerLost: number;
   /** Damage dealt this round (GM screens only). */
   dealt?: number;
+  /** Staggered at some point this round (or still Staggered). */
   staggered: boolean;
-  /** Stagger Resist at a quarter or less, and not Staggered yet. */
+  /** Stagger Resist at a quarter or less, and not Staggered this round. */
   nearStagger: boolean;
   knockedOut: boolean;
   /** Health this round is secret on this screen. */
@@ -52,7 +58,16 @@ export function roundStart(table: TableState | undefined): RoundStart | undefine
     if (t) tokens[tokenId] = { hp: t.resources.hp, stagger: t.resources.stagger };
   }
   const dealt = c.tally ? Object.fromEntries(Object.entries(c.tally).map(([id, x]) => [id, x.dealt])) : undefined;
-  return { round: c.round, tokens, ...(dealt ? { dealt } : {}) };
+  const staggered = staggeredNow(table, Object.keys(tokens));
+  return { round: c.round, tokens, ...(dealt ? { dealt } : {}), ...(staggered.length ? { staggered } : {}) };
+}
+
+/** Whether a character is Staggered right now (no Stagger Resist left counts too). */
+const isStaggered = (t: TableState["tokens"][string]) => !!t.status?.staggered || (t.resources.maxStagger > 0 && t.resources.stagger <= 0);
+
+/** The ids in `ids` whose characters are Staggered right now. */
+function staggeredNow(table: TableState, ids: string[]): string[] {
+  return ids.filter((id) => table.tokens[id] && isStaggered(table.tokens[id]));
 }
 
 /**
@@ -72,6 +87,7 @@ export function summarizeRound(start: RoundStart | undefined, table: TableState 
     const hpDiff = secret ? 0 : t.resources.hp - was.hp;
     const staggerDiff = staggerSecret ? 0 : t.resources.stagger - was.stagger;
     const st = t.status ?? {};
+    const staggered = isStaggered(t) || !!start.staggered?.includes(tokenId);
     // The tally starts with the combat's first hit, so a round may begin without one.
     const dealt = c.tally ? Math.max(0, (c.tally[tokenId]?.dealt ?? 0) - (start.dealt?.[tokenId] ?? 0)) : undefined;
     rows.push({
@@ -82,8 +98,8 @@ export function summarizeRound(start: RoundStart | undefined, table: TableState 
       hpGained: Math.max(0, hpDiff),
       staggerLost: Math.max(0, -staggerDiff),
       ...(dealt !== undefined ? { dealt } : {}),
-      staggered: !!st.staggered,
-      nearStagger: !staggerSecret && !st.staggered && !st.knockedOut && t.resources.maxStagger > 0 && t.resources.stagger <= t.resources.maxStagger * NEAR_STAGGER,
+      staggered,
+      nearStagger: !staggerSecret && !staggered && !st.knockedOut && t.resources.maxStagger > 0 && t.resources.stagger <= t.resources.maxStagger * NEAR_STAGGER,
       knockedOut: !!st.knockedOut,
       secret,
     });
@@ -104,7 +120,11 @@ export const rowMatters = (r: RoundSummaryRow) => r.hpLost > 0 || r.hpGained > 0
 export function stepRound(prev: RoundStart | undefined, table: TableState | undefined): { start: RoundStart | undefined; ended?: RoundSummary } {
   const c = table?.combat;
   if (!c) return { start: undefined };
-  if (prev && prev.round === c.round) return { start: prev };
+  if (prev && prev.round === c.round) {
+    // Same round: remember anyone who is Staggered now, so recovering before the round ends doesn't hide it.
+    const seen = staggeredNow(table!, Object.keys(prev.tokens)).filter((id) => !prev.staggered?.includes(id));
+    return { start: seen.length ? { ...prev, staggered: [...(prev.staggered ?? []), ...seen] } : prev };
+  }
   // The round moved on by one: sum up the one that ended. A jump (a reload, a new combat) just starts over.
   const ended = prev && c.round === prev.round + 1 ? summarizeRound(prev, table) : undefined;
   return { start: roundStart(table), ...(ended ? { ended } : {}) };

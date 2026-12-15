@@ -509,7 +509,7 @@ function staggerDamage(table: TableState, target: Token, amount: number, source?
   log(table, `  ${target.name} takes ${secret(target, "stagger", `${amount} `)}Stagger damage${secret(target, "stagger", ` (${r.stagger}/${r.maxStagger})`)}.`);
   if (r.stagger === 0 && !target.status?.staggered) {
     target.status = { ...target.status, staggered: true, staggerUpkeeps: 0 };
-    log(table, `  ${target.name} is Staggered! Their Pages are discarded and their Resistances are ${STAGGERED_RESISTANCE}x until they recover.`);
+    log(table, `  ${target.name} is Staggered! Their Resistances are ${STAGGERED_RESISTANCE}x until they recover.`);
     onStaggered(table, target);
     trigger(table, "staggered", target, { other: source?.by && source.by !== target ? source.by : undefined });
     nearby(table, "staggered", target);
@@ -520,7 +520,10 @@ function staggerDamage(table: TableState, target: Token, amount: number, source?
 function onStaggered(table: TableState, t: Token) {
   const c = table.combat;
   if (!c) return;
-  for (const s of c.slots.filter((x) => x.ownerId === t.id)) removeSlot(c, s);
+  const slotted = c.slots.filter((x) => x.ownerId === t.id);
+  for (const s of slotted) removeSlot(c, s);
+  // Only say so when there was something to discard.
+  if (slotted.length) log(table, `  ${t.name}'s ${slotted.length === 1 ? "slotted Page is" : `${slotted.length} slotted Pages are`} discarded.`);
   c.counters[t.id] = [];
 }
 
