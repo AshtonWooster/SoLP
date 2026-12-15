@@ -657,7 +657,7 @@ test("each resolution is recorded die by die for the clash animation", () => {
   assert.deepEqual(hit.rounds.map((r) => [r.a?.power, r.result]), [[5, "hit"]]);
 });
 
-test("Staggered: Pages discarded, can't act, Resistances 2x; recovers at the second Upkeep with full Stagger Resist", () => {
+test("Staggered: the Page that lost the Clash is discarded, can't act, Resistances 2x; recovers at the second Upkeep with full Stagger Resist", () => {
   const s = setup([page("poke", "melee", [die("slash", 1)])], [page("smash", "melee", [die("blunt", 9)]), instant("jab", [die("slash", 3)])]);
   const roland = s.table.tokens.roland;
   roland.resources.stagger = 3;
@@ -687,16 +687,22 @@ test("Staggered: Pages discarded, can't act, Resistances 2x; recovers at the sec
   assert.equal(s.hp("roland"), hp2 - 3);
 });
 
-test("Staggered on someone else's turn: their slotted Page is discarded and the Clash becomes One-Sided", () => {
+test("Staggered on someone else's turn: their slotted Page goes back to their hand, not the discard pile, and the Clash becomes One-Sided", () => {
   const s = setup([page("poke", "melee", [die("slash", 1)])], [page("smash", "melee", [die("blunt", 9)]), instant("jab", [die("slash", 3)])]);
   const roland = s.table.tokens.roland;
   play(s, "poke", ["rat"]);
+  const slotted = s.c().slots.find((x) => x.ownerId === "roland")!.card!;
+  const hand = s.c().decks.roland.hand.length;
+  const discarded = s.c().decks.roland.discard.length;
   endTurn(s, p1);
   enemyPlay(s, "smash", ["roland"]);
   roland.resources.stagger = 2;
   enemyPlay(s, "jab", ["roland"]); // Staggers Roland now
   assert.equal(roland.status?.staggered, true);
   assert.equal(s.c().slots.filter((x) => x.ownerId === "roland").length, 0);
+  assert.ok(s.c().decks.roland.hand.some((x) => x.id === slotted.id), "the unused Page is back in the hand");
+  assert.equal(s.c().decks.roland.hand.length, hand + 1);
+  assert.equal(s.c().decks.roland.discard.length, discarded, "nothing discarded");
   const smash = s.c().slots.find((x) => x.ownerId === "rat")!;
   assert.equal(smash.clashWith, undefined);
   const discards = s.c().decks.roland.discard.length;

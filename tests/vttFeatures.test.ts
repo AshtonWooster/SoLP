@@ -188,6 +188,38 @@ test("round summary: what each character lost, who's Staggered or close to it, o
   assert.equal(rowMatters(rat), true);
 });
 
+test("round summary: Staggered mid-round still says Staggered after recovering, never Close to Stagger", () => {
+  const t = table();
+  t.combat = { round: 1, order: [{ tokenId: "roland", roll: 1, bonus: 0, speed: 1, dice: 1 }, { tokenId: "rat", roll: 1, bonus: 0, speed: 1, dice: 1 }], turn: 0, phase: "actions", movementLeft: 0, pages: {}, decks: {}, slots: [], counters: {} } as unknown as TableState["combat"];
+  let start = stepRound(undefined, t).start;
+  // The rat is Staggered during the round...
+  t.tokens.rat.resources.stagger = 0;
+  t.tokens.rat.status = { staggered: true, staggerUpkeeps: 0 };
+  start = stepRound(start, t).start;
+  // ...recovers (full Stagger Resist), then is hit low again before the round ends.
+  t.tokens.rat.status = { staggered: false, staggerUpkeeps: 0 };
+  t.tokens.rat.resources.stagger = 2;
+  start = stepRound(start, t).start;
+  t.combat!.round = 2;
+  const step = stepRound(start, t);
+  const rat = step.ended!.rows.find((r) => r.tokenId === "rat")!;
+  assert.equal(rat.staggered, true);
+  assert.equal(rat.nearStagger, false);
+  // The next round starts with a clean slate: the rat isn't Staggered now.
+  assert.equal(step.start?.staggered, undefined);
+});
+
+test("round summary: no Stagger Resist left counts as Staggered, not Close to Stagger", () => {
+  const t = table();
+  t.combat = { round: 1, order: [{ tokenId: "rat", roll: 1, bonus: 0, speed: 1, dice: 1 }], turn: 0, phase: "actions", movementLeft: 0, pages: {}, decks: {}, slots: [], counters: {} } as unknown as TableState["combat"];
+  const start = roundStart(t)!;
+  t.tokens.rat.resources.stagger = 0;
+  t.combat!.round = 2;
+  const [rat] = summarizeRound(start, t)!.rows;
+  assert.equal(rat.staggered, true);
+  assert.equal(rat.nearStagger, false);
+});
+
 test("round summary: secret Health stays secret, a jump in rounds or a new combat starts over", () => {
   const t = table();
   t.combat = { round: 3, order: [{ tokenId: "rat", roll: 1, bonus: 0, speed: 1, dice: 1 }], turn: 0, phase: "actions", movementLeft: 0, pages: {}, decks: {}, slots: [], counters: {} } as unknown as TableState["combat"];
