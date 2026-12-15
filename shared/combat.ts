@@ -28,6 +28,7 @@ import {
   type EffectOps,
   type TriggerOptions,
   type TriggerResult,
+  alwaysResistance,
   type When,
 } from "./effects.ts";
 import { newId, rollDie } from "./id.ts";
@@ -373,12 +374,15 @@ const SOURCE_NAMES: Record<PageSource, string> = { hand: "the hand", aux: "the A
 
 // ---- Resources and statuses ----
 
-function resistance(t: Token, set: ResistanceSet | undefined, kind: Dice["kind"], stagger: boolean): number {
+function resistance(t: Token, set: ResistanceSet | undefined, kind: Dice["kind"], stagger: boolean, table?: TableState): number {
   if (!isOffensive(kind)) return 1;
   if (staggered(t)) return STAGGERED_RESISTANCE;
   // Changed for a while by an automated effect (the newest change wins).
   const mod = [...(t.resistMods ?? [])].reverse().find((m) => m.kind === kind && m.stagger === stagger);
   if (mod) return mod.value;
+  // Held while a status, Passive or Proficiency with an "Always" Resistance is on them.
+  const always = table ? alwaysResistance(effectOps(table), t, kind, stagger) : undefined;
+  if (always !== undefined) return always;
   return set?.[kind as keyof ResistanceSet] ?? 1;
 }
 
@@ -397,10 +401,10 @@ function dealDamage(table: TableState, target: Token, amount: number, kind: Dice
   amount = withPct(Math.max(0, amount + taking.damage - taking.reduce), taking.pct);
   const source: DamageSource<Token> = { attack: true, by: attacker };
   // Health-only and Stagger-only changes from the one hitting ("Slash damage +1", "Stagger damage +1") come after Resistances.
-  const health = withPct(Math.max(0, Math.ceil(amount * resistance(target, target.resistances, kind, false)) + hit.health), hit.healthPct);
+  const health = withPct(Math.max(0, Math.ceil(amount * resistance(target, target.resistances, kind, false, table)) + hit.health), hit.healthPct);
   const dmg = incoming(table, target, health, "health", source, die);
   // "Take less (or more) Stagger damage" of the one being hit, after Resistances too.
-  const dealt = withPct(Math.max(0, Math.ceil(amount * resistance(target, target.staggerResistances, kind, true)) + hit.stagger), hit.staggerPct);
+  const dealt = withPct(Math.max(0, Math.ceil(amount * resistance(target, target.staggerResistances, kind, true, table)) + hit.stagger), hit.staggerPct);
   const stagger = withPct(Math.max(0, dealt + taking.staggerTaken), taking.staggerTakenPct);
   const r = target.resources;
   r.hp = Math.max(0, r.hp - dmg);
@@ -413,7 +417,7 @@ function dealDamage(table: TableState, target: Token, amount: number, kind: Dice
     taking: taking.why,
     hitterName: attacker?.name,
     pct: (hit.pct || 0) + (taking.pct || 0),
-    resist: resistance(target, target.resistances, kind, false),
+    resist: resistance(target, target.resistances, kind, false, table),
     kind: kind[0].toUpperCase() + kind.slice(1),
     after: hit.health || undefined,
   });
@@ -924,7 +928,7 @@ export function effectOps(table: TableState): EffectOps<Token> {
       storeCounter(c, t, die, "");
       log(table, `  ${t.name} gains a Counter ${diceText(die)}.`);
     },
-    resist: (t, kind, isStagger) => resistance(t, isStagger ? t.staggerResistances : t.resistances, kind, isStagger),
+    resist: (t, kind, isStagger) => resistance(t, isStagger ? t.staggerResistances : t.resistances, kind, isStagger, table),
     setResist: (t, kind, value, which, until) => {
       const round = until === "combat" ? undefined : (table.combat?.round ?? 0) + (until === "nextRound" ? 1 : 0);
       const sides = which === "both" ? [false, true] : [which === "stagger"];

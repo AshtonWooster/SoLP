@@ -83,11 +83,12 @@ export const WHEN_OPTIONS: { value: When; label: string; hint: string }[] = [
   { value: "discard", label: "When I discard a Page", hint: "A rule makes me discard one from my hand" },
   { value: "rolled", label: "When I've rolled a die", hint: "Its Power can still change; \"That many\" and \"What the die rolled\" are the roll" },
   { value: "rollMax", label: "When a die of mine rolls its Max", hint: "Its Power can still change" },
-  { value: "nearby", label: "When something happens near…", hint: "Someone moves, is hit, gains an Effect… within some tiles; they are \"they\"" },  { value: "always", label: "Always", hint: "While I have it: extra Speed Dice, die Power, Min or Max, damage or Movement every time it matters; Pages drawn or discarded at the start of each of my turns" },
+  { value: "nearby", label: "When something happens near…", hint: "Someone moves, is hit, gains an Effect… within some tiles; they are \"they\"" },  { value: "always", label: "Always", hint: "While I have it: Resistances, extra Speed Dice, die Power, Min or Max, damage or Movement every time it matters; Pages drawn or discarded at the start of each of my turns" },
 ];
 
 /** A Dice effect's When, worded for the die it's on. Only these make sense for a die. */
 export const DIE_WHEN_OPTIONS: { value: When; label: string; hint: string }[] = [
+  { value: "always", label: "Always", hint: "Every time this die rolls or hits: its Power, Min, Max, advantage or damage" },
   { value: "use", label: "When this die's Page is used", hint: "On Use: when the Page begins its Clash (on an item: when the item is used)" },
   { value: "roll", label: "When this die is rolled", hint: "Change its Power here" },
   { value: "rolled", label: "When this die has rolled", hint: "Its Power can still change; \"That many\" and \"What the die rolled\" are the roll" },
@@ -163,7 +164,7 @@ const DAMAGE_WHENS: When[] = ["takingHit", "takingDamage"];
  * Only actions that change something every time (Speed Dice, a die's Power, damage, Movement, drawing
  * or discarding each turn) can be always on; one-off actions (damage, healing, giving stacks) need a When.
  */
-export const ALWAYS_AT: Partial<Record<ActionKind, When>> = {
+export const ALWAYS_AT: Partial<Record<ActionKind, When | "standing">> = {
   speedDice: "speed",
   loseSpeedDice: "speed",
   addPower: "roll",
@@ -186,13 +187,17 @@ export const ALWAYS_AT: Partial<Record<ActionKind, When>> = {
   moreStaggerTaken: "takingDamage",
   gainMovement: "turnStart",
   loseMovement: "turnStart",
+  // A Resistance that holds while I have it: read whenever my Resistance is (alwaysResistance), never fired.
+  resist: "standing",
   // Pages: at the start of each of my turns, after the Upkeep draw.
   draw: "turnStart",
   drawTo: "turnStart",
   discard: "turnStart",
 };
 /** The moments "Always" rules can work at. */
-const ALWAYS_WHENS = [...new Set(Object.values(ALWAYS_AT))] as When[];
+const ALWAYS_WHENS = [...new Set(Object.values(ALWAYS_AT))].filter((w) => w !== "standing") as When[];
+/** A Dice effect's "Always" works only for its own die: as it rolls and as it hits. */
+const DIE_ALWAYS: When[] = ["roll", "hit"];
 
 /** Triggers that carry a number, for "That many". */
 const HAS_EVENT: When[] = ["takingHit", "takingDamage", "effectFires", "effectFiresOnThem", "gained", "gave", "lost", "healed", "rolled", "rollMax"];
@@ -670,8 +675,8 @@ export const PAGE_DICE_ACTIONS: ActionKind[] = ["pagePower", "pageLowerPower", "
 export const isPageDiceAction = (kind: ActionKind) => PAGE_DICE_ACTIONS.includes(kind);
 
 /** Whether an action fits a rule's When (the editor lists these first; the rest still save but warn). */
-export function actionFits(kind: ActionKind, when: When): boolean {
-  if (when === "always") return !!ALWAYS_AT[kind];
+export function actionFits(kind: ActionKind, when: When, effect: EffectKind = "status"): boolean {
+  if (when === "always") return effect === "die" ? DIE_ALWAYS.includes(ALWAYS_AT[kind] as When) : !!ALWAYS_AT[kind];
   const only = ACTION_OPTIONS.find((o) => o.value === kind)?.only;
   return !only || only.includes(when);
 }
@@ -1726,6 +1731,13 @@ function actionText(a: Action, library: Record<string, EffectDef>, stats?: Recor
   }
 }
 
+/** An Always Resistance: "my Resistance to Slash is Resistant" (it holds while I have it). */
+function standingResistText(a: Action): string {
+  const type = a.dmgType === "slash" || a.dmgType === "pierce" || a.dmgType === "blunt" ? capital(a.dmgType) : "every damage type";
+  const which = a.which === "health" ? "Resistance" : a.which === "stagger" ? "Stagger Resistance" : "Resistance and Stagger Resistance";
+  return `my ${which} to ${type} ${a.which === "both" || !a.which ? "are" : "is"} ${resistName(a.level)}`;
+}
+
 const joinOr = (parts: string[]) => (parts.length <= 1 ? parts.join("") : `${parts.slice(0, -1).join(", ")} or ${parts[parts.length - 1]}`);
 const possessive = (t: Target | undefined) => (t?.who === "them" ? "their" : t?.who === "me" || !t ? "my" : `${whoText(t)}'s`);
 
@@ -1773,7 +1785,8 @@ export function describeRule(rule: Rule, library: Record<string, EffectDef> = PR
   const checks = groups.length ? `, ${groups.map((g) => `if ${g}`).join(", or ")}` : "";
   // An Always rule's Page actions happen once a turn: say so.
   const each = (a: Action) => (rule.when === "always" && ALWAYS_AT[a.kind] === "turnStart" ? " at the start of each of my turns" : "");
-  const actions = rule.actions.length ? joinAnd(rule.actions.map((a) => actionText(a, library, stats) + each(a))) : "nothing happens";
+  const text = (a: Action) => (rule.when === "always" && a.kind === "resist" ? standingResistText(a) : actionText(a, library, stats) + each(a));
+  const actions = rule.actions.length ? joinAnd(rule.actions.map(text)) : "nothing happens";
   return `${whenText(rule, library, kind)}${checks}, ${actions}.${rule.stop ? " Then skip the rules below." : ""}`;
 }
 
@@ -1827,7 +1840,9 @@ export function effectWarnings(def: EffectDef): string[] {
     if (r.actions.length === 0) out.push(`${n}it doesn't do anything yet.`);
     for (const a of r.actions) {
       const opt = ACTION_OPTIONS.find((o) => o.value === a.kind)!;
-      if (r.when === "always" && !ALWAYS_AT[a.kind]) out.push(`${n}"${opt.label}" can't be always on; pick a When for it.`);
+      if (r.when === "always" && !actionFits(a.kind, "always", def.kind)) out.push(`${n}"${opt.label}" can't be always on${def.kind === "die" ? " for a die" : ""}; pick a When for it.`);
+      else if (r.when === "always" && a.kind === "resist" && a.target && a.target.who !== "me") out.push(`${n}an Always Resistance is the holder's own; it changes only mine.`);
+      else if (r.when === "always" && a.kind === "resist" && a.dmgType === "random") out.push(`${n}an Always Resistance can't pick a random type; pick one, or every type.`);
       else if (r.when !== "always" && opt.only && !opt.only.includes(r.when)) {
         out.push(`${n}"${opt.label}" only works with "${label(opt.only[0])}"${opt.only.length > 1 ? " and the like" : ""}.`);
       }
@@ -1855,7 +1870,7 @@ export function effectWarnings(def: EffectDef): string[] {
       if (a.kind === "addPage" && !(a.text ?? "").trim()) out.push(`${n}name the Page to add.`);
       if ((a.kind === "giveRandom" || a.kind === "cancelNext") && (a.effectIds ?? []).length < (a.kind === "giveRandom" ? 2 : 1)) out.push(`${n}pick the Effects to choose from.`);
       if (isPageDiceAction(a.kind) && RELATIVE_DICE_PICKS.includes(a.pick ?? "random") && def.kind !== "die" && !HAS_DIE[r.when]) out.push(`${n}"${DICE_PICKS.find((d) => d.value === a.pick)!.label}" counts from a die, and there's no die here.`);
-      if (a.kind === "resist" && a.dmgType === "die" && !HAS_DIE[r.when]) out.push(`${n}there's no die here; pick a damage type.`);
+      if (a.kind === "resist" && a.dmgType === "die" && !HAS_DIE[r.when] && r.when !== "always") out.push(`${n}there's no die here; pick a damage type.`);
     }
     if (def.kind === "die" && !DIE_WHEN_OPTIONS.some((o) => o.value === r.when)) out.push(`${n}a Dice effect only runs when its die is rolled, hits or clashes.`);
   }
@@ -2248,6 +2263,49 @@ export function runTrigger<T extends EffectHolder>(ops: EffectOps<T>, when: When
     depth--;
   }
   return result;
+}
+
+let readingResistance = false;
+
+/**
+ * The holder's Resistance to a damage type from "Always" rules ("While I have this, I'm Resistant to
+ * Slash"), or undefined when none says. Statuses come before Passives and Proficiencies, and the
+ * first that says wins. A rule's checks count ("…while I have 5+ Charge"); checks about a die or
+ * "they" fail, as there are none here. Timed changes ("Change a Resistance … this round") still win
+ * over this: the host reads them first.
+ */
+export function alwaysResistance<T extends EffectHolder>(ops: EffectOps<T>, holder: T, kind: DiceKind, stagger: boolean): number | undefined {
+  // A check that reads a Resistance would come back here.
+  if (readingResistance) return undefined;
+  readingResistance = true;
+  try {
+    const sources: Source[] = [
+      ...(holder.effects ?? []).filter((e) => e.defId && e.count > 0).map((e) => ({ defId: e.defId!, entry: e, kinds: ["status" as EffectKind] })),
+      ...workingPassives(ops, holder).map((defId) => ({ defId, kinds: ["passive", "proficiency"] as EffectKind[] })),
+    ];
+    for (const src of sources) {
+      const def = ops.def(src.defId);
+      if (!def || !src.kinds.includes(def.kind)) continue;
+      for (const rule of def.rules) {
+        if (rule.when !== "always") continue;
+        const fits = rule.actions.find(
+          (a) =>
+            a.kind === "resist" &&
+            (!a.target || a.target.who === "me") &&
+            (a.which ?? "both") !== (stagger ? "health" : "stagger") &&
+            (a.dmgType === kind || a.dmgType === "die" || !a.dmgType),
+        );
+        if (!fits) continue;
+        const stacks = src.entry ? src.entry.count : (ops.rankOf?.(holder, src.defId) ?? 1);
+        const scope: Scope<T> = { ops, holder, dieIsMine: true, stacks, entry: src.entry, def, defId: src.defId, when: "always" };
+        if (rule.checks.length && !checkGroups(rule.checks).some((g) => g.every((c) => passes(c, scope)))) continue;
+        return (fits.level ?? 100) / 100;
+      }
+    }
+    return undefined;
+  } finally {
+    readingResistance = false;
+  }
 }
 
 /** Runs one source's matching rules. A status Effect that fires tells its holder and whoever set it off. */

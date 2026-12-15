@@ -156,8 +156,10 @@ test("Always: words, cleaning, warnings and menus", () => {
   assert.equal(blankRule("always").actions[0].kind, "speedDice");
   assert.ok(actionFits("addPower", "always") && actionFits("gainMovement", "always"));
   assert.ok(!actionFits("give", "always") && !actionFits("damage", "always"));
-  // A Dice effect can't be Always.
-  assert.equal(cleanEffect({ ...def, kind: "die" }).rules[0].when, "hit");
+  // A Dice effect can be Always, for its own die's rolls and hits only.
+  assert.equal(cleanEffect({ ...def, kind: "die" }).rules[0].when, "always");
+  assert.ok(actionFits("addPower", "always", "die") && actionFits("extraDamage", "always", "die"));
+  assert.ok(!actionFits("speedDice", "always", "die") && !actionFits("resist", "always", "die") && !actionFits("draw", "always", "die"));
 });
 
 // ---- Passives that draw Pages or make someone discard ----
@@ -193,4 +195,57 @@ test("Always: draw a Page, or make enemies near me discard, at the start of each
   assert.ok(hand(discards, "rat") < Math.max(before, hand(plain, "rat")));
   assert.equal(describeEffect(always({ kind: "draw", amount: num(1) })), "Always, I draw 1 Page at the start of each of my turns.");
   for (const k of ["draw", "drawTo", "discard"] as const) assert.ok(actionFits(k, "always"), k);
+});
+
+// ---- Always: Resistances, and Dice effects ----
+
+const resistRule = (level: number, extra: Partial<Action> = {}): Action => ({ kind: "resist", amount: num(1), target: { who: "me" }, dmgType: "die", level, which: "both", until: "round", ...extra });
+const stagger = (s: ReturnType<typeof setup>, id: string) => s.table.tokens[id].resources.stagger;
+
+test("an Always status changes its holder's Resistances while it's on them", () => {
+  const endure: EffectDef = { name: "Endure", kind: "status", decay: "none", rules: [rule({ when: "always", checks: [], actions: [resistRule(50, { dmgType: "slash" })] })] };
+  const s = setup({ page: page(die("slash", 6)), library: { endure }, rat: { effects: [status("endure", 1)] } });
+  s.land();
+  assert.equal(s.hp("rat"), 60 - 3, "Slash 6 × 0.5");
+  assert.equal(stagger(s, "rat"), 40 - 3);
+  // Another type isn't covered.
+  const pierce = setup({ page: page(die("pierce", 6)), library: { endure }, rat: { effects: [status("endure", 1)] } });
+  pierce.land();
+  assert.equal(pierce.hp("rat"), 60 - 6);
+});
+
+test("an Always Passive: every type, Health only, and its checks", () => {
+  const fragile = passive("always", resistRule(200, { which: "health" }));
+  const s = setup({ page: page(die("blunt", 5)), library: { f: fragile }, rat: { passiveEffects: ["f"] } });
+  s.land();
+  assert.equal(s.hp("rat"), 60 - 10, "Fatal to every type");
+  assert.equal(stagger(s, "rat"), 40 - 5, "Stagger Resistance unchanged");
+  // "While I have 3 or more Mark": the Rat has none, so it doesn't hold.
+  const mark: EffectDef = { name: "Mark", kind: "status", decay: "none", rules: [] };
+  const checked: EffectDef = { ...fragile, rules: [rule({ when: "always", checks: [{ kind: "effect", effectId: "mark", whose: "me", cmp: "atLeast", n: 3 }], actions: [resistRule(200)] })] };
+  const off = setup({ page: page(die("blunt", 5)), library: { f: checked, mark }, rat: { passiveEffects: ["f"] } });
+  off.land();
+  assert.equal(off.hp("rat"), 60 - 5);
+  const on = setup({ page: page(die("blunt", 5)), library: { f: checked, mark }, rat: { passiveEffects: ["f"], effects: [status("mark", 3)] } });
+  on.land();
+  assert.equal(on.hp("rat"), 60 - 10);
+});
+
+test("Always Resistances: words, cleaning and warnings", () => {
+  const def = { ...passive("always", resistRule(50, { dmgType: "pierce", which: "health" })), name: "Plate" };
+  assert.deepEqual(cleanEffect(def), def);
+  assert.equal(describeEffect(def), "Always, my Resistance to Pierce is Endured.");
+  assert.equal(describeEffect(passive("always", resistRule(200))), "Always, my Resistance and Stagger Resistance to every damage type are Fatal.");
+  assert.deepEqual(effectWarnings(def), []);
+  assert.ok(effectWarnings({ ...passive("always", resistRule(50, { dmgType: "random" })), name: "x" }).some((w) => w.includes("random type")));
+  assert.ok(effectWarnings({ ...passive("always", resistRule(50, { target: { who: "them" } })), name: "x" }).some((w) => w.includes("only mine")));
+});
+
+test("an Always Dice effect works only for its own die", () => {
+  const heavy: EffectDef = { name: "Heavy", kind: "die", decay: "none", rules: [rule({ when: "always", checks: [], actions: [{ kind: "addPower", amount: num(2) }, { kind: "extraDamage", amount: num(1) }] })] };
+  const s = setup({ page: page(die("slash", 5, ["h"]), die("slash", 5)), library: { h: heavy } });
+  s.land();
+  assert.equal(s.hp("rat"), 60 - (5 + 2 + 1) - 5);
+  assert.equal(describeEffect(heavy), "Always, the die gets +2 Power and deal 1 extra damage.");
+  assert.deepEqual(effectWarnings(heavy), []);
 });
