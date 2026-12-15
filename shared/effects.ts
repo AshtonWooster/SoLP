@@ -1733,7 +1733,7 @@ function actionText(a: Action, library: Record<string, EffectDef>, stats?: Recor
 
 /** An Always Resistance: "my Resistance to Slash is Resistant" (it holds while I have it). */
 function standingResistText(a: Action): string {
-  const type = a.dmgType === "slash" || a.dmgType === "pierce" || a.dmgType === "blunt" ? capital(a.dmgType) : "every damage type";
+  const type = a.dmgType === "slash" || a.dmgType === "pierce" || a.dmgType === "blunt" ? capital(a.dmgType) : a.dmgType === "random" ? "a random damage type (picked once a combat)" : "every damage type";
   const which = a.which === "health" ? "Resistance" : a.which === "stagger" ? "Stagger Resistance" : "Resistance and Stagger Resistance";
   return `my ${which} to ${type} ${a.which === "both" || !a.which ? "are" : "is"} ${resistName(a.level)}`;
 }
@@ -1842,7 +1842,6 @@ export function effectWarnings(def: EffectDef): string[] {
       const opt = ACTION_OPTIONS.find((o) => o.value === a.kind)!;
       if (r.when === "always" && !actionFits(a.kind, "always", def.kind)) out.push(`${n}"${opt.label}" can't be always on${def.kind === "die" ? " for a die" : ""}; pick a When for it.`);
       else if (r.when === "always" && a.kind === "resist" && a.target && a.target.who !== "me") out.push(`${n}an Always Resistance is the holder's own; it changes only mine.`);
-      else if (r.when === "always" && a.kind === "resist" && a.dmgType === "random") out.push(`${n}an Always Resistance can't pick a random type; pick one, or every type.`);
       else if (r.when !== "always" && opt.only && !opt.only.includes(r.when)) {
         out.push(`${n}"${opt.label}" only works with "${label(opt.only[0])}"${opt.only.length > 1 ? " and the like" : ""}.`);
       }
@@ -2288,12 +2287,19 @@ export function alwaysResistance<T extends EffectHolder>(ops: EffectOps<T>, hold
       if (!def || !src.kinds.includes(def.kind)) continue;
       for (const rule of def.rules) {
         if (rule.when !== "always") continue;
+        // "A random type" is picked once a combat for each holder and kept (beside the rule's limits, cleared when combat ends).
+        const randomKind = () => {
+          const key = `${src.defId}:${rule.id}~resist`;
+          const uses = (holder.effectUses ??= {});
+          if (!(key in uses)) uses[key] = rollDie(OFFENSIVE.length) - 1;
+          return OFFENSIVE[uses[key]];
+        };
         const fits = rule.actions.find(
           (a) =>
             a.kind === "resist" &&
             (!a.target || a.target.who === "me") &&
             (a.which ?? "both") !== (stagger ? "health" : "stagger") &&
-            (a.dmgType === kind || a.dmgType === "die" || !a.dmgType),
+            (a.dmgType === kind || a.dmgType === "die" || !a.dmgType || (a.dmgType === "random" && randomKind() === kind)),
         );
         if (!fits) continue;
         const stacks = src.entry ? src.entry.count : (ops.rankOf?.(holder, src.defId) ?? 1);
