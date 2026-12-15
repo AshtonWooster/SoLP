@@ -8,6 +8,7 @@ import type { Dice, DiceKind, Page } from "../shared/character.ts";
 import { applyAction, type Actor, type EngineContext, type Loadout } from "../shared/engine.ts";
 import { actionFits, blankRule, cleanEffect, describeEffect, effectWarnings, type Action, type EffectDef, type Rule, type When } from "../shared/effects.ts";
 import type { Effect, TableAction, TableState, Token } from "../shared/types.ts";
+import { withRolls } from "../shared/id.ts";
 
 const gm: Actor = { uid: "gm", role: "gm", displayName: "GM" };
 const p1: Actor = { uid: "p1", role: "player", displayName: "P1" };
@@ -237,7 +238,10 @@ test("Always Resistances: words, cleaning and warnings", () => {
   assert.equal(describeEffect(def), "Always, my Resistance to Pierce is Endured.");
   assert.equal(describeEffect(passive("always", resistRule(200))), "Always, my Resistance and Stagger Resistance to every damage type are Fatal.");
   assert.deepEqual(effectWarnings(def), []);
-  assert.ok(effectWarnings({ ...passive("always", resistRule(50, { dmgType: "random" })), name: "x" }).some((w) => w.includes("random type")));
+  const random = { ...passive("always", resistRule(50, { dmgType: "random" })), name: "Shifting" };
+  assert.deepEqual(effectWarnings(random), []);
+  assert.deepEqual(cleanEffect(random), random);
+  assert.equal(describeEffect(random), "Always, my Resistance and Stagger Resistance to a random damage type (picked once a combat) are Endured.");
   assert.ok(effectWarnings({ ...passive("always", resistRule(50, { target: { who: "them" } })), name: "x" }).some((w) => w.includes("only mine")));
 });
 
@@ -248,4 +252,21 @@ test("an Always Dice effect works only for its own die", () => {
   assert.equal(s.hp("rat"), 60 - (5 + 2 + 1) - 5);
   assert.equal(describeEffect(heavy), "Always, the die gets +2 Power and deal 1 extra damage.");
   assert.deepEqual(effectWarnings(heavy), []);
+});
+
+test("an Always Resistance to a random type picks one type a combat and keeps it", () => {
+  const shifting = passive("always", resistRule(50, { dmgType: "random" }));
+  // Every roll is its Max: the random pick is the 3rd type, Blunt; dice have 1 side anyway.
+  const blunt = setup({ page: page(die("blunt", 6), die("blunt", 6)), library: { s: shifting }, rat: { passiveEffects: ["s"] } });
+  withRolls((sides) => sides, () => blunt.land());
+  assert.equal(blunt.hp("rat"), 60 - 6, "both Blunt dice halved: the pick holds");
+  const kept = Object.entries(blunt.table.tokens.rat.effectUses ?? {}).find(([k]) => k.endsWith("~resist"));
+  assert.equal(kept?.[1], 2);
+  const slash = setup({ page: page(die("slash", 6)), library: { s: shifting }, rat: { passiveEffects: ["s"] } });
+  withRolls((sides) => sides, () => slash.land());
+  assert.equal(slash.hp("rat"), 60 - 6, "Slash isn't the picked type");
+  // Rolls of 1 pick Slash.
+  const low = setup({ page: page(die("slash", 6)), library: { s: shifting }, rat: { passiveEffects: ["s"] } });
+  withRolls(() => 1, () => low.land());
+  assert.equal(low.hp("rat"), 60 - 3);
 });

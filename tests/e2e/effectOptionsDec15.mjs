@@ -158,6 +158,15 @@ try {
     await gm.waitForTimeout(500);
     await e.screenshot({ path: join(SHOTS, "6-always-resist-rule.png") });
   }
+  // …or to a random type, picked once a combat.
+  await e.locator('select[aria-label="Resistance type"]').selectOption("random");
+  await gm.locator("text=Always, my Resistance and Stagger Resistance to a random damage type (picked once a combat) are Endured.").first().waitFor();
+  await eventually(async () => assert.equal((await saved("endure")).rules[0].actions[0].dmgType, "random"));
+  console.log("Effect editor: an Always Resistance to a random type");
+  if (SHOTS) {
+    await gm.waitForTimeout(500);
+    await e.screenshot({ path: join(SHOTS, "7-always-random-resist-rule.png") });
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

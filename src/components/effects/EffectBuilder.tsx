@@ -781,7 +781,7 @@ function ActionPiece({
               value={action.dmgType ?? "die"}
               options={
                 standing
-                  ? [{ value: "die" as const, label: "every type" }, { value: "slash" as const, label: "Slash" }, { value: "pierce" as const, label: "Pierce" }, { value: "blunt" as const, label: "Blunt" }]
+                  ? [{ value: "die" as const, label: "every type" }, { value: "random" as const, label: "a random type (once a combat)" }, { value: "slash" as const, label: "Slash" }, { value: "pierce" as const, label: "Pierce" }, { value: "blunt" as const, label: "Blunt" }]
                   : [{ value: "die" as const, label: "the die's type" }, { value: "random" as const, label: "a random type" }, { value: "slash" as const, label: "Slash" }, { value: "pierce" as const, label: "Pierce" }, { value: "blunt" as const, label: "Blunt" }]
               }
               onChange={(dmgType) => onChange({ ...action, dmgType })}
