@@ -534,3 +534,20 @@ test("required listings: publishing leaves out what comes from a required listin
   // Requiring a listing that's gone is refused when publishing.
   await assert.rejects(publish(ada, pkg({ equipment: { [axe.id]: axe as never }, ...packContents }), { type: "equipment", gameId: "gA", requires: [pack.listingId] }, {}), /isn't available/);
 });
+
+test("a listing can also show under other kinds it holds: on its version, and on the listing once public", async () => {
+  await db.doc("publicProfiles/ada").set({ trusted: false }, { merge: true });
+  const axe = { ...axeLike("Axe"), passives: [] };
+  const contents = { equipment: { [axe.id]: axe as never }, effects: { [RENDING]: rendingFx() } };
+  const { listingId } = await publish(ada, pkg(contents), { type: "equipment", sections: ["effect", "map", "equipment"] }, {});
+  let l = await listing(listingId);
+  assert.deepEqual(l.versions[0].sections, ["effect", "effect:passive"], "only kinds it holds, with their subtypes");
+  assert.equal(l.sections, undefined, "not in browse until it's approved");
+  await moderate(db, boss, { action: "approve", listingId, n: 1 });
+  l = await listing(listingId);
+  assert.deepEqual(l.sections, ["effect", "effect:passive"]);
+  // A new version without them takes it out of those sections.
+  await moderate(db, boss, { action: "trust", uid: "ada" });
+  await publish(ada, pkg(contents), { listingId, type: "equipment" }, {});
+  assert.equal((await listing(listingId)).sections, undefined);
+});

@@ -2812,6 +2812,9 @@ button.go { background: var(--accent); color: var(--on-accent); border-color: va
 .package-tree input[type="checkbox"], .packages-panel label.row input[type="checkbox"] { flex: none; width: auto; }
 .package-group-head { justify-content: flex-start; gap: 6px; }
 .package-items { margin: 0; }
+.package-kind-filter { gap: 6px; padding: 2px 0 4px 30px; }
+.package-kind-filter .chip, .publish-sections .chip { font-size: var(--fs-sm); }
+.publish-sections > .row { gap: 6px; }
 
 /* ---- The Workshop (src/screens/Workshop.tsx, src/components/workshop/PublishForm.tsx) ---- */
 .topbar-link { margin-right: auto; margin-left: 18px; color: var(--muted); text-decoration: none; font-weight: 600; }

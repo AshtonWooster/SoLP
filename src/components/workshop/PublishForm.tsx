@@ -20,6 +20,10 @@ import {
   WORKSHOP_LICENSE_URL,
   WORKSHOP_MAX_BYTES,
   PACKAGE_TYPES,
+  sectionChoices,
+  subtypesOf,
+  SUBTYPES,
+  WORKSHOP_TYPES,
   type Listing,
   type PublicProfile,
   type WorkshopType,
@@ -160,6 +164,10 @@ export function PublishForm({
   }, [user]);
   // Images are checked as links here: they go in the package when it's published.
   const uses = useUsedListings(pkg, gameId, listingId);
+  // Other browse sections it shows under (shared/workshop.ts sectionsOf): only kinds it holds.
+  const [sections, setSections] = useState<Set<WorkshopType>>(new Set());
+  const choices = useMemo(() => sectionChoices(pkg, type), [pkg, type]);
+  const picked = choices.filter((t) => sections.has(t));
   const [skipRequire, setSkipRequire] = useState<Set<string>>(new Set());
   const requires = uses.filter((u) => !skipRequire.has(u.listingId)).map((u) => u.listingId);
   const leftOut = new Set(uses.filter((u) => !skipRequire.has(u.listingId)).flatMap((u) => u.things));
@@ -180,7 +188,7 @@ export function PublishForm({
       const thumb = await makeThumb(thumbFrom);
       if (thumb) await uploadFile(ref(storage, uploadPath(user.id, uploadId, "thumb")), thumb, { contentType: "image/jpeg" });
       setBusy("Checking and publishing…");
-      const { data } = await publishListingFn({ uploadId, listingId, title, description, tags: cleanTags(tags), type, changelog, unlisted, publicName, agree, thumb: !!thumb, gameId, ...(!listingId && forkOf ? { forkOf } : {}), ...(requires.length ? { requires } : {}) });
+      const { data } = await publishListingFn({ uploadId, listingId, title, description, tags: cleanTags(tags), type, changelog, unlisted, publicName, agree, thumb: !!thumb, gameId, ...(!listingId && forkOf ? { forkOf } : {}), ...(requires.length ? { requires } : {}), ...(picked.length ? { sections: picked } : {}) });
       onDone(data.listingId, data.state === "pending");
     } catch (err) {
       setError(err instanceof Error && !(err as { code?: string }).code ? err.message : friendlyError(err));
@@ -212,6 +220,24 @@ export function PublishForm({
           <input value={tags} placeholder="boss-fight, district-23" onChange={(e) => setTags(e.target.value)} />
         </label>
       </div>
+      {choices.length > 0 && (
+        <div className="stack publish-sections">
+          <span>Also show under</span>
+          <div className="row wrap" role="group" aria-label="Also show under">
+            {choices.map((t) => {
+              const subs = subtypesOf(pkg, t).map((k) => SUBTYPES[t]?.find((x) => x.key === k)?.label ?? k);
+              const on = sections.has(t);
+              return (
+                <button key={t} type="button" className={"chip" + (on ? " active" : "")} aria-pressed={on} onClick={() => setSections(on ? new Set([...sections].filter((x) => x !== t)) : new Set([...sections, t]))}>
+                  {WORKSHOP_TYPES.find((x) => x.key === t)?.label}
+                  {subs.length ? ` (${subs.join(", ")})` : ""}
+                </button>
+              );
+            })}
+          </div>
+          <span className="muted small">It shows in browse under each kind you pick, as well as {WORKSHOP_TYPES.find((x) => x.key === type)?.label}.</span>
+        </div>
+      )}
       <label>
         Description
         <textarea rows={4} maxLength={4000} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What it is, how to use it, what Rank it suits." />

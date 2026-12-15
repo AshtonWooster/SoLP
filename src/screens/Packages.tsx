@@ -10,7 +10,7 @@ import { uploadFile } from "../verify.ts";
 import { noteFullExport } from "../exportReminder.ts";
 import { coversEverything, everyPick } from "../../shared/exportReminder.ts";
 import { newId } from "../../shared/id.ts";
-import { builtInEffectsOn } from "../../shared/effects.ts";
+import { builtInEffectsOn, EFFECT_KINDS } from "../../shared/effects.ts";
 import {
   assetName,
   buildPackage,
@@ -177,6 +177,7 @@ function ExportPanel({ gameId, uid, game, assets }: { gameId: string; uid: strin
   // "?all=1" comes from the game page's backup reminder: start with everything ticked.
   const [picked, setPicked] = useState<Set<string>>(() => new Set(params.get("all") ? everyPick(assets).map((p) => `${p.kind}:${p.id}`) : params.getAll("pick").filter((k) => PACKAGE_KINDS.some((x) => k.startsWith(`${x.key}:`)))));
   const [open, setOpen] = useState<Set<PackageKind>>(new Set(["maps", "npcs"]));
+  const [fxKind, setFxKind] = useState("");
   const [name, setName] = useState(game.name);
   const [withFiles, setWithFiles] = useState(true);
   const [busy, setBusy] = useState("");
@@ -222,24 +223,42 @@ function ExportPanel({ gameId, uid, game, assets }: { gameId: string; uid: strin
         <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
       </label>
       <div className="package-tree">
-        {PACKAGE_KINDS.map(({ key, label }) => {
-          const list = Object.entries((assets[key] ?? {}) as Record<string, unknown>)
+        {PACKAGE_KINDS.map(({ key, label: groupLabel }) => {
+          const every = Object.entries((assets[key] ?? {}) as Record<string, unknown>)
             .filter(([, d]) => !(key === "library" && (d as { kind?: string }).kind === "folder"))
             .sort(([, a], [, b]) => assetName(key, a).localeCompare(assetName(key, b)));
-          if (!list.length) return null;
+          if (!every.length) return null;
+          // Effects can be narrowed to one kind (only Passives, say), so publishing one kind is quick.
+          const kindOf = (d: unknown) => (d as { kind?: string }).kind ?? "status";
+          const fxKinds = key === "effects" ? EFFECT_KINDS.filter((k) => every.some(([, d]) => kindOf(d) === k.value)) : [];
+          const list = key === "effects" && fxKind ? every.filter(([, d]) => kindOf(d) === fxKind) : every;
+          const label = key === "effects" && fxKind ? (EFFECT_KINDS.find((k) => k.value === fxKind)?.plural ?? groupLabel) : groupLabel;
           const all = list.every(([i]) => picked.has(`${key}:${i}`));
           const some = list.filter(([i]) => picked.has(`${key}:${i}`) || pkg.contents[key]?.[i]).length;
           return (
             <div key={key} className="package-group">
               <div className="row package-group-head">
-                <input type="checkbox" aria-label={`All ${label.toLowerCase()}`} checked={all} onChange={(e) => setPicked(new Set([...[...picked].filter((k) => !k.startsWith(`${key}:`)), ...(e.target.checked ? list.map(([i]) => `${key}:${i}`) : [])]))} />
+                <input type="checkbox" aria-label={`All ${label.toLowerCase()}`} checked={all} onChange={(e) => {
+                    // Only what's showing: with Passives showing, the other effects stay as they are.
+                    const shownKeys = new Set(list.map(([i]) => `${key}:${i}`));
+                    setPicked(new Set([...[...picked].filter((k) => !shownKeys.has(k)), ...(e.target.checked ? shownKeys : [])]));
+                  }} />
                 <button type="button" className="link" aria-expanded={open.has(key)} onClick={() => setOpen(new Set(open.has(key) ? [...open].filter((k) => k !== key) : [...open, key]))}>
-                  {open.has(key) ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />} {label}
+                  {open.has(key) ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />} {groupLabel}
                 </button>
                 <span className="muted small">
                   {some ? `${some} of ${list.length}` : list.length}
                 </span>
               </div>
+              {open.has(key) && fxKinds.length > 1 && (
+                <div className="row wrap package-kind-filter" role="group" aria-label="Show effects of one kind">
+                  {[{ value: "", plural: "All" }, ...fxKinds].map((k) => (
+                    <button key={k.value} type="button" className={"chip" + (fxKind === k.value ? " active" : "")} aria-pressed={fxKind === k.value} onClick={() => setFxKind(k.value)}>
+                      {k.plural}
+                    </button>
+                  ))}
+                </div>
+              )}
               {open.has(key) && (
                 <ul className="plain package-items">
                   {list.map(([i, d]) => {

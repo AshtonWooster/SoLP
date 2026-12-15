@@ -19,6 +19,7 @@ import {
   WORKSHOP_LICENSE_URL,
   WORKSHOP_TYPES,
   SUBTYPES,
+  inSection,
   type AddResult,
   type Listing,
   type ModerationInput,
@@ -157,14 +158,22 @@ export function WorkshopBrowse() {
     const parts: QueryConstraint[] = word
       ? [where("listed", "==", true), where("words", "array-contains", word), orderBy("updatedAt", "desc"), limit(60)]
       : [where("listed", "==", true), ...(tab === "all" ? [] : [where("type", "==", tab)]), ...(tab !== "all" && sub ? [where("subtypes", "array-contains", sub)] : []), orderBy(sort, "desc"), limit(40)];
-    getDocs(query(collection(db, "workshop"), ...parts)).then(
-      (snap) => setList(rows(snap)),
+    // Listings whose creator also put them under this tab (ListingVersion.sections) come from a second query.
+    const also: QueryConstraint[] | undefined =
+      word || tab === "all" ? undefined : [where("listed", "==", true), where("sections", "array-contains", sub ? `${tab}:${sub}` : tab), orderBy(sort, "desc"), limit(40)];
+    Promise.all([getDocs(query(collection(db, "workshop"), ...parts)), also ? getDocs(query(collection(db, "workshop"), ...also)) : null]).then(
+      ([snap, more]) => {
+        const got = rows(snap);
+        const extra = more ? rows(more).filter((r) => !got.some((g) => g.id === r.id)) : [];
+        const key = word ? "updatedAt" : sort;
+        setList(extra.length ? [...got, ...extra].sort((a, b) => Number(b[key] ?? 0) - Number(a[key] ?? 0)) : got);
+      },
       (err) => setError(friendlyError(err)),
     );
   }, [tab, sub, sort, search]);
   const subtypes = tab === "all" ? undefined : SUBTYPES[tab];
   const shown = (list ?? []).filter(
-    (l) => (!search || tab === "all" || l.type === tab) && (!search || !sub || !!l.subtypes?.includes(sub)) && (!automated || l.automated) && (!rank || (l.rankMin !== undefined && l.rankMin <= rank && (l.rankMax ?? 0) >= rank)),
+    (l) => (!search || tab === "all" || inSection(l, tab, sub)) && (!automated || l.automated) && (!rank || (l.rankMin !== undefined && l.rankMin <= rank && (l.rankMax ?? 0) >= rank)),
   );
   const go = (e: FormEvent) => {
     e.preventDefault();
