@@ -28,6 +28,7 @@ import { audioLink, cleanPlaylist, type Playlist } from "./sound.ts";
 import type { SavedMap } from "./types.ts";
 import { cleanVfx, type VfxDef } from "./vfx.ts";
 import { cleanImportedMap } from "./maps.ts";
+import { DEDUPE_KINDS, fingerprints, isOriginKey, type DedupeKind, type Ledger } from "./dedupe.ts";
 
 export const PACKAGE_FORMAT = "solp-package";
 export const PACKAGE_VERSION = 1;
@@ -76,6 +77,15 @@ export interface SolpPackage {
   /** Who made what's in it, carried along by imports ("From the Workshop, by …"). */
   credit?: string;
   contents: PackageContents;
+  /**
+   * Where things in it first came from, by their id in it, when that isn't their own id: what the
+   * publisher added from the Workshop keeps its first creator's key (shared/dedupe.ts).
+   */
+  origins?: Record<string, string>;
+  /** Workshop listings it needs, by id: what it uses from them is left out (`external`). */
+  requires?: string[];
+  /** Ids it points at that aren't in it, each with its origin key in a required listing. */
+  external?: Record<string, string>;
 }
 
 /** Everything a game has that can go in a package, by kind and id (also what an import clashes with). */
@@ -196,8 +206,30 @@ export function upgradePackage(raw: unknown): SolpPackage {
     ...(typeof r.game === "string" ? { game: r.game.slice(0, 80) } : {}),
     ...(typeof r.credit === "string" ? { credit: r.credit.slice(0, 120) } : {}),
     contents,
+    ...linksOf(r),
   };
 }
+
+/** A package's origins, required listings and external pointers, with anything malformed left out. */
+function linksOf(r: Record<string, unknown>): Pick3<SolpPackage, "origins" | "requires" | "external"> {
+  const keyed = (v: unknown, max: number): Record<string, string> | undefined => {
+    if (!v || typeof v !== "object") return undefined;
+    const out = Object.fromEntries(
+      Object.entries(v as Record<string, unknown>)
+        .filter(([k, x]) => k.length <= 80 && isOriginKey(x))
+        .slice(0, max),
+    ) as Record<string, string>;
+    return Object.keys(out).length ? out : undefined;
+  };
+  const origins = keyed(r.origins, 5000);
+  const external = keyed(r.external, 5000);
+  const requires = Array.isArray(r.requires) ? [...new Set(r.requires.filter((x): x is string => typeof x === "string" && /^[\w-]{1,64}$/.test(x)))].slice(0, MAX_REQUIRES) : [];
+  return { ...(origins ? { origins } : {}), ...(external && requires.length ? { external } : {}), ...(requires.length ? { requires } : {}) };
+}
+type Pick3<T, K extends keyof T> = { [P in K]?: T[P] };
+
+/** The most listings one listing can require. */
+export const MAX_REQUIRES = 10;
 
 // ---- Importing ----
 
@@ -210,25 +242,99 @@ export interface Clash {
   name: string;
   /** What it clashes with in the game. */
   existingId: string;
+  /**
+   * "update": the game has this very thing (same origin) and the package's is different from when it
+   * arrived, so its creator changed it. Otherwise the game has something else by the same name.
+   */
+  reason?: "update";
+  /** What happens without a choice: Keep both for a name clash; for an update, Use yours, or Update when re-adding the listing it came with. */
+  suggest: ClashChoice;
+}
+
+/** Something in the package the game has already, which an import uses instead of adding it again. */
+export interface Reuse {
+  kind: PackageKind;
+  id: string;
+  name: string;
+  /** The game's copy, or for a second copy inside the package, the first one's id in the package. */
+  existingId: string;
+  inPackage?: boolean;
+}
+
+export interface PackageMatch {
+  clashes: Clash[];
+  reused: Reuse[];
+  /** Each reusable thing's fingerprint for the origin record (pointers by origin), by its id in the package. */
+  hashes: Record<string, string>;
 }
 
 const clashKey = (kind: PackageKind, name: string) => `${kind}:${name.trim().toLowerCase()}`;
 
-/** What in the package has the same kind and name as something already in the game. */
-export function findClashes(pkg: SolpPackage, game: GameAssets): Clash[] {
+/** A package entry's origin key: what the package says, or its own id when that's a unique one. */
+export const originOf = (pkg: SolpPackage, id: string): string | undefined => pkg.origins?.[id] ?? (isOriginKey(id) ? id : undefined);
+
+/**
+ * What in the package the game has already (reused, no question), and what clashes with something
+ * in the game: an older or edited copy of the same thing (by origin), or something else by the same name.
+ * `ledger` is the game's origin record; `listing` the Workshop listing being added; `file` maps a
+ * package file reference to a stable key (shared/dedupe.ts fingerprints).
+ */
+export function matchPackage(pkg: SolpPackage, game: GameAssets, opts: { ledger?: Ledger; listing?: string; file?: (s: string) => string | undefined } = {}): PackageMatch {
   const have = new Map<string, string>();
   for (const { key } of PACKAGE_KINDS) for (const [id, doc] of Object.entries(game[key] ?? {})) have.set(clashKey(key, assetName(key, doc)), id);
-  const out: Clash[] = [];
+  const gameHashes = fingerprints(game as Record<string, Record<string, unknown>>);
+  const byHash = new Map<string, string>();
+  for (const k of DEDUPE_KINDS) for (const id of Object.keys(game[k] ?? {})) {
+    const h = gameHashes.get(id);
+    if (h && !byHash.has(`${k}:${h}`)) byHash.set(`${k}:${h}`, id);
+  }
+  const pkgHashes = fingerprints(pkg.contents as Record<string, Record<string, unknown>>, opts.file);
+  // What the origin record keeps and compares: a thing's own contents, pointers by origin.
+  const pkgOwn = fingerprints(pkg.contents as Record<string, Record<string, unknown>>, opts.file, (id) => originOf(pkg, id));
+  const inPkg = new Map<string, string>();
+  const reusable = new Set<PackageKind>(DEDUPE_KINDS);
+  const clashes: Clash[] = [];
+  const reused: Reuse[] = [];
+  const hashes: Record<string, string> = {};
   for (const { key } of PACKAGE_KINDS) {
     for (const [id, doc] of Object.entries(pkg.contents[key] ?? {})) {
       // Library folders merge by name: they're only where things are filed. A player character
       // goes to a person, not a list (see ImportPlan.characters).
       if (key === "characters" || (key === "library" && (doc as LibraryEntry).kind === "folder")) continue;
-      const existingId = have.get(clashKey(key, assetName(key, doc)));
-      if (existingId) out.push({ kind: key, id, name: assetName(key, doc), existingId });
+      const name = assetName(key, doc);
+      if (reusable.has(key)) {
+        const h = pkgHashes.get(id);
+        const own = pkgOwn.get(id);
+        if (own) hashes[id] = own;
+        const origin = originOf(pkg, id);
+        const led = origin ? opts.ledger?.[origin] : undefined;
+        if (led && game[key]?.[led.id] !== undefined) {
+          if (own && led.hash === own) reused.push({ kind: key, id, name, existingId: led.id });
+          else clashes.push({ kind: key, id, name, existingId: led.id, reason: "update", suggest: opts.listing && led.listing === opts.listing ? "replace" : "skip" });
+          continue;
+        }
+        const same = h ? byHash.get(`${key}:${h}`) : undefined;
+        if (same) {
+          reused.push({ kind: key, id, name, existingId: same });
+          continue;
+        }
+        const twin = h ? inPkg.get(`${key}:${h}`) : undefined;
+        if (twin) {
+          reused.push({ kind: key, id, name, existingId: twin, inPackage: true });
+          continue;
+        }
+        if (h) inPkg.set(`${key}:${h}`, id);
+      }
+      const existingId = have.get(clashKey(key, name));
+      if (existingId) clashes.push({ kind: key, id, name, existingId, suggest: "both" });
     }
   }
-  return out;
+  return { clashes, reused, hashes };
+}
+
+/** What in the package clashes with something already in the game (see matchPackage). */
+export function findClashes(pkg: SolpPackage, game: GameAssets, opts?: Parameters<typeof matchPackage>[2]): Clash[] {
+  return matchPackage(pkg, game, opts).clashes;
 }
 
 /** One thing to save in the game: a document in one of its collections. */
@@ -250,9 +356,13 @@ export interface ImportPlan {
   table: TableParts;
   /** Old id to new id, for everything in the package (skipped ones point at what's in the game). */
   ids: Record<string, string>;
-  counts: { added: number; replaced: number; skipped: number };
+  counts: { added: number; replaced: number; skipped: number; reused: number };
   /** Player characters, for whoever adds them to take as their sheet (functions/src/workshop.ts). */
   characters: { id: string; doc: Character }[];
+  /** What the game's origin record gains (games/{id}/gm/workshop `origins`), by origin key. */
+  origins: Ledger;
+  /** Origin keys the package points at that the game doesn't have (a required listing that isn't added). */
+  missing: string[];
 }
 
 /**
@@ -288,8 +398,14 @@ const stripOwner = <T extends object>(doc: T, keys: string[]): T => {
   return out as T;
 };
 
+/** What an import did, e.g. "added 2, 5 already in the game, skipped 1". */
+export function countsLine(c: { added: number; replaced: number; skipped: number; reused?: number }): string {
+  return [c.added && `added ${c.added}`, c.reused && `${c.reused} already in the game`, c.replaced && `replaced ${c.replaced}`, c.skipped && `skipped ${c.skipped}`].filter(Boolean).join(", ") || "nothing new";
+}
+
 /**
- * What importing a package writes, with the GM's choice for each clash (Keep both when missing).
+ * What importing a package writes, with the GM's choice for each clash (its suggestion when missing).
+ * What the game has already (matchPackage) is reused instead of copied.
  * Everything is cleaned the same way the editors clean it, and gets a fresh id unless it replaces or
  * skips something already in the game. `by` is the importer, who becomes the owner of what's added.
  * `builtIns` false is a game without the built-in statuses (shared/effects.ts builtInEffectsOn).
@@ -298,22 +414,37 @@ export function planImport(
   pkg: SolpPackage,
   game: GameAssets,
   choices: Record<string, ClashChoice>,
-  opts: { newId: () => string; now: number; by: string; builtIns?: boolean },
+  opts: { newId: () => string; now: number; by: string; builtIns?: boolean; ledger?: Ledger; listing?: string; match?: PackageMatch },
 ): ImportPlan {
-  const clashes = new Map(findClashes(pkg, game).map((c) => [c.id, c]));
+  const match = opts.match ?? matchPackage(pkg, game, { ledger: opts.ledger, listing: opts.listing });
+  const clashes = new Map(match.clashes.map((c) => [c.id, c]));
+  const reuse = new Map(match.reused.map((r) => [r.id, r]));
   const ids: Record<string, string> = {};
   const skip = new Set<string>();
-  const counts = { added: 0, replaced: 0, skipped: 0 };
+  const counts = { added: 0, replaced: 0, skipped: 0, reused: 0 };
+  // What a required listing brought: the game's copy, through its origin record.
+  const missing: string[] = [];
+  for (const [id, origin] of Object.entries(pkg.external ?? {})) {
+    const there = opts.ledger?.[origin];
+    if (there) ids[id] = there.id;
+    else missing.push(origin);
+  }
   // Folders already in the game, by name: imported entries are filed into them.
   const folders = new Map(Object.entries(game.library ?? {}).filter(([, e]) => e.kind === "folder").map(([id, e]) => [`${e.parent ?? ""}/${e.name.trim().toLowerCase()}`, id]));
   for (const { key } of PACKAGE_KINDS) {
     for (const [id, doc] of Object.entries(pkg.contents[key] ?? {})) {
       const clash = clashes.get(id);
-      const choice = clash ? (choices[id] ?? "both") : "both";
+      const choice = clash ? (choices[id] ?? clash.suggest) : "both";
       const folder = key === "library" && (doc as LibraryEntry).kind === "folder" ? folders.get(`${(doc as LibraryEntry).parent ?? ""}/${(doc as LibraryEntry).name.trim().toLowerCase()}`) : undefined;
+      const same = reuse.get(id);
       if (folder) {
         ids[id] = folder;
         skip.add(id);
+      } else if (same) {
+        // A second copy inside the package is pointed at the first, once that has its id (below).
+        if (!same.inPackage) ids[id] = same.existingId;
+        skip.add(id);
+        counts.reused++;
       } else if (clash && choice !== "both") {
         ids[id] = clash.existingId;
         if (choice === "skip") skip.add(id);
@@ -322,6 +453,21 @@ export function planImport(
         ids[id] = opts.newId();
         counts.added++;
       }
+    }
+  }
+  for (const r of match.reused) if (r.inPackage) ids[r.id] = ids[r.existingId];
+  // The origin record: where each reusable thing came from, its copy here and its fingerprint now.
+  const origins: Ledger = {};
+  for (const k of DEDUPE_KINDS) {
+    for (const id of Object.keys(pkg.contents[k] ?? {})) {
+      const origin = originOf(pkg, id);
+      const hash = match.hashes[id];
+      if (!origin || !hash || !ids[id] || (k === "library" && (pkg.contents.library?.[id] as LibraryEntry).kind === "folder")) continue;
+      const before = opts.ledger?.[origin];
+      // Something the GM made that happens to match came from no listing.
+      const theirs = reuse.has(id) && !reuse.get(id)!.inPackage && !before;
+      const listing = before && before.id === ids[id] ? (before.listing ?? opts.listing) : theirs ? undefined : opts.listing;
+      origins[origin] = { id: ids[id], hash, ...(listing ? { listing } : {}) };
     }
   }
   const writes: ImportWrite[] = [];
@@ -388,7 +534,7 @@ export function planImport(
     const { pendingEdits: _p, loadedAmmo: _a, ...sheet } = d;
     return { id, doc: { ...sheet, updatedAt: opts.now } as Character };
   });
-  return { writes, table, ids, counts, characters };
+  return { writes, table, ids, counts, characters, origins, missing };
 }
 
 // ---- Files (images and audio) ----

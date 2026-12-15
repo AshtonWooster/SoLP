@@ -12,7 +12,8 @@ import { strFromU8, unzipSync, zipSync } from "fflate";
 import { newId } from "../../shared/id.ts";
 import { builtInEffectsOn } from "../../shared/effects.ts";
 import { listingPreview } from "../../shared/workshopPreview.ts";
-import { FILE_REF, findClashes, packageFiles, packageSummary, planImport, swapStrings, upgradePackage, type ClashChoice, type GameAssets, type SolpPackage } from "../../shared/packages.ts";
+import { FILE_REF, MAX_REQUIRES, matchPackage, packageFiles, packageSummary, planImport, swapStrings, upgradePackage, type ClashChoice, type GameAssets, type ImportPlan, type SolpPackage } from "../../shared/packages.ts";
+import { cleanLedger, DEDUPE_KINDS, fingerprints, hashBytes, isOriginKey, originsById, type DedupeKind, type Ledger } from "../../shared/dedupe.ts";
 import type { Character } from "../../shared/character.ts";
 import { partsNeedingApproval } from "../../shared/permissions.ts";
 import { blankCharacter } from "../../shared/ruleset.ts";
@@ -63,6 +64,7 @@ import {
   type LimitKind,
   type Listing,
   type ListingVersion,
+  type RequiredListing,
   type PublicProfile,
   type WorkshopComment,
   type WorkshopReport,
@@ -265,6 +267,62 @@ export function fallbackThumb(pkg: SolpPackage, images: Record<string, Uint8Arra
 
 // ---- Publishing ----
 
+/**
+ * What a package uses from other Workshop listings, through the publisher's game's origin record:
+ * things from a listing they chose to require are left out (`external`, added from that listing
+ * instead) when they're unchanged since it was added; the rest keep their first creator's origin key.
+ * Also gives what the publisher's own game should record: its own things now come with this listing.
+ */
+export function linkPackage(
+  pkg: SolpPackage,
+  images: Record<string, Uint8Array>,
+  ledger: Ledger,
+  requested: Set<string>,
+  listingId: string,
+): { pkg: SolpPackage; images: Record<string, Uint8Array>; used: string[]; record: Ledger } {
+  const byId = originsById(ledger);
+  // As the origin record has them (shared/packages.ts matchPackage): pointers by origin.
+  const originFor = (id: string) => byId.get(id)?.key ?? (isOriginKey(id) ? id : undefined);
+  const hashes = fingerprints(pkg.contents as Record<string, Record<string, unknown>>, fileKeys(images), originFor);
+  const contents = structuredClone(pkg.contents);
+  const origins: Record<string, string> = {};
+  const external: Record<string, string> = {};
+  const used = new Set<string>();
+  const record: Ledger = {};
+  for (const k of DEDUPE_KINDS) {
+    for (const id of Object.keys(contents[k] ?? {})) {
+      if (k === "library" && contents.library?.[id]?.kind === "folder") continue;
+      const from = byId.get(id);
+      const hash = hashes.get(id);
+      const listing = from?.entry.listing;
+      if (from && listing && listing !== listingId && requested.has(listing) && hash && from.entry.hash === hash) {
+        external[id] = from.key;
+        used.add(listing);
+        delete (contents[k] as Record<string, unknown>)[id];
+        if (k === "library") delete contents.libraryGm?.[id];
+      } else if (from && from.key !== id) {
+        origins[id] = from.key;
+      } else if (isOriginKey(id) && hash && (!from || !from.entry.listing)) {
+        // Made in this game: from now on it's this listing's, for listings that use it to require.
+        record[id] = { id, hash, listing: listingId };
+      }
+    }
+  }
+  const out: SolpPackage = { ...pkg, contents };
+  delete out.origins;
+  delete out.requires;
+  delete out.external;
+  if (Object.keys(origins).length) out.origins = origins;
+  if (used.size) {
+    out.requires = [...used];
+    out.external = external;
+  }
+  // Pictures only what's left uses.
+  const refs = new Set(JSON.stringify(contents).match(new RegExp(`${FILE_REF}files/[\\w.-]+`, "g")) ?? []);
+  const kept = Object.fromEntries(Object.entries(images).filter(([name]) => refs.has(FILE_REF + name)));
+  return { pkg: out, images: kept, used: [...used], record };
+}
+
 
 /**
  * Publishes a package from the creator's upload: a new listing, or a new version of theirs. It goes
@@ -304,7 +362,20 @@ export async function publishListing(db: Firestore, files: WorkshopFiles, caller
     await useLimit(db, caller.uid, "publish", now);
     if (!(await upload.exists())[0]) throw new HttpsError("not-found", "The package didn't upload. Try again.");
     const opened = readUpload(new Uint8Array((await upload.download())[0]));
-    const { pkg, files: images } = await packLinkedImages(db, files, caller.uid, opened.pkg, opened.files);
+    const packed = await packLinkedImages(db, files, caller.uid, opened.pkg, opened.files);
+    // What it uses from other listings: required ones are left out, the rest keep where they came from.
+    const fromGame = validId(data.gameId) ? ((await db.doc(`games/${data.gameId}`).get()).data() as GameDoc | undefined) : undefined;
+    const gmOf = fromGame && isGameGm(fromGame, caller.uid) ? (data.gameId as string) : undefined;
+    const ledger = gmOf ? cleanLedger((await db.doc(`games/${gmOf}/gm/workshop`).get()).data()?.origins) : {};
+    const requested = new Set((Array.isArray(data.requires) ? data.requires : []).filter(validId).filter((id) => id !== listingRef.id).slice(0, MAX_REQUIRES));
+    const linked = linkPackage(packed.pkg, packed.files, ledger, requested, listingRef.id);
+    const requires: RequiredListing[] = [];
+    for (const id of linked.used) {
+      const l = (await db.doc(`workshop/${id}`).get()).data() as Listing | undefined;
+      if (!l?.visible) throw new HttpsError("failed-precondition", "A listing you chose to require isn't available any more. Untick it and publish again.");
+      requires.push({ listingId: id, title: l.title, creatorName: l.creatorName });
+    }
+    const { pkg, images } = linked;
     const problems = contentProblems(pkg, type);
     if (problems.length) throw new HttpsError("invalid-argument", problems.join(" "));
     // A player character: only the player's own, from a game they're in.
@@ -353,6 +424,7 @@ export async function publishListing(db: Firestore, files: WorkshopFiles, caller
     if (subtypes.length) version.subtypes = subtypes;
     const builds = buildsOf(kept);
     if (builds.length) version.builds = builds;
+    if (requires.length) version.requires = requires;
 
     const freed = await db.runTransaction(async (tx) => {
       const cur = (await tx.get(listingRef)).data() as Listing | undefined;
@@ -415,6 +487,8 @@ export async function publishListing(db: Firestore, files: WorkshopFiles, caller
         v.thumb ? files.file(thumbPath(listingRef.id, v.n)).delete({ ignoreNotFound: true }).catch(() => {}) : Promise.resolve(),
       ]),
     );
+    // The publisher's own things now come with this listing, so what they publish next can require it.
+    if (gmOf && Object.keys(linked.record).length) await db.doc(`games/${gmOf}/gm/workshop`).set({ origins: linked.record }, { merge: true });
     return { listingId: listingRef.id, n, state: version.state };
   } finally {
     await cleanUp();
@@ -560,68 +634,122 @@ async function gameAssets(db: Firestore, gameId: string, only?: (keyof typeof CO
   return out as GameAssets;
 }
 
-/**
- * Adds a listing to a game: the GM adds anything (a character goes to the player they pick); a
- * player adds a character as their own sheet, if the game allows it. Everything is a copy: a later
- * version, or the listing being deleted, never changes it.
- */
-export async function addToGame(db: Firestore, files: WorkshopFiles, caller: Caller, data: AddInput, now = Date.now()): Promise<AddResult> {
-  const listingId = needId(data?.listingId);
-  const gameId = needId(data?.gameId, "game");
-  const listing = (await db.doc(`workshop/${listingId}`).get()).data() as Listing | undefined;
-  const game = (await db.doc(`games/${gameId}`).get()).data() as GameDoc | undefined;
-  const isGm = isGameGm(game, caller.uid);
-  // A GM may try out their own listing before it's approved; a player brings only approved versions.
-  const mine = !!listing && isGm && (listing.creatorUid === caller.uid || caller.admin);
+/** A listing's package, opened for adding: what a player can't bring is already left out. */
+interface Opened {
+  listingId: string;
+  listing: Listing;
+  version: number;
+  pkg: SolpPackage;
+  images: Record<string, Uint8Array>;
+}
+
+/** Everything adding one listing (and those it requires) to a game shares; assets and ledger follow each add. */
+interface AddCtx {
+  db: Firestore;
+  files: WorkshopFiles;
+  caller: Caller;
+  gameId: string;
+  game: GameDoc;
+  isGm: boolean;
+  assets: GameAssets;
+  ledger: Ledger;
+  now: number;
+  /** Listings already in the game (games/{id}/gm/workshop `added`). */
+  added: Record<string, unknown>;
+}
+
+/** A listing the caller may add, opened. A GM may try out their own listing before it's approved. */
+async function openListing(ctx: Pick<AddCtx, "db" | "files" | "caller" | "isGm">, listingId: string): Promise<Opened> {
+  const listing = (await ctx.db.doc(`workshop/${listingId}`).get()).data() as Listing | undefined;
+  const mine = !!listing && ctx.isGm && (listing.creatorUid === ctx.caller.uid || ctx.caller.admin);
   if (!listing || (!listing.visible && !mine)) throw new HttpsError("not-found", "That listing isn't available.");
   if (listing.type === "collection") throw new HttpsError("invalid-argument", "A collection has no package of its own: add the listings in it.");
   const version = listing.version || (mine ? listing.latest : 0);
   if (!version) throw new HttpsError("failed-precondition", "That listing hasn't been approved yet.");
-  if (!game) throw new HttpsError("not-found", "No such game.");
-  const character = listing.type === "character";
-  const forUid = character ? (isGm ? str(data.forUid, 128) : caller.uid) : "";
-  if (!isGm) {
-    if (!character || !game.memberIds.includes(caller.uid)) throw new HttpsError("permission-denied", "Only the GM can add things to this game.");
-    if (!playersCanAddWorkshopCharacters(game)) throw new HttpsError("permission-denied", "This game doesn't let players add Workshop characters.");
-    if (data.forUid && data.forUid !== caller.uid) throw new HttpsError("permission-denied", "You can add a character only for yourself.");
-  }
-  if (character && (!forUid || isGameGm(game, forUid) || !game.memberIds.includes(forUid))) throw new HttpsError("invalid-argument", "Pick the player who gets this character.");
-  const sheetRef = character ? db.doc(`games/${gameId}/characters/${forUid}`) : undefined;
-  const savedSheet = sheetRef ? ((await sheetRef.get()).data() as Character | undefined) : undefined;
-  const sheetExists = !!savedSheet;
-
-  const pkgFile = files.file(packagePath(listingId, version));
+  const pkgFile = ctx.files.file(packagePath(listingId, version));
   if (!(await pkgFile.exists())[0]) throw new HttpsError("not-found", "That version's package is gone.");
   const { pkg, files: images } = openKept(new Uint8Array((await pkgFile.download())[0]));
   // A player brings only their character and what it uses from the item and effect libraries.
-  if (!isGm) pkg.contents = { characters: pkg.contents.characters, effects: pkg.contents.effects, items: pkg.contents.items };
-  const assets = await gameAssets(db, gameId, isGm ? undefined : ["items", "effects"]);
-  const clashes = findClashes(pkg, assets);
-  const result: AddResult = { version, clashes: clashes.map((c) => ({ kind: c.kind, id: c.id, name: c.name })), sheetExists };
-  if (data.dryRun) return result;
-  if (sheetExists && data.replaceSheet !== true) throw new HttpsError("already-exists", "That player has a character in this game already. Choose to replace it, or pick someone else.");
-  // Players can't change their Combat Deck mid-combat (firestore.rules), so they can't swap sheets then either.
-  if (!isGm && (await db.doc(`games/${gameId}/table/status`).get()).get("combat") === true) {
-    throw new HttpsError("failed-precondition", "You can't bring in a character during combat. Try again once it ends.");
-  }
-  await useLimit(db, caller.uid, "add", now);
+  if (!ctx.isGm) pkg.contents = { characters: pkg.contents.characters, effects: pkg.contents.effects, items: pkg.contents.items };
+  return { listingId, listing, version, pkg, images };
+}
 
-  // Images land in the game: a player's with their own pictures, the rest with the GM's assets.
+/** A package file reference's stable key: the hash of its bytes, so the same picture matches between versions. */
+const fileKeys = (images: Record<string, Uint8Array>) => {
+  const keys = new Map(Object.entries(images).map(([name, bytes]) => [FILE_REF + name, `file#${hashBytes(bytes)}`]));
+  return (s: string) => keys.get(s);
+};
+
+/** The listings a package requires that need adding for what it points at: ones not in the game yet, or all when something's gone. */
+function neededListings(ctx: AddCtx, pkg: SolpPackage): string[] {
+  const missing = Object.values(pkg.external ?? {}).filter((origin) => {
+    const e = ctx.ledger[origin];
+    return !e || !DEDUPE_KINDS.some((k) => ctx.assets[k]?.[e.id] !== undefined);
+  });
+  if (!missing.length) return [];
+  const requires = pkg.requires ?? [];
+  const notAdded = requires.filter((id) => !ctx.added[id]);
+  return notAdded.length ? notAdded : requires;
+}
+
+/** The required listings to add first (and theirs), deepest first, each once. */
+async function requiredChain(ctx: AddCtx, pkg: SolpPackage, seen: Set<string>, depth = 0): Promise<Opened[]> {
+  const out: Opened[] = [];
+  for (const id of neededListings(ctx, pkg)) {
+    if (seen.has(id) || !validId(id)) continue;
+    seen.add(id);
+    let opened: Opened;
+    try {
+      opened = await openListing(ctx, id);
+    } catch {
+      throw new HttpsError("failed-precondition", "This needs another Workshop listing that isn't available any more, so it can't be added.");
+    }
+    if (depth < 2) out.push(...(await requiredChain(ctx, opened.pkg, seen, depth + 1)));
+    out.push(opened);
+  }
+  return out;
+}
+
+/**
+ * Adds one opened listing: reuses what the game has already, uploads only the pictures of what's
+ * written, records where everything came from, and counts the add.
+ */
+async function addOpened(
+  ctx: AddCtx,
+  o: Opened,
+  choices: Record<string, ClashChoice>,
+  sheet?: { ref: FirebaseFirestore.DocumentReference; forUid: string; saved?: Character },
+): Promise<{ counts: ImportPlan["counts"] }> {
+  const { db, files, gameId, game, isGm, caller, now } = ctx;
+  const file = fileKeys(o.images);
+  const match = matchPackage(o.pkg, ctx.assets, { ledger: ctx.ledger, listing: o.listingId, file });
+  const chosen = (id: string, suggest: ClashChoice) => (isGm ? (choices[id] ?? suggest) : "skip");
+  // Pictures only for what's written: reused and skipped things keep the game's own.
+  const leftOut = new Set([...match.reused.map((r) => r.id), ...match.clashes.filter((c) => chosen(c.id, c.suggest) === "skip").map((c) => c.id)]);
+  const kept = Object.fromEntries(
+    Object.entries(o.pkg.contents).map(([k, all]) => [k, Object.fromEntries(Object.entries((all ?? {}) as Record<string, unknown>).filter(([id]) => !leftOut.has(id)))]),
+  );
+  const used = new Set(JSON.stringify(kept).match(new RegExp(`${FILE_REF}files/[\\w.-]+`, "g")) ?? []);
   const to: Record<string, string> = {};
-  for (const [name, bytes] of Object.entries(images)) {
+  for (const [name, bytes] of Object.entries(o.images)) {
+    const r = FILE_REF + name;
+    if (!used.has(r)) {
+      to[r] = "";
+      continue;
+    }
     const type = rasterType(bytes)!;
     const ext = type.split("/")[1].replace("jpeg", "jpg");
-    const folder = isGm ? `games/${gameId}/assets/imports` : `games/${gameId}/users/${forUid}/workshop`;
-    to[FILE_REF + name] = await saveWithUrl(files, `${folder}/${newId()}.${ext}`, bytes, type);
+    // Images land in the game: a player's with their own pictures, the rest with the GM's assets.
+    const folder = isGm ? `games/${gameId}/assets/imports` : `games/${gameId}/users/${sheet?.forUid ?? caller.uid}/workshop`;
+    to[r] = await saveWithUrl(files, `${folder}/${newId()}.${ext}`, bytes, type);
   }
-  const refs = JSON.stringify(pkg.contents).match(new RegExp(`${FILE_REF}files/[\\w.-]+`, "g")) ?? [];
+  const refs = JSON.stringify(o.pkg.contents).match(new RegExp(`${FILE_REF}files/[\\w.-]+`, "g")) ?? [];
   for (const r of refs) to[r] ??= "";
   // Pictures linked from other websites (in listings published before those were refused) are left out.
-  for (const l of outsideLinks(pkg.contents)) to[l] = "";
-  const swapped = { ...pkg, contents: swapStrings(pkg.contents, to) };
-  // A player doesn't choose: what the game has by that name already is used.
-  const choices = isGm ? (data.choices ?? {}) : Object.fromEntries(clashes.map((c) => [c.id, "skip" as const]));
-  const plan = planImport(swapped, assets, choices, { newId, now, by: caller.uid, builtIns: builtInEffectsOn(game) });
+  for (const l of outsideLinks(o.pkg.contents)) to[l] = "";
+  const swapped = { ...o.pkg, contents: swapStrings(o.pkg.contents, to) };
+  const allChoices = Object.fromEntries(match.clashes.map((c) => [c.id, chosen(c.id, c.suggest)]));
+  const plan = planImport(swapped, ctx.assets, allChoices, { newId, now, by: caller.uid, builtIns: builtInEffectsOn(game), ledger: ctx.ledger, listing: o.listingId, match });
 
   let batch = db.batch();
   let n = 0;
@@ -639,31 +767,92 @@ export async function addToGame(db: Firestore, files: WorkshopFiles, caller: Cal
     if (!isGm && w.kind === "items") doc = { ...doc, createdBy: caller.uid, ...(playersCanCreateItems(game) ? {} : { pending: true }) };
     if (!isGm && w.kind === "effects") doc = { ...doc, createdBy: caller.uid, approved: playersCanCreateEffects(game) };
     await put(`games/${gameId}/${COLLECTION[w.kind]}/${w.id}`, doc);
+    ((ctx.assets as Record<string, Record<string, unknown>>)[w.kind] ??= {})[w.id] = doc;
   }
-  if (sheetRef && plan.characters[0]) {
-    const sheet: Character = { ...plan.characters[0].doc, ownerId: forUid };
+  if (sheet && plan.characters[0]) {
+    const s: Character = { ...plan.characters[0].doc, ownerId: sheet.forUid };
     // The GM gives a character as it is; a player's own goes through the game's approvals like any edit.
-    const doc = isGm ? sheet : playerSheetFromWorkshop(sheet, savedSheet ?? blankCharacter(forUid, sheet.name), partsNeedingApproval(game));
-    await put(sheetRef.path, doc as unknown as Record<string, unknown>);
+    const doc = isGm ? s : playerSheetFromWorkshop(s, sheet.saved ?? blankCharacter(sheet.forUid, s.name), partsNeedingApproval(game));
+    await put(sheet.ref.path, doc as unknown as Record<string, unknown>);
   }
   await batch.commit();
   const t = plan.table;
   if (isGm && (t.maps?.length || t.scenes?.length || t.playlists?.length)) {
-    await db.collection(`games/${gameId}/inbox`).doc(newId()).set({ parts: t, from: listing.title.slice(0, 80), createdAt: now });
+    await db.collection(`games/${gameId}/inbox`).doc(newId()).set({ parts: t, from: o.listing.title.slice(0, 80), createdAt: now });
   }
   // One add per game counts towards the listing's and the creator's totals.
-  const addRef = db.doc(`workshop/${listingId}/adds/${gameId}`);
+  const addRef = db.doc(`workshop/${o.listingId}/adds/${gameId}`);
   await db.runTransaction(async (tx) => {
     const first = !(await tx.get(addRef)).exists;
-    tx.set(addRef, { at: now, version });
+    tx.set(addRef, { at: now, version: o.version });
     if (first) {
-      tx.update(db.doc(`workshop/${listingId}`), { adds: FieldValue.increment(1) });
-      tx.set(db.doc(`publicProfiles/${listing.creatorUid}`), { adds: FieldValue.increment(1) }, { merge: true });
+      tx.update(db.doc(`workshop/${o.listingId}`), { adds: FieldValue.increment(1) });
+      tx.set(db.doc(`publicProfiles/${o.listing.creatorUid}`), { adds: FieldValue.increment(1) }, { merge: true });
     }
   });
+  // Where everything came from, for what's actually in the game now.
+  const origins = Object.fromEntries(Object.entries(plan.origins).filter(([, e]) => DEDUPE_KINDS.some((k) => ctx.assets[k]?.[e.id] !== undefined)));
+  Object.assign(ctx.ledger, origins);
+  const added = { version: o.version, title: o.listing.title, at: now };
+  ctx.added[o.listingId] = added;
   // Which version this game has, for "update available" on the listing.
-  await db.doc(`games/${gameId}/gm/workshop`).set({ added: { [listingId]: { version, title: listing.title, at: now } } }, { merge: true });
-  return { ...result, counts: plan.counts };
+  await db.doc(`games/${gameId}/gm/workshop`).set({ added: { [o.listingId]: added }, ...(Object.keys(origins).length ? { origins } : {}) }, { merge: true });
+  return { counts: plan.counts };
+}
+
+/**
+ * Adds a listing to a game: the GM adds anything (a character goes to the player they pick); a
+ * player adds a character as their own sheet, if the game allows it. Everything is a copy: a later
+ * version, or the listing being deleted, never changes it. What the game has already is reused, and
+ * listings it requires are added first.
+ */
+export async function addToGame(db: Firestore, files: WorkshopFiles, caller: Caller, data: AddInput, now = Date.now()): Promise<AddResult> {
+  const listingId = needId(data?.listingId);
+  const gameId = needId(data?.gameId, "game");
+  const game = (await db.doc(`games/${gameId}`).get()).data() as GameDoc | undefined;
+  const isGm = isGameGm(game, caller.uid);
+  const listing = (await db.doc(`workshop/${listingId}`).get()).data() as Listing | undefined;
+  const mine = !!listing && isGm && (listing.creatorUid === caller.uid || caller.admin);
+  if (!listing || (!listing.visible && !mine)) throw new HttpsError("not-found", "That listing isn't available.");
+  if (listing.type === "collection") throw new HttpsError("invalid-argument", "A collection has no package of its own: add the listings in it.");
+  if (!(listing.version || (mine ? listing.latest : 0))) throw new HttpsError("failed-precondition", "That listing hasn't been approved yet.");
+  if (!game) throw new HttpsError("not-found", "No such game.");
+  const character = listing.type === "character";
+  const forUid = character ? (isGm ? str(data.forUid, 128) : caller.uid) : "";
+  if (!isGm) {
+    if (!character || !game.memberIds.includes(caller.uid)) throw new HttpsError("permission-denied", "Only the GM can add things to this game.");
+    if (!playersCanAddWorkshopCharacters(game)) throw new HttpsError("permission-denied", "This game doesn't let players add Workshop characters.");
+    if (data.forUid && data.forUid !== caller.uid) throw new HttpsError("permission-denied", "You can add a character only for yourself.");
+  }
+  if (character && (!forUid || isGameGm(game, forUid) || !game.memberIds.includes(forUid))) throw new HttpsError("invalid-argument", "Pick the player who gets this character.");
+  const sheetRef = character ? db.doc(`games/${gameId}/characters/${forUid}`) : undefined;
+  const savedSheet = sheetRef ? ((await sheetRef.get()).data() as Character | undefined) : undefined;
+  const sheetExists = !!savedSheet;
+
+  const opened = await openListing({ db, files, caller, isGm }, listingId);
+  const assets = await gameAssets(db, gameId, isGm ? undefined : ["items", "effects"]);
+  const record = (await db.doc(`games/${gameId}/gm/workshop`).get()).data() ?? {};
+  const ctx: AddCtx = { db, files, caller, gameId, game, isGm, assets, ledger: cleanLedger(record.origins), now, added: { ...((record.added as Record<string, unknown>) ?? {}) } };
+  const match = matchPackage(opened.pkg, assets, { ledger: ctx.ledger, listing: listingId, file: fileKeys(opened.images) });
+  const chain = await requiredChain(ctx, opened.pkg, new Set([listingId]));
+  const result: AddResult = {
+    version: opened.version,
+    clashes: match.clashes.map((c) => ({ kind: c.kind, id: c.id, name: c.name, suggest: c.suggest, ...(c.reason ? { reason: c.reason } : {}) })),
+    reused: match.reused.map((r) => ({ kind: r.kind, name: r.name })),
+    needs: chain.map((o) => ({ listingId: o.listingId, title: o.listing.title, again: !!ctx.added[o.listingId] })),
+    sheetExists,
+  };
+  if (data.dryRun) return result;
+  if (sheetExists && data.replaceSheet !== true) throw new HttpsError("already-exists", "That player has a character in this game already. Choose to replace it, or pick someone else.");
+  // Players can't change their Combat Deck mid-combat (firestore.rules), so they can't swap sheets then either.
+  if (!isGm && (await db.doc(`games/${gameId}/table/status`).get()).get("combat") === true) {
+    throw new HttpsError("failed-precondition", "You can't bring in a character during combat. Try again once it ends.");
+  }
+  await useLimit(db, caller.uid, "add", now);
+  // What it needs comes first, with what the game has reused and name clashes kept alongside.
+  for (const o of chain) await addOpened(ctx, o, {});
+  const { counts } = await addOpened(ctx, opened, data.choices ?? {}, sheetRef ? { ref: sheetRef, forUid, saved: savedSheet } : undefined);
+  return { ...result, counts };
 }
 
 // ---- Ratings, comments and reports ----

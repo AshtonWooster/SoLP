@@ -113,11 +113,12 @@ test("a new publisher's listing waits for an admin; a trusted one's is public at
 
 test("the GM adds a listing: clashes, a credit on every copy, images in the game; a new version doesn't change copies already added", async () => {
   const { listingId } = await publish(ada, pkg({ npcs: { a: thug() }, effects: { eCharge: charge } }));
-  await db.doc("games/g1/effects/mine").set({ name: "Charge", kind: "passive", rules: [] });
+  // The game's own Charge is different from the listing's (the same one would just be reused).
+  await db.doc("games/g1/effects/mine").set({ name: "Charge", kind: "passive", rules: [], note: "Our house rule" });
   const look = await addToGame(db, bucket, gm, { listingId, gameId: "g1", dryRun: true });
   assert.deepEqual(look.clashes.map((c) => c.name), ["Charge"]);
   const added = await addToGame(db, bucket, gm, { listingId, gameId: "g1", choices: { eCharge: "skip" } });
-  assert.deepEqual(added.counts, { added: 1, replaced: 0, skipped: 1 });
+  assert.deepEqual(added.counts, { added: 1, replaced: 0, skipped: 1, reused: 0 });
   const npcs = (await db.collection("games/g1/enemies").get()).docs.map((d) => d.data());
   assert.equal(npcs.length, 1);
   assert.equal(npcs[0].name, "Thumb Soldato");
@@ -420,4 +421,116 @@ test("Weapons & Armor listings: published with subtypes for browse, added to the
   // Effects listings record which kinds they hold.
   const fx = await publish(ada, pkg({ effects: { eCharge: charge, d: cleanEffect({ name: "Glimpse", kind: "die" }) } }), { type: "effect" }, {});
   assert.deepEqual((await listing(fx.listingId)).subtypes, ["passive", "die"]);
+});
+
+// ---- Reusing what a game has, and listings that require others (shared/dedupe.ts) ----
+
+const RENDING = "rendingPassive000000001";
+const BLEED = "bleedStatus000000000001";
+const rendingFx = () =>
+  cleanEffect({ name: "Rending", kind: "passive", rules: [{ when: "hit", checks: [], actions: [{ kind: "give", target: { who: "them" }, amount: { kind: "number", n: 2 }, effectId: BLEED }] }] });
+const bleedFx = () => cleanEffect({ name: "Bleed", kind: "status", decay: "halfAtTurnEnd", rules: [] });
+const axeLike = (name: string) => ({
+  id: `${name.toLowerCase()}Weapon000000000001`.slice(0, 24),
+  name,
+  kind: "weapon",
+  rank: 9,
+  hands: 1,
+  category: "melee",
+  property: "medium",
+  style: "",
+  offensiveType: "slash",
+  passives: [{ id: "ps1", name: "Rending", cost: 1, description: "", effectId: RENDING }],
+  pages: [],
+});
+const effectsIn = async (gameId: string) => (await db.collection(`games/${gameId}/effects`).get()).docs.map((d) => ({ id: d.id, ...d.data() }) as { id: string; name: string });
+const record = async (gameId: string) => (await db.doc(`games/${gameId}/gm/workshop`).get()).data() ?? {};
+
+test("two listings sharing a Passive add it once; adding a listing again reuses its pictures and things instead of copying them", async () => {
+  const a = await publish(ada, pkg({ equipment: { [axeLike("Sword").id]: axeLike("Sword") as never }, effects: { [RENDING]: rendingFx(), [BLEED]: bleedFx() } }), { type: "equipment" }, {});
+  const b = await publish(ada, pkg({ equipment: { [axeLike("Axe").id]: axeLike("Axe") as never }, effects: { [RENDING]: rendingFx(), [BLEED]: bleedFx() } }), { type: "equipment" }, {});
+  await addToGame(db, bucket, gm, { listingId: a.listingId, gameId: "g1" });
+  const look = await addToGame(db, bucket, gm, { listingId: b.listingId, gameId: "g1", dryRun: true });
+  assert.deepEqual(look.clashes, []);
+  assert.deepEqual(look.reused!.map((r) => r.name).sort(), ["Bleed", "Rending"]);
+  const added = await addToGame(db, bucket, gm, { listingId: b.listingId, gameId: "g1" });
+  assert.deepEqual(added.counts, { added: 1, replaced: 0, skipped: 0, reused: 2 });
+  const fx = await effectsIn("g1");
+  assert.deepEqual(fx.map((e) => e.name).sort(), ["Bleed", "Rending"]);
+  const rending = fx.find((e) => e.name === "Rending")!.id;
+  const weapons = (await db.collection("games/g1/equipment").get()).docs.map((d) => d.data());
+  assert.deepEqual(weapons.map((w) => w.passives[0].effectId), [rending, rending]);
+  // The origin record says where each came from.
+  const origins = (await record("g1")).origins;
+  assert.equal(origins[RENDING].id, rending);
+  assert.equal(origins[RENDING].listing, a.listingId);
+
+  // A character with a portrait, added twice: the second add writes nothing new and uploads no picture.
+  const npcId = "thugCharacter0000000001";
+  const c = await publish(ada, pkg({ npcs: { [npcId]: thug() }, effects: { eCharge: charge } }));
+  await addToGame(db, bucket, gm, { listingId: c.listingId, gameId: "g1" });
+  const again = await addToGame(db, bucket, gm, { listingId: c.listingId, gameId: "g1" });
+  assert.equal(again.counts!.added, 0);
+  assert.equal((await db.collection("games/g1/enemies").get()).size, 1);
+  const [stored] = await bucket.getFiles({ prefix: "games/g1/assets/imports/" });
+  assert.equal(stored.length, 1, "one portrait, not two");
+
+  // Collections' Add all reuses too: nothing forces Keep both any more.
+  const had = (await effectsIn("g1")).length;
+  await addToGame(db, bucket, gm, { listingId: a.listingId, gameId: "g1" });
+  assert.equal((await effectsIn("g1")).length, had);
+});
+
+test("a new version re-added suggests Update for what its creator changed, and Update writes over the same copy", async () => {
+  const v1 = pkg({ effects: { [RENDING]: rendingFx(), [BLEED]: bleedFx() } });
+  const { listingId } = await publish(ada, v1, { type: "effect" }, {});
+  await addToGame(db, bucket, gm, { listingId, gameId: "g1" });
+  const before = await effectsIn("g1");
+  await publish(ada, pkg({ effects: { [RENDING]: rendingFx(), [BLEED]: { ...bleedFx(), maxStacks: 5 } } }), { listingId, type: "effect" }, {});
+  const look = await addToGame(db, bucket, gm, { listingId, gameId: "g1", dryRun: true });
+  assert.deepEqual(look.clashes.map((c) => [c.name, c.reason, c.suggest]), [["Bleed", "update", "replace"]], "Rending itself didn't change");
+  await addToGame(db, bucket, gm, { listingId, gameId: "g1" });
+  const after = await effectsIn("g1");
+  assert.deepEqual(after.map((e) => e.id).sort(), before.map((e) => e.id).sort(), "no new copies");
+  assert.equal((after.find((e) => e.name === "Bleed") as unknown as { maxStacks: number }).maxStacks, 5);
+});
+
+test("required listings: publishing leaves out what comes from a required listing, and adding brings that listing first", async () => {
+  // Ada makes a Passive pack in her game and publishes it from there.
+  await db.doc("games/gA").set({ name: "Ada's", gmId: "ada", memberIds: ["ada"], members: {}, createdAt: 1, settings: {} });
+  const packContents = { effects: { [RENDING]: rendingFx(), [BLEED]: bleedFx() } };
+  const pack = await publish(ada, pkg(packContents), { type: "effect", gameId: "gA" }, {});
+  const origins = (await record("gA")).origins;
+  assert.deepEqual(Object.keys(origins).sort(), [BLEED, RENDING].sort());
+  assert.equal(origins[RENDING].listing, pack.listingId, "her own things now come with the pack");
+  // Then weapons that use it, requiring the pack.
+  const axe = axeLike("Axe");
+  const axes = await publish(ada, pkg({ equipment: { [axe.id]: axe as never }, ...packContents }), { type: "equipment", gameId: "gA", requires: [pack.listingId] }, {});
+  const l = await listing(axes.listingId);
+  assert.deepEqual(l.versions[0].requires, [{ listingId: pack.listingId, title: "Thugs of District 23", creatorName: "Ada" }]);
+  assert.equal(l.summary, "1 weapon or armor", "the pack's effects aren't in it");
+  // A GM adds the weapons: the pack comes first, and the Axe uses its Rending.
+  const look = await addToGame(db, bucket, gm, { listingId: axes.listingId, gameId: "g1", dryRun: true });
+  assert.deepEqual(look.needs, [{ listingId: pack.listingId, title: "Thugs of District 23", again: false }]);
+  await addToGame(db, bucket, gm, { listingId: axes.listingId, gameId: "g1" });
+  const fx = await effectsIn("g1");
+  assert.deepEqual(fx.map((e) => e.name).sort(), ["Bleed", "Rending"]);
+  const [weapon] = (await db.collection("games/g1/equipment").get()).docs.map((d) => d.data());
+  assert.equal(weapon.passives[0].effectId, fx.find((e) => e.name === "Rending")!.id);
+  assert.ok((await record("g1")).added[pack.listingId], "the pack counts as added");
+  // Adding the weapons again needs nothing more.
+  assert.deepEqual((await addToGame(db, bucket, gm, { listingId: axes.listingId, gameId: "g1", dryRun: true })).needs, []);
+  // The GM deletes the Rending: adding again brings the pack again for it.
+  await db.doc(`games/g1/effects/${fx.find((e) => e.name === "Rending")!.id}`).delete();
+  assert.deepEqual((await addToGame(db, bucket, gm, { listingId: axes.listingId, gameId: "g1", dryRun: true })).needs!.map((n) => n.again), [true]);
+
+  // Something Ada changed since the pack goes in the weapons after all, keeping where it came from.
+  const changed = await publish(ada, pkg({ equipment: { [axe.id]: axe as never }, effects: { [RENDING]: rendingFx(), [BLEED]: { ...bleedFx(), maxStacks: 3 } } }), { type: "equipment", gameId: "gA", requires: [pack.listingId] }, {});
+  assert.equal((await listing(changed.listingId)).summary, "1 weapon or armor, 1 effect");
+
+  // A listing whose required listing is gone can't be added.
+  await updateListing(db, bucket, ada, { listingId: pack.listingId, delete: true });
+  await assert.rejects(addToGame(db, bucket, p1, { listingId: axes.listingId, gameId: "g2" }), /isn't available any more/);
+  // Requiring a listing that's gone is refused when publishing.
+  await assert.rejects(publish(ada, pkg({ equipment: { [axe.id]: axe as never }, ...packContents }), { type: "equipment", gameId: "gA", requires: [pack.listingId] }, {}), /isn't available/);
 });

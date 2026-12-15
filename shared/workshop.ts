@@ -105,6 +105,13 @@ export interface ContentLine {
   st?: string[];
 }
 
+/** A listing another one requires, as its page names it. */
+export interface RequiredListing {
+  listingId: string;
+  title: string;
+  creatorName: string;
+}
+
 export interface ListingVersion {
   n: number;
   at: number;
@@ -128,6 +135,8 @@ export interface ListingVersion {
   preview?: ListingPreview;
   /** A collection's listings in this version. */
   collection?: CollectionEntry[];
+  /** Listings this version needs, added along with it. */
+  requires?: RequiredListing[];
 }
 
 export interface Listing {
@@ -648,6 +657,11 @@ export interface PublishInput {
   gameId?: string;
   /** A new listing forked from this one (shared/workshop.ts forksAllowed). */
   forkOf?: string;
+  /**
+   * Workshop listings to require instead of bundling copies of what the package uses from them
+   * (found through gameId's origin record, shared/dedupe.ts).
+   */
+  requires?: string[];
 }
 
 export interface CollectionInput {
@@ -679,10 +693,15 @@ export interface AddInput {
 
 export interface AddResult {
   version: number;
-  clashes: { kind: string; id: string; name: string }[];
+  /** "update": the game's copy of this very thing differs (see shared/packages.ts Clash); `suggest` is what happens without a choice. */
+  clashes: { kind: string; id: string; name: string; reason?: "update"; suggest?: ClashChoice }[];
+  /** What the game has already, which is used instead of adding a copy. */
+  reused?: { kind: string; name: string }[];
+  /** Listings it requires that are added first (`again`: in the game already, but something it needs is gone). */
+  needs?: { listingId: string; title: string; again: boolean }[];
   /** The player named in forUid already has a sheet in this game. */
   sheetExists: boolean;
-  counts?: { added: number; replaced: number; skipped: number };
+  counts?: { added: number; replaced: number; skipped: number; reused?: number };
 }
 
 export type ModerationInput =

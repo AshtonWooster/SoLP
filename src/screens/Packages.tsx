@@ -14,7 +14,8 @@ import { builtInEffectsOn } from "../../shared/effects.ts";
 import {
   assetName,
   buildPackage,
-  findClashes,
+  countsLine,
+  matchPackage,
   FILE_REF,
   importPath,
   PACKAGE_KINDS,
@@ -37,6 +38,8 @@ import { TopBar } from "../components/TopBar.tsx";
 import { GameShell, PageHeader, gameCrumbs } from "../components/shell/GameShell.tsx";
 import { PLACE_NAMES } from "../../shared/gameNav.ts";
 import { fetchPackageFiles, PublishForm } from "../components/workshop/PublishForm.tsx";
+import { ClashList, ReusedLine } from "../components/workshop/ClashList.tsx";
+import { cleanLedger, hashBytes, type Ledger } from "../../shared/dedupe.ts";
 import type { Listing } from "../../shared/workshop.ts";
 import { db, friendlyError, storage } from "../firebase.ts";
 import { PageLoader } from "../components/feedback/Loader.tsx";
@@ -297,18 +300,25 @@ function ExportPanel({ gameId, uid, game, assets }: { gameId: string; uid: strin
   );
 }
 
-const CHOICES: { key: ClashChoice; label: string }[] = [
-  { key: "both", label: "Keep both" },
-  { key: "replace", label: "Replace" },
-  { key: "skip", label: "Skip" },
-];
-
 function ImportPanel({ gameId, uid, assets, builtIns, onDone }: { gameId: string; uid: string; assets: GameAssets; builtIns: boolean; onDone: () => void }) {
   const [opened, setOpened] = useState<{ pkg: SolpPackage; files: Record<string, PackedFile>; fileName: string } | null>(null);
   const [choices, setChoices] = useState<Record<string, ClashChoice>>({});
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState("");
-  const clashes = useMemo(() => (opened ? findClashes(opened.pkg, assets) : []), [opened, assets]);
+  // Where the game's Workshop things came from, so a newer or edited copy is recognised (shared/dedupe.ts).
+  const [ledger, setLedger] = useState<Ledger>({});
+  useEffect(() => {
+    void getDoc(doc(db, "games", gameId, "gm", "workshop")).then(
+      (s) => setLedger(cleanLedger(s.data()?.origins)),
+      () => {},
+    );
+  }, [gameId]);
+  const match = useMemo(() => {
+    if (!opened) return null;
+    const keys = new Map(Object.entries(opened.files).map(([name, f]) => [FILE_REF + name, `file#${hashBytes(f.bytes)}`]));
+    return matchPackage(opened.pkg, assets, { ledger, file: (s) => keys.get(s) });
+  }, [opened, assets, ledger]);
+  const clashes = match?.clashes ?? [];
   const pick = async (file: File | undefined) => {
     if (!file) return;
     setNote("");
@@ -344,7 +354,7 @@ function ImportPanel({ gameId, uid, assets, builtIns, onDone }: { gameId: string
       for (const r of refs) to[r] ??= "";
       const pkg = { ...opened.pkg, contents: swapStrings(opened.pkg.contents, to) };
       setBusy("Saving…");
-      const plan = planImport(pkg, assets, choices, { newId, now: Date.now(), by: uid, builtIns });
+      const plan = planImport(pkg, assets, choices, { newId, now: Date.now(), by: uid, builtIns, ledger, match: match ?? undefined });
       for (let i = 0; i < plan.writes.length; i += 400) {
         const batch = writeBatch(db);
         for (const w of plan.writes.slice(i, i + 400)) batch.set(doc(db, "games", gameId, COLLECTION[w.kind]!, w.id), w.doc);
@@ -354,9 +364,8 @@ function ImportPanel({ gameId, uid, assets, builtIns, onDone }: { gameId: string
       if (t.maps?.length || t.scenes?.length || t.playlists?.length) {
         await setDoc(doc(db, "games", gameId, "inbox", newId()), { parts: t, from: pkg.name.slice(0, 80), createdAt: Date.now() });
       }
-      const parts = [plan.counts.added && `added ${plan.counts.added}`, plan.counts.replaced && `replaced ${plan.counts.replaced}`, plan.counts.skipped && `skipped ${plan.counts.skipped}`].filter(Boolean);
       setNote(
-        `Imported ${pkg.name}: ${parts.join(", ")}.${t.maps?.length || t.scenes?.length || t.playlists?.length ? " Maps, scenes and playlists join the table when the GM screen is open." : ""}` +
+        `Imported ${pkg.name}: ${countsLine(plan.counts)}.${plan.missing.length ? " It uses things from a Workshop listing it requires: add that listing from the Workshop too." : ""}${t.maps?.length || t.scenes?.length || t.playlists?.length ? " Maps, scenes and playlists join the table when the GM screen is open." : ""}` +
           (audioLeft ? ` ${audioLeft} audio file${audioLeft === 1 ? " was" : "s were"} left out: audio is added by link now, from the library's + Audio link.` : ""),
       );
       setOpened(null);
@@ -382,26 +391,11 @@ function ImportPanel({ gameId, uid, assets, builtIns, onDone }: { gameId: string
             {Object.keys(opened.files).length ? ` · ${Object.keys(opened.files).length} images and audio files` : ""}
           </p>
           {opened.pkg.credit && <p className="muted small">{opened.pkg.credit}</p>}
+          <ReusedLine reused={match?.reused.filter((r) => !r.inPackage) ?? []} />
           {clashes.length > 0 && (
             <div className="stack">
               <h3>Already in this game</h3>
-              <p className="muted small">These have the same name as something you have. Keep both adds the new one alongside; Replace writes over yours; Skip uses yours.</p>
-              <ul className="plain clash-list">
-                {clashes.map((c) => (
-                  <li key={c.id} className="clash-row">
-                    <span>
-                      <strong>{c.name}</strong> <span className="muted small">{PACKAGE_KINDS.find((k) => k.key === c.kind)?.one}</span>
-                    </span>
-                    <span className="clash-seg" role="group" aria-label={`What to do with ${c.name}`}>
-                      {CHOICES.map((ch) => (
-                        <button key={ch.key} type="button" className={(choices[c.id] ?? "both") === ch.key ? "on" : ""} aria-pressed={(choices[c.id] ?? "both") === ch.key} onClick={() => setChoices({ ...choices, [c.id]: ch.key })}>
-                          {ch.label}
-                        </button>
-                      ))}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <ClashList clashes={clashes} choices={choices} onChoose={(id, ch) => setChoices({ ...choices, [id]: ch })} />
             </div>
           )}
           <div className="row">

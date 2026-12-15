@@ -191,9 +191,8 @@ export function CollectionView({ l, uid, mine, onChange }: { l: Row; uid: string
     for (const [i, e] of addable.entries()) {
       setBusy(`Adding ${i + 1} of ${addable.length}…`);
       try {
-        // Same names as things in the game are kept alongside, never written over.
-        const { data } = await addToGameFn({ listingId: e.listingId, gameId, dryRun: true });
-        await addToGameFn({ listingId: e.listingId, gameId, choices: Object.fromEntries(data.clashes.map((c) => [c.id, "both" as const])) });
+        // What the game has already is reused; same names as other things are kept alongside, never written over.
+        await addToGameFn({ listingId: e.listingId, gameId });
         added++;
       } catch (err) {
         failed.push(`${e.title} (${friendlyError(err)})`);
