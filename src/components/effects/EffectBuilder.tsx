@@ -24,6 +24,9 @@ import {
   IGNORE_WHOSE_OPTIONS,
   MAX_SKIP_TURNS,
   isPageDiceAction,
+  actionFits,
+  RELATIVE_DICE_PICKS,
+  PAGE_DICE_WHENS,
   MAX_STACKS,
   MAX_COPIES,
   NEAR_EVENTS,
@@ -585,6 +588,7 @@ function ActionPiece({
   library,
   isPassive,
   allowed,
+  onDie,
   onChange,
   onRemove,
 }: {
@@ -594,13 +598,15 @@ function ActionPiece({
   isPassive: boolean;
   /** Inside a choice of "Let them choose": only the actions that can wait for a pick. */
   allowed?: ActionKind[];
+  /** A Dice effect: its rules run for a die, so "the next die" and the like make sense. */
+  onDie?: boolean;
   onChange: (a: Action) => void;
   onRemove: () => void;
 }) {
   const opt = ACTION_OPTIONS.find((o) => o.value === action.kind)!;
   // Show the actions that fit this When first; the rest still work but warn.
   const options = ACTION_OPTIONS.filter(
-    (o) => (!o.only || o.only.includes(rule.when)) && (!isPassive || (o.value !== "gainStacks" && o.value !== "loseStacks")) && (!allowed || allowed.includes(o.value)),
+    (o) => actionFits(o.value, rule.when) && (!isPassive || (o.value !== "gainStacks" && o.value !== "loseStacks")) && (!allowed || allowed.includes(o.value)),
   );
   if (!options.includes(opt)) options.push(opt);
   const statuses = statusOptions(library);
@@ -732,12 +738,25 @@ function ActionPiece({
             <Select
               label="Which dice"
               value={action.pick ?? "random"}
-              options={DICE_PICKS}
+              // "The next die" and the like count from the die the rule runs for: only where there is one.
+              options={DICE_PICKS.filter((d) => !RELATIVE_DICE_PICKS.includes(d.value) || onDie || PAGE_DICE_WHENS.includes(rule.when) || d.value === action.pick)}
               onChange={(pick) => {
                 const { count: _c, countBy: _b, ...rest } = action;
-                onChange(pick === "random" ? { ...rest, pick, ...(action.countBy ? { countBy: action.countBy } : { count: action.count ?? 1 }) } : { ...rest, pick });
+                onChange(
+                  pick === "random"
+                    ? { ...rest, pick, ...(action.countBy ? { countBy: action.countBy } : { count: action.count ?? 1 }) }
+                    : pick === "nth"
+                      ? { ...rest, pick, count: 2 }
+                      : { ...rest, pick },
+                );
               }}
             />
+            {action.pick === "nth" && (
+              <>
+                {" "}
+                <Num label="Die number" value={action.count ?? 1} min={1} max={6} onChange={(n) => onChange({ ...action, count: Math.max(1, Math.min(6, Math.round(n))) })} />
+              </>
+            )}
           </>
         )}
         {action.kind === "addPage" && (
@@ -851,7 +870,12 @@ function RuleCard({
           options={alphabetical(whens.some((o) => o.value === rule.when) ? whens : [...whens, { value: rule.when, label: rule.when, hint: "" }])}
           onChange={(when) => {
             const { effectId: _e, near: _n, ...rest } = rule;
-            if (when === "nearby") onChange({ ...rest, when, near: rule.near ?? blankNear() });
+            if (when === "always") {
+              // Always on: only actions that can work every time it matters, and no "how often".
+              const { limit: _l, every: _v, ...plain } = rest;
+              const kept = rule.actions.filter((a) => actionFits(a.kind, "always"));
+              onChange({ ...plain, when, actions: kept.length ? kept : [blankActionFor("always")] });
+            } else if (when === "nearby") onChange({ ...rest, when, near: rule.near ?? blankNear() });
             else onChange(EFFECT_WHENS.includes(when) ? { ...rest, when, ...(rule.effectId ? { effectId: rule.effectId } : {}) } : { ...rest, when });
           }}
         />
@@ -886,32 +910,36 @@ function RuleCard({
             }}
           />
         )}
-        <Select
-          label="How often"
-          value={rule.limit ?? "always"}
-          options={LIMIT_OPTIONS}
-          onChange={(limit) => {
-            const { limit: _l, ...rest } = rule;
-            onChange(limit === "always" ? rest : { ...rest, limit });
-          }}
-        />
-        <label className="inline small">
-          every{" "}
-          <span className="piece-num">
-            <NumberInput
-              label="Every Nth time"
-              value={rule.every ?? 1}
-              min={1}
-              max={20}
-              onChange={(n) => {
-                const { every: _e, ...rest } = rule;
-                const every = Math.max(1, Math.min(20, Math.round(n)));
-                onChange(every > 1 ? { ...rest, every } : rest);
+        {rule.when !== "always" && (
+          <>
+            <Select
+              label="How often"
+              value={rule.limit ?? "always"}
+              options={LIMIT_OPTIONS}
+              onChange={(limit) => {
+                const { limit: _l, ...rest } = rule;
+                onChange(limit === "always" ? rest : { ...rest, limit });
               }}
             />
-          </span>{" "}
-          {(rule.every ?? 1) === 1 ? "time" : "times"}
-        </label>
+            <label className="inline small">
+              every{" "}
+              <span className="piece-num">
+                <NumberInput
+                  label="Every Nth time"
+                  value={rule.every ?? 1}
+                  min={1}
+                  max={20}
+                  onChange={(n) => {
+                    const { every: _e, ...rest } = rule;
+                    const every = Math.max(1, Math.min(20, Math.round(n)));
+                    onChange(every > 1 ? { ...rest, every } : rest);
+                  }}
+                />
+              </span>{" "}
+              {(rule.every ?? 1) === 1 ? "time" : "times"}
+            </label>
+          </>
+        )}
         <span className="muted small">{whens.find((o) => o.value === rule.when)?.hint}</span>
         <button type="button" className="icon" aria-label="Remove rule" onClick={onRemove}>
           <X aria-hidden="true" />
@@ -927,6 +955,7 @@ function RuleCard({
           rule={rule}
           library={library}
           isPassive={isPassive}
+          onDie={kind === "die"}
           onChange={(a2) => onChange({ ...rule, actions: rule.actions.map((x, j) => (j === i ? a2 : x)) })}
           onRemove={() => onChange({ ...rule, actions: rule.actions.filter((_, j) => j !== i) })}
         />

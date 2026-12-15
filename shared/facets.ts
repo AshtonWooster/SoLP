@@ -64,6 +64,7 @@ const WHEN_FAMILY: Record<When, WhenFamily> = {
   recovered: "stagger",
   healed: "stagger",
   nearby: "nearby",
+  always: "always",
 };
 
 /** The family a When belongs to. */

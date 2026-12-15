@@ -229,7 +229,7 @@ test("cleanEffect keeps only known pieces and sensible numbers", () => {
     decay: "explode",
     maxStacks: 5000,
     approved: true,
-    rules: [{ when: "always", checks: [{ kind: "roll", sides: 7, cmp: "?" }], actions: [{ kind: "eval", amount: { kind: "number", n: 1e9 } }, { kind: "give", amount: { kind: "perStack", n: -3 }, effectId: "preset:burn" }] }],
+    rules: [{ when: "sometimes", checks: [{ kind: "roll", sides: 7, cmp: "?" }], actions: [{ kind: "eval", amount: { kind: "number", n: 1e9 } }, { kind: "give", amount: { kind: "perStack", n: -3 }, effectId: "preset:burn" }] }],
   };
   const d = cleanEffect(dirty);
   assert.equal(d.name.length, 60);
@@ -404,7 +404,7 @@ test("effect builder menus list their options alphabetically, placeholders first
     assert.deepEqual(sorted, [...sorted].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true })));
     assert.equal(sorted.length, list.length);
   }
-  assert.equal(alphabetical(WHEN_OPTIONS)[0].label, "At the end of my turn");
+  assert.equal(alphabetical(WHEN_OPTIONS)[0].label, "Always");
   assert.deepEqual(labels(alphabetical([{ label: "Choose…" }, { label: "burn" }, { label: "Ash" }], 1)), ["Choose…", "Ash", "burn"]);
   // The constants themselves keep their order (blank picks and saved effects read them).
   assert.equal(WHEN_OPTIONS[0].value, "turnEnd");
