@@ -8,6 +8,7 @@ import { newEntry } from "../shared/library.ts";
 import {
   buildPackage,
   findClashes,
+  matchPackage,
   importPath,
   isAudioFileUrl,
   packageFiles,
@@ -101,22 +102,33 @@ test("export then import into an empty game gives an identical copy, with new id
   assert.deepEqual(normal(again), expected);
 });
 
-test("two imports of the same package don't collide, and clashes are Keep both, Replace or Skip", () => {
+test("importing the same package again reuses what the game has; real clashes are Keep both, Replace or Skip", () => {
   const g = sourceGame();
   const { pkg } = buildPackage(g, [{ kind: "library", id: "lAmbush" }], { name: "Ambush", now: 1 });
   const once = applyTo({}, planImport(pkg, {}, {}, opts));
-  const clashes = findClashes(pkg, once);
-  assert.equal(clashes.length, 5);
+  // The same things again: the character, its effects and the encounter are the game's already.
+  const same = matchPackage(pkg, once);
+  assert.deepEqual(same.reused.map((r) => r.kind).sort(), ["effects", "effects", "library", "npcs"]);
+  assert.deepEqual(same.clashes.map((c) => c.kind), ["maps"], "maps go through the table, by name as before");
+  const again = planImport(pkg, once, {}, opts);
+  assert.equal(again.counts.reused, 4);
+  const twice = applyTo(once, again);
+  assert.equal(Object.keys(twice.npcs!).length, 1);
+  assert.equal(Object.keys(twice.effects!).length, 2);
+  assert.equal(Object.keys(twice.library!).length, 1, "the encounter, once");
+  // A changed character by the same name is a real clash.
+  const changed = structuredClone(pkg);
+  changed.contents.npcs!.nThug.passives[0].cost = 3;
+  const clashes = findClashes(changed, once);
+  assert.deepEqual(clashes.map((c) => [c.kind, c.suggest]).sort(), [["library", "both"], ["maps", "both"], ["npcs", "both"]], "the encounter points at the changed character, so it differs too");
   // Keep both (the default): new ids again.
-  const both = planImport(pkg, once, {}, opts);
-  const twice = applyTo(once, both);
-  assert.equal(Object.keys(twice.npcs!).length, 2);
-  assert.equal(Object.keys(twice.library!).length, 2);
+  const both = applyTo(once, planImport(changed, once, {}, opts));
+  assert.equal(Object.keys(both.npcs!).length, 2);
   // Replace the character, skip the rest: the encounter still points at the one in the game.
   const thugId = clashes.find((c) => c.kind === "npcs")!.existingId;
   const choices = Object.fromEntries(clashes.map((c) => [c.id, c.kind === "npcs" ? "replace" : "skip"] as const));
-  const plan = planImport(pkg, once, choices, opts);
-  assert.deepEqual(plan.counts, { added: 0, replaced: 1, skipped: 4 });
+  const plan = planImport(changed, once, choices, opts);
+  assert.deepEqual(plan.counts, { added: 0, replaced: 1, skipped: 2, reused: 2 });
   assert.deepEqual(plan.writes.map((w) => [w.kind, w.id]), [["npcs", thugId]]);
 });
 

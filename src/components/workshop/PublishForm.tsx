@@ -6,7 +6,8 @@ import { Link } from "react-router-dom";
 import { doc, getDoc } from "firebase/firestore";
 import { ref } from "firebase/storage";
 import { uploadFile } from "../../verify.ts";
-import { FILE_REF, PACKAGE_KINDS, packageFiles, packageSummary, type SolpPackage } from "../../../shared/packages.ts";
+import { assetName, FILE_REF, MAX_REQUIRES, PACKAGE_KINDS, packageFiles, packageSummary, type SolpPackage } from "../../../shared/packages.ts";
+import { cleanLedger, DEDUPE_KINDS, originsById } from "../../../shared/dedupe.ts";
 import { packZip, type PackedFile } from "../../../shared/packageZip.ts";
 import {
   cleanTags,
@@ -19,6 +20,7 @@ import {
   WORKSHOP_LICENSE_URL,
   WORKSHOP_MAX_BYTES,
   PACKAGE_TYPES,
+  type Listing,
   type PublicProfile,
   type WorkshopType,
 } from "../../../shared/workshop.ts";
@@ -83,6 +85,43 @@ export async function filesForPublish(pkg: SolpPackage, given: Record<string, Pa
   return { got, thumbFrom };
 }
 
+/**
+ * The Workshop listings a package uses things from, by the game's origin record (shared/dedupe.ts),
+ * for the creator to require instead of bundling copies. Only the GM can read the record; the
+ * listing being republished, and listings no longer available, are left out.
+ */
+function useUsedListings(pkg: SolpPackage, gameId: string | undefined, listingId: string | undefined): { listingId: string; title: string; creatorName: string; names: string[]; things: string[] }[] {
+  const [found, setFound] = useState<{ listingId: string; title: string; creatorName: string; names: string[]; things: string[] }[]>([]);
+  useEffect(() => {
+    if (!gameId) return;
+    let live = true;
+    void (async () => {
+      const ledger = cleanLedger((await getDoc(doc(db, "games", gameId, "gm", "workshop")).catch(() => null))?.data()?.origins);
+      const byId = originsById(ledger);
+      const groups = new Map<string, string[]>();
+      const kinds = new Map<string, string>();
+      for (const k of DEDUPE_KINDS) {
+        for (const [id, d] of Object.entries(pkg.contents[k] ?? {})) {
+          const from = byId.get(id)?.entry.listing;
+          if (!from || from === listingId) continue;
+          groups.set(from, [...(groups.get(from) ?? []), assetName(k, d)]);
+          kinds.set(`${k}:${assetName(k, d)}`, from);
+        }
+      }
+      const out = [];
+      for (const [id, names] of groups) {
+        const l = (await getDoc(doc(db, "workshop", id)).catch(() => null))?.data() as Listing | undefined;
+        if (l?.visible) out.push({ listingId: id, title: l.title, creatorName: l.creatorName, names, things: [...kinds].filter(([, from]) => from === id).map(([key]) => key) });
+      }
+      if (live) setFound(out.slice(0, MAX_REQUIRES));
+    })();
+    return () => {
+      live = false;
+    };
+  }, [pkg, gameId, listingId]);
+  return found;
+}
+
 export function PublishForm({
   pkg,
   files: given,
@@ -120,6 +159,10 @@ export function PublishForm({
     );
   }, [user]);
   // Images are checked as links here: they go in the package when it's published.
+  const uses = useUsedListings(pkg, gameId, listingId);
+  const [skipRequire, setSkipRequire] = useState<Set<string>>(new Set());
+  const requires = uses.filter((u) => !skipRequire.has(u.listingId)).map((u) => u.listingId);
+  const leftOut = new Set(uses.filter((u) => !skipRequire.has(u.listingId)).flatMap((u) => u.things));
   const problems = useMemo(() => contentProblems({ ...pkg, contents: JSON.parse(JSON.stringify(pkg.contents).replace(/https?:\/\/[^"\s]*\/v0\/b\/[^/"\s]+\/o\/[^"\s]*/g, "solp-file:files/x")) }, type), [pkg, type]);
   const lines = useMemo(() => contentLines(pkg), [pkg]);
 
@@ -137,7 +180,7 @@ export function PublishForm({
       const thumb = await makeThumb(thumbFrom);
       if (thumb) await uploadFile(ref(storage, uploadPath(user.id, uploadId, "thumb")), thumb, { contentType: "image/jpeg" });
       setBusy("Checking and publishing…");
-      const { data } = await publishListingFn({ uploadId, listingId, title, description, tags: cleanTags(tags), type, changelog, unlisted, publicName, agree, thumb: !!thumb, gameId, ...(!listingId && forkOf ? { forkOf } : {}) });
+      const { data } = await publishListingFn({ uploadId, listingId, title, description, tags: cleanTags(tags), type, changelog, unlisted, publicName, agree, thumb: !!thumb, gameId, ...(!listingId && forkOf ? { forkOf } : {}), ...(requires.length ? { requires } : {}) });
       onDone(data.listingId, data.state === "pending");
     } catch (err) {
       setError(err instanceof Error && !(err as { code?: string }).code ? err.message : friendlyError(err));
@@ -188,7 +231,8 @@ export function PublishForm({
         <strong>What will be public</strong>
         <ul className="plain small">
           {PACKAGE_KINDS.map(({ key, one, many }) => {
-            const names = lines.filter((l) => l.kind === key).map((l) => l.name);
+            // What a required listing brings isn't in this one.
+            const names = lines.filter((l) => l.kind === key && !leftOut.has(`${key}:${l.name}`)).map((l) => l.name);
             return names.length ? (
               <li key={key}>
                 <span className="muted">{names.length === 1 ? one : many}:</span> {names.join(", ")}
@@ -198,6 +242,34 @@ export function PublishForm({
         </ul>
         <span className="muted small">Pictures go along. Tokens on maps, your notes on people and factions, players and the table log never do.</span>
       </div>
+      {uses.length > 0 && (
+        <div className="stack publish-requires">
+          <strong>Uses things from other Workshop listings</strong>
+          <span className="muted small">Require a listing to leave its things out of yours: whoever adds yours gets that listing too, and nothing is copied twice. Anything you've changed since adding it still goes in yours.</span>
+          <ul className="plain small">
+            {uses.map((u) => (
+              <li key={u.listingId}>
+                <label className="row">
+                  <input
+                    type="checkbox"
+                    checked={!skipRequire.has(u.listingId)}
+                    onChange={(e) => {
+                      const next = new Set(skipRequire);
+                      if (e.target.checked) next.delete(u.listingId);
+                      else next.add(u.listingId);
+                      setSkipRequire(next);
+                    }}
+                  />
+                  <span>
+                    Require <strong>{u.title}</strong> <span className="muted">by {u.creatorName}</span>
+                    <span className="muted"> · {u.names.join(", ")}</span>
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <label className="row">
         <input type="checkbox" checked={unlisted} onChange={(e) => setUnlisted(e.target.checked)} />
         Unlisted: only people with the link can find it

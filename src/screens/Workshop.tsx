@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { collection, doc, getDoc, getDocs, limit, orderBy, query, startAfter, where, type QueryConstraint, type QueryDocumentSnapshot } from "firebase/firestore";
-import { PACKAGE_KINDS, type ClashChoice } from "../../shared/packages.ts";
+import { countsLine, type ClashChoice } from "../../shared/packages.ts";
 import type { GameDoc } from "../../shared/types.ts";
 import { playersCanAddWorkshopCharacters } from "../../shared/types.ts";
 import {
@@ -34,6 +34,7 @@ import { addToGameFn, auth, commentOnListingFn, db, deleteCommentFn, friendlyErr
 import { PageLoader, InlineLoader, Skeleton } from "../components/feedback/Loader.tsx";
 import { isGameGm } from "../../shared/gms.ts";
 import { WhatsInside } from "../components/workshop/WhatsInside.tsx";
+import { ClashList, ReusedLine } from "../components/workshop/ClashList.tsx";
 import { ListingPreview } from "../components/workshop/ListingPreview.tsx";
 import { Plus } from "lucide-react";
 import { PublishStart } from "../components/workshop/PublishStart.tsx";
@@ -331,6 +332,7 @@ export function WorkshopListing() {
                 {l.unlisted && <span className="chip static">Unlisted</span>}
               </span>
               <ForkLine l={l} />
+              <RequiresLine l={l} />
               <span className="row wrap small">
                 <Stars value={l.ratingAvg} count={l.ratingCount} />
                 <span className="muted">
@@ -406,11 +408,24 @@ export function WorkshopListing() {
   );
 }
 
-const CHOICES: { key: ClashChoice; label: string }[] = [
-  { key: "both", label: "Keep both" },
-  { key: "replace", label: "Replace" },
-  { key: "skip", label: "Skip" },
-];
+/** The listings this one needs, which come along when it's added. */
+function RequiresLine({ l }: { l: Row }) {
+  const shown = l.versions.find((v) => v.n === (l.version || l.latest));
+  const needs = shown?.requires ?? [];
+  if (!needs.length) return null;
+  return (
+    <span className="small workshop-requires">
+      Needs{" "}
+      {needs.map((r, i) => (
+        <span key={r.listingId}>
+          {i ? ", " : ""}
+          <Link to={`/workshop/${r.listingId}`}>{r.title}</Link> <span className="muted">by {r.creatorName}</span>
+        </span>
+      ))}
+      <span className="muted">, added along with it.</span>
+    </span>
+  );
+}
 
 /** Picks a game, shows what clashes, and adds. A character goes to a player (or to you, as a player). */
 function AddToGame({ listing, uid }: { listing: Row; uid: string }) {
@@ -468,7 +483,7 @@ function AddToGame({ listing, uid }: { listing: Row; uid: string }) {
       if (dryRun) setLook(data);
       else {
         const c = data.counts;
-        setNote(`Added to ${game?.name}${c ? `: ${[c.added && `added ${c.added}`, c.replaced && `replaced ${c.replaced}`, c.skipped && `skipped ${c.skipped}`].filter(Boolean).join(", ")}` : ""}.${character ? " The character is on that player's sheet." : ""}`);
+        setNote(`Added to ${game?.name}${c ? `: ${countsLine(c)}` : ""}.${character ? " The character is on that player's sheet." : ""}`);
         setLook(null);
         setHad({ ...had, [gameId]: data.version });
       }
@@ -509,29 +524,18 @@ function AddToGame({ listing, uid }: { listing: Row; uid: string }) {
       )}
       {look && (
         <div className="stack">
-          {look.clashes.length > 0 && (
-            <>
-              <p className="muted small">{game?.gm ? "These have the same name as something in the game. Keep both adds the new one alongside; Replace writes over yours; Skip uses yours." : "Effects and items the game has by these names already are used instead."}</p>
-              {game?.gm && (
-                <ul className="plain clash-list">
-                  {look.clashes.map((c) => (
-                    <li key={c.id} className="clash-row">
-                      <span>
-                        <strong>{c.name}</strong> <span className="muted small">{PACKAGE_KINDS.find((k) => k.key === c.kind)?.one}</span>
-                      </span>
-                      <span className="clash-seg" role="group" aria-label={`What to do with ${c.name}`}>
-                        {CHOICES.map((ch) => (
-                          <button key={ch.key} type="button" className={(choices[c.id] ?? "both") === ch.key ? "on" : ""} aria-pressed={(choices[c.id] ?? "both") === ch.key} onClick={() => setChoices({ ...choices, [c.id]: ch.key })}>
-                            {ch.label}
-                          </button>
-                        ))}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
+          {(look.needs?.length ?? 0) > 0 && (
+            <p className="small workshop-needs">
+              <strong>Also adds what it needs:</strong> {look.needs!.map((n) => n.title + (n.again ? " (again, for what's missing)" : "")).join(", ")}
+            </p>
           )}
+          <ReusedLine reused={look.reused ?? []} />
+          {look.clashes.length > 0 &&
+            (game?.gm ? (
+              <ClashList clashes={look.clashes} choices={choices} onChoose={(id, ch) => setChoices({ ...choices, [id]: ch })} />
+            ) : (
+              <p className="muted small">Effects and items the game has by these names already are used instead.</p>
+            ))}
           {look.sheetExists && (
             <label className="row">
               <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
