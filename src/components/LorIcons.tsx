@@ -1,5 +1,6 @@
 import type { PrimaryStat, ResistanceSet } from "../../shared/character.ts";
 import { NumberInput } from "./Fields.tsx";
+import { stepResistance } from "../../shared/armorRank.ts";
 
 /** The four virtues' emblems, colored like Library of Ruina: red, white, purple and teal. */
 const STAT_ICONS: Record<PrimaryStat, { color: string; body: React.ReactNode }> = {
@@ -158,7 +159,7 @@ export function ResistanceGrid({
               <label key={type} className="resist-line">
                 <ResistIcon type={type} stagger={field === "staggerResistances"} />
                 {onChange ? (
-                  <NumberInput label={labelFor(field, type)} value={r[type]} step={0.25} min={0} onChange={(v) => onChange(field, { ...r, [type]: Math.max(0, v) })} />
+                  <NumberInput label={labelFor(field, type)} value={r[type]} step={0.25} min={0} stepTo={stepResistance} onChange={(v) => onChange(field, { ...r, [type]: Math.max(0, v) })} />
                 ) : (
                   <strong>{r[type]}</strong>
                 )}

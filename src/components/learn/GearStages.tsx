@@ -42,7 +42,6 @@ export function sampleWeapon(): Weapon {
   w.name = "Practice Blade";
   w.property = "small";
   w.style = "offensive";
-  w.offensiveType = "slash";
   w.pages = [
     { ...clonePage(SAMPLE_PAGES.strike), kind: "basic" },
     { ...blankPage("special"), name: "My Special Page", dice: [{ id: "my-1", kind: "slash", counter: false, sides: 4, basePower: 2 }] },
@@ -138,7 +137,7 @@ export function WeaponStage({ world, setWorld }: GearProps) {
   return (
     <PracticeLibrary>
       <div className="learn-gear">
-        <EquipmentStudio weapons={[w]} armor={null} characterRank={9} canAddWeapon={false} hideAdd weaponProperties onWeapons={(ws) => setWorld({ weapon: ws[0] ?? newPracticeWeapon() })} onArmor={() => {}} />
+        <EquipmentStudio weapons={[w]} armor={null} characterRank={9} canAddWeapon={false} hideAdd onWeapons={(ws) => setWorld({ weapon: ws[0] ?? newPracticeWeapon() })} onArmor={() => {}} />
         <KeepIt what="Weapon" save={saveEquipment(w)} />
       </div>
     </PracticeLibrary>
@@ -206,7 +205,7 @@ export function DeckStage({ world, setWorld }: GearProps) {
   return (
     <PracticeLibrary>
       <div className="learn-gear">
-        <DeckTab c={c} update={update} gameId="" uid="" decksLocked={false} weaponProperties />
+        <DeckTab c={c} update={update} gameId="" uid="" decksLocked={false} />
       </div>
     </PracticeLibrary>
   );

@@ -6,6 +6,8 @@ import {
   ARMOR_BY_RANK,
   describeLevels,
   fitArmorToRank,
+  RESISTANCE_STEPS,
+  stepResistance,
 } from "../shared/armorRank.ts";
 import { blankArmor, blankCharacter, characterChecks } from "../shared/ruleset.ts";
 import {
@@ -134,4 +136,21 @@ test("equipmentSummary handles armor without resistances", async () => {
   const armor = { ...blankArmor(), name: "Old coat" } as Record<string, unknown>;
   delete armor.resistances;
   assert.match(equipmentSummary(armor as never), /^Resist S1 P1 B1/);
+});
+
+test("resistance arrows step between the official multipliers only", () => {
+  assert.deepEqual(RESISTANCE_STEPS, [0, 0.25, 0.5, 1, 1.5, 2]);
+  // Up from Immune walks every official value to Fatal, and stops there.
+  const ups = [0];
+  for (let i = 0; i < 6; i++) ups.push(stepResistance(ups[ups.length - 1], 1));
+  assert.deepEqual(ups, [0, 0.25, 0.5, 1, 1.5, 2, 2]);
+  assert.equal(stepResistance(0, -1), 0);
+  assert.equal(stepResistance(1, -1), 0.5);
+  // A typed custom value snaps to the nearest official one in that direction.
+  assert.equal(stepResistance(0.8, 1), 1);
+  assert.equal(stepResistance(0.8, -1), 0.5);
+  assert.equal(stepResistance(1.2, 1), 1.5);
+  assert.equal(stepResistance(3, -1), 2);
+  assert.equal(stepResistance(3, 1), 3);
+  assert.equal(stepResistance(0.1, -1), 0);
 });

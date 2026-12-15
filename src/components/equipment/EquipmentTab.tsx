@@ -32,7 +32,7 @@ import { newId } from "../../../shared/id.ts";
 import { FILE_REF, importPath, swapStrings } from "../../../shared/packages.ts";
 import { type PackedFile, unpackZip } from "../../../shared/packageZip.ts";
 import { blankArmor, blankWeapon } from "../../../shared/ruleset.ts";
-import { armorByRankOn, type GameDoc, weaponPropertiesOn } from "../../../shared/types.ts";
+import { armorByRankOn, type GameDoc } from "../../../shared/types.ts";
 import { useCollection } from "../../api.ts";
 import { db, friendlyError, storage } from "../../firebase.ts";
 import { uploadFile } from "../../verify.ts";
@@ -112,7 +112,6 @@ function EntryEditor({
         artFolder={`games/${gameId}/assets/pages`}
         canAddWeapon={false}
         hideAdd
-        weaponProperties={weaponPropertiesOn(game)}
         armorByRank={armorByRankOn(game)}
         onWeapons={(ws) => (ws[0] ? change(ws[0]) : void removeNow())}
         onArmor={(a) => (a ? change(a) : void removeNow())}

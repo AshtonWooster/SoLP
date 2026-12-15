@@ -1,7 +1,7 @@
 // End-to-end: the 5 December rulebook in a real browser, on the Firebase emulators. The GM picks the
 // Latest ruleset preset (the rulebook's core rules are always on now, so only Ammo, recovery and
 // Effects wearing off are left to choose), gives a library Mass Attack Page a target limit and an
-// Instant Page a range, then gives a library Weapon an Offensive Type and reads its Special Page Points guide. Run with
+// Instant Page a range, then opens a library Weapon and reads its Special Page Points guide. Run with
 // `npm run test:e2e -- tests/e2e/rulesetDecember.mjs`. Set SHOTS_DIR to save dark-theme screenshots.
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -116,21 +116,21 @@ try {
   await eventually(async () => assert.equal((await saved("games", gameId, "pages", "flare")).instantRange, 4));
   console.log("Library Pages: a Mass Attack's target limit and an Instant Page's range save");
 
-  // The Weapon: Offensive Type tiles, a mismatched die flagged, and the Page Points guide.
+  // The Weapon: no Offensive Type to pick, and the Page Points guide.
   await gm.goto(`${SITE}/games/${gameId}/equipment`);
   await gm.click(".equipment-card >> text=Workshop Maul", { timeout: 20_000 });
   const bench = gm.locator(".item-editor.weapon");
   await bench.waitFor();
-  await bench.locator('[aria-label="Offensive Type"] >> text=Blunt').click();
-  await eventually(async () => assert.equal((await saved("games", gameId, "equipment", "maul")).offensiveType, "blunt"));
-  await bench.locator('[aria-label="Offensive Type"] [aria-checked="true"]', { hasText: "Blunt" }).waitFor();
+  // Weapons no longer pick an Offensive Type (Ashton, Dec 15).
+  await bench.locator('[aria-label="Weapon type"]').waitFor();
+  assert.equal(await bench.locator('[aria-label="Offensive Type"]').count(), 0);
   const guide = bench.locator(".weapon-points");
   await guide.locator("summary").click();
   // In the library the Weapon's Rank (8) stands for the character's: 3-Light Page, 2 × 2 + 2 × 2 = 8, and Heavy's +2.
   await guide.locator("text=Overhead Smash").waitFor();
   assert.match(await guide.innerText(), /Overhead Smash: 10 to make it Special/);
   assert.match(await guide.innerText(), /Adding 1, 2 or 3 dice costs 3, 7, 12/);
-  console.log("Weapon: Offensive Type and the Special Page Points guide");
+  console.log("Weapon: no Offensive Type picker; the Special Page Points guide");
   if (SHOTS) {
     await guide.scrollIntoViewIfNeeded();
     await gm.waitForTimeout(400);

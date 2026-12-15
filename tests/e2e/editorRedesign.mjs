@@ -49,7 +49,8 @@ await setDoc(doc(db, "games", gameId, "vfx", "ember"), { name: "Ember slash", la
 await setDoc(doc(db, "games", gameId, "vfx", "smoke"), { name: "Smoke puff", layers: [layer("#888888")], statuses: [], play: "proc", updatedAt: 1 });
 const page = (id, name, kind, cost, dice) => ({ id, name, kind, cost, type: "melee", dice, effect: "" });
 await setDoc(doc(db, "games", gameId, "equipment", "blade"), {
-  id: "blade", kind: "weapon", name: "Cinder Blade", hands: 1, rank: 8, description: "A short blade forged in a Backstreets kiln.",
+  // Saved before weapons stopped picking a Damage Type: it keeps its Slash-only limit.
+  id: "blade", kind: "weapon", name: "Cinder Blade", hands: 1, rank: 8, offensiveType: "slash", description: "A short blade forged in a Backstreets kiln.",
   passives: [{ id: "p1", name: "Keen Edge", cost: 1, description: "+1 Power on Slash dice", effectId: "keen" }],
   pages: [page("h1", "Hack", "basic", 1, [die("e1", "slash", 6, 1)]), page("h2", "Parry", "basic", 1, [die("e2", "block", 6, 1), die("e3", "slash", 4, 1)])], updatedAt: 1,
 });
@@ -186,9 +187,9 @@ try {
   }
 
   // The Page designer from a Weapon: it takes the whole studio, names the Weapon and its rules, shows
-  // Page Points, flags dice that break the Offensive Type, switches Pages from its ribbon, slots an
+  // Page Points, flags dice that break a saved Offensive Type, switches Pages from its ribbon, slots an
   // effect from the searchable menu, and goes back to the Weapon.
-  await plate.locator('[aria-label="Offensive Type"] >> text=Slash').click();
+  assert.equal(await plate.locator('[aria-label="Offensive Type"]').count(), 0, "weapons no longer pick a Damage Type");
   await gm.click('.item-tabs [role="tab"]:has-text("Hack")');
   const designer = gm.locator(".page-designer");
   await designer.waitFor();

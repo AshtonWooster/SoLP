@@ -600,12 +600,6 @@ export const LESSONS: Lesson[] = [
         goal: { hint: "Pick Offensive or Defensive.", done: (w) => !!w.weapon?.style },
       },
       {
-        title: "Offensive Type",
-        body: "A Weapon's attack dice can only be its one Damage Type: Slash, Pierce or Blunt. Block and Evade dice are always fine.",
-        rule: "creating-a-weapon",
-        goal: { hint: "Pick an Offensive Type.", done: (w) => !!w.weapon?.offensiveType },
-      },
-      {
         title: "Pages",
         body: "Every Weapon starts with a Basic Page and a Special Page. Basic Pages can go in your deck any number of times; Special Pages are unique. Name both Pages.",
         rule: "combat-pages",

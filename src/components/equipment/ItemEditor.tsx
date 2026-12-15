@@ -68,7 +68,6 @@ export function ItemEditor<T extends Weapon | Armor>({
   menu = [],
   breakable,
   deck,
-  weaponProperties,
   armorByRank,
   pageId,
   onPage,
@@ -92,7 +91,6 @@ export function ItemEditor<T extends Weapon | Armor>({
   menu?: MoreItem[];
   breakable?: "gm" | "view";
   deck?: DeckHooks;
-  weaponProperties?: boolean;
   armorByRank?: boolean;
   /** The open Page tab (a Weapon's), or none for the item itself. */
   pageId?: string;
@@ -243,7 +241,7 @@ export function ItemEditor<T extends Weapon | Armor>({
             </div>
             <div className="item-sheet">
               {weapon ? (
-                <BuildSection weapon={weapon} weaponProperties={weaponProperties} onChange={(w) => onChange(w as T)} />
+                <BuildSection weapon={weapon} onChange={(w) => onChange(w as T)} />
               ) : (
                 <ProtectionSection armor={item as Armor} rank={rank} armorByRank={armorByRank} onChange={(a) => onChange(a as T)} />
               )}
@@ -290,23 +288,26 @@ export function ItemEditor<T extends Weapon | Armor>({
 function RankGem({ label, rank, onRank }: { label: string; rank: number; onRank: (r: number) => void }) {
   const i = RANKS.indexOf(rank);
   return (
-    <div className="item-rank rank-stepper" data-field="rank">
+    <div className="item-rank" data-field="rank">
       <span className="bench-label">Rank</span>
-      <button type="button" className="icon" aria-label="Lower Rank (stronger)" disabled={i >= RANKS.length - 1} onClick={() => onRank(RANKS[Math.min(RANKS.length - 1, i + 1)])}>
-        −
-      </button>
-      <span className="item-gem">
-        <select aria-label={`${label} rank`} value={rank} onChange={(e) => onRank(Number(e.target.value))}>
-          {RANKS.map((r) => (
-            <option key={r} value={r}>
-              {r}
-            </option>
-          ))}
-        </select>
-      </span>
-      <button type="button" className="icon" aria-label="Higher Rank (weaker)" disabled={i <= 0} onClick={() => onRank(RANKS[Math.max(0, i - 1)])}>
-        +
-      </button>
+      <div className="rank-stepper">
+        <button type="button" className="icon" aria-label="Lower Rank (stronger)" disabled={i >= RANKS.length - 1} onClick={() => onRank(RANKS[Math.min(RANKS.length - 1, i + 1)])}>
+          −
+        </button>
+        <span className="item-gem">
+          <b aria-hidden="true">{rank}</b>
+          <select aria-label={`${label} rank`} value={rank} onChange={(e) => onRank(Number(e.target.value))}>
+            {RANKS.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+        </span>
+        <button type="button" className="icon" aria-label="Higher Rank (weaker)" disabled={i <= 0} onClick={() => onRank(RANKS[Math.max(0, i - 1)])}>
+          +
+        </button>
+      </div>
     </div>
   );
 }
@@ -437,11 +438,12 @@ export function ItemCard({ item, characterRank, artFolder, onArt, onJump, compac
   );
 }
 
-/** Build: the kind of weapon (its property), its type, its attack dice's Damage Type, hands and range. */
-function BuildSection({ weapon, weaponProperties, onChange }: { weapon: Weapon; weaponProperties?: boolean; onChange: (w: Weapon) => void }) {
+/** Build: the kind of weapon (its property), its type, hands and range. */
+/** Property and Type are core rules (always on): every Weapon picks them, NPCs' too. */
+function BuildSection({ weapon, onChange }: { weapon: Weapon; onChange: (w: Weapon) => void }) {
   const [rangeOpen, setRangeOpen] = useState(() => hasCustomRange(weapon));
   const prop = weapon.property ? WEAPON_PROPERTIES[weapon.property] : undefined;
-  const setByProperty = !!weaponProperties && !!prop;
+  const setByProperty = !!prop;
   const tile = (k: WeaponProperty) => {
     const p = WEAPON_PROPERTIES[k];
     return (
@@ -459,41 +461,46 @@ function BuildSection({ weapon, weaponProperties, onChange }: { weapon: Weapon; 
   const meleeKind = prop?.category === "melee";
   return (
     <SheetSection title="Build" field="build" note="What kind of weapon it is. Hands and range follow from it.">
-      {weaponProperties && (
-        <div className="item-kinds" data-field="property" role="group" aria-label="Weapon property">
-          <div className="item-kind-row" role="radiogroup" aria-label="Melee properties">
-            {(Object.keys(WEAPON_PROPERTIES) as WeaponProperty[]).filter((k) => WEAPON_PROPERTIES[k].category === "melee").map(tile)}
-          </div>
-          <div className="item-kind-row" role="radiogroup" aria-label="Ranged properties">
-            {(Object.keys(WEAPON_PROPERTIES) as WeaponProperty[]).filter((k) => WEAPON_PROPERTIES[k].category === "ranged").map(tile)}
-          </div>
+      <div className="item-kinds" data-field="property" role="group" aria-label="Weapon property">
+        <div className="item-kind-row" role="radiogroup" aria-label="Melee properties">
+          {(Object.keys(WEAPON_PROPERTIES) as WeaponProperty[]).filter((k) => WEAPON_PROPERTIES[k].category === "melee").map(tile)}
         </div>
-      )}
+        <div className="item-kind-row" role="radiogroup" aria-label="Ranged properties">
+          {(Object.keys(WEAPON_PROPERTIES) as WeaponProperty[]).filter((k) => WEAPON_PROPERTIES[k].category === "ranged").map(tile)}
+        </div>
+      </div>
       <div className="item-build-row">
-        {weaponProperties && (
-          <div className="item-field" data-field="style">
-            <span className="bench-label">Type</span>
-            <span className="seg-tiles flat" role="radiogroup" aria-label="Weapon type">
-              {(Object.keys(WEAPON_STYLES) as WeaponStyle[]).map((k) => (
-                <button key={k} type="button" role="radio" aria-checked={weapon.style === k} className={weapon.style === k ? "on" : ""} onClick={() => onChange({ ...weapon, style: k })}>
-                  {k === "offensive" ? <Zap aria-hidden="true" /> : <Shield aria-hidden="true" />} {WEAPON_STYLES[k].label}
-                </button>
-              ))}
-            </span>
-            <span className="muted small">{weapon.style ? WEAPON_STYLES[weapon.style].note : "Offensive or Defensive."}</span>
-          </div>
-        )}
-        {weaponProperties && (
+        <div className="item-field" data-field="style">
+          <span className="bench-label">Type</span>
+          <span className="seg-tiles flat" role="radiogroup" aria-label="Weapon type">
+            {(Object.keys(WEAPON_STYLES) as WeaponStyle[]).map((k) => (
+              <button key={k} type="button" role="radio" aria-checked={weapon.style === k} className={weapon.style === k ? "on" : ""} onClick={() => onChange({ ...weapon, style: k })}>
+                {k === "offensive" ? <Zap aria-hidden="true" /> : <Shield aria-hidden="true" />} {WEAPON_STYLES[k].label}
+              </button>
+            ))}
+          </span>
+          <span className="muted small">{weapon.style ? WEAPON_STYLES[weapon.style].note : "Offensive or Defensive."}</span>
+        </div>
+        {weapon.offensiveType && (
+          // Weapons no longer pick a Damage Type for their dice. One saved with one keeps its limit until it's removed.
           <div className="item-field" data-field="offensiveType">
-            <span className="bench-label">Its attack dice deal</span>
-            <span className="seg-tiles flat" role="radiogroup" aria-label="Offensive Type">
-              {(Object.keys(OFFENSIVE_TYPES) as OffensiveType[]).map((k) => (
-                <button key={k} type="button" role="radio" aria-checked={weapon.offensiveType === k} className={weapon.offensiveType === k ? "on" : ""} onClick={() => onChange({ ...weapon, offensiveType: k })}>
-                  <DiceIcon dice={die(k)} size={16} /> {OFFENSIVE_TYPES[k]}
-                </button>
-              ))}
+            <span className="bench-label">Dice limit</span>
+            <span className="item-legacy-type">
+              <DiceIcon dice={die(weapon.offensiveType)} size={16} /> {OFFENSIVE_TYPES[weapon.offensiveType]} attack dice only
             </span>
-            <span className="muted small">{weapon.offensiveType ? "Block and Evade dice are always fine." : "The one Damage Type its attack dice deal."}</span>
+            <span className="muted small">
+              Saved before weapons stopped picking a Damage Type.{" "}
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  const { offensiveType: _t, ...rest } = weapon;
+                  onChange(rest);
+                }}
+              >
+                Remove the limit
+              </button>
+            </span>
           </div>
         )}
         <div className="item-field" data-field="hands">

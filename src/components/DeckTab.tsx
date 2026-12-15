@@ -89,7 +89,6 @@ export function DeckTab({
   gameId,
   uid,
   decksLocked,
-  weaponProperties,
   armorByRank,
   breakable,
 }: {
@@ -97,8 +96,6 @@ export function DeckTab({
   c: Character;
   /** Game setting "Equipment can break": the GM's Broken switch, or the player's badge. */
   breakable?: "gm" | "view";
-  /** Game setting "Weapon properties". */
-  weaponProperties?: boolean;
   /** Game setting "Armor follows its Rank". */
   armorByRank?: boolean;
   update: (fn: (d: Character) => void) => void;
@@ -237,7 +234,6 @@ export function DeckTab({
             onWeapons={(w) => update((d) => void (d.weapons = w))}
             onArmor={(a) => update((d) => void (d.armor = a))}
             deck={{ copies: copiesOf, max: maxFor, set: setCopies, locked: decksLocked }}
-            weaponProperties={weaponProperties}
             armorByRank={armorByRank}
             breakable={breakable}
             where="yours"
