@@ -261,7 +261,7 @@ test("an Always Resistance to a random type picks one type a combat and keeps it
   withRolls((sides) => sides, () => blunt.land());
   assert.equal(blunt.hp("rat"), 60 - 6, "both Blunt dice halved: the pick holds");
   const kept = Object.entries(blunt.table.tokens.rat.effectUses ?? {}).find(([k]) => k.endsWith("~resist"));
-  assert.equal(kept?.[1], 2);
+  assert.equal(kept?.[1], 5, "the last order, Blunt first");
   const slash = setup({ page: page(die("slash", 6)), library: { s: shifting }, rat: { passiveEffects: ["s"] } });
   withRolls((sides) => sides, () => slash.land());
   assert.equal(slash.hp("rat"), 60 - 6, "Slash isn't the picked type");
@@ -269,4 +269,31 @@ test("an Always Resistance to a random type picks one type a combat and keeps it
   const low = setup({ page: page(die("slash", 6)), library: { s: shifting }, rat: { passiveEffects: ["s"] } });
   withRolls(() => 1, () => low.land());
   assert.equal(low.hp("rat"), 60 - 3);
+});
+
+test("an Always Resistance to random types can cover 1 type per stack, or stay at one", () => {
+  const perStack: EffectDef = { name: "Shift", kind: "status", decay: "none", rules: [rule({ when: "always", checks: [], actions: [resistRule(50, { dmgType: "random", countBy: { kind: "perStack", n: 1 } })] })] };
+  // 3 stacks: all three types.
+  for (const kind of ["slash", "pierce", "blunt"] as const) {
+    const s = setup({ page: page(die(kind, 6)), library: { shift: perStack }, rat: { effects: [status("shift", 3)] } });
+    s.land();
+    assert.equal(s.hp("rat"), 60 - 3, kind);
+  }
+  // 2 stacks with rolls of 1: Slash then Pierce, not Blunt.
+  const two = (kind: "pierce" | "blunt") => {
+    const s = setup({ page: page(die(kind, 6)), library: { shift: perStack }, rat: { effects: [status("shift", 2)] } });
+    withRolls(() => 1, () => s.land());
+    return s.hp("rat");
+  };
+  assert.equal(two("pierce"), 60 - 3);
+  assert.equal(two("blunt"), 60 - 6);
+  // Without "how many", one type whatever the stacks.
+  const one: EffectDef = { ...perStack, rules: [rule({ when: "always", checks: [], actions: [resistRule(50, { dmgType: "random" })] })] };
+  const s = setup({ page: page(die("pierce", 6)), library: { shift: one }, rat: { effects: [status("shift", 3)] } });
+  withRolls(() => 1, () => s.land());
+  assert.equal(s.hp("rat"), 60 - 6, "only Slash");
+  assert.deepEqual(cleanEffect(perStack), perStack);
+  assert.equal(describeEffect(perStack), "Always, my Resistance and Stagger Resistance to 1 random damage type per stack (picked once a combat) are Endured.");
+  const two2 = { ...perStack, rules: [rule({ when: "always", checks: [], actions: [resistRule(50, { dmgType: "random", countBy: num(2) })] })] };
+  assert.equal(describeEffect(two2), "Always, my Resistance and Stagger Resistance to 2 random damage types (picked once a combat) are Endured.");
 });

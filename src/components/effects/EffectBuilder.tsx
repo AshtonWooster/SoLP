@@ -786,6 +786,12 @@ function ActionPiece({
               }
               onChange={(dmgType) => onChange({ ...action, dmgType })}
             />{" "}
+            {standing && action.dmgType === "random" && (
+              <>
+                {" "}how many:{" "}
+                <AmountPicker label="How many types" library={library} amount={action.countBy ?? { kind: "number", n: 1 }} onChange={(by) => onChange(by.kind === "number" && (by.n ?? 1) === 1 ? (({ countBy: _b, ...rest }) => rest)(action) : { ...action, countBy: by })} />{" "}
+              </>
+            )}
             becomes <Select label="Resistance level" value={action.level ?? 100} options={RESIST_LEVELS} onChange={(level) => onChange({ ...action, level })} />{" "}
             {standing ? (
               <span className="muted">while I have this</span>
