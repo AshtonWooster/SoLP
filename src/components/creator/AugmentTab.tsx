@@ -1,9 +1,10 @@
+import type { ReactNode } from "react";
 import type { Character } from "../../../shared/character.ts";
 import { rankTable } from "../../../shared/ruleset.ts";
 import { PassiveList } from "../EquipmentEditor.tsx";
 
 /** The Augment tab: its name, description and Passives. Proficiencies have their own tab (ProficienciesTab). */
-export function AugmentTab({ c, update, npc }: { c: Character; update: (fn: (d: Character) => void) => void; npc?: boolean }) {
+export function AugmentTab({ c, update, npc, load }: { c: Character; update: (fn: (d: Character) => void) => void; npc?: boolean; /** "Load an Augment" from the Workshop. */ load?: ReactNode }) {
   const t = rankTable(c.rank);
 
   return (
@@ -12,6 +13,7 @@ export function AugmentTab({ c, update, npc }: { c: Character; update: (fn: (d: 
         <div className="augment-head">
           <span className="kicker">Augment</span>
           <span className="muted small">Max Passive Cost {t.augmentMaxCost} at Rank {c.rank}</span>
+          {load}
         </div>
         <p className="muted small">
           {npc ? "Their unique modification. Slot Passives up to the max Passive Cost." : "Your unique modification. Slot Passives up to your max Passive Cost. Work with your GM on something that fits your build and story."}

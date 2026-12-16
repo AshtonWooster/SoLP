@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { DieEffectNames, PageEffectNames, useLibrary } from "./effects/library.tsx";
 import { proficiencyPages } from "../../shared/proficiencies.ts";
 import { createPortal } from "react-dom";
@@ -91,7 +91,10 @@ export function DeckTab({
   decksLocked,
   armorByRank,
   breakable,
+  loadGear,
 }: {
+  /** "Load gear" from the libraries and the Workshop (components/creator/LoadGear.tsx). */
+  loadGear?: ReactNode;
   /** With inventory details linked from the item library. */
   c: Character;
   /** Game setting "Equipment can break": the GM's Broken switch, or the player's badge. */
@@ -222,9 +225,12 @@ export function DeckTab({
           title="Weapons and Armor"
           intro="Up to two hands of Weapons and one Armor, each with Passives up to its max cost. Each Weapon has one Basic and one Special Page made with your GM; Armor has no Pages. Use − and + under a Page to put copies in your Combat Deck: Basic Pages any number of times, Special Pages once."
         >
-          <p className={hands > 2 ? "error" : "muted"}>
-            Weapons use {hands} of 2 hands{c.armor ? "" : " · no armor yet"}.
-          </p>
+          <div className="row-between load-gear-row">
+            <p className={hands > 2 ? "error" : "muted"}>
+              Weapons use {hands} of 2 hands{c.armor ? "" : " · no armor yet"}.
+            </p>
+            {loadGear}
+          </div>
           <EquipmentStudio
             weapons={c.weapons}
             armor={c.armor}

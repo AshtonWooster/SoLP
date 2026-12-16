@@ -212,6 +212,70 @@ test("Workshop characters a player adds go through the game's approvals: approve
   assert.equal(got.ahn, 99999, "Inventory is the player's to edit in this game");
 });
 
+test("loading gear from the Workshop: a player takes one piece onto their own sheet, with only what it uses", async () => {
+  const keen = cleanEffect({ name: "Keen", kind: "passive" });
+  const huge = cleanEffect({ name: "Huge", kind: "passive" });
+  const sword = { id: "w1", kind: "weapon", name: "Sword", description: "", hands: 1, updatedAt: 1, passives: [{ id: "p1", name: "Keen", cost: 1, description: "", effectId: "eKeen" }], pages: [{ id: "pg", name: "Cut", kind: "basic", cost: 1, type: "melee", dice: [], effect: "", image: "solp-file:files/1.png" }] };
+  const club = { ...sword, id: "w2", name: "Club", hands: 2, passives: [{ id: "p2", name: "Huge", cost: 1, description: "", effectId: "eHuge" }], pages: [] };
+  const { listingId } = await publish(ada, pkg({ equipment: { w1: sword, w2: club } as never, effects: { eKeen: keen, eHuge: huge } }), { type: "equipment", title: "Armory" });
+
+  // A player needs a sheet first.
+  await assert.rejects(addToGame(db, bucket, p1, { listingId, gameId: "g1", gear: "*", dryRun: true }), /Create your character first/);
+  await db.doc("games/g1/characters/p1").set(blankCharacter("p1", "Pia"));
+  const look = await addToGame(db, bucket, p1, { listingId, gameId: "g1", gear: "*", dryRun: true });
+  assert.deepEqual(look.gear!.map((g) => [g.key, g.name]), [["equipment:w1", "Sword"], ["equipment:w2", "Club"]]);
+  // Nothing was written by looking.
+  assert.equal((await db.collection("games/g1/effects").get()).size, 0);
+  // Not onto someone else's sheet, and no gear from a listing kind that has none.
+  await assert.rejects(addToGame(db, bucket, p1, { listingId, gameId: "g1", gear: "equipment:w1", forUid: "gm" }), /only onto your own/);
+  await assert.rejects(addToGame(db, bucket, p1, { listingId, gameId: "g1", gear: "equipment:nope" }), /isn't in this listing/);
+
+  const res = await addToGame(db, bucket, p1, { listingId, gameId: "g1", gear: "equipment:w1" });
+  assert.equal(res.loaded, "Sword is on your sheet.");
+  const sheet = (await db.doc("games/g1/characters/p1").get()).data()!;
+  assert.deepEqual(sheet.weapons.map((w: { name: string }) => w.name), ["Sword"]);
+  const [w] = sheet.weapons;
+  assert.notEqual(w.id, "w1");
+  assert.match(w.pages[0].image, /games%2Fg1%2Fusers%2Fp1%2Fworkshop%2F/);
+  // Only the effect it uses came along: the player's, waiting for the GM (players can't make effects here).
+  const effects = (await db.collection("games/g1/effects").get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+  assert.deepEqual(effects.map((e) => [(e as { name?: string }).name, (e as { createdBy?: string }).createdBy, (e as { approved?: boolean }).approved]), [["Keen", "p1", false]]);
+  assert.equal(w.passives[0].effectId, effects[0].id);
+  // Never into the GM's Equipment library.
+  assert.equal((await db.collection("games/g1/equipment").get()).size, 0);
+  // A second Weapon needs a free hand: a two-handed one doesn't fit beside the Sword.
+  await assert.rejects(addToGame(db, bucket, p1, { listingId, gameId: "g1", gear: "equipment:w2" }), /both hands/);
+  // Loading it again makes a second, separate copy and reuses the effect the game has now.
+  await addToGame(db, bucket, p1, { listingId, gameId: "g1", gear: "equipment:w1" });
+  const again = (await db.doc("games/g1/characters/p1").get()).data()!;
+  assert.equal(again.weapons.length, 2);
+  assert.notEqual(again.weapons[0].id, again.weapons[1].id);
+  assert.equal((await db.collection("games/g1/effects").get()).size, 1);
+});
+
+test("loading gear goes through the game's approvals, and the GM can load it onto a player's sheet as it is", async () => {
+  const roland = { ...blankCharacter("ada", "Roland"), augment: { name: "Black Silence", description: "Gloves", passives: [{ id: "x", name: "Furioso", cost: 2, description: "" }] } };
+  await db.doc("games/g3").set({ name: "G3", gmId: "gm", memberIds: ["gm", "ada"], members: {}, createdAt: 1, settings: {} });
+  await db.doc("games/g3/characters/ada").set(roland);
+  const { listingId } = await publish(ada, pkg({ characters: { ada: roland } }), { type: "character", gameId: "g3" });
+  // Augments wait for the GM in this game.
+  await db.doc("games/g1").update({ "settings.playerEdit.augment": false });
+  await db.doc("games/g1/characters/p1").set(blankCharacter("p1", "Pia"));
+  const look = await addToGame(db, bucket, p1, { listingId, gameId: "g1", gear: "*", dryRun: true });
+  assert.deepEqual(look.gear!.map((g) => g.key), ["characters:ada:augment"]);
+  // No Workshop-characters setting needed: it's one piece, not a sheet.
+  await addToGame(db, bucket, p1, { listingId, gameId: "g1", gear: "characters:ada:augment" });
+  let sheet = (await db.doc("games/g1/characters/p1").get()).data()!;
+  assert.equal(sheet.augment.name, "", "the table keeps the approved Augment");
+  assert.equal(sheet.pendingEdits.augment.augment.name, "Black Silence");
+  // The GM loads it for the player: on at once.
+  await assert.rejects(addToGame(db, bucket, gm, { listingId, gameId: "g1", gear: "characters:ada:augment", forUid: "gm" }), /Only a player/);
+  await addToGame(db, bucket, gm, { listingId, gameId: "g1", gear: "characters:ada:augment", forUid: "p1" });
+  sheet = (await db.doc("games/g1/characters/p1").get()).data()!;
+  assert.equal(sheet.augment.name, "Black Silence");
+  assert.equal(sheet.augment.description, "Gloves");
+});
+
 test("pictures linked from other websites are refused when publishing, and left out when adding", async () => {
   const outside = normalizeNpc({ ...blankNpc(), name: "Spy", portrait: "https://tracker.example/pixel.png" });
   await assert.rejects(publish(ada, pkg({ npcs: { a: outside } }), {}, {}), /links to other websites/);

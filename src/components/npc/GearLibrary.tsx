@@ -86,12 +86,15 @@ export function GearLibrary({
   onPick,
   title,
   hint,
+  empty,
 }: {
   entries: GearEntry[];
   kinds: GearKind[];
   onPick: (e: GearEntry) => void;
   title: string;
   hint?: string;
+  /** What it says when there's nothing to reuse at all. */
+  empty?: string;
 }) {
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState<GearKind | "all">("all");
@@ -117,20 +120,25 @@ export function GearLibrary({
         </div>
       )}
       {shown.length === 0 ? (
-        <p className="muted small">{entries.some((e) => kinds.includes(e.kind)) ? "Nothing matches." : "Nothing to reuse yet. Anything built on your characters or your players' shows up here."}</p>
-      ) : kinds.length === 1 && kinds[0] === "page" ? (
-        <div className="library-grid gear-pages">
-          {shown.map((e) =>
-            e.kind === "page" ? (
-              <div key={e.key} className="gear-page" onMouseEnter={(ev) => setPeek({ page: e.page, ...peekPosition(ev.currentTarget) })} onMouseLeave={() => setPeek(null)}>
-                <PvCard page={e.page} size="thumb" onClick={() => onPick(e)} />
-                <span className="muted small">from {e.from}</span>
-              </div>
-            ) : null,
-          )}
-        </div>
+        <p className="muted small">{entries.some((e) => kinds.includes(e.kind)) ? "Nothing matches." : (empty ?? "Nothing to reuse yet. Anything built on your characters or your players' shows up here.")}</p>
       ) : (
-        <div className="gear-grid">{shown.map((e) => (e.kind === "page" ? null : <GearCard key={e.key} entry={e} action={action(e)} onPick={() => onPick(e)} />))}</div>
+        <>
+          {shown.some((e) => e.kind !== "page") && (
+            <div className="gear-grid">{shown.map((e) => (e.kind === "page" ? null : <GearCard key={e.key} entry={e} action={action(e)} onPick={() => onPick(e)} />))}</div>
+          )}
+          {shown.some((e) => e.kind === "page") && (
+            <div className="library-grid gear-pages">
+              {shown.map((e) =>
+                e.kind === "page" ? (
+                  <div key={e.key} className="gear-page" onMouseEnter={(ev) => setPeek({ page: e.page, ...peekPosition(ev.currentTarget) })} onMouseLeave={() => setPeek(null)}>
+                    <PvCard page={e.page} size="thumb" onClick={() => onPick(e)} />
+                    <span className="muted small">from {e.from}</span>
+                  </div>
+                ) : null,
+              )}
+            </div>
+          )}
+        </>
       )}
       {peek &&
         createPortal(

@@ -4863,3 +4863,22 @@ svg.remote-icon { width: 1em; height: 1em; vertical-align: -0.12em; }
 
 /* Copies of one slotted Passive shown as one row (shared/passiveStacks.ts, StackCount.tsx). */
 .stack-count { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: var(--r-pill); border: 1px solid var(--accent); color: var(--accent); font-size: var(--fs-xs); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.5; vertical-align: 0.1em; }
+
+/* Load gear onto a sheet (components/creator/LoadGear.tsx) */
+.load-gear-row { gap: 12px; flex-wrap: wrap; }
+.load-gear-row p { margin: 0; }
+.load-gear-btn { display: inline-flex; align-items: center; gap: 6px; }
+.load-gear-btn svg, .load-gear .tabs svg { width: 16px; height: 16px; }
+.load-gear .tabs button { display: inline-flex; align-items: center; gap: 6px; }
+.load-gear .gear-library { border: 0; padding: 0; background: none; }
+.load-gear-listings { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.load-gear-listing { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-ctl); color: inherit; }
+.load-gear-listing:hover { border-color: var(--accent); }
+.load-gear-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); }
+.listing-gear .row { align-items: center; gap: 10px; }
+.workshop-gear { display: flex; flex-direction: column; gap: 8px; }
+.load-gear .gear-grid, .workshop-gear .gear-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.load-gear .tabs button.on { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.load-gear .gear-card, .workshop-gear .gear-card { padding: 12px 14px 14px; }
+.load-gear .overlay-body > *, .load-gear .stack > *, .listing-gear > *, .workshop-gear > * { flex-shrink: 0; }
+.load-gear .gear-card-foot, .workshop-gear .gear-card-foot { min-height: 38px; }
