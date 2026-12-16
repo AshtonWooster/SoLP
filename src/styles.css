@@ -798,8 +798,8 @@ select { font: inherit; color: var(--text); background: var(--bg); border: 1px s
 
 .turn-strip { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-ctl); font-size: var(--fs-s); }
 .turn-strip.mine { border-color: var(--accent); background: var(--active-bg, #2a2214); box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 22%, transparent); }
-.player-bottom .end-turn { width: 100%; min-height: 50px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0.6rem; font-size: var(--fs-md); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; background: var(--accent); color: var(--on-accent); border-color: var(--accent); box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 35%, transparent); }
-.player-bottom .end-turn:hover { color: var(--on-accent); filter: brightness(1.08); }
+.player-screen .player-bottom .end-turn { width: 100%; min-height: 50px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0.6rem; font-size: var(--fs-md); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; background: var(--accent); color: var(--on-accent); border-color: var(--accent); box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 35%, transparent); }
+.player-screen .player-bottom .end-turn:hover { color: var(--on-accent); filter: brightness(1.08); }
 .player-bottom .end-turn svg { width: 20px; height: 20px; }
 /* Cards are sized from the hand's height (a size container), so a long Page name can never make a card taller than
    the hand and push it over End turn. */
@@ -832,6 +832,58 @@ select { font: inherit; color: var(--text); background: var(--bg); border: 1px s
   .player-bottom { grid-area: hand; min-height: 0; }
   .player-screen .pb-main { flex: 1; height: auto; min-height: 0; }
 }
+/*
+ * The player's screen on a computer (shared/desktopPlay.ts, design/desktop-player option A): the map in the
+ * middle with turn order, chat and the log on the right like the GM screen, and a dock along the bottom with
+ * who you are, the turn area (speed dice and clash odds) and the hand with End turn. In combat the tools sit in
+ * a bar over the map; out of combat they take the hand's place in the dock.
+ */
+.player-screen.desktop {
+  max-width: none;
+  padding: 0;
+  gap: 0;
+  grid-template-columns: minmax(200px, 250px) minmax(220px, 290px) minmax(0, 1fr) clamp(260px, 24vw, 340px);
+  grid-template-rows: auto minmax(0, 1fr) clamp(210px, 30dvh, 280px);
+  grid-template-areas: "acts acts acts side" "map map map side" "you mid hand side";
+}
+.desktop .player-top { grid-area: you; display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--line); min-width: 0; min-height: 0; overflow-y: auto; }
+.desktop .pt-who { flex-direction: row; max-width: none; gap: 10px; justify-content: flex-start; }
+.desktop .pt-name { text-align: left; font-size: var(--fs-base); }
+.desktop .pt-res { grid-template-columns: 1fr; gap: 8px; }
+.desktop .player-mid { grid-area: mid; padding: 10px 12px; border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+/* The hand fills the dock beside End turn, which sits in the dock's bottom-right corner. */
+.desktop .player-bottom { grid-area: hand; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px calc(12px + clamp(130px, 12vw, 180px) + 12px) 10px 12px; border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.desktop .player-bottom > .end-turn { position: absolute; right: 12px; bottom: 10px; width: clamp(130px, 12vw, 180px); min-height: 64px; }
+.player-screen.desktop .pb-main { flex: 1; height: auto; min-height: 0; }
+.desktop .hand-slot { position: relative; height: 100%; }
+.desktop .hand-key { position: absolute; top: -2px; right: -2px; z-index: var(--z-raised); pointer-events: none; }
+.desktop :is(.hand-key, .act-key) { font: 600 var(--fs-xs) / 1 ui-monospace, monospace; padding: 2px 4px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 3px; background: var(--bg); color: var(--muted); letter-spacing: 0; text-transform: none; }
+.desktop .player-bottom > .end-turn { white-space: nowrap; font-size: var(--fs-base); }
+/* End turn's key, in its corner. */
+.desktop .end-turn[data-key]::after { content: attr(data-key); position: absolute; right: 6px; bottom: 4px; font: 600 var(--fs-xs) / 1 ui-monospace, monospace; letter-spacing: 0; text-transform: none; opacity: 0.7; }
+/* Narrower windows: the combat bar keeps one row by showing icons and keys only (each button keeps its name for screen readers). */
+@media (max-width: 1640px) { .desktop.in-combat .pt-actions .act .act-label { display: none; } }
+.desktop .pt-actions { grid-area: acts; grid-column: 1 / 4; display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.desktop .pt-actions .act { flex-direction: row; gap: 6px; min-height: 34px; padding: 4px 10px; flex: none; container-type: normal; }
+.desktop .pt-actions .act .act-label { font-size: var(--fs-xs); }
+.desktop .pt-actions .act-key { margin-left: 2px; }
+.desktop .layout-switch { margin-left: auto; }
+.desktop .pd-map { grid-area: map; padding: 8px; }
+.desktop .pd-map-hint { position: absolute; left: 14px; bottom: 12px; margin: 0; padding: 4px 10px; max-width: calc(100% - 28px); background: color-mix(in srgb, var(--bg) 88%, transparent); border: 1px solid var(--line); border-radius: var(--r-ctl); color: var(--muted); pointer-events: none; }
+.pd-side { grid-area: side; display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 8px; border-left: 1px solid var(--line); }
+.pd-side .pd-chat, .pd-side .pd-log { flex: 1 1 0; min-height: 140px; }
+.pd-turns { flex: none; max-height: 34%; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-panel); padding: 8px 10px; }
+.pd-turns h3 { margin: 0 0 6px; }
+.pd-turns ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.pd-turns li { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border: 1px solid transparent; border-radius: var(--r-ctl); font-size: var(--fs-s); }
+.pd-turns li > span:first-of-type { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd-turns li .chip { margin-left: auto; }
+.pd-turns li.current { border-color: var(--accent); background: var(--active-bg, #2a2214); }
+/* Out of combat: no hand, so the tools fill the dock as a toolbelt and the map gets the top bar's room. */
+.desktop.calm .player-bottom { display: none; }
+.desktop.calm .pt-actions { grid-area: hand; grid-column: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); align-content: center; padding: 10px 12px; border-bottom: 0; border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.desktop.calm .pt-actions .act { flex-direction: column; min-height: 58px; }
+.desktop.calm .layout-switch { margin-left: 0; }
 .player-msg { text-align: left; width: 100%; font-size: var(--fs-s); }
 .player-msg.error { color: var(--hp); border-color: var(--hp); }
 

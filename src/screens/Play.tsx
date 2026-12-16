@@ -9,7 +9,7 @@ import { deleteField, doc, updateDoc } from "firebase/firestore";
 import { RoundCard } from "../motion/RoundCard.tsx";
 import { RoundSummaryCard } from "../components/RoundSummary.tsx";
 import type { Character, InventoryItem, ItemTemplate, Page } from "../../shared/character.ts";
-import { activeToken, ammoLoaded, canRecoverFromPanic, canRevive, egoLocked, revivable, validTargets, weaponDown } from "../../shared/engine.ts";
+import { activeToken, ammoLoaded, reachableTiles, canRecoverFromPanic, canRevive, egoLocked, revivable, validTargets, weaponDown } from "../../shared/engine.ts";
 import { blankCharacter, linkInventory, loadedAmmo, moveCost, pageRange, PANIC_TYPES, PANIC_UPKEEPS, STAGGER_UPKEEPS, STAGGERED_RESISTANCE, asMeleeWithoutAmmo, asThrown, canThrow, isAmmo, isMassAttack, PRIMARY_STATS, SECONDARY_STATS, STORY_DIE, usedAtTable, useItemIn, weaponOfPage } from "../../shared/ruleset.ts";
 import { partsNeedingApproval, proposeEdits, withProposals } from "../../shared/permissions.ts";
 import { ammoSwitchedFromInventory, playersCanOpenRules, playersCanSeeQuests, playersCanRollTables, playersCanStoryRoll, rangedPagesUseAmmo, wallsBlockMovementOn, playersUseMapOn, playersSeeClashOddsOn, weaponPropertiesOn, massAttackWeaponRangeOn, type Card, type GameDoc, type PageSource, type PlayerEditKey, type TableAction } from "../../shared/types.ts";
@@ -57,7 +57,7 @@ import { DIE_NAMES } from "../components/player/DiceIcon.tsx";
 import { callLinkOf } from "../../shared/callLink.ts";
 import { gameStatFormulas } from "../../shared/formulas.ts";
 import { useWakeLock } from "../components/player/wakeLock.ts";
-import { Check, CircleHelp, Dices, Flag, Footprints, Hammer, Headphones, RefreshCw, Scroll, ScrollText, Smile } from "lucide-react";
+import { Check, CircleHelp, Dices, Flag, Footprints, Hammer, Headphones, Monitor, RefreshCw, Scroll, ScrollText, Smartphone, Smile } from "lucide-react";
 import { WhyButton } from "../components/WhyButton.tsx";
 import { AskGm, newAnswers } from "../components/player/AskGm.tsx";
 import { RankUpCard } from "../components/player/RankUpCard.tsx";
@@ -71,6 +71,13 @@ import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { TourStop } from "../tours.tsx";
 import { LookSwitcher } from "../components/TokenLooks.tsx";
 import { useT } from "../i18n/index.ts";
+import { useDesktopLayout } from "../components/player/desktop.ts";
+import { END_TURN_CONFIRM_MS, hotkeyOf, keyOfTool, type ToolKey } from "../../shared/desktopPlay.ts";
+import { Grid } from "../components/Grid.tsx";
+import { MapView } from "../components/maps/MapView.tsx";
+import { useStatusVfx } from "../components/vfx/useVfx.ts";
+import { cinematicMs, studioOptions, useVfxById } from "../components/vfx/StudioFx.tsx";
+import { DEFAULT_VOLUME } from "../../shared/sound.ts";
 
 type Category = "combat" | "ego" | "aux";
 /** Statuses that just ask for the next pick; the target popup asks for those itself. */
@@ -111,6 +118,9 @@ export function Play() {
   // What the GM lets players change from their phone (game settings).
   const gameDoc = useDoc<GameDoc>(`games/${id}`);
   const prefs = usePrefs();
+  // On a computer: the map, chat and log beside the hand (shared/desktopPlay.ts).
+  const layout = useDesktopLayout();
+  const desktop = layout.desktop;
   // "Players can see the quest log" (Game settings): a Quests button with what the GM shares.
   const questsOn = playersCanSeeQuests(gameDoc.data);
   const tablesOn = playersCanRollTables(gameDoc.data);
@@ -126,8 +136,8 @@ export function Play() {
   const [chatSeen, setChatSeen] = useState<string | undefined>(undefined);
   const lastChat = snapshot.table?.chat?.at(-1)?.id;
   useEffect(() => {
-    if (overlay === "log" && lastChat) setChatSeen(lastChat);
-  }, [overlay, lastChat]);
+    if ((overlay === "log" || desktop) && lastChat) setChatSeen(lastChat);
+  }, [overlay, lastChat, desktop]);
   const [viewing, setViewing] = useState<{ page: Page; card?: Card; category?: Category } | null>(null);
   const [category, setCategory] = useState<Category>("combat");
   const [selected, setSelected] = useState<Partial<Record<Category, string>>>({});
@@ -147,7 +157,11 @@ export function Play() {
   const [closedPopups, setClosedPopups] = useState<string[]>([]);
 
   // Clash damage shows once its die has played on the board.
-  const { table } = useClashPlayback(snapshot.table);
+  // The computer layout draws the map, so it plays the VFX the board does (the phone has no map to play them on).
+  const vfx = useStatusVfx(desktop ? id : "", gameDoc.data);
+  const vfxById = useVfxById(vfx);
+  const studio = studioOptions(gameDoc.data, prefs, snapshot.table?.sound?.volume.effects ?? DEFAULT_VOLUME.effects);
+  const { step: fx, table } = useClashPlayback(snapshot.table, desktop ? { introMs: (f) => cinematicMs(f, snapshot.table, vfxById, !!studio.cinematics) } : undefined);
   const speed = useSpeedRollPlayback(snapshot.table);
   // Players make their own Story Rolls unless the GM turned that off (game settings).
   const canStoryRoll = playersCanStoryRoll(gameDoc.data);
@@ -202,6 +216,18 @@ export function Play() {
   const down = combat && mine && page ? weaponDown(combat, mine.id, page) : undefined;
   const myThrown = (combat?.thrown ?? []).filter((w) => w.tokenId === mine?.id);
   const inRange = useMemo(() => new Set(reach && mine && table ? validTargets(table, mine, reach).map((t) => t.id) : []), [reach, mine, table]);
+  // The computer layout's map lights the tiles your Movement reaches on your turn.
+  const wallsOn = wallsBlockMovementOn(gameDoc.data);
+  const reachable = useMemo(() => (desktop && table && mine && combat && canAct ? reachableTiles(table, mine, combat.movementLeft, { walls: wallsOn }) : undefined), [desktop, table, mine, combat, canAct, wallsOn]);
+  // Keys on the computer layout: the handler is rebuilt each render (it needs everything below), the listener once.
+  const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {});
+  const spaceAt = useRef(0);
+  useEffect(() => {
+    if (!desktop) return;
+    const onKey = (e: KeyboardEvent) => keyHandler.current(e);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [desktop]);
   const freeDice = Array.from({ length: myDice }, (_, i) => i).filter((i) => !combat?.slots?.some((s) => s.ownerId === mine?.id && s.die === i));
   // Mass Attack targets live on the host (so the board shows them too); a single target is local.
   const myAim = combat?.aim && combat.aim.tokenId === mine?.id && combat.aim.cardId === selectedCard?.id ? combat.aim : undefined;
@@ -347,9 +373,9 @@ export function Play() {
     setSelected((s) => ({ ...s, [cat]: card.id }));
     setViewing(null);
     setThrowing(false);
-    // Picking a Page goes straight to picking its target.
+    // Picking a Page goes straight to picking its target (on a computer, by clicking them on the map).
     setTarget(undefined);
-    if (combat && mine) setOverlay("targets");
+    if (combat && mine && !desktop) setOverlay("targets");
   };
 
   const pickTarget = (tokenId: string) => {
@@ -415,17 +441,152 @@ export function Play() {
   ];
   const cards = cardsIn(category);
   const turnChips = phoneTurnOrder(combat, table.tokens, mine?.id);
-  const logLines = overlay === "log" ? phoneLog(table.log) : [];
-  const chatUnread = overlay === "log" ? 0 : unreadChat(table.chat, chatSeen, user?.id ?? "");
+  const logLines = overlay === "log" || desktop ? phoneLog(table.log, desktop ? 200 : 60) : [];
+  const chatUnread = overlay === "log" || desktop ? 0 : unreadChat(table.chat, chatSeen, user?.id ?? "");
   const gmPopups = (snapshot.popups ?? []).filter((p) => !closedPopups.includes(p.id));
   const closeGmPopup = (popupId: string) => {
     setClosedPopups((x) => [...x, popupId]);
     void act({ type: "closePopup", popupId }).then((ok) => !ok && setClosedPopups((x) => x.filter((y) => y !== popupId)));
   };
 
+  // ---- The computer layout: tools by key, and its key handler ----
+  const craftingShown = craftingOn(gameDoc.data) || partyStashOn(gameDoc.data);
+  const openTool = (tool: ToolKey) => {
+    if (tool === "story") return canStoryRoll && mine && setOverlay("story");
+    if (tool === "emote") return mine && setOverlay("emote");
+    if (tool === "quests") return questsOn && setOverlay("quests");
+    if (tool === "crafting") return craftingShown && setOverlay("crafting");
+    if (tool === "targets") return page && combat && mine && setOverlay("targets");
+    setOverlay(tool);
+  };
+  /** A tool's key, shown on its button on the computer layout. */
+  const kbd = (tool: ToolKey) => (desktop ? <kbd className="act-key">{keyOfTool(tool)}</kbd> : null);
+  keyHandler.current = (e) => {
+    const el = e.target as HTMLElement | null;
+    const typing = !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+    const popupOpen = !!(overlay || panel || pending || viewing || loading || giving || switching || handAsk || coverAsk || choiceAsk) || !!document.querySelector('[aria-modal="true"]');
+    const k = hotkeyOf(e, { typing, popupOpen });
+    if (!k) return;
+    if (k.kind === "page") {
+      const card = cards[k.index];
+      if (!card || !combat || !mine) return;
+      e.preventDefault();
+      if (selected[category] === card.id) clearSelection();
+      else selectCard(category, card);
+    } else if (k.kind === "endTurn") {
+      if (!canAct) return;
+      e.preventDefault();
+      // With a free Speed Die and Light to spend, End turn asks twice, as its button does.
+      if (endTurnAsks && Date.now() - spaceAt.current > END_TURN_CONFIRM_MS) {
+        spaceAt.current = Date.now();
+        setNotice(t("desk.spaceAgain"));
+        return;
+      }
+      spaceAt.current = 0;
+      setNotice("");
+      endTurn();
+    } else if (k.kind === "clear") {
+      if (page || target) clearSelection();
+    } else if (k.kind === "chat") {
+      const box = document.querySelector<HTMLInputElement>(".pd-side .chat-say input");
+      if (!box) return;
+      e.preventDefault();
+      box.focus();
+    } else openTool(k.tool);
+  };
+  // What clicking the map does right now, under it.
+  const mapHint = !mine
+    ? ""
+    : combat && page && selectedCard
+      ? mass ? t("desk.hintTargets") : t("desk.hintTarget", { page: page.name || t("play.thisPage") })
+      : combat
+        ? canAct ? t("desk.hintMove", { n: combat.movementLeft }) : t("desk.hintWait")
+        : t("desk.hintWalk");
+
+  // One row under the portrait and resources (on a computer: a bar over the map in combat, the dock's toolbelt out of it).
+  const actions = (
+        <div className="pt-actions" data-tour="phone-actions">
+          {canStoryRoll && (
+            <button type="button" className="act" disabled={!mine} aria-label={t("play.storyRoll")} title={t("play.storyRoll")} onClick={() => setOverlay("story")}>
+              <Dices aria-hidden="true" />
+              <span className="act-label">{t("play.storyRoll")}</span>
+              {kbd("story")}
+            </button>
+          )}
+          <button type="button" className="act" aria-label={t("play.cycleCharacters")} title={t("play.cycleCharacters")} onClick={() => setOverlay("cycle")}>
+            <RefreshCw aria-hidden="true" />
+            <span className="act-label">{t("play.cycle")}</span>
+            {kbd("cycle")}
+          </button>
+          {tablesOn && (
+            <button type="button" className="act" aria-label={t("play.tables")} title={t("play.tables")} onClick={() => setOverlay("tables")}>
+              <Scroll aria-hidden="true" />
+              <span className="act-label">{t("play.tables")}</span>
+            </button>
+          )}
+          {(craftingOn(gameDoc.data) || partyStashOn(gameDoc.data)) && (
+            <button type="button" className="act" aria-label={t("play.crafting")} title={t("play.crafting")} onClick={() => setOverlay("crafting")}>
+              <Hammer aria-hidden="true" />
+              <span className="act-label">{t("play.crafting")}</span>
+              {kbd("crafting")}
+            </button>
+          )}
+          {questsOn && (
+            <button type="button" className="act" aria-label={t("play.quests")} title={t("play.quests")} onClick={() => setOverlay("quests")}>
+              <Flag aria-hidden="true" />
+              <span className="act-label">{t("play.quests")}</span>
+              {kbd("quests")}
+            </button>
+          )}
+          <button type="button" className="act" aria-label={t("play.askGm")} title={t("play.askGm")} onClick={() => setOverlay("ask")}>
+            <CircleHelp aria-hidden="true" />
+            <span className="act-label">{t("play.ask")}</span>
+            {kbd("ask")}
+          </button>
+          <button type="button" className="act messages-button" aria-label={t("play.chatAndLog")} title={t("play.chatAndLog")} onClick={() => setOverlay("log")}>
+            <ScrollText aria-hidden="true" />
+            <span className="act-label">{t("play.chat")}</span>
+            {chatUnread > 0 && (
+              <span className="count-badge" aria-label={t("play.unread", { n: chatUnread })}>
+                {chatUnread}
+              </span>
+            )}
+          </button>
+          {mine && (
+            <button type="button" className="act" aria-label={t("play.emote")} title={t("play.emote")} onClick={() => setOverlay("emote")}>
+              <Smile aria-hidden="true" />
+              <span className="act-label">{t("play.react")}</span>
+              {kbd("emote")}
+            </button>
+          )}
+          {user && gameDoc.data && <PhoneMessages gameId={id} game={gameDoc.data} uid={user.id} />}
+          {callLinkOf(gameDoc.data) && (
+            <a className="act" href={callLinkOf(gameDoc.data)} target="_blank" rel="noopener noreferrer" aria-label={t("play.joinCall")}>
+              <Headphones aria-hidden="true" />
+              <span className="act-label">{t("play.call")}</span>
+            </a>
+          )}
+          <RulesButton className="act" icon />
+          {/* A computer can switch between the two layouts; the pick stays on this device. */}
+          {desktop ? (
+            <button type="button" className="act layout-switch" aria-label={t("desk.usePhone")} title={t("desk.usePhone")} onClick={() => layout.setChoice("phone")}>
+              <Smartphone aria-hidden="true" />
+              <span className="act-label">{t("desk.phone")}</span>
+            </button>
+          ) : (
+            layout.fits && (
+              <button type="button" className="act layout-switch" aria-label={t("desk.useComputer")} title={t("desk.useComputer")} onClick={() => layout.setChoice("desktop")}>
+                <Monitor aria-hidden="true" />
+                <span className="act-label">{t("desk.computer")}</span>
+              </button>
+            )
+          )}
+        </div>
+  );
+
   return (
     <RulesProvider enabled={rulesOn} effects={effectLibrary} shell="overlay">
-    <main className="player-screen">
+    <main className={"player-screen" + (desktop ? " desktop" + (combat ? " in-combat" : " calm") : "")}>
       <RoundCard round={combat?.round} />
       <RoundSummaryCard table={snapshot.table} view="phone" />
       <RulesTip game={gameDoc.data} table={table} />
@@ -440,65 +601,81 @@ export function Play() {
             <ResourceTile key={x.key} res={x} />
           ))}
         </div>
-        {/* One row under the portrait and resources; Cycle characters takes it all when Story Rolls are off. */}
-        <div className="pt-actions" data-tour="phone-actions">
-          {canStoryRoll && (
-            <button type="button" className="act" disabled={!mine} aria-label={t("play.storyRoll")} onClick={() => setOverlay("story")}>
-              <Dices aria-hidden="true" />
-              <span className="act-label">{t("play.storyRoll")}</span>
-            </button>
-          )}
-          <button type="button" className="act" aria-label={t("play.cycleCharacters")} onClick={() => setOverlay("cycle")}>
-            <RefreshCw aria-hidden="true" />
-            <span className="act-label">{t("play.cycle")}</span>
-          </button>
-          {tablesOn && (
-            <button type="button" className="act" aria-label={t("play.tables")} onClick={() => setOverlay("tables")}>
-              <Scroll aria-hidden="true" />
-              <span className="act-label">{t("play.tables")}</span>
-            </button>
-          )}
-          {(craftingOn(gameDoc.data) || partyStashOn(gameDoc.data)) && (
-            <button type="button" className="act" aria-label={t("play.crafting")} onClick={() => setOverlay("crafting")}>
-              <Hammer aria-hidden="true" />
-              <span className="act-label">{t("play.crafting")}</span>
-            </button>
-          )}
-          {questsOn && (
-            <button type="button" className="act" aria-label={t("play.quests")} onClick={() => setOverlay("quests")}>
-              <Flag aria-hidden="true" />
-              <span className="act-label">{t("play.quests")}</span>
-            </button>
-          )}
-          <button type="button" className="act" aria-label={t("play.askGm")} onClick={() => setOverlay("ask")}>
-            <CircleHelp aria-hidden="true" />
-            <span className="act-label">{t("play.ask")}</span>
-          </button>
-          <button type="button" className="act messages-button" aria-label={t("play.chatAndLog")} onClick={() => setOverlay("log")}>
-            <ScrollText aria-hidden="true" />
-            <span className="act-label">{t("play.chat")}</span>
-            {chatUnread > 0 && (
-              <span className="count-badge" aria-label={t("play.unread", { n: chatUnread })}>
-                {chatUnread}
-              </span>
-            )}
-          </button>
-          {mine && (
-            <button type="button" className="act" aria-label={t("play.emote")} onClick={() => setOverlay("emote")}>
-              <Smile aria-hidden="true" />
-              <span className="act-label">{t("play.react")}</span>
-            </button>
-          )}
-          {user && gameDoc.data && <PhoneMessages gameId={id} game={gameDoc.data} uid={user.id} />}
-          {callLinkOf(gameDoc.data) && (
-            <a className="act" href={callLinkOf(gameDoc.data)} target="_blank" rel="noopener noreferrer" aria-label={t("play.joinCall")}>
-              <Headphones aria-hidden="true" />
-              <span className="act-label">{t("play.call")}</span>
-            </a>
-          )}
-          <RulesButton className="act" icon />
-        </div>
+        {!desktop && actions}
       </section>
+      {desktop && actions}
+      {/* ---- The computer layout: the map, and turn order, chat and the log beside it ---- */}
+      {desktop && (
+        <section className="pd-map gm-map-area" aria-label={t("desk.map")} style={{ "--map-ratio": `${table.map.width / table.map.height}` } as React.CSSProperties}>
+          <div className="gm-map-frame">
+            <MapView key={table.map.id ?? ""} overlay>
+              <Grid
+                state={table}
+                selectedId={mine?.id}
+                activeId={active?.id}
+                reachable={reachable}
+                fog="players"
+                fx={fx}
+                speed={speed}
+                story={story}
+                vfx={vfx}
+                studio={studio}
+                pings={snapshot.pings}
+                emotes={snapshot.emotes}
+                onPing={(x, y) => client?.ping(x, y)}
+                onTokenClick={(tk) => {
+                  // With a Page picked, clicking someone aims it at them.
+                  if (combat && mine && page && selectedCard && tk.id !== mine.id) pickTarget(tk.id);
+                }}
+                onCellClick={(x, y) => {
+                  if (!mine) return;
+                  if (!combat) return void act({ type: "move", tokenId: mine.id, x, y });
+                  if (canAct && reachable?.has(`${x},${y}`)) void act({ type: "turnMove", x, y });
+                }}
+              />
+            </MapView>
+          </div>
+          {mapHint && (
+            <p className="pd-map-hint small" role="status">
+              {mapHint}
+            </p>
+          )}
+        </section>
+      )}
+      {desktop && (
+        <aside className="pd-side" aria-label={t("play.chatAndLog")}>
+          {combat && turnChips.length > 0 && (
+            <section className="pd-turns">
+              <h3>{t("common.round", { n: combat.round })}</h3>
+              <ol aria-label={t("play.turnOrderLabel")}>
+                {turnChips.map((x) => (
+                  <li key={x.tokenId} className={(x.current ? "current" : "") + (x.mine ? " mine" : "")}>
+                    <Portrait token={table.tokens[x.tokenId]} size={24} />
+                    <span>{x.name}</span>
+                    {x.mine && <span className="chip static">{t("common.you")}</span>}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+          <ChatPanel className="pd-chat" lines={table.chat} me={user?.id} title={t("play.chat")} emptyText={t("play.chatEmpty")} placeholder={t("desk.chatSay")} onSend={(text) => act({ type: "chat", text })} />
+          <div className="gm-log pd-log">
+            <h3>{t("play.tableLog")}</h3>
+            {logLines.length === 0 ? (
+              <p className="muted small">{t("play.logEmpty")}</p>
+            ) : (
+              <ol className="log">
+                {logLines.map((l, i) => (
+                  <li key={`${table.log.length}-${i}`} className={l.detail ? "detail" : ""}>
+                    <RulesText text={l.text} />
+                    {l.why && <WhyButton why={l.why} label={t("play.why")} />}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        </aside>
+      )}
       {/* ---- Middle: everything about this moment. It scrolls on its own, so the hand never leaves the screen. ---- */}
       <div className="player-mid">
       {/* Effects on you: tap an icon for what it does. Always one row tall, so nothing under it moves. */}
@@ -521,7 +698,7 @@ export function Play() {
         )}
         <ConnectionBadge status={snapshot.status} />
       </div>
-      {combat && turnChips.length > 1 && (
+      {combat && turnChips.length > 1 && !desktop && (
         <ol className="phone-turn-order" aria-label={t("play.turnOrderLabel")}>
           {turnChips.map((x) => (
             <li key={x.tokenId} className={(x.current ? "current" : "") + (x.mine ? " mine" : "")} title={x.name}>
@@ -661,12 +838,16 @@ export function Play() {
             {category === "ego" && combat && mine && cards.length > 0 && egoLocked(combat, mine.id) && <p className="muted small hand-empty">{t("play.egoLocked")}</p>}
             {combat && deck ? (
               cards.length ? (
-                cards.map((card) => {
+                cards.map((card, i) => {
                   const p = combat.pages?.[card.pageId];
                   if (!p) return null;
+                  // On a computer a click picks the Page (then click a target on the map); a second click opens it.
+                  const open = () => setViewing({ page: p, card, category });
+                  const onClick = desktop && mine ? () => (selected[category] === card.id ? open() : selectCard(category, card)) : open;
                   return (
-                    <div role="listitem" key={card.id}>
-                      <PvCard page={p} size="hand" from={weaponOfPage(c, p.id)} selected={selected[category] === card.id} dim={p.cost > (r?.light ?? 0)} onClick={() => setViewing({ page: p, card, category })} />
+                    <div role="listitem" key={card.id} className={desktop ? "hand-slot" : undefined}>
+                      {desktop && i < 9 && <kbd className="hand-key">{i + 1}</kbd>}
+                      <PvCard page={p} size="hand" from={weaponOfPage(c, p.id)} selected={selected[category] === card.id} dim={p.cost > (r?.light ?? 0)} onClick={onClick} />
                     </div>
                   );
                 })
@@ -702,12 +883,12 @@ export function Play() {
         </div>
         {canAct &&
           (endTurnAsks ? (
-            <ConfirmButton className="big-button end-turn" confirmLabel={t("play.endAnyway")} confirmHint={t("play.endAnywayHint")} ms={3000} onConfirm={endTurn}>
+            <ConfirmButton className="big-button end-turn" aria-keyshortcuts={desktop ? "Space" : undefined} data-key={desktop ? t("desk.space") : undefined} confirmLabel={t("play.endAnyway")} confirmHint={t("play.endAnywayHint")} ms={3000} onConfirm={endTurn}>
               <Check aria-hidden="true" />
               {t("play.endTurn")}
             </ConfirmButton>
           ) : (
-            <button type="button" className="big-button end-turn" onClick={endTurn}>
+            <button type="button" className="big-button end-turn" aria-keyshortcuts={desktop ? "Space" : undefined} data-key={desktop ? t("desk.space") : undefined} onClick={endTurn}>
               <Check aria-hidden="true" />
               {t("play.endTurn")}
             </button>
