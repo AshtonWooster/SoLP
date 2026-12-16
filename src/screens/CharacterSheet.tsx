@@ -6,7 +6,7 @@ import { doc, onSnapshot, setDoc } from "firebase/firestore";
 import type { Character, ItemTemplate } from "../../shared/character.ts";
 import { blankCharacter, characterChecks, linkInventory } from "../../shared/ruleset.ts";
 import { approveEdits, describeEdits, partsNeedingApproval, proposeEdits, rejectEdits, withProposals } from "../../shared/permissions.ts";
-import { ammoSwitchedFromInventory, armorByRankOn, type GameDoc, PLAYER_EDIT_OPTIONS, type PlayerEditKey, playersCanCreateEffects, proficienciesNeedApproval, sheetCheckOptions, type TableStatus } from "../../shared/types.ts";
+import { ammoSwitchedFromInventory, armorByRankOn, type GameDoc, PLAYER_EDIT_OPTIONS, type PlayerEditKey, playersCanCreateEffects, playersCanLoadLibraryGear, proficienciesNeedApproval, sheetCheckOptions, type TableStatus } from "../../shared/types.ts";
 import { useAuth, useCollection, useDoc } from "../api.ts";
 import { DeckTab } from "../components/DeckTab.tsx";
 import { AugmentTab } from "../components/creator/AugmentTab.tsx";
@@ -28,6 +28,7 @@ import { useCharacterFile } from "../components/share/CharacterFile.tsx";
 import { gameStatFormulas } from "../../shared/formulas.ts";
 import { ShareButton } from "../components/share/ShareCard.tsx";
 import { KitPicker, KitsButton } from "../components/creator/Kits.tsx";
+import { LoadGearButton } from "../components/creator/LoadGear.tsx";
 import { applyKit, type StartingKit } from "../../shared/kits.ts";
 import { db, friendlyError } from "../firebase.ts";
 import { PageLoader } from "../components/feedback/Loader.tsx";
@@ -362,7 +363,7 @@ export function CharacterSheet() {
         {tab === "augment" && (
           <fieldset disabled={!canEdit} className="sheet-body">
             {approvalNote("augment")}
-            <AugmentTab c={sheet} update={update} />
+            <AugmentTab c={sheet} update={update} load={canEdit && <LoadGearButton gameId={id} uid={uid} isGm={isGm} c={sheet} update={update} loadFor="augment" library={false} />} />
           </fieldset>
         )}
 
@@ -385,7 +386,9 @@ export function CharacterSheet() {
         {tab === "decks" && (
           <fieldset disabled={!canEdit} className="sheet-body">
             {approvalNote("equipment")}
-            <DeckTab c={linkInventory(sheet, library)} update={update} gameId={id} uid={uid} decksLocked={decksLocked} armorByRank={armorByRankOn(game.data)} breakable={equipmentBreaksOn(game.data) ? (isGm ? "gm" : "view") : undefined} />
+            <DeckTab c={linkInventory(sheet, library)} update={update} gameId={id} uid={uid} decksLocked={decksLocked} armorByRank={armorByRankOn(game.data)} breakable={equipmentBreaksOn(game.data) ? (isGm ? "gm" : "view") : undefined}
+              loadGear={canEdit && <LoadGearButton gameId={id} uid={uid} isGm={isGm} c={sheet} update={update} loadFor="equipment" library={isGm || playersCanLoadLibraryGear(game.data)} />}
+            />
           </fieldset>
         )}
       </main>

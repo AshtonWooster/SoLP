@@ -236,6 +236,11 @@ export interface GameSettings {
    * Off unless the GM turns it on; the GM can always add one for a player.
    */
   playersAddWorkshopCharacters?: boolean;
+  /**
+   * Players read the GM's Equipment and Page libraries (games/{id}/equipment and /pages) to load
+   * copies onto their sheet (shared/loadGear.ts). Off unless the GM turns it on.
+   */
+  playersLoadLibraryGear?: boolean;
   /** Party stash (shared/stash.ts): one shared inventory on the table for the whole party. Off: no stash. */
   partyStash?: boolean;
   /** Game-wide VFX for clash outcomes (won, critical, Staggered, Panic, knocked out), by VFX id. Missing: none. */
@@ -310,6 +315,11 @@ export function playersCanMessageGm(_game?: GameDoc): boolean {
 /** Game setting "Standby GM screen" (shared/standby.ts): joined GM screens take over if the host drops. */
 export function standbyHostOn(game: GameDoc | undefined): boolean {
   return game?.settings?.standbyHost === true;
+}
+
+/** Game setting "Load gear from your libraries": players copy your Weapons, Armor and Pages onto their sheet. */
+export function playersCanLoadLibraryGear(game: GameDoc | undefined): boolean {
+  return game?.settings?.playersLoadLibraryGear === true;
 }
 
 export function playersCanAddWorkshopCharacters(game: GameDoc | undefined): boolean {

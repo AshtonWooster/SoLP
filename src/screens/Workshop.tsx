@@ -8,6 +8,8 @@ import { collection, doc, getDoc, getDocs, limit, orderBy, query, startAfter, wh
 import { countsLine, type ClashChoice } from "../../shared/packages.ts";
 import type { GameDoc } from "../../shared/types.ts";
 import { playersCanAddWorkshopCharacters } from "../../shared/types.ts";
+import { ListingGear } from "../components/creator/LoadGear.tsx";
+import { GEAR_LISTING_TYPES } from "../../shared/loadGear.ts";
 import {
   badgeFor,
   commentPage,
@@ -448,12 +450,14 @@ function AddToGame({ listing, uid }: { listing: Row; uid: string }) {
   const [note, setNote] = useState("");
   const [had, setHad] = useState<Record<string, number>>({});
   const character = listing.type === "character";
+  // Weapons, Armor and Augments in it load onto your sheet in a game you play in (shared/loadGear.ts).
+  const gearType = GEAR_LISTING_TYPES.includes(listing.type);
   useEffect(() => {
     getDocs(query(collection(db, "games"), where("memberIds", "array-contains", uid))).then(
       async (snap) => {
         const all = snap.docs.map((d) => ({ id: d.id, name: (d.data() as GameDoc).name, gm: isGameGm(d.data() as GameDoc, uid), game: d.data() as GameDoc }));
         // A player adds a character for themselves where the GM allows it; the GM adds anything.
-        const can = all.filter((g) => g.gm || (character && playersCanAddWorkshopCharacters(g.game)));
+        const can = all.filter((g) => g.gm || (character && playersCanAddWorkshopCharacters(g.game)) || (gearType && g.game.members[uid]?.role === "player"));
         setGames(can);
         if (can.length) setGameId(can[0].id);
         // Which version your games already have, for "update available".
@@ -466,7 +470,7 @@ function AddToGame({ listing, uid }: { listing: Row; uid: string }) {
       },
       () => setGames([]),
     );
-  }, [uid, character, listing.id]);
+  }, [uid, character, gearType, listing.id]);
   const game = games?.find((g) => g.id === gameId);
   const players = game ? Object.entries(game.game.members).filter(([id, m]) => m.role === "player" && !isGameGm(game.game, id)) : [];
   const target = character ? (game?.gm ? forUid : uid) : "";
@@ -480,7 +484,10 @@ function AddToGame({ listing, uid }: { listing: Row; uid: string }) {
     return (
       <section className="panel stack">
         <h3>Add to a game</h3>
-        <p className="muted">{character ? "You can add this to a game you run, or as your own character where the GM allows it." : "You can add this to a game you run."} Create a game from the front page first.</p>
+        <p className="muted">
+          {character ? "You can add this to a game you run, or as your own character where the GM allows it." : "You can add this to a game you run."}
+          {gearType && " Its Weapons, Armor and Augments load onto your sheet in any game you play in."} Create or join a game from the front page first.
+        </p>
       </section>
     );
   }
@@ -510,7 +517,7 @@ function AddToGame({ listing, uid }: { listing: Row; uid: string }) {
           {games.map((g) => (
             <option key={g.id} value={g.id}>
               {g.name}
-              {g.gm ? "" : " (as your character)"}
+              {g.gm ? "" : character && playersCanAddWorkshopCharacters(g.game) ? " (as your character)" : " (onto your sheet)"}
             </option>
           ))}
         </select>
@@ -524,10 +531,18 @@ function AddToGame({ listing, uid }: { listing: Row; uid: string }) {
             ))}
           </select>
         )}
-        <button type="button" onClick={() => call(true)} disabled={!!busy || (character && !target)}>
-          {busy === "Looking…" ? busy : "Check"}
-        </button>
+        {(game?.gm || (character && playersCanAddWorkshopCharacters(game?.game))) && (
+          <button type="button" onClick={() => call(true)} disabled={!!busy || (character && !target)}>
+            {busy === "Looking…" ? busy : character && !game?.gm ? "Check (whole character)" : "Check"}
+          </button>
+        )}
       </div>
+      {game && !game.gm && gearType && (
+        <div className="workshop-gear">
+          <h4>Load gear onto your sheet</h4>
+          <ListingGear gameId={game.id} forUid={uid} isGm={false} listing={{ id: listing.id, title: listing.title }} />
+        </div>
+      )}
       {had[gameId] !== undefined && (
         <p className="muted small">{had[gameId] < version ? `This game has version ${had[gameId]}. Version ${version} is out: add it again to take it (your copies stay as they are until you do).` : `This game has the latest version already.`}</p>
       )}

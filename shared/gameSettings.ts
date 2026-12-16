@@ -115,6 +115,14 @@ export const SWITCHES: SettingSwitch[] = [
     defaultOn: false,
   },
   {
+    key: "playersLoadLibraryGear",
+    kind: "players",
+    label: "Load gear from your libraries",
+    hint: "Players copy your Weapons, Armor and Pages onto their sheet.",
+    more: "Players see every Weapon, Armor and Page in your Equipment and Page libraries, and load a copy onto their sheet from Equipment & Decks. Their copy is theirs: editing it doesn't change yours, and Approve player edits still applies. Off: those libraries are yours alone. Players can load gear from the public Workshop either way.",
+    defaultOn: false,
+  },
+  {
     key: "playersReadLibrary",
     kind: "players",
     label: "Read the Campaign library",

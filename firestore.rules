@@ -49,6 +49,10 @@ service cloud.firestore {
       return game(gameId).get("settings", {}).get("playersCreateEffects", false) == true;
     }
     // "Players can read shared library entries" (shared/library.ts): off unless the GM turns it on.
+    // "Load gear from your libraries" (shared/loadGear.ts): players read the Equipment and Page libraries.
+    function playersLoadLibraryGear(gameId) {
+      return game(gameId).get("settings", {}).get("playersLoadLibraryGear", false) == true;
+    }
     function playersReadLibrary(gameId) {
       return game(gameId).get("settings", {}).get("playersReadLibrary", false) == true;
     }
@@ -599,9 +603,11 @@ service cloud.firestore {
       }
 
       // The Page library (shared/pageLibrary.ts): Combat Pages the GM keeps to copy onto characters.
-      // Only the GM sees or edits it; each Page is small, named by its own id.
+      // Only the GM edits it; players read it while "Load gear from your libraries" is on. Each Page
+      // is small, named by its own id.
       match /pages/{pageId} {
-        allow read, delete: if isGm(gameId);
+        allow read: if isGm(gameId) || (isMember(gameId) && playersLoadLibraryGear(gameId));
+        allow delete: if isGm(gameId);
         allow create, update: if isGm(gameId)
           && request.resource.data.keys().hasOnly(["id", "name", "kind", "cost", "type", "dice", "effect", "effectIds", "vfxIds", "vfxHue", "image", "maxTargets", "instantRange", "updatedAt", "credit"])
           && request.resource.data.get("effectIds", []) is list && request.resource.data.get("effectIds", []).size() <= 3
@@ -618,9 +624,11 @@ service cloud.firestore {
       }
 
       // The Equipment library (shared/equipmentLibrary.ts): Weapons and Armor the GM keeps to copy
-      // onto characters. Only the GM sees or edits it; each piece is small, named by its own id.
+      // onto characters. Only the GM edits it; players read it while "Load gear from your libraries"
+      // is on. Each piece is small, named by its own id.
       match /equipment/{equipmentId} {
-        allow read, delete: if isGm(gameId);
+        allow read: if isGm(gameId) || (isMember(gameId) && playersLoadLibraryGear(gameId));
+        allow delete: if isGm(gameId);
         allow create, update: if isGm(gameId)
           && request.resource.data.keys().hasOnly(["id", "kind", "name", "rank", "description", "passives", "pages", "hands", "category", "property", "style", "offensiveType", "meleeRange", "rangedRange", "resistances", "staggerResistances", "set", "vfxId", "image", "hybrid", "updatedAt", "credit"])
           && request.resource.data.get("image", "") is string && request.resource.data.get("image", "").size() <= 2000

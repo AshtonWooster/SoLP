@@ -571,6 +571,30 @@ test("Equipment library is GM-only, one small Weapon or Armor per document under
   await assertSucceeds(deleteDoc(ref("gm")));
 });
 
+test("Load gear from your libraries: players read the Equipment and Page libraries only with it on, and never write them", async () => {
+  const eq = (who: string) => doc(as(who), "games", GAME, "equipment", "eq1");
+  const page = (who: string) => doc(as(who), "games", GAME, "pages", "pg1");
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "games", GAME, "equipment", "eq1"), { id: "eq1", kind: "weapon", name: "Sword", description: "", passives: [], pages: [], hands: 1, updatedAt: 1 });
+    await setDoc(doc(ctx.firestore(), "games", GAME, "pages", "pg1"), { id: "pg1", name: "Slash", kind: "basic", cost: 1, type: "melee", dice: [], effect: "", updatedAt: 1 });
+  });
+  // Off (the default): the GM's alone.
+  await assertFails(getDoc(eq("p1")));
+  await assertFails(getDocs(collection(as("p1"), "games", GAME, "pages")));
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "games", GAME), { "settings.playersLoadLibraryGear": true }));
+  await assertSucceeds(getDoc(eq("p1")));
+  await assertSucceeds(getDocs(collection(as("p1"), "games", GAME, "equipment")));
+  await assertSucceeds(getDocs(collection(as("p1"), "games", GAME, "pages")));
+  await assertSucceeds(getDoc(page("p1")));
+  // Members only, and reading isn't writing.
+  await assertFails(getDocs(collection(as("stranger"), "games", GAME, "equipment")));
+  await assertFails(getDoc(page("stranger")));
+  await assertFails(updateDoc(eq("p1"), { name: "Better Sword" }));
+  await assertFails(deleteDoc(eq("p1")));
+  await assertFails(deleteDoc(page("p1")));
+  await assertFails(setDoc(doc(as("p1"), "games", GAME, "pages", "pg2"), { id: "pg2", name: "Mine", kind: "basic", cost: 1, type: "melee", dice: [], effect: "" }));
+});
+
 test("item library: members browse it; only the GM edits items that aren't theirs", async () => {
   const ref = (who: string) => doc(as(who), "games", GAME, "items", "potion");
   await assertSucceeds(setDoc(ref("gm"), { name: "Potion", kind: "item", stacking: true, maxStack: 3 }));

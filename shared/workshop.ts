@@ -13,6 +13,7 @@ import type { LibraryEntry } from "./library.ts";
 import { assetName, PACKAGE_KINDS, type ClashChoice, type PackageKind, type SolpPackage } from "./packages.ts";
 import { proposeEdits } from "./permissions.ts";
 import type { ListingPreview } from "./workshopPreview.ts";
+import type { GearPiece } from "./loadGear.ts";
 import type { PlayerEditKey } from "./types.ts";
 
 /** Every listing is published under this one license; creators can't pick another. */
@@ -719,6 +720,12 @@ export interface AddInput {
   forUid?: string;
   /** Write over that player's sheet. */
   replaceSheet?: boolean;
+  /**
+   * Load one piece of gear (a key from `gear` in a look) onto a sheet instead of adding the listing:
+   * a player's own, or for the GM the sheet of the player in forUid (shared/loadGear.ts). With
+   * dryRun and "*", only lists the gear.
+   */
+  gear?: string;
 }
 
 export interface AddResult {
@@ -732,6 +739,10 @@ export interface AddResult {
   /** The player named in forUid already has a sheet in this game. */
   sheetExists: boolean;
   counts?: { added: number; replaced: number; skipped: number; reused?: number };
+  /** A look with gear "*": the Weapons, Armor and Augments in it. */
+  gear?: GearPiece[];
+  /** After loading gear: what happened to the sheet, to tell the player. */
+  loaded?: string;
 }
 
 export type ModerationInput =

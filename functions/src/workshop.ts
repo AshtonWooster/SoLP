@@ -15,7 +15,8 @@ import { listingPreview } from "../../shared/workshopPreview.ts";
 import { FILE_REF, MAX_REQUIRES, matchPackage, packageFiles, packageSummary, planImport, swapStrings, upgradePackage, type ClashChoice, type GameAssets, type ImportPlan, type SolpPackage } from "../../shared/packages.ts";
 import { cleanLedger, DEDUPE_KINDS, fingerprints, hashBytes, isOriginKey, originsById, type DedupeKind, type Ledger } from "../../shared/dedupe.ts";
 import type { Character } from "../../shared/character.ts";
-import { partsNeedingApproval } from "../../shared/permissions.ts";
+import { partsNeedingApproval, proposeEdits, withProposals } from "../../shared/permissions.ts";
+import { GEAR_LISTING_TYPES, gearFromHolder, gearInPackage, gearPackage, gearProblem, putGear, type GearPieceKind } from "../../shared/loadGear.ts";
 import { blankCharacter } from "../../shared/ruleset.ts";
 import type { GameDoc, SavedMap, TableState } from "../../shared/types.ts";
 import { playersCanAddWorkshopCharacters, playersCanCreateEffects, playersCanCreateItems } from "../../shared/types.ts";
@@ -664,7 +665,7 @@ interface AddCtx {
 }
 
 /** A listing the caller may add, opened. A GM may try out their own listing before it's approved. */
-async function openListing(ctx: Pick<AddCtx, "db" | "files" | "caller" | "isGm">, listingId: string): Promise<Opened> {
+async function openListing(ctx: Pick<AddCtx, "db" | "files" | "caller" | "isGm">, listingId: string, gear = false): Promise<Opened> {
   const listing = (await ctx.db.doc(`workshop/${listingId}`).get()).data() as Listing | undefined;
   const mine = !!listing && ctx.isGm && (listing.creatorUid === ctx.caller.uid || ctx.caller.admin);
   if (!listing || (!listing.visible && !mine)) throw new HttpsError("not-found", "That listing isn't available.");
@@ -675,7 +676,8 @@ async function openListing(ctx: Pick<AddCtx, "db" | "files" | "caller" | "isGm">
   if (!(await pkgFile.exists())[0]) throw new HttpsError("not-found", "That version's package is gone.");
   const { pkg, files: images } = openKept(new Uint8Array((await pkgFile.download())[0]));
   // A player brings only their character and what it uses from the item and effect libraries.
-  if (!ctx.isGm) pkg.contents = { characters: pkg.contents.characters, effects: pkg.contents.effects, items: pkg.contents.items };
+  // Loading gear keeps everything for now: the picked piece is cut out of it before anything is written.
+  if (!ctx.isGm && !gear) pkg.contents = { characters: pkg.contents.characters, effects: pkg.contents.effects, items: pkg.contents.items };
   return { listingId, listing, version, pkg, images };
 }
 
@@ -723,8 +725,8 @@ async function addOpened(
   ctx: AddCtx,
   o: Opened,
   choices: Record<string, ClashChoice>,
-  sheet?: { ref: FirebaseFirestore.DocumentReference; forUid: string; saved?: Character },
-): Promise<{ counts: ImportPlan["counts"] }> {
+  sheet?: { ref: FirebaseFirestore.DocumentReference; forUid: string; saved?: Character; gear?: GearPieceKind },
+): Promise<{ counts: ImportPlan["counts"]; loaded?: string }> {
   const { db, files, gameId, game, isGm, caller, now } = ctx;
   const file = fileKeys(o.images);
   const match = matchPackage(o.pkg, ctx.assets, { ledger: ctx.ledger, listing: o.listingId, file });
@@ -774,7 +776,16 @@ async function addOpened(
     await put(`games/${gameId}/${COLLECTION[w.kind]}/${w.id}`, doc);
     ((ctx.assets as Record<string, Record<string, unknown>>)[w.kind] ??= {})[w.id] = doc;
   }
-  if (sheet && plan.characters[0]) {
+  let loaded: string | undefined;
+  if (sheet?.gear && sheet.saved && plan.characters[0]) {
+    // One piece of gear onto the sheet as it is: the GM's goes on directly, a player's through the game's approvals.
+    const g = gearFromHolder(plan.characters[0].doc, sheet.gear);
+    if (!g) throw new HttpsError("not-found", "That piece isn't in this listing.");
+    const view = structuredClone(isGm ? sheet.saved : withProposals(sheet.saved));
+    loaded = putGear(view, g);
+    const doc = isGm ? view : proposeEdits(view, sheet.saved, partsNeedingApproval(game));
+    await put(sheet.ref.path, { ...doc, updatedAt: now } as unknown as Record<string, unknown>);
+  } else if (sheet && plan.characters[0]) {
     const s: Character = { ...plan.characters[0].doc, ownerId: sheet.forUid };
     // The GM gives a character as it is; a player's own goes through the game's approvals like any edit.
     const doc = isGm ? s : playerSheetFromWorkshop(s, sheet.saved ?? blankCharacter(sheet.forUid, s.name), partsNeedingApproval(game));
@@ -802,7 +813,7 @@ async function addOpened(
   ctx.added[o.listingId] = added;
   // Which version this game has, for "update available" on the listing.
   await db.doc(`games/${gameId}/gm/workshop`).set({ added: { [o.listingId]: added }, ...(Object.keys(origins).length ? { origins } : {}) }, { merge: true });
-  return { counts: plan.counts };
+  return { counts: plan.counts, ...(loaded ? { loaded } : {}) };
 }
 
 /**
@@ -822,6 +833,7 @@ export async function addToGame(db: Firestore, files: WorkshopFiles, caller: Cal
   if (listing.type === "collection") throw new HttpsError("invalid-argument", "A collection has no package of its own: add the listings in it.");
   if (!(listing.version || (mine ? listing.latest : 0))) throw new HttpsError("failed-precondition", "That listing hasn't been approved yet.");
   if (!game) throw new HttpsError("not-found", "No such game.");
+  if (typeof data.gear === "string" && data.gear) return loadGear(db, files, caller, data, { listingId, gameId, game, isGm, now });
   const character = listing.type === "character";
   const forUid = character ? (isGm ? str(data.forUid, 128) : caller.uid) : "";
   if (!isGm) {
@@ -858,6 +870,49 @@ export async function addToGame(db: Firestore, files: WorkshopFiles, caller: Cal
   for (const o of chain) await addOpened(ctx, o, {});
   const { counts } = await addOpened(ctx, opened, data.choices ?? {}, sheetRef ? { ref: sheetRef, forUid, saved: savedSheet } : undefined);
   return { ...result, counts };
+}
+
+/**
+ * Loads one Weapon, Armor or Augment from a listing onto a sheet: a player's own (always allowed,
+ * like building it by hand; their game's approvals apply), or for the GM a player's. Only that piece
+ * comes along, with the effects and items it uses; the rest of the listing stays out.
+ */
+async function loadGear(
+  db: Firestore,
+  files: WorkshopFiles,
+  caller: Caller,
+  data: AddInput,
+  at: { listingId: string; gameId: string; game: GameDoc; isGm: boolean; now: number },
+): Promise<AddResult> {
+  const { listingId, gameId, game, isGm, now } = at;
+  const forUid = isGm ? str(data.forUid, 128) : caller.uid;
+  if (!isGm && data.forUid && data.forUid !== caller.uid) throw new HttpsError("permission-denied", "You can load gear only onto your own sheet.");
+  if (!forUid || !game.memberIds.includes(forUid) || isGameGm(game, forUid)) throw new HttpsError("permission-denied", "Only a player in this game can load gear onto their sheet.");
+  const sheetRef = db.doc(`games/${gameId}/characters/${forUid}`);
+  const saved = (await sheetRef.get()).data() as Character | undefined;
+  if (!saved) throw new HttpsError("failed-precondition", "Create your character first, then load gear onto it.");
+  const opened = await openListing({ db, files, caller, isGm }, listingId, true);
+  if (!GEAR_LISTING_TYPES.includes(opened.listing.type)) throw new HttpsError("invalid-argument", "That listing has no Weapons, Armor or Augments to load.");
+  const base: AddResult = { version: opened.version, clashes: [], sheetExists: true };
+  if (data.gear === "*") return { ...base, gear: gearInPackage(opened.pkg) };
+  const cut = gearPackage(opened.pkg, String(data.gear));
+  if (!cut) throw new HttpsError("not-found", "That piece isn't in this listing.");
+  const g0 = gearFromHolder(cut.pkg.contents.characters!.gear, cut.kind);
+  const problem = g0 && gearProblem(withProposals(saved), g0);
+  if (problem) throw new HttpsError("failed-precondition", problem);
+  const only = { ...opened, pkg: cut.pkg };
+  const assets = await gameAssets(db, gameId, isGm ? ["items", "effects", "vfx"] : ["items", "effects"]);
+  const record = (await db.doc(`games/${gameId}/gm/workshop`).get()).data() ?? {};
+  const ctx: AddCtx = { db, files, caller, gameId, game, isGm, assets, ledger: cleanLedger(record.origins), now, added: { ...((record.added as Record<string, unknown>) ?? {}) } };
+  const chain = await requiredChain(ctx, only.pkg, new Set([listingId]));
+  if (data.dryRun) {
+    const match = matchPackage(only.pkg, assets, { ledger: ctx.ledger, listing: listingId, file: fileKeys(only.images) });
+    return { ...base, reused: match.reused.map((r) => ({ kind: r.kind, name: r.name })), needs: chain.map((o) => ({ listingId: o.listingId, title: o.listing.title, again: !!ctx.added[o.listingId] })) };
+  }
+  await useLimit(db, caller.uid, "add", now);
+  for (const o of chain) await addOpened(ctx, o, {});
+  const { counts, loaded } = await addOpened(ctx, only, {}, { ref: sheetRef, forUid, saved, gear: cut.kind });
+  return { ...base, counts, ...(loaded ? { loaded } : {}) };
 }
 
 // ---- Ratings, comments and reports ----
