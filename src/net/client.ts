@@ -5,8 +5,8 @@ import { collection, deleteDoc, doc, onSnapshot, setDoc, type DocumentReference 
 import type { HostMessage, PeerMessage, PlayerPopup, SessionDoc, SignalDoc, TableAction, TableState, View } from "../../shared/types.ts";
 import { db } from "../firebase.ts";
 import type { CombatReplay } from "../../shared/replay.ts";
-import { gathered, newPeerConnection, prepareRelay, SIGNAL_TTL_MS } from "./rtc.ts";
-import { retryDelayMs, retryMessage } from "../../shared/reconnect.ts";
+import { gathered, newPeerConnection, prepareRelay, relayReady, SIGNAL_TTL_MS, webrtcAvailable } from "./rtc.ts";
+import { relayOnlyTry, retryDelayMs, retryMessage, WEBRTC_OFF_MESSAGE } from "../../shared/reconnect.ts";
 import { PartJoiner } from "../../shared/chunks.ts";
 import { tableForGm } from "../../shared/secrets.ts";
 import { cleanEmote, EMOTE_MS, liveEmotes, type Emote } from "../../shared/emotes.ts";
@@ -47,7 +47,8 @@ export interface ClientSnapshot {
   lostAt?: number;
 }
 
-const CONNECT_TIMEOUT_MS = 15_000;
+/** A try gives up after this long: gathering addresses on both sides can take up to 10 s each on a slow VPN (shared/turn.ts). */
+const CONNECT_TIMEOUT_MS = 25_000;
 
 interface Attempt {
   sessionId: string;
@@ -195,8 +196,18 @@ export class Client {
     const run = ++this.connectRun;
     await prepareRelay();
     if (run !== this.connectRun || this.session !== session || this.stopped) return;
-    const pc = newPeerConnection();
-    const channel = pc.createDataChannel("table", { ordered: true });
+    // WebRTC turned off (a VPN extension, a privacy add-on or setting): say so instead of trying forever.
+    let pc: RTCPeerConnection;
+    let channel: RTCDataChannel;
+    try {
+      if (!webrtcAvailable()) throw new Error("No RTCPeerConnection");
+      pc = newPeerConnection({ relayOnly: relayOnlyTry(this.failures, relayReady()) });
+      channel = pc.createDataChannel("table", { ordered: true });
+    } catch (err) {
+      console.warn("WebRTC isn't available", err);
+      this.update({ status: "closed", message: WEBRTC_OFF_MESSAGE });
+      return;
+    }
     const attempt: Attempt = { sessionId: session.sessionId, pc, channel, cleanup: [] };
     this.attempt = attempt;
     const current = () => this.attempt === attempt && !this.stopped;

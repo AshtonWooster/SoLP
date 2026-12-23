@@ -242,7 +242,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .connection-check button svg { width: 1em; height: 1em; vertical-align: -0.125em; }
 .connection-result { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-left: 3px solid var(--ok); background: var(--panel); }
 .connection-check[data-verdict="relay"] .connection-result { border-left-color: var(--p-light); }
-.connection-check[data-verdict="blocked"] .connection-result { border-left-color: var(--hp); }
+.connection-check:is([data-verdict="blocked"], [data-verdict="off"]) .connection-result { border-left-color: var(--hp); }
 .game-player { display: flex; flex-direction: column; gap: 6px; }
 .game-player-name { font-weight: 600; }
 .player-preview { display: flex; align-items: center; gap: 10px; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-panel); color: var(--text); text-decoration: none; }
@@ -342,6 +342,9 @@ button:disabled { opacity: 0.6; cursor: default; }
 .gm-header > .badge.standby-chip { min-width: 0; }
 .gm-header > .standby-chip + .badge { margin-left: 0; }
 .standby-bar { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-radius: var(--r-panel); border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); font-weight: 600; }
+.connection-bar { font-weight: 500; border-color: var(--p-light); background: color-mix(in srgb, var(--p-light) 12%, var(--panel)); }
+.connection-bar > span { flex: 1 1 320px; }
+.connection-bar svg { width: 1em; height: 1em; vertical-align: -0.125em; }
 .standby-bar .big-button { padding: 0.35rem 0.8rem; font-size: var(--fs-s); }
 .toolbar-dropdown { position: absolute; top: calc(100% + 4px); left: 0; z-index: var(--z-menu); width: min(340px, calc(100vw - 24px)); max-height: calc(60vh - var(--drag-y, 0px)); overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-panel); display: flex; flex-direction: column; box-shadow: 0 8px 24px #0008; }
 .toolbar-dropdown p, .toolbar-dropdown h3 { margin: 0; }

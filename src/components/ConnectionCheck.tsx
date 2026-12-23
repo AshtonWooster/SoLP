@@ -1,13 +1,22 @@
 import { useState } from "react";
 import { Wifi } from "lucide-react";
-import { judgeConnection, parseCandidate, verdictText, type Candidate, type CheckResult } from "../../shared/connectionCheck.ts";
-import { checkIceServers, prepareRelay } from "../net/rtc.ts";
+import { cleanRelayProtocol, judgeConnection, parseCandidate, verdictText, WEBRTC_OFF, type Candidate, type CheckResult } from "../../shared/connectionCheck.ts";
+import { checkIceServers, prepareRelay, webrtcAvailable } from "../net/rtc.ts";
 import { StableLabel } from "./StableLabel.tsx";
 
-/** Gathers this device's network addresses with two STUN servers and the relay (shared/connectionCheck.ts). */
-async function runCheck(timeoutMs = 6000): Promise<CheckResult> {
+/**
+ * Gathers this device's network addresses with two STUN servers and the relay (shared/connectionCheck.ts).
+ * Waits long enough for the relay over TLS on a slow VPN.
+ */
+async function runCheck(timeoutMs = 10_000): Promise<CheckResult> {
+  if (!webrtcAvailable()) return WEBRTC_OFF;
   await prepareRelay();
-  const pc = new RTCPeerConnection({ iceServers: checkIceServers() });
+  let pc: RTCPeerConnection;
+  try {
+    pc = new RTCPeerConnection({ iceServers: checkIceServers() });
+  } catch {
+    return WEBRTC_OFF;
+  }
   const found: Candidate[] = [];
   try {
     pc.createDataChannel("check");
@@ -16,7 +25,9 @@ async function runCheck(timeoutMs = 6000): Promise<CheckResult> {
       pc.onicecandidate = (e) => {
         if (!e.candidate) return (clearTimeout(timer), resolve());
         const c = parseCandidate(e.candidate.candidate);
-        if (c) found.push(c);
+        // How it reached the relay (UDP, TCP or TLS), where the browser says.
+        const via = cleanRelayProtocol((e.candidate as RTCIceCandidate & { relayProtocol?: unknown }).relayProtocol);
+        if (c) found.push(c.type === "relay" && via ? { ...c, relayProtocol: via } : c);
       };
       void pc.createOffer().then((o) => pc.setLocalDescription(o));
     });

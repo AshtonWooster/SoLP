@@ -1,4 +1,4 @@
-import { cleanIceServers, savedTurnFresh, type IceServer, type SavedTurn } from "../../shared/turn.ts";
+import { cleanIceServers, gatherDone, GATHER_MS, hasRelayServer, RELAY_GATHER_MS, savedTurnFresh, type IceServer, type SavedTurn } from "../../shared/turn.ts";
 import { turnServersFn } from "../firebase.ts";
 
 // Shared WebRTC settings for the host (GM screen) and the devices that connect to it.
@@ -75,25 +75,55 @@ export function checkIceServers(): RTCIceServer[] {
   return [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun.cloudflare.com:3478" }, ...relay];
 }
 
-export function newPeerConnection(): RTCPeerConnection {
-  return new RTCPeerConnection({ iceServers: iceServers() });
+/** Whether this browser can make WebRTC connections at all (a VPN extension or privacy setting can turn it off). */
+export function webrtcAvailable(): boolean {
+  return typeof RTCPeerConnection === "function";
+}
+
+/** Whether the relay is set up for the next connection (credentials saved, or fixed ones). */
+export function relayReady(): boolean {
+  return hasRelayServer(iceServers());
+}
+
+/**
+ * A new connection. `relayOnly` sends everything through the relay (shared/reconnect.ts
+ * relayOnlyTry); it's ignored when there's no relay, so the try still has a path.
+ */
+export function newPeerConnection({ relayOnly = false } = {}): RTCPeerConnection {
+  const servers = iceServers();
+  const relay = relayOnly && hasRelayServer(servers);
+  return new RTCPeerConnection({ iceServers: servers, ...(relay ? { iceTransportPolicy: "relay" as const } : {}) });
 }
 
 /**
  * Waits until the connection has gathered its network addresses, so the whole offer or
- * answer can be sent as one Firestore write (instead of one write per address).
+ * answer can be sent as one Firestore write (instead of one write per address). Usually a few
+ * seconds at most; with a relay set up, it waits a little longer for the relay's address, which a
+ * device behind a VPN or strict network needs (shared/turn.ts gatherDone).
  */
-export function gathered(pc: RTCPeerConnection, timeoutMs = 4000): Promise<void> {
+export function gathered(pc: RTCPeerConnection): Promise<void> {
   if (pc.iceGatheringState === "complete") return Promise.resolve();
+  const relayExpected = hasRelayServer(pc.getConfiguration().iceServers ?? []);
+  const start = Date.now();
+  let sawRelay = false;
   return new Promise((resolve) => {
+    const timers: ReturnType<typeof setTimeout>[] = [];
     const done = () => {
-      clearTimeout(timer);
+      timers.forEach(clearTimeout);
       pc.removeEventListener("icegatheringstatechange", check);
+      pc.removeEventListener("icecandidate", onCandidate);
       resolve();
     };
-    const check = () => pc.iceGatheringState === "complete" && done();
-    const timer = setTimeout(done, timeoutMs);
+    const check = () => {
+      if (gatherDone({ elapsedMs: Date.now() - start, complete: pc.iceGatheringState === "complete", relayExpected, sawRelay })) done();
+    };
+    const onCandidate = (e: RTCPeerConnectionIceEvent) => {
+      if (e.candidate?.type === "relay" || / typ relay /.test(e.candidate?.candidate ?? "")) sawRelay = true;
+      check();
+    };
     pc.addEventListener("icegatheringstatechange", check);
+    pc.addEventListener("icecandidate", onCandidate);
+    timers.push(setTimeout(check, GATHER_MS), setTimeout(done, RELAY_GATHER_MS));
   });
 }
 

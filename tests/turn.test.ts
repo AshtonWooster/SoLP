@@ -1,7 +1,7 @@
 // TURN relay credentials from Cloudflare (shared/turn.ts). Run with `npm run test:engine`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cleanIceServers, cloudflareIceUrl, savedTurnFresh, secretIsSet, TURN_REFRESH_EARLY_MS, TURN_TTL_S } from "../shared/turn.ts";
+import { cleanIceServers, cloudflareIceUrl, gatherDone, GATHER_MS, hasRelayServer, RELAY_GATHER_MS, savedTurnFresh, secretIsSet, TURN_REFRESH_EARLY_MS, TURN_TTL_S } from "../shared/turn.ts";
 import { turnServers } from "../functions/src/turn.ts";
 
 const CLOUDFLARE_ANSWER = {
@@ -111,4 +111,26 @@ test("a refused key is an error the device can shrug off", async () => {
     globalThis.fetch = real;
     console.error = log;
   }
+});
+
+test("gathering addresses: waits a little longer for the relay's when there is one", () => {
+  const at = (elapsedMs: number, o: { relayExpected: boolean; sawRelay: boolean; complete?: boolean }) => gatherDone({ elapsedMs, complete: false, ...o });
+  // Done as soon as the browser has every address.
+  assert.equal(at(100, { relayExpected: true, sawRelay: false, complete: true }), true);
+  // Before the usual wait is up, keep going.
+  assert.equal(at(GATHER_MS - 1, { relayExpected: false, sawRelay: false }), false);
+  // No relay set up: the usual wait, as before.
+  assert.equal(at(GATHER_MS, { relayExpected: false, sawRelay: false }), true);
+  // A relay set up and its address in: the usual wait.
+  assert.equal(at(GATHER_MS, { relayExpected: true, sawRelay: true }), true);
+  // A relay set up but its address not in yet: wait for it, up to the longer limit.
+  assert.equal(at(GATHER_MS + 3000, { relayExpected: true, sawRelay: false }), false);
+  assert.equal(at(RELAY_GATHER_MS, { relayExpected: true, sawRelay: false }), true);
+});
+
+test("a list of ICE servers has a relay only with a turn: or turns: URL", () => {
+  assert.equal(hasRelayServer([{ urls: ["stun:stun.l.google.com:19302"] }]), false);
+  assert.equal(hasRelayServer([{ urls: "stun:a" }, { urls: ["turns:turn.cloudflare.com:443?transport=tcp"] }]), true);
+  assert.equal(hasRelayServer([{ urls: "turn:turn.example.com:3478" }]), true);
+  assert.equal(hasRelayServer([]), false);
 });

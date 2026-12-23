@@ -1,7 +1,7 @@
 // Backing off when the GM's screen can't be reached (shared/reconnect.ts). Run with `npm run test:engine`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FIRST_RETRY_MS, MAX_RETRY_MS, retryDelayMs, retryMessage } from "../shared/reconnect.ts";
+import { FIRST_RETRY_MS, MAX_RETRY_MS, relayOnlyTry, retryDelayMs, retryMessage, WEBRTC_OFF_MESSAGE } from "../shared/reconnect.ts";
 
 test("each failed try waits twice as long, up to five minutes", () => {
   assert.equal(retryDelayMs(1), FIRST_RETRY_MS);
@@ -29,4 +29,18 @@ test("the message says when it will try next once the wait is long", () => {
   assert.match(retryMessage(3000), /Retrying/);
   assert.match(retryMessage(60_000), /1 minute,/);
   assert.match(retryMessage(MAX_RETRY_MS), /5 minutes/);
+});
+
+test("every second try in a row goes through the relay only, when there is one", () => {
+  assert.equal(relayOnlyTry(0, true), false);
+  assert.equal(relayOnlyTry(1, true), true);
+  assert.equal(relayOnlyTry(2, true), false);
+  assert.equal(relayOnlyTry(3, true), true);
+  // No relay: always try every path.
+  assert.equal(relayOnlyTry(1, false), false);
+  assert.equal(relayOnlyTry(Number.NaN, true), false);
+});
+
+test("WebRTC turned off: the device says why instead of retrying", () => {
+  assert.match(WEBRTC_OFF_MESSAGE, /WebRTC is turned off/);
 });

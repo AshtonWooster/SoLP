@@ -65,7 +65,8 @@ import type {
 import { db } from "../firebase.ts";
 import { rememberHosted } from "./takeover.ts";
 import { undoable, undoLabel, UndoStack } from "../../shared/usability.ts";
-import { gathered, newPeerConnection, prepareRelay, SIGNAL_MAX_AGE_MS } from "./rtc.ts";
+import { gathered, newPeerConnection, prepareRelay, SIGNAL_MAX_AGE_MS, webrtcAvailable } from "./rtc.ts";
+import { HOST_WEBRTC_OFF, noteConnected, noteMiss, OPEN_TIMEOUT_MS, troubled, type Trouble } from "../../shared/connectionTrouble.ts";
 import { libraryCollection, type HideableLibrary } from "../../shared/hiddenLibrary.ts";
 import { splitMessage } from "../../shared/chunks.ts";
 import { emoteAllowed, EMOTE_MS, liveEmotes, makeEmote, type Emote } from "../../shared/emotes.ts";
@@ -89,6 +90,10 @@ export interface HostSnapshot {
   pings?: Ping[];
   /** Emotes floating over tokens right now (shared/emotes.ts), with `at` on this tab's clock. */
   emotes?: Emote[];
+  /** Who keeps failing to connect, by name (shared/connectionTrouble.ts). */
+  trouble?: string[];
+  /** A connection warning for the GM: this browser has WebRTC turned off. */
+  connectionWarning?: string;
 }
 
 interface Peer {
@@ -100,6 +105,8 @@ interface Peer {
   spectator?: boolean;
   /** A GM screen that asked for the host's own copy of the table (shared/standby.ts). */
   raw?: boolean;
+  /** Turned away on purpose (wrong screen): not a connection problem. */
+  refused?: boolean;
 }
 
 /** A standby GM screen taking over (shared/standby.ts): the session it claimed and the table it kept. */
@@ -130,6 +137,8 @@ export class Host {
   private stopped = false;
   private partSeq = 0;
   private snapshot: HostSnapshot = { status: "starting", notes: {}, online: [] };
+  /** Devices that keep failing to connect (shared/connectionTrouble.ts). */
+  private trouble = new Map<string, Trouble>();
   private listeners = new Set<(s: HostSnapshot) => void>();
   /** The last Clear log stamp this host acted on (the saved table it loads is already cleared). */
   private logClearSeen: number;
@@ -313,7 +322,7 @@ export class Host {
           () => {},
         ),
       );
-      this.update({ status: "hosting" });
+      this.update({ status: "hosting", ...(webrtcAvailable() ? {} : { connectionWarning: HOST_WEBRTC_OFF }) });
       // What the standby kept may be newer than the last autosave: save it soon.
       if (seeded) this.changed();
       this.publish();
@@ -534,6 +543,13 @@ export class Host {
     this.listeners.forEach((fn) => fn(this.snapshot));
   }
 
+  /** Tells the GM's screen who keeps failing to connect, when that changed. */
+  private publishTrouble() {
+    const names = troubled(this.trouble, Date.now());
+    const was = this.snapshot.trouble ?? [];
+    if (names.length !== was.length || names.some((n, i) => n !== was[i])) this.update({ trouble: names });
+  }
+
   /** A device wrote a connection request: answer it and wait for its data channel. */
   private async onSignal(change: DocumentChange) {
     const id = change.doc.id;
@@ -548,12 +564,24 @@ export class Host {
     }
     await prepareRelay();
     if (this.stopped) return;
+    let pc: RTCPeerConnection;
+    try {
+      if (!webrtcAvailable()) throw new Error("No RTCPeerConnection");
+      pc = newPeerConnection();
+    } catch (err) {
+      console.warn("WebRTC isn't available", err);
+      if (!this.snapshot.connectionWarning) this.update({ connectionWarning: HOST_WEBRTC_OFF });
+      return;
+    }
     const peer: Peer = {
-      pc: newPeerConnection(),
+      pc,
       actor: member ? { uid: signal.uid, role: member.role, displayName: member.displayName } : { uid: signal.uid, role: "player", displayName: "Spectator" },
       ...(spectator ? { spectator: true } : {}),
     };
     this.peers.add(peer);
+    // A connection that never opens means that device didn't get through (shared/connectionTrouble.ts).
+    const openTimer = setTimeout(() => !peer.view && this.drop(peer), OPEN_TIMEOUT_MS);
+    peer.pc.addEventListener("connectionstatechange", () => peer.pc.connectionState === "closed" && clearTimeout(openTimer));
     peer.pc.ondatachannel = (e) => this.attach(peer, e.channel);
     peer.pc.onconnectionstatechange = () => {
       if (peer.pc.connectionState === "failed" || peer.pc.connectionState === "closed") this.drop(peer);
@@ -633,6 +661,8 @@ export class Host {
     }
     peer.view = view;
     peer.raw = view === "gm" && raw;
+    noteConnected(this.trouble, peer.actor.uid);
+    this.publishTrouble();
     if (peer.actor.role === "player") this.seen.add(peer.actor.uid);
     // A player's first visit gives them a token, built from their character if they have one.
     if (view === "play" && this.table && seatPlayer(this.table, peer.actor, this.profileOf(peer.actor.uid))) {
@@ -804,12 +834,17 @@ export class Host {
 
   /** Tells the device why, then hangs up once the message has had time to arrive. */
   private refuse(peer: Peer, reason: string) {
+    peer.refused = true;
     this.send(peer, { t: "bye", reason });
     setTimeout(() => this.drop(peer), 1000);
   }
 
   private drop(peer: Peer) {
     if (!this.peers.delete(peer)) return;
+    if (!peer.view && !peer.refused && !peer.spectator && !this.stopped) {
+      noteMiss(this.trouble, peer.actor.uid, peer.actor.displayName, Date.now());
+      this.publishTrouble();
+    }
     peer.pc.close();
     this.publish();
   }

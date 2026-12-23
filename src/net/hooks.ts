@@ -104,6 +104,10 @@ export interface GmTable {
   emotes?: import("../../shared/emotes.ts").Emote[];
   /** Floats an emote over a token. */
   emote: (tokenId: string, emote: string) => void;
+  /** Hosting: who keeps failing to connect (shared/connectionTrouble.ts). */
+  trouble?: string[];
+  /** Hosting: a connection warning for the GM (WebRTC turned off in this browser). */
+  connectionWarning?: string;
   /** Joined: what a standby needs to take over hosting (shared/standby.ts). */
   joined?: Pick<ClientSnapshot, "raw" | "hostSession" | "lastConnected" | "lostAt">;
 }
@@ -155,6 +159,8 @@ export function useGmTable(gameId: string, user: User | null | undefined, game: 
     ping: (x, y) => host?.ping(x, y),
     emotes: s.emotes,
     emote: (tokenId, emote) => host?.emote(tokenId, emote),
+    trouble: s.trouble,
+    connectionWarning: s.connectionWarning,
     host,
     act: (action) => host?.act(action),
     doUndo: () => !!host?.undo(),
