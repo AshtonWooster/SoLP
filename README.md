@@ -211,6 +211,14 @@ The function needs both secrets to exist before it deploys. To deploy without a 
 
 Prefer to run your own relay? [coturn](https://github.com/coturn/coturn) (open source) on a small always-on VM works too: put its details in a `.env` file (see `.env.example`) and redeploy the site. Those fixed credentials end up in the website's code, so use ones you're fine rotating; they take the place of Cloudflare's.
 
+With the relay on, SoLP also helps by itself on VPNs and strict networks:
+
+- **Waits for the relay's address** (up to 10 seconds instead of 4) before sending the handshake, so a slow VPN doesn't leave it out (`shared/turn.ts` `gatherDone`).
+- **Every second try goes through the relay only**, for networks where a direct path half-works and then drops (`shared/reconnect.ts` `relayOnlyTry`).
+- **WebRTC turned off** (VPN extensions, privacy add-ons, "WebRTC leak protection"): the device says so and what to do, instead of trying forever; a GM screen that can't host says so too.
+- **Test my connection** says when only ordinary web traffic reaches the relay (common on VPNs and office Wi-Fi) and suggests turning the VPN off or letting SoLP bypass it.
+- **The GM hears who can't connect:** after two failed tries in a row by the same player, the GM screen names them (`shared/connectionTrouble.ts`). Nothing is saved.
+
 ### Run locally
 
 Needs Node 22 and Java 21+ (for the Firebase emulators).

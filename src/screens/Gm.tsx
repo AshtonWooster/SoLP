@@ -51,6 +51,7 @@ import { MapView } from "../components/maps/MapView.tsx";
 import { boxAction, drawHint, FogDraw, FogTools, type FogMode } from "../components/maps/Fog.tsx";
 import { AreaDraw, AreaTools, RulerButton, RulerDraw, type AreaDraft } from "../components/maps/Areas.tsx";
 import { ConnectionBadge } from "../components/Status.tsx";
+import { ConnectionTroubleBar } from "../components/ConnectionTroubleBar.tsx";
 import { TableError } from "../components/TableError.tsx";
 import { useGmTable } from "../net/hooks.ts";
 import type { HostSeed } from "../net/host.ts";
@@ -342,6 +343,7 @@ export function Gm() {
         </span>
       )}
       <ConnectionBadge status={snapshot.status} />
+      <ConnectionTroubleBar trouble={snapshot.trouble} warning={snapshot.connectionWarning} />
       {(standby.left !== undefined || standby.claiming || standby.error) && (
         <div className="standby-bar" role="alert">
           <span>

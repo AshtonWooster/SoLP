@@ -76,3 +76,25 @@ export function savedTurnFresh(saved: SavedTurn | undefined, now: number): saved
   if (!saved || !Array.isArray(saved.reply?.iceServers) || !(saved.reply.ttl > 0) || !(saved.at <= now)) return false;
   return now < saved.at + saved.reply.ttl * 1000 - TURN_REFRESH_EARLY_MS;
 }
+
+// ---- Gathering addresses before the handshake (src/net/rtc.ts gathered()) ----
+// The whole offer or answer goes out as one Firestore write, so it has to wait for the addresses.
+// Most come within a second; the relay's can take longer on a slow VPN, and an offer sent without
+// it leaves a device behind a strict network nothing to connect through.
+
+/** The usual wait for addresses. */
+export const GATHER_MS = 4000;
+/** With a relay set up but its address not in yet, wait up to this long for it. */
+export const RELAY_GATHER_MS = 10_000;
+
+/** Whether to stop waiting for addresses and send what's been found. */
+export function gatherDone(o: { elapsedMs: number; complete: boolean; relayExpected: boolean; sawRelay: boolean }): boolean {
+  if (o.complete || o.elapsedMs >= RELAY_GATHER_MS) return true;
+  if (o.elapsedMs < GATHER_MS) return false;
+  return !o.relayExpected || o.sawRelay;
+}
+
+/** Whether a list of ICE servers has a TURN relay in it (any turn: or turns: URL). */
+export function hasRelayServer(servers: { urls: string | string[] }[]): boolean {
+  return servers.some((s) => (Array.isArray(s.urls) ? s.urls : [s.urls]).some((u) => /^turns?:/i.test(u)));
+}
